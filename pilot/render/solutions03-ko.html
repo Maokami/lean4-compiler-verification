@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>제3장 · 구조적 귀납 · 풀이</title>
+<style>
+body { max-width: 47rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7;
+font-family: system-ui,sans-serif; color: #17293c }
+pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
+details { border-left: .2rem solid #598280; padding-left: 1rem }
+summary { cursor: pointer } h2 { margin-top: 2.2rem }
+</style><main><nav><a href="chapter03-ko.html">제3장 · 구조적 귀납</a></nav><h1>풀이</h1><h3 id="C03-PROBE">C03-PROBE</h3>
+<p>y가 3×2 영행렬이면 재조립의 값은 왼쪽 전치의 값과 같고, 복제는 그 값을 두 배로 만든다. y가 2×2라면 재조립만 <code>shapeMismatch (3, 2) (2, 2)</code>를 돌려준다.</p>
+<pre><code>import Chapter03.Start
+
+open Chapter01 (Matrix)
+open Chapter02 (Observation)
+
+def sameShapeY : Matrix := ⟨3, 2, fun _ _ =&gt; 0⟩
+def badShapeY : Matrix := ⟨2, 2, fun _ _ =&gt; 0⟩
+
+def sameShapePrediction : Observation × Observation :=
+  (.ok ((3, 2), [[-2, 1], [-1, 2], [0, 3]]),
+   .ok ((3, 2), [[-4, 2], [-2, 4], [0, 6]]))
+
+def badShapePrediction : Observation × Observation :=
+  (.error (.shapeMismatch (3, 2) (2, 2)),
+   .ok ((3, 2), [[-4, 2], [-2, 4], [0, 6]]))</code></pre>
+<h3 id="C03-WRAP">C03-WRAP</h3>
+<p>변수 경우에는 환경에서 얻은 행렬에 1장의 <code>transpose_twice</code>를 적용한다. 이미 있는 전치에서는 자식의 귀납 가설이 필요하고, 덧셈에서는 왼쪽과 오른쪽 가설을 각각 쓴다. 리터럴은 변환이 그대로 보존한다.</p>
+<pre><code>import Chapter03.Core
+import Chapter01.Start
+
+open Chapter01 (transpose transpose_twice)
+open Chapter02 (Expr eval Env)
+open Chapter03 (wrapVariables)
+
+theorem eval_wrap (ρ : Env) (e : Expr) : eval ρ (wrapVariables e) = eval ρ e := by
+  induction e with
+  | lit m =&gt; rfl
+  | var name =&gt;
+    change Except.ok (transpose (transpose (ρ name))) = Except.ok (ρ name)
+    rw [transpose_twice]
+  | trans child ih =&gt;
+    simp only [wrapVariables, eval]
+    rw [ih]
+  | add left right ihLeft ihRight =&gt;
+    simp only [wrapVariables, eval]
+    rw [ihLeft, ihRight]</code></pre>
+<h3 id="C03-WORKSHOP">C03-WORKSHOP · 모빌 두 번 뒤집기</h3>
+<pre><code>inductive Mobile where
+  | weight (mass : Nat)
+  | fork (left right : Mobile)
+
+def mirror : Mobile → Mobile
+  | .weight n =&gt; .weight n
+  | .fork l r =&gt; .fork (mirror r) (mirror l)
+
+theorem mirrorMirror (m : Mobile) : mirror (mirror m) = m := by
+  induction m with
+  | weight n =&gt; rfl
+  | fork l r hl hr =&gt; simp [mirror, hl, hr]</code></pre>
+</main></html>

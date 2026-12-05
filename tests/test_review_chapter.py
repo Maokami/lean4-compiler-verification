@@ -14,6 +14,7 @@ from tools.review_chapter import (
     chapter_sources,
     edit_options,
     exercise_packet,
+    interface_prompt,
     main,
     review,
     starter_path_edits,
@@ -35,6 +36,7 @@ class ChapterReviewTest(unittest.TestCase):
             for language in ("ko", "en"):
                 self.assertIn(f"pilot/book/{chapter}/{language}.html", paths)
                 self.assertIn(f"pilot/hints/{chapter}/{language}.html", paths)
+                self.assertIn(f"pilot/solutions/{chapter}/{language}.html", paths)
             expected = {str(p) for folder in ("checks", "exercises", "answers")
                         for p in Path("pilot", folder, chapter).glob("*.lean")}
             self.assertEqual({p for p in paths if p.split("/")[1] in ("checks", "exercises", "answers")}, expected)
@@ -72,16 +74,35 @@ class ChapterReviewTest(unittest.TestCase):
                 expected = {f"pilot/{folder}/{chapter}/{check.name}"
                             for folder in ("checks", "exercises", "answers")}
                 for language in ("ko", "en"):
-                    for folder in ("book", "hints"):
+                    for folder in ("book", "hints", "solutions"):
                         expected.add(f"pilot/{folder}/{chapter}/{language}.html")
                 self.assertEqual({p for p, _, _ in packet}, expected)
                 for path, number, text in packet:
                     self.assertEqual(Path(path).read_text().splitlines()[number - 1], text)
 
+    def test_workshop_solution_evidence(self):
+        for chapter in ("01", "02", "03", "04", "05", "06"):
+            exercise = f"C{chapter}-WORKSHOP"
+            packet = exercise_packet(chapter_sources(chapter), exercise)
+            _, _, _, allowed = interface_prompt(packet)
+            for lang in ("ko", "en"):
+                path = f"pilot/solutions/{chapter}/{lang}.html"
+                cited = [packet[i - 1][2] for i in allowed if packet[i - 1][0] == path]
+                self.assertEqual(len(cited), 1, path)
+                self.assertTrue("<p>" in cited[0] or exercise.replace("-", "_") in cited[0])
+        en = ("pilot/solutions/01/en.html", 2, "{{C01_MISSING}}")
+        ko = ("pilot/solutions/01/ko.html", 2, "{{C01_WORKSHOP}}")
+        self.assertEqual(edit_options([en, ko]), [
+            (1, 2, "C01_MISSING", "C01_WORKSHOP"), (2, 1, "C01_WORKSHOP", "C01_MISSING")])
+
     def test_original_run_time_selects_same_key(self):
         start = date(2026, 12, 7)
         seen = set()
-        for week in range(24):
+        by_chapter = {folder.name: sorted(p.stem for p in folder.glob("*.lean"))
+                      for folder in Path("pilot/exercises").iterdir()}
+        window = 6 * max(map(len, by_chapter.values()))
+        previous = {}
+        for week in range(window + 1):
             day = start + timedelta(weeks=week)
             args = ["review", "--scheduled-at", day.isoformat() + "T01:17:00Z", "--selection"]
             with (patch("sys.argv", args), patch("sys.stdout", new_callable=io.StringIO) as out):
@@ -92,7 +113,13 @@ class ChapterReviewTest(unittest.TestCase):
             with (patch("sys.argv", manual), patch("sys.stdout", new_callable=io.StringIO) as out):
                 main()
                 self.assertEqual(out.getvalue().strip(), selection["key"])
-            seen.add(selection["exercise"])
+            chapter, exercise = selection["chapter"], selection["exercise"]
+            choices = by_chapter[chapter]
+            if chapter in previous:
+                self.assertEqual(exercise, choices[(choices.index(previous[chapter]) + 1) % len(choices)])
+            previous[chapter] = exercise
+            if week < window:
+                seen.add(exercise)
         self.assertEqual(seen, {p.stem for p in Path("pilot/exercises").glob("*/*.lean")})
 
     def test_invalid_manual_exercise(self):
@@ -205,9 +232,11 @@ class ChapterReviewTest(unittest.TestCase):
 
     def test_shared_name_and_type_do_not_justify_rename(self):
         packet = exercise_packet(chapter_sources("05"), "C05-PROBE")
-        self.assertIn("def shortPrediction : Observation", packet[38][2])
-        self.assertIn("def shortPrediction : Observation", packet[43][2])
-        item = {"evidence": 39, "corroboration": 44, "before": "shortPrediction", "proposal": "Observation",
+        starter, answer = (
+            next(i for i, (path, _, text) in enumerate(packet, 1)
+                 if path == f"pilot/{folder}/05/C05-PROBE.lean" and text.startswith("def shortPrediction : Observation"))
+            for folder in ("exercises", "answers"))
+        item = {"evidence": starter, "corroboration": answer, "before": "shortPrediction", "proposal": "Observation",
                 "verification": "Run python3 check_exercise.py C05-PROBE MyC05Probe.lean."}
         with (patch("tools.review_chapter.urlopen", return_value=completion([item])),
               self.assertRaisesRegex(ValueError, "do not support")):

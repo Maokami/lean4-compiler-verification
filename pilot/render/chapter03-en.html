@@ -1,14 +1,15 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chapter 3 · Induction over a whole expression</title>
+<title>Chapter 3 · Structural induction</title>
 <style>
 body { max-width: 47rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7;
 font-family: system-ui,sans-serif; color: #17293c }
 pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
 details { border-left: .2rem solid #598280; padding-left: 1rem }
 summary { cursor: pointer } h2 { margin-top: 2.2rem }
-</style><main><h1>Chapter 3 · Induction over a whole expression</h1>
+</style><main><h1>Chapter 3 · Structural induction</h1>
+<p>Chapter 2 defined a function by cases. Now use an induction hypothesis for each recursive child and rewrite the corresponding result. Chapter 4 needs the same reasoning after a rewrite changes the tree.</p>
 <p>In Chapter 2 we changed an input and compared runs of the same expression. Now we rebuild the expression recursively before running it. Choose inputs that expose a faulty rebuild, then go from checking particular environments to proving a theorem for all expressions and environments.</p>
 
 <h2>1. Choose inputs that expose the defect</h2>
@@ -57,25 +58,7 @@ lake env lean Chapter03/Start.lean</code></pre>
 <pre><code>lake build Chapter03
 cp -n exercises/03/C03-PROBE.lean MyC03Probe.lean
 python3 check_exercise.py C03-PROBE MyC03Probe.lean</code></pre>
-<p>In PowerShell, replace the copy command with <code>Copy-Item source destination</code> and use a fresh destination. Rerun the checker after editing for the exercise ID followed by <code>PASS</code>. <a href="#hint-C03-PROBE">Progressive hints</a></p>
-<details><summary>Open after attempting · Solution</summary>
-<p>With a zero 3×2 matrix for y, the rebuild returns the unchanged left transpose, while the duplicate doubles it. With a 2×2 matrix for y, only the correct rebuild returns <code>shapeMismatch (3, 2) (2, 2)</code>.</p>
-<pre><code>import Chapter03.Start
-
-open Chapter01 (Matrix)
-open Chapter02 (Observation)
-
-def sameShapeY : Matrix := ⟨3, 2, fun _ _ =&gt; 0⟩
-def badShapeY : Matrix := ⟨2, 2, fun _ _ =&gt; 0⟩
-
-def sameShapePrediction : Observation × Observation :=
-  (.ok ((3, 2), [[-2, 1], [-1, 2], [0, 3]]),
-   .ok ((3, 2), [[-4, 2], [-2, 4], [0, 6]]))
-
-def badShapePrediction : Observation × Observation :=
-  (.error (.shapeMismatch (3, 2) (2, 2)),
-   .ok ((3, 2), [[-4, 2], [-2, 4], [0, 6]]))</code></pre>
-</details>
+<p>In PowerShell, replace the copy command with <code>Copy-Item source destination</code> and use a fresh destination. Rerun the checker after editing for the exercise ID followed by <code>PASS</code>. <a href="hints03-en.html#hint-C03-PROBE">Progressive hints</a> · <a href="solutions03-en.html#C03-PROBE">Solution</a></p>
 
 <h2>2. Choose a hypothesis for each recursive call</h2>
 <p>Our goal is <code>eval ρ (rebuild e) = eval ρ e</code> for any environment <code>ρ</code> and expression <code>e</code>. Equal successes contain the same matrix, including its shape and every entry. Equal failures contain the same error and operand shapes. Each recursive call uses the same environment, so fix <code>ρ</code> and split the proof by expression constructor.</p>
@@ -110,38 +93,13 @@ def badShapePrediction : Observation × Observation :=
 <pre><code>lake build Chapter01 Chapter03
 cp -n exercises/03/C03-WRAP.lean MyC03Wrap.lean
 python3 check_exercise.py C03-WRAP MyC03Wrap.lean</code></pre>
-<p><a href="#hint-C03-WRAP">Progressive hints</a></p>
-<details><summary>Open after attempting · Solution</summary>
-<p>At a variable, apply Chapter 1’s <code>transpose_twice</code> to the matrix returned by the environment. Use the child hypothesis at an existing transpose and both child hypotheses at an addition. The transformation leaves literals unchanged.</p>
-<pre><code>import Chapter03.Core
-import Chapter01.Start
+<p><a href="hints03-en.html#hint-C03-WRAP">Progressive hints</a> · <a href="solutions03-en.html#C03-WRAP">Solution</a></p>
 
-open Chapter01 (transpose transpose_twice)
-open Chapter02 (Expr eval Env)
-open Chapter03 (wrapVariables)
-
-theorem eval_wrap (ρ : Env) (e : Expr) : eval ρ (wrapVariables e) = eval ρ e := by
-  induction e with
-  | lit m =&gt; rfl
-  | var name =&gt;
-    change Except.ok (transpose (transpose (ρ name))) = Except.ok (ρ name)
-    rw [transpose_twice]
-  | trans child ih =&gt;
-    simp only [wrapVariables, eval]
-    rw [ih]
-  | add left right ihLeft ihRight =&gt;
-    simp only [wrapVariables, eval]
-    rw [ihLeft, ihRight]</code></pre>
-</details>
-
+<h3 id="C03-WORKSHOP">C03-WORKSHOP · Mirror a mobile twice</h3>
+<p>A hanging mobile is a weight or a pair of mobiles. Keep the supplied Mobile and mirror definitions. Edit only the proof of mirrorMirror to show that mirroring twice restores every mobile. In the pair case, identify which child each hypothesis concerns.</p>
+<p>Try <code>rfl</code> on the initial goal. Lean cannot reduce <code>mirror (mirror m)</code> while the constructor of m is unknown. Which constructors must your proof cover?</p>
+<pre><code>cp -n exercises/03/C03-WORKSHOP.lean My03Workshop.lean
+python3 check_exercise.py C03-WORKSHOP My03Workshop.lean</code></pre>
+<p>On the first check, read <code>unsolved goals</code> and the target to the right of <code>⊢</code>. <a href="hints03-en.html#hint-C03-WORKSHOP">Hints</a> · <a href="solutions03-en.html#C03-WORKSHOP">Solution</a></p>
 <p>Chapter 4 removes some transpose nodes. We will check that the new tree returns the same matrix or shape error, and separately check that the intended nodes are gone.</p>
-<h2>Progressive hints</h2>
-<h3 id="hint-C03-PROBE">C03-PROBE</h3>
-<details><summary>1. Change only an entry</summary><p>Keep the same shape as the left child and choose an entry different from the corresponding entry on the left.</p></details>
-<details><summary>2. Make the shapes disagree</summary><p>Change a dimension of y. Which candidate actually uses y as an operand?</p></details>
-<h3 id="hint-C03-WRAP">C03-WRAP</h3>
-<details><summary>1. Find the leaf that changes</summary><p>At which leaf do two transposes apply to a matrix obtained from the environment?</p></details>
-<details><summary>2. Use an earlier equality</summary><p>Apply Chapter 1’s transpose_twice to the looked-up value to rewrite the matrix inside .ok.</p></details>
-<details><summary>3. Mark each recursive call</summary><p>Write the evaluation equality for the transpose child and for each addition child, and locate the term each equality rewrites.</p></details>
-
 </main></html>

@@ -1,4 +1,5 @@
-<h1>2장 · 텐서 식과 환경</h1>
+<h1>제2장 · 생성자, 함수, 오류</h1>
+<p>1장의 레코드와 값으로 식 나무를 만든다. 생성자마다 패턴 매칭을 따라가고 Except 결과가 부모에게 어떻게 전해지는지 추적하자. 3장에서는 각 생성자가 증명의 한 갈래가 된다.</p>
 <p>입력 x를 전치한 뒤 고정 행렬을 더하는 프로그램을 만들어 보자. x의 실제 값이 없어도 프로그램을 나무로 저장할 수 있다. 이 장을 마치면 같은 나무의 입력 하나를 바꿔 변하는 부분식을 표시하고, 덧셈이 실패하면 어느 두 모양이 맞지 않았는지 설명할 수 있다.</p>
 
 <h2>1. 값, 식, 입력을 구분하기</h2>
@@ -44,22 +45,23 @@ lake env lean Chapter02/Start.lean</code></pre>
 <pre><code>lake build Chapter02
 cp -n exercises/02/C02-PROBE.lean MyC02Probe.lean
 python3 check_exercise.py C02-PROBE MyC02Probe.lean</code></pre>
-<p>PowerShell에서는 각 복사 명령에 새 사본 이름을 써서 <code>Copy-Item 원본 사본</code>으로 실행한다. 시작 상태에서 실패 메시지를 읽고, 수정한 뒤 문제 ID와 함께 <code>PASS</code>가 나오는지 확인한다. <a href="#hint-C02-PROBE">단계별 힌트</a></p>
-<details><summary>시도 뒤 열기 · 풀이와 검산</summary>
-<p>x를 4×3으로 바꾸면 열 수만 검사하는 규칙은 오류를 놓친다. 2×1로 바꾸면 행 수만 검사하는 규칙이 놓친다. 두 오류 모두 실제 왼쪽 모양과 그대로 둔 오른쪽 2×3을 담는다.</p>
-{{C02_PROBE}}
-</details>
+<p>PowerShell에서는 각 복사 명령에 새 사본 이름을 써서 <code>Copy-Item 원본 사본</code>으로 실행한다. 시작 상태에서 실패 메시지를 읽고, 수정한 뒤 문제 ID와 함께 <code>PASS</code>가 나오는지 확인한다. <a href="hints02-ko.html#hint-C02-PROBE">단계별 힌트</a> · <a href="solutions02-ko.html#C02-PROBE">풀이</a></p>
 
 <h3 id="C02-TRACE">C02-TRACE · 덧셈이 실패하면 그 위의 전치는?</h3>
 <p><code>transpose (x + y)</code>를 <code>practiceTree</code>에 만든다. A는 <code>inputs sample sample</code>, B는 <code>inputs column sample</code>이다. 두 환경의 관찰을 뿌리, 덧셈, x, y의 순서로 <code>traceA</code>와 <code>traceB</code>에 적는다. 관찰 하나는 <code>.ok ((행 수, 열 수), 행 목록)</code> 또는 <code>.error (.shapeMismatch 왼쪽모양 오른쪽모양)</code>이다.</p>
 <pre><code>lake build Chapter02
 cp -n exercises/02/C02-TRACE.lean MyC02Trace.lean
 python3 check_exercise.py C02-TRACE MyC02Trace.lean</code></pre>
-<p><a href="#hint-C02-TRACE">단계별 힌트</a></p>
-<details><summary>시도 뒤 열기 · 풀이와 검산</summary>
-<p>A에서는 같은 좌표를 두 배 한 다음 전치한다. B에서는 안쪽 덧셈이 3×1과 2×3을 더하지 못한다. 바깥 전치는 이 오류를 그대로 돌려준다. y를 단독으로 평가하면 두 환경에서 같은 값이 나온다.</p>
-{{C02_TRACE}}
-</details>
+<p><a href="hints02-ko.html#hint-C02-TRACE">단계별 힌트</a> · <a href="solutions02-ko.html#C02-TRACE">풀이</a></p>
 
+<h3 id="C02-WORKSHOP">C02-WORKSHOP · 소포 조회하기</h3>
+<p>소포 조회 결과가 Except로 주어진다. route의 두 갈래를 구현해 실패 이유를 보존하고 성공한 경유지 수에는 1을 더하자. 임의의 입력에 대해 두 계약을 증명하자.</p>
+<p><code>∀</code>는 모든 입력에 대해, <code>∧</code>는 두 명제가 함께 성립한다는 뜻이다. <code>done</code>을 아래 세 줄로 바꿔 실행하자. <code>constructor</code>가 목표를 둘로 나누고 <code>·</code> 뒤의 전술은 왼쪽 목표만 다룬다. <code>intro x</code>는 임의의 입력에 이름을 붙인다.</p>
+<pre><code>  constructor
+  · intro x
+    rfl</code></pre>
+<p>시작 함수에서는 <code>rfl</code>이 <code>route (Except.ok x) = Except.ok (x + 1)</code>에서 실패한다. 함수를 고치고 같은 세 줄을 다시 실행하면 왼쪽 목표가 닫힌다. 오른쪽에는 <code>⊢ ∀ (msg : String), route (Except.error msg) = Except.error msg</code>가 남는다. 이 목표를 직접 증명하자.</p>
+<pre><code>cp -n exercises/02/C02-WORKSHOP.lean My02Workshop.lean
+python3 check_exercise.py C02-WORKSHOP My02Workshop.lean</code></pre>
+<p>첫 검사에서 <code>unsolved goals</code>와 <code>⊢</code> 오른쪽의 목표를 읽자. <a href="hints02-ko.html#hint-C02-WORKSHOP">힌트</a> · <a href="solutions02-ko.html#C02-WORKSHOP">풀이</a></p>
 <p>다음 장에서는 자식 하나인 전치와 자식 둘인 덧셈을 재귀적으로 재조립한다. 변환 전후에 행렬과 오류가 보존된다는 명제를 한 환경의 결과에서 모든 식과 환경으로 넓힌다.</p>
-<!-- hints -->

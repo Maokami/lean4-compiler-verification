@@ -1,14 +1,15 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chapter 4 · Eliminate double transposes</title>
+<title>Chapter 4 · Rewriting under a semantic invariant</title>
 <style>
 body { max-width: 47rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7;
 font-family: system-ui,sans-serif; color: #17293c }
 pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
 details { border-left: .2rem solid #598280; padding-left: 1rem }
 summary { cursor: pointer } h2 { margin-top: 2.2rem }
-</style><main><h1>Chapter 4 · Eliminate double transposes</h1>
+</style><main><h1>Chapter 4 · Rewriting under a semantic invariant</h1>
+<p>Use Chapter 3’s induction and Chapter 1’s transpose lemma to justify a local simplification. Check the shape of the rewritten tree separately from its value. Chapter 6 will reuse the semantic equality.</p>
 <p>Chapter 3 proved that rebuilding a tree preserves its evaluated result. This time we change the tree by eliminating consecutive transposes. Compare a candidate that drops every transpose with one that leaves the tree as it was, and check the output tree separately from the evaluated result.</p>
 
 <h2>1. When can you detect a dropped single transpose?</h2>
@@ -102,35 +103,13 @@ lake env lean Chapter04/Start.lean</code></pre>
 <pre><code>lake build Chapter04
 cp -n exercises/04/C04-LITERAL.lean MyC04Literal.lean
 python3 check_exercise.py C04-LITERAL MyC04Literal.lean</code></pre>
-<p>In PowerShell, use <code>Copy-Item source destination</code> with a fresh destination filename. The checker tests the new literal constructor and its matrix contents separately, and checks that a double transpose of z still reduces to the variable. An expression that evaluates to the right result can still fail a structure check. Open the hints one at a time if you need them. <a href="#hint-C04-LITERAL">Progressive hints</a></p>
-<details><summary>Open after attempting · Solution</summary>
-<p>Folding a literal performs the same matrix operation that evaluation would perform later. Use <code>cancelPair_value</code> for the cases delegated to the existing rule, and pass the local law to <code>walk_value</code> to prove the claim for every expression.</p>
-<pre><code>import Chapter04.Complete
+<p>In PowerShell, use <code>Copy-Item source destination</code> with a fresh destination filename. The checker tests the new literal constructor and its matrix contents separately, and checks that a double transpose of z still reduces to the variable. An expression that evaluates to the right result can still fail a structure check. Open the hints one at a time if you need them. <a href="hints04-en.html#hint-C04-LITERAL">Progressive hints</a> · <a href="solutions04-en.html#C04-LITERAL">Solution</a></p>
 
-open Chapter01 (transpose)
-open Chapter02 (Expr Env eval)
-open Chapter04 (walk cancelPair walk_value)
-
-def foldLiteral : Expr → Expr
-  | .lit m =&gt; .lit (transpose m)
-  | child =&gt; cancelPair child
-
-theorem foldLiteral_value (ρ : Env) (e : Expr) :
-    eval ρ (walk foldLiteral e) = eval ρ e := by
-  apply walk_value
-  intro child
-  cases child with
-  | lit m =&gt; rfl
-  | var name =&gt; exact Chapter04.cancelPair_value ρ (.var name)
-  | trans inner =&gt; exact Chapter04.cancelPair_value ρ (.trans inner)
-  | add l r =&gt; exact Chapter04.cancelPair_value ρ (.add l r)</code></pre>
-</details>
-
+<h3 id="C04-WORKSHOP">C04-WORKSHOP · Simplify a price tag</h3>
+<p>A tag either holds a price or adds a fee. Inspect just the outer constructor. For a zero fee return its child exactly as supplied, even if that child starts with another zero fee. Return a plain price unchanged. For a positive fee retain its amount and the entire original child. Thus a fee of 2 around a price of 3 must still have both nodes after this step. Prove that the cost is preserved and that the zero-fee case returns its child. If your implementation needs a separate proof of the unchanged cases, the starter gives the optional unchangedTags signature.</p>
+<p>Try <code>constructor &lt;;&gt; intro t &lt;;&gt; rfl</code> with the starter rule. Only <code>simplify (Tag.fee 0 t) = t</code> remains. Explain why the price test alone accepts this rule.</p>
+<pre><code>cp -n exercises/04/C04-WORKSHOP.lean My04Workshop.lean
+python3 check_exercise.py C04-WORKSHOP My04Workshop.lean</code></pre>
+<p>On the first check, read <code>unsolved goals</code> and the target to the right of <code>⊢</code>. <a href="hints04-en.html#hint-C04-WORKSHOP">Hints</a> · <a href="solutions04-en.html#C04-WORKSHOP">Solution</a></p>
 <p>Chapter 5 executes literals, inputs, transposes, and additions with stack instructions. Chapter 4’s preservation theorem lets later compilation target the folded expression while aiming for the original returned matrix or shape error.</p>
-<h2>Progressive hints</h2>
-<h3 id="hint-C04-LITERAL">C04-LITERAL</h3>
-<details><summary>1. Build the result of folding a literal</summary><p>Once you extract m from the child, which constructor should hold the computed matrix?</p></details>
-<details><summary>2. Check the two cases separately</summary><p>For the literal example, check the axes and entries after transposition. Send a double transpose of a variable through the existing rule.</p></details>
-<details><summary>3. Reuse the traversal proof</summary><p>Write the local equality that walk_value requires and split it by the child constructor.</p></details>
-
 </main></html>

@@ -1,14 +1,15 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chapter 1 · Matrix computations and propositions</title>
+<title>Chapter 1 · Values, types and proofs</title>
 <style>
 body { max-width: 47rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7;
 font-family: system-ui,sans-serif; color: #17293c }
 pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
 details { border-left: .2rem solid #598280; padding-left: 1rem }
 summary { cursor: pointer } h2 { margin-top: 2.2rem }
-</style><main><h1>Chapter 1 · Matrix computations and propositions</h1>
+</style><main><h1>Chapter 1 · Values, types and proofs</h1>
+<p>Start with numerals. You will read a type, state an equality and give Lean a term of that type. The matrix examples then attach the same distinction to a tensor shape.</p>
 <p>A matrix has two rows and three entries in each row. What will its shape be after transposition, and where will its upper entries move? Draw the new shape, then state the calculation as an equality and check it in Lean.</p>
 <h2>1. Install Lean and run the first file</h2>
 <p>In VS Code, complete the Lean 4 extension's Setup Guide. For terminal use, install the toolchain manager <code>elan</code> using the manual guide. Exercise checks require Python 3. Run these commands from the repository folder. Skip the first line if you are already in <code>pilot/</code>. <a href="https://lean-lang.org/install/">Official installation guide</a> · <a href="https://lean-lang.org/install/manual/">Manual setup</a></p>
@@ -16,10 +17,23 @@ summary { cursor: pointer } h2 { margin-top: 2.2rem }
 elan toolchain install leanprover/lean4:v4.36.0
 lean --version
 python3 --version
-lake build Chapter01
-lake env lean Chapter01/Start.lean</code></pre>
+lean Chapter01/First.lean</code></pre>
 <p>Lean should report version 4.36.0. If this run fails, check the installation and current directory first. Unsolved goals in the later exercises are part of the practice.</p>
 
+<pre><code>#eval (2 + 3 : Nat)
+#check (2 + 3 : Nat)
+#check ((2 + 3 : Nat) = 5)</code></pre>
+<p>After the colon write the proposition to prove. After <code>:=</code> give a proof term. The term <code>rfl</code> proves an equality whose two sides reduce to the same expression.</p>
+<pre><code>theorem fiveProof : (2 + 3 : Nat) = 5 := rfl</code></pre>
+<pre><code>#check fiveProof</code></pre>
+<pre><samp>5
+2 + 3 : Nat
+2 + 3 = 5 : Prop
+Chapter01.fiveProof : 2 + 3 = 5</samp></pre>
+<p>Read the first two outputs as 5 and Nat. On the third line the equality itself has type Prop. On the last line the term has that equality as its type. In a copy of First.lean, change 5 to 6 in the definition of fiveProof and rerun it to see why rfl cannot establish that equality.</p>
+<p>Now build and run the matrix examples.</p>
+<pre><code>lake build Chapter01
+lake env lean Chapter01/Start.lean</code></pre>
 <h2>2. Rows, columns, and entries</h2>
 <pre><code>structure Matrix where
   rows : Nat
@@ -56,17 +70,7 @@ shape (transpose sample) = (3, 2) : Prop</code></pre>
 <p>Fill in <code>column</code> on paper and predict the shape and rows of its transpose. Write the prediction in <code>closedResult</code> and prove <code>closedPrediction</code>. The first check reports an unsolved goal at <code>done</code>.</p>
 <pre><code>cp -n exercises/01/C01-CALC.lean MyC01Calc.lean
 python3 check_chapter01.py C01-CALC MyC01Calc.lean</code></pre>
-<p>In PowerShell, replace each copy command with <code>Copy-Item source destination</code> and use a fresh destination filename. Rerun the checker after editing. <a href="#hint-C01-CALC">Progressive hints</a></p>
-<details><summary>Solution and calculation</summary><p>The three rows of the 3×1 input are [2], [1], and [0]. The 1×3 result has the single row [2, 1, 0].</p>
-<pre><code>import Chapter01.Core
-
-open Chapter01
-
-def closedResult : (Nat × Nat) × List (List Int) := ((1, 3), [[2, 1, 0]])
-
-theorem closedPrediction : view (transpose column) = closedResult := by
-  rfl</code></pre>
-</details>
+<p>In PowerShell, replace each copy command with <code>Copy-Item source destination</code> and use a fresh destination filename. Rerun the checker after editing. <a href="hints01-en.html#hint-C01-CALC">Progressive hints</a> · <a href="solutions01-en.html#C01-CALC">Solution</a></p>
 
 <h2>4. Prove relationships for every matrix</h2>
 <p>The index relationship follows by definition for an arbitrary matrix. Two transpositions restore the axis lengths and send (i, j) to (j, i) and back to (i, j). <code>cases m</code> exposes the fields of the matrix. Then <code>rfl</code> checks the equality.</p>
@@ -81,63 +85,25 @@ theorem closedPrediction : view (transpose column) = closedResult := by
 <p>On the first check, read the context above <code>⊢</code> and the goal beside it. Prove that three transpositions equal one for any matrix.</p>
 <pre><code>cp -n exercises/01/C01-GOAL.lean MyC01Goal.lean
 python3 check_chapter01.py C01-GOAL MyC01Goal.lean</code></pre>
-<p><a href="#hint-C01-GOAL">Progressive hints</a></p>
-<details><summary>Solution and calculation</summary><p>Rewrite the inner two transpositions with <code>transpose_twice m</code>. The tactic <code>rw</code> replaces a term that matches the left side of an equality with the right side.</p>
-<pre><code>import Chapter01.Start
-
-open Chapter01
-
-theorem transpose_three (m : Matrix) :
-    transpose (transpose (transpose m)) = transpose m := by
-  rw [transpose_twice m]</code></pre>
-</details>
+<p><a href="hints01-en.html#hint-C01-GOAL">Progressive hints</a> · <a href="solutions01-en.html#C01-GOAL">Solution</a></p>
 
 <h3 id="C01-PROBE">C01-PROBE · Design inputs that expose the fake transpose</h3>
 <p>Choose two new inputs that distinguish the candidates. The first is a nonempty rectangle and must give different shapes. The second is square and must give different entries with the same shape. On paper, mark one pair of exchanged coordinates and predict the correct result's shape and entries for each input.</p>
 <pre><code>cp -n exercises/01/C01-PROBE.lean MyC01Probe.lean
 python3 check_chapter01.py C01-PROBE MyC01Probe.lean</code></pre>
-<p>Edit the two matrices and their predicted results in your copy, then run the checker again. It accepts any inputs that distinguish the two implementations and checks both predictions. <a href="#hint-C01-PROBE">Progressive hints</a></p>
-<details><summary>Open after attempting · Example solution</summary>
-<p>The 1×2 row [−1, 0] becomes 2×1. The 2×2 example puts different numbers at (0, 1) and (1, 0), so their places change while the shape stays the same.</p>
-<pre><code>import Chapter01.Start
-
-open Chapter01
-
-def rectangle : Matrix := ⟨1, 2, fun _ j =&gt; Int.ofNat j.val - 1⟩
-def square : Matrix := ⟨2, 2, fun i j =&gt; Int.ofNat (2 * i.val + j.val)⟩
-
-def rectanglePrediction : (Nat × Nat) × List (List Int) := ((2, 1), [[-1], [0]])
-def squarePrediction : (Nat × Nat) × List (List Int) := ((2, 2), [[0, 2], [1, 3]])</code></pre>
-</details>
+<p>Edit the two matrices and their predicted results in your copy, then run the checker again. It accepts any inputs that distinguish the two implementations and checks both predictions. <a href="hints01-en.html#hint-C01-PROBE">Progressive hints</a> · <a href="solutions01-en.html#C01-PROBE">Solution</a></p>
 
 <h3 id="C01-TRANSFER">C01-TRANSFER · Transpose four times</h3>
 <p>Write down what goal will remain after the first rewrite. Prove that four transpositions give back any input matrix.</p>
 <pre><code>cp -n exercises/01/C01-TRANSFER.lean MyC01Transfer.lean
 python3 check_chapter01.py C01-TRANSFER MyC01Transfer.lean</code></pre>
-<p><a href="#hint-C01-TRANSFER">Progressive hints</a></p>
-<details><summary>Solution and calculation</summary><p>After removing the inner pair, two transpositions remain. Use the same lemma to remove that pair.</p>
-<pre><code>import Chapter01.Start
+<p><a href="hints01-en.html#hint-C01-TRANSFER">Progressive hints</a> · <a href="solutions01-en.html#C01-TRANSFER">Solution</a></p>
 
-open Chapter01
-
-theorem four_transposes (m : Matrix) :
-    transpose (transpose (transpose (transpose m))) = m := by
-  rw [transpose_twice m, transpose_twice m]</code></pre>
-</details>
-
+<h3 id="C01-WORKSHOP">C01-WORKSHOP · A clock crosses midnight</h3>
+<p>A clock counts modulo 24. Prove that advancing 23 by two hours shows 1. Replace the proof in your copy with a term that Lean accepts. What type does that term inhabit?</p>
+<p>The target after <code>done</code> is <code>advance 23 2 = 1</code>. Compute the left side by hand before editing the proof.</p>
+<pre><code>cp -n exercises/01/C01-WORKSHOP.lean My01Workshop.lean
+python3 check_exercise.py C01-WORKSHOP My01Workshop.lean</code></pre>
+<p>On the first check, read <code>unsolved goals</code> and the target to the right of <code>⊢</code>. <a href="hints01-en.html#hint-C01-WORKSHOP">Hints</a> · <a href="solutions01-en.html#C01-WORKSHOP">Solution</a></p>
 <p>The next chapter represents two computations that yield the same matrix as different expression trees. An environment supplies variable values, so we can store an expression before knowing its input matrix.</p>
-<h2>Progressive hints</h2>
-<h3 id="hint-C01-CALC">C01-CALC</h3>
-<details><summary>1. Start with the axes</summary><p>Where do the rows and columns of a 3×1 matrix go?</p></details>
-<details><summary>2. Read the coordinates</summary><p>Which input coordinate gives the new (0, j)?</p></details>
-<h3 id="hint-C01-GOAL">C01-GOAL</h3>
-<details><summary>1. Find the inner pair</summary><p>Which two transpositions apply consecutively to the same matrix?</p></details>
-<details><summary>2. Use an earlier equality</summary><p>Which subterm matches the left side of transpose_twice m?</p></details>
-<h3 id="hint-C01-PROBE">C01-PROBE</h3>
-<details><summary>1. Start with the axis lengths</summary><p>When does swapping two lengths change the shape?</p></details>
-<details><summary>2. Pick an off-diagonal pair</summary><p>What would you observe if both exchanged coordinates held the same value?</p></details>
-<h3 id="hint-C01-TRANSFER">C01-TRANSFER</h3>
-<details><summary>1. Start inside</summary><p>Find a position where the lemma can be applied to m.</p></details>
-<details><summary>2. Read the remaining goal</summary><p>How many transpositions remain after one rewrite?</p></details>
-
 </main></html>

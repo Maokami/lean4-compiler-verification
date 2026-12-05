@@ -32,6 +32,10 @@ def check_release_files(chapters, *, cumulative):
             subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", path.name],
                            cwd=ROOT, check=True)
     for chapter in chapters:
+        if chapter == "01":
+            first = subprocess.check_output(["lean", "Chapter01/First.lean"], cwd=ROOT)
+            if first != (ROOT / "tests/chapter01-first.txt").read_bytes():
+                raise ValueError("unexpected first-session values or types")
         start = f"Chapter{chapter}/Start.lean"
         actual = subprocess.check_output(["lake", "env", "lean", start], cwd=ROOT)
         expected = (ROOT / "tests" / f"chapter{chapter}-start.txt").read_bytes()
@@ -79,37 +83,8 @@ def audit(chapter, theorems):
             raise ValueError(f"unapproved or missing axiom report for {name}")
 
 
-def render_chapter(stage, chapter, manuscripts, ids):
-    snippets, theorems = sources(chapter)
-    audit(chapter, theorems)
-    if chapter in ("03", "04"):
-        shared, _ = sources("02")
-        for name in ("Expr", "Env", "eval"):
-            if name in snippets:
-                raise ValueError(f"ambiguous shared declaration {chapter}.{name}")
-            snippets[name] = shared[name]
-    for exercise in ids:
-        answer = ROOT / f"answers/{chapter}/{exercise}.lean"
-        snippets[exercise.replace("-", "_")] = answer.read_text().rstrip()
-    references = []
-    for lang in ["ko", "en"]:
-        body = (manuscripts / f"{lang}.html").read_text()
-        found_ids = re.findall(r' id="([^"]+)"', body)
-        if found_ids != ids:
-            raise ValueError(f"incorrect exercise IDs in {lang}")
-        hints = (ROOT / f"hints/{chapter}/{lang}.html").read_text()
-        if re.findall(r' id="hint-([^"]+)"', hints) != ids or body.count("<!-- hints -->") != 1:
-            raise ValueError(f"incorrect hints in {lang}")
-        body = body.replace("<!-- hints -->", hints)
-        anchors = set(re.findall(r' id="([^"]+)"', body))
-        links = set(re.findall(r' href="#([^"]+)"', body))
-        if links - anchors:
-            raise ValueError(f"broken internal link in chapter {chapter} ({lang}): {links - anchors}")
-        references.append(QUOTE.findall(body))
-        body = QUOTE.sub(lambda m: "<pre><code>" + escape(snippets[m[1]])
-                         + "</code></pre>", body)
-        title = re.search(r"<h1>([^<]+)</h1>", body)[1]
-        page = f"""<!doctype html>
+def write_page(path, lang, title, body):
+    page = f"""<!doctype html>
 <html lang="{lang}"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
@@ -121,8 +96,52 @@ details {{ border-left: .2rem solid #598280; padding-left: 1rem }}
 summary {{ cursor: pointer }} h2 {{ margin-top: 2.2rem }}
 </style><main>{body}</main></html>
 """
-        (stage / f"chapter{chapter}-{lang}.html").write_text(page)
-    if references[0] != references[1] or set(theorems) - set(references[0]):
+    path.write_text(page)
+
+
+def render_chapter(stage, chapter, manuscripts, ids):
+    snippets, theorems = sources(chapter)
+    audit(chapter, theorems)
+    if chapter in ("03", "04"):
+        shared, _ = sources("02")
+        for name in ("Expr", "Env", "eval"):
+            if name in snippets:
+                raise ValueError(f"ambiguous shared declaration {chapter}.{name}")
+            snippets[name] = shared[name]
+    references = []
+    code_blocks = []
+    answers = {exercise.replace("-", "_"): (ROOT / "answers" / chapter / f"{exercise}.lean").read_text().rstrip()
+               for exercise in ids}
+    for lang in ("ko", "en"):
+        body = (manuscripts / f"{lang}.html").read_text()
+        hints = (ROOT / "hints" / chapter / f"{lang}.html").read_text()
+        solutions = (ROOT / "solutions" / chapter / f"{lang}.html").read_text()
+        found = re.findall(r' id="([^"]+)"', body)
+        if sorted(found) != ids or re.findall(r' id="hint-([^"]+)"', hints) != found:
+            raise ValueError(f"incorrect exercise IDs or hints in {lang}")
+        if QUOTE.findall(solutions) != [exercise.replace("-", "_") for exercise in found]:
+            raise ValueError(f"incorrect solutions in {lang}")
+        references.append(QUOTE.findall(body))
+        # Student pages only resolve quotations from the guided Lean sources.
+        body = QUOTE.sub(lambda m: "<pre><code>" + escape(snippets[m[1]]) + "</code></pre>", body)
+        code_blocks.append(re.findall(r"<pre><code>(.*?)</code></pre>", body, re.S))
+        solutions = QUOTE.sub(lambda m: "<pre><code>" + escape(answers[m[1]]) + "</code></pre>", solutions)
+        title = re.search(r"<h1>([^<]+)</h1>", body)[1]
+        chapter_page = f"chapter{chapter}-{lang}.html"
+        hint_page = f"hints{chapter}-{lang}.html"
+        solution_page = f"solutions{chapter}-{lang}.html"
+        destinations = {hint_page: hints, solution_page: solutions}
+        for exercise in found:
+            for page, anchor in ((hint_page, f"hint-{exercise}"), (solution_page, exercise)):
+                if f'href="{page}#{anchor}"' not in body or f' id="{anchor}"' not in destinations[page]:
+                    raise ValueError(f"broken internal link in chapter {chapter} ({lang}): {anchor}")
+        write_page(stage / chapter_page, lang, title, body)
+        back = f'<nav><a href="{chapter_page}">{title}</a></nav>'
+        for filename, label in ((hint_page, "힌트" if lang == "ko" else "Hints"),
+                                (solution_page, "풀이" if lang == "ko" else "Solutions")):
+            write_page(stage / filename, lang, f"{title} · {label}",
+                       f"{back}<h1>{label}</h1>" + destinations[filename])
+    if code_blocks[0] != code_blocks[1] or references[0] != references[1] or set(theorems) - set(references[0]):
         raise ValueError("incomplete or inconsistent chapter references")
 
 

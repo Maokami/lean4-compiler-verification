@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chapter 2 · Constructors, functions and errors · Solutions</title>
+<style>
+body { max-width: 47rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7;
+font-family: system-ui,sans-serif; color: #17293c }
+pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
+details { border-left: .2rem solid #598280; padding-left: 1rem }
+summary { cursor: pointer } h2 { margin-top: 2.2rem }
+</style><main><nav><a href="chapter02-en.html">Chapter 2 · Constructors, functions and errors</a></nav><h1>Solutions</h1><h3 id="C02-PROBE">C02-PROBE</h3>
+<p>Replacing x with 4×3 slips past a check of column counts alone. Replacing it with 2×1 slips past a check of rows alone. Each error records the actual left shape and the unchanged right shape of 2×3.</p>
+<pre><code>import Chapter02.Core
+
+open Chapter01 (Matrix)
+open Chapter02 (Observation)
+
+def rowMismatch : Matrix := ⟨4, 3, fun _ _ =&gt; 1⟩
+def colMismatch : Matrix := ⟨2, 1, fun _ _ =&gt; 1⟩
+
+def rowPrediction : Observation := .error (.shapeMismatch (4, 3) (2, 3))
+def colPrediction : Observation := .error (.shapeMismatch (2, 1) (2, 3))</code></pre>
+<h3 id="C02-TRACE">C02-TRACE</h3>
+<p>In A, addition doubles each entry, then the outer node transposes the result. In B, the inner addition cannot add a 3×1 matrix to a 2×3 matrix. The outer transpose returns the same error. Evaluating y on its own gives the same value in both environments.</p>
+<pre><code>import Chapter02.Core
+
+open Chapter02
+
+def practiceTree : Expr := .trans (.add (.var &quot;x&quot;) (.var &quot;y&quot;))
+
+def traceA : List Observation :=
+  [.ok ((3, 2), [[-4, 2], [-2, 4], [0, 6]]),
+   .ok ((2, 3), [[-4, -2, 0], [2, 4, 6]]),
+   .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]]),
+   .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]])]
+
+def traceB : List Observation :=
+  [.error (.shapeMismatch (3, 1) (2, 3)),
+   .error (.shapeMismatch (3, 1) (2, 3)),
+   .ok ((3, 1), [[2], [1], [0]]),
+   .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]])]</code></pre>
+<h3 id="C02-WORKSHOP">C02-WORKSHOP · Look up a parcel</h3>
+<p>Once route computes on its input constructor, each branch closes by introducing an arbitrary input and reducing both sides. In the proof below, <code>&lt;;&gt;</code> applies the next tactic to every resulting goal.</p>
+<pre><code>def route (lookup : Except String Nat) : Except String Nat :=
+  match lookup with
+  | .error reason =&gt; .error reason
+  | .ok n =&gt; .ok (n + 1)
+
+theorem parcelRoute : (∀ n, route (.ok n) = .ok (n + 1)) ∧
+    (∀ msg, route (.error msg) = .error msg) := by
+  constructor &lt;;&gt; intro x &lt;;&gt; rfl</code></pre>
+</main></html>

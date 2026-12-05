@@ -46,6 +46,24 @@ class ReviewVerificationTest(unittest.TestCase):
     def verify(self, finding):
         return subprocess.run(["sh", "-c", finding["verification"]], cwd=self.root, check=False).returncode
 
+    def test_key_tracks_only_the_selected_solution_section(self):
+        # Use the working manuscript as well when running the tests before committing a merge.
+        shutil.copytree("pilot/solutions/05", self.root / "pilot/solutions/05", dirs_exist_ok=True)
+        solution = self.root / "pilot/solutions/05/ko.html"
+        original = solution.read_text()
+
+        def key():
+            return subprocess.check_output(
+                [sys.executable, "tools/review_chapter.py", "--chapter", "05", "--exercise", "C05-PROBE", "--key"],
+                cwd=self.root, text=True).strip()
+
+        baseline = key()
+        for section, changed in (("C05_PROBE", True), ("C05_TRANSFER", False)):
+            marker = "{{" + section + "}}"
+            self.assertEqual(original.count(marker), 1)
+            solution.write_text(original.replace(marker, "{{BROKEN}}"))
+            self.assertEqual(key() != baseline, changed, section)
+
     def test_copy_source_collides_with_command(self):
         broken = self.original.replace("cp -n " + self.source, "cp -n cp")
         self.book.write_text(broken)

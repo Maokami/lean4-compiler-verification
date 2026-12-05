@@ -1,4 +1,5 @@
-"""Verify the second Toy JAX chapter in a fresh working copy."""
+"""Verify the second Lean chapter in a fresh working copy."""
+from html import unescape
 from pathlib import Path
 import shutil
 import subprocess
@@ -42,9 +43,28 @@ def check_chapter02_submissions(copy):
             subprocess.run(["lake", "env", "lean", "--stdin"],
                            input=EXAMPLES, text=True, cwd=copy, check=True)
             run_chapter02_cases(copy)
+            check_parcel_attempt(copy)
+            check_submission(copy, "C02-WORKSHOP", "exercises/02/C02-WORKSHOP.lean",
+                             "unsolved goals", "route (Except.ok")
         finally:
             stored.rename(answers)
     print("Chapter 2 learner checks completed without the answers directory.")
+
+
+def check_parcel_attempt(copy):
+    starter = (copy / "exercises/02/C02-WORKSHOP.lean").read_text()
+    draft = copy / "My02Workshop.lean"
+    for lang in ("ko", "en"):
+        manuscript = (copy / f"book/02/{lang}.html").read_text()
+        workshop = manuscript.split('id="C02-WORKSHOP"', 1)[1]
+        attempt = unescape(workshop.split("<pre><code>", 1)[1].split("</code></pre>", 1)[0])
+        partial = starter.replace("  done", attempt)
+        draft.write_text(partial)
+        check_submission(copy, "C02-WORKSHOP", draft.name, "Tactic `rfl` failed",
+                         "case left", "case right")
+        draft.write_text(partial.replace("  lookup\n", "  lookup.map (· + 1)\n"))
+        check_submission(copy, "C02-WORKSHOP", draft.name, "unsolved goals", "case right",
+                         "route (Except.error msg)", hidden_text=("case left",))
 
 
 def run_chapter02_cases(copy):
@@ -119,10 +139,11 @@ def main():
         candidate = scratch / "candidate"
         subprocess.run([sys.executable, "build_book.py", "--chapter", "02", "--out", candidate],
                        cwd=copy, check=True)
-        assert {path.name for path in candidate.iterdir()} == {"chapter02-ko.html", "chapter02-en.html"}
+        assert {path.name for path in candidate.iterdir()} == {f"{kind}02-{lang}.html"
+                for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
         for page in candidate.iterdir():
             assert page.read_bytes() == (ROOT / "render" / page.name).read_bytes(), page.name
-        print("Chapter 2: both committed renders match the rebuilt pages.")
+        print("Chapter 2: all six committed pages match the rebuilt pages.")
 
 
 if __name__ == "__main__":

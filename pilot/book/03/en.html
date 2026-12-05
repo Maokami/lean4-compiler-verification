@@ -1,4 +1,5 @@
-<h1>Chapter 3 · Induction over a whole expression</h1>
+<h1>Chapter 3 · Structural induction</h1>
+<p>Chapter 2 defined a function by cases. Now use an induction hypothesis for each recursive child and rewrite the corresponding result. Chapter 4 needs the same reasoning after a rewrite changes the tree.</p>
 <p>In Chapter 2 we changed an input and compared runs of the same expression. Now we rebuild the expression recursively before running it. Choose inputs that expose a faulty rebuild, then go from checking particular environments to proving a theorem for all expressions and environments.</p>
 
 <h2>1. Choose inputs that expose the defect</h2>
@@ -24,11 +25,7 @@ lake env lean Chapter03/Start.lean</code></pre>
 <pre><code>lake build Chapter03
 cp -n exercises/03/C03-PROBE.lean MyC03Probe.lean
 python3 check_exercise.py C03-PROBE MyC03Probe.lean</code></pre>
-<p>In PowerShell, replace the copy command with <code>Copy-Item source destination</code> and use a fresh destination. Rerun the checker after editing for the exercise ID followed by <code>PASS</code>. <a href="#hint-C03-PROBE">Progressive hints</a></p>
-<details><summary>Open after attempting · Solution</summary>
-<p>With a zero 3×2 matrix for y, the rebuild returns the unchanged left transpose, while the duplicate doubles it. With a 2×2 matrix for y, only the correct rebuild returns <code>shapeMismatch (3, 2) (2, 2)</code>.</p>
-{{C03_PROBE}}
-</details>
+<p>In PowerShell, replace the copy command with <code>Copy-Item source destination</code> and use a fresh destination. Rerun the checker after editing for the exercise ID followed by <code>PASS</code>. <a href="hints03-en.html#hint-C03-PROBE">Progressive hints</a> · <a href="solutions03-en.html#C03-PROBE">Solution</a></p>
 
 <h2>2. Choose a hypothesis for each recursive call</h2>
 <p>Our goal is <code>eval ρ (rebuild e) = eval ρ e</code> for any environment <code>ρ</code> and expression <code>e</code>. Equal successes contain the same matrix, including its shape and every entry. Equal failures contain the same error and operand shapes. Each recursive call uses the same environment, so fix <code>ρ</code> and split the proof by expression constructor.</p>
@@ -50,11 +47,12 @@ python3 check_exercise.py C03-PROBE MyC03Probe.lean</code></pre>
 <pre><code>lake build Chapter01 Chapter03
 cp -n exercises/03/C03-WRAP.lean MyC03Wrap.lean
 python3 check_exercise.py C03-WRAP MyC03Wrap.lean</code></pre>
-<p><a href="#hint-C03-WRAP">Progressive hints</a></p>
-<details><summary>Open after attempting · Solution</summary>
-<p>At a variable, apply Chapter 1’s <code>transpose_twice</code> to the matrix returned by the environment. Use the child hypothesis at an existing transpose and both child hypotheses at an addition. The transformation leaves literals unchanged.</p>
-{{C03_WRAP}}
-</details>
+<p><a href="hints03-en.html#hint-C03-WRAP">Progressive hints</a> · <a href="solutions03-en.html#C03-WRAP">Solution</a></p>
 
+<h3 id="C03-WORKSHOP">C03-WORKSHOP · Mirror a mobile twice</h3>
+<p>A hanging mobile is a weight or a pair of mobiles. Keep the supplied Mobile and mirror definitions. Edit only the proof of mirrorMirror to show that mirroring twice restores every mobile. In the pair case, identify which child each hypothesis concerns.</p>
+<p>Try <code>rfl</code> on the initial goal. Lean cannot reduce <code>mirror (mirror m)</code> while the constructor of m is unknown. Which constructors must your proof cover?</p>
+<pre><code>cp -n exercises/03/C03-WORKSHOP.lean My03Workshop.lean
+python3 check_exercise.py C03-WORKSHOP My03Workshop.lean</code></pre>
+<p>On the first check, read <code>unsolved goals</code> and the target to the right of <code>⊢</code>. <a href="hints03-en.html#hint-C03-WORKSHOP">Hints</a> · <a href="solutions03-en.html#C03-WORKSHOP">Solution</a></p>
 <p>Chapter 4 removes some transpose nodes. We will check that the new tree returns the same matrix or shape error, and separately check that the intended nodes are gone.</p>
-<!-- hints -->

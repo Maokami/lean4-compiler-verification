@@ -1,4 +1,5 @@
-<h1>3장 · 식 전체에 대한 귀납</h1>
+<h1>제3장 · 구조적 귀납</h1>
+<p>2장에서는 경우를 나누어 함수를 정의했다. 이제 재귀 자식마다 귀납 가설을 받아 해당 결과를 치환하자. 4장에서는 나무 자체를 바꾼 뒤 같은 추론을 쓴다.</p>
 <p>2장에서는 입력을 바꿔 식의 실행 결과를 비교했다. 이번에는 실행 전에 식을 재귀적으로 재조립한다. 잘못된 재조립과 구별할 입력을 고른 뒤, 한 환경에서의 검산을 모든 식과 환경에 대한 증명으로 넓힌다.</p>
 
 <h2>1. 결함을 드러내는 입력 고르기</h2>
@@ -24,11 +25,7 @@ lake env lean Chapter03/Start.lean</code></pre>
 <pre><code>lake build Chapter03
 cp -n exercises/03/C03-PROBE.lean MyC03Probe.lean
 python3 check_exercise.py C03-PROBE MyC03Probe.lean</code></pre>
-<p>PowerShell에서는 복사 줄을 <code>Copy-Item 원본 사본</code>으로 바꾸고 새 대상 이름을 고른다. 고친 사본을 다시 검사해 문제 ID와 함께 <code>PASS</code>가 나오는지 확인한다. <a href="#hint-C03-PROBE">단계별 힌트</a></p>
-<details><summary>시도 뒤 열기 · 해설</summary>
-<p>y가 3×2 영행렬이면 재조립의 값은 왼쪽 전치의 값과 같고, 복제는 그 값을 두 배로 만든다. y가 2×2라면 재조립만 <code>shapeMismatch (3, 2) (2, 2)</code>를 돌려준다.</p>
-{{C03_PROBE}}
-</details>
+<p>PowerShell에서는 복사 줄을 <code>Copy-Item 원본 사본</code>으로 바꾸고 새 대상 이름을 고른다. 고친 사본을 다시 검사해 문제 ID와 함께 <code>PASS</code>가 나오는지 확인한다. <a href="hints03-ko.html#hint-C03-PROBE">단계별 힌트</a> · <a href="solutions03-ko.html#C03-PROBE">풀이</a></p>
 
 <h2>2. 재귀 호출에서 귀납 가설 고르기</h2>
 <p>목표는 임의의 환경 <code>ρ</code>와 식 <code>e</code>에 대해 <code>eval ρ (rebuild e) = eval ρ e</code>를 보이는 것이다. 성공이면 같은 행렬이므로 모양과 모든 원소가 같고, 실패이면 같은 오류와 두 피연산자 모양이 남는다. 각 재귀 호출은 같은 환경을 쓰므로 <code>ρ</code>를 고정하고 식의 생성자로 나눈다.</p>
@@ -50,11 +47,12 @@ python3 check_exercise.py C03-PROBE MyC03Probe.lean</code></pre>
 <pre><code>lake build Chapter01 Chapter03
 cp -n exercises/03/C03-WRAP.lean MyC03Wrap.lean
 python3 check_exercise.py C03-WRAP MyC03Wrap.lean</code></pre>
-<p><a href="#hint-C03-WRAP">단계별 힌트</a></p>
-<details><summary>시도 뒤 열기 · 해설</summary>
-<p>변수 경우에는 환경에서 얻은 행렬에 1장의 <code>transpose_twice</code>를 적용한다. 이미 있는 전치에서는 자식의 귀납 가설이 필요하고, 덧셈에서는 왼쪽과 오른쪽 가설을 각각 쓴다. 리터럴은 변환이 그대로 보존한다.</p>
-{{C03_WRAP}}
-</details>
+<p><a href="hints03-ko.html#hint-C03-WRAP">단계별 힌트</a> · <a href="solutions03-ko.html#C03-WRAP">풀이</a></p>
 
+<h3 id="C03-WORKSHOP">C03-WORKSHOP · 모빌 두 번 뒤집기</h3>
+<p>모빌은 추 하나이거나 두 모빌을 매단 쌍이다. 주어진 Mobile과 mirror 정의를 그대로 두고 mirrorMirror의 증명만 편집하자. 두 번 뒤집으면 모든 모빌이 복원됨을 증명하자. 쌍인 경우 두 가설이 각각 어느 자식에 관한 것인지 표시하자.</p>
+<p>첫 목표에서 <code>rfl</code>을 시도하자. m의 생성자를 모르는 상태에서는 <code>mirror (mirror m)</code>의 계산이 멈춘다. 증명에서 어떤 생성자를 다뤄야 하는가?</p>
+<pre><code>cp -n exercises/03/C03-WORKSHOP.lean My03Workshop.lean
+python3 check_exercise.py C03-WORKSHOP My03Workshop.lean</code></pre>
+<p>첫 검사에서 <code>unsolved goals</code>와 <code>⊢</code> 오른쪽의 목표를 읽자. <a href="hints03-ko.html#hint-C03-WORKSHOP">힌트</a> · <a href="solutions03-ko.html#C03-WORKSHOP">풀이</a></p>
 <p>4장에서는 일부 전치 마디를 실제로 제거한다. 이제 식 나무가 바뀌어도 같은 행렬이나 같은 모양 오류가 나오는지, 의도한 마디가 제거되는지를 따로 확인한다.</p>
-<!-- hints -->

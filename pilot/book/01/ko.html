@@ -1,4 +1,5 @@
-<h1>1장 · 행렬 계산과 명제</h1>
+<h1>제1장 · 값, 타입, 증명</h1>
+<p>숫자만 알고 시작해도 된다. 식의 타입을 읽고, 등식을 명제로 쓰고, 그 명제를 타입으로 갖는 항을 제출하자. 이어 같은 구별을 텐서의 모양에 적용한다.</p>
 <p>행 두 줄에 각각 세 원소가 있다. 전치하면 몇 행 몇 열이 되고 왼쪽 위의 원소들은 어디로 갈까? 먼저 종이에 새 모양을 그리고, 실행 결과를 등식으로 써서 Lean으로 확인하자.</p>
 <h2>1. 설치하고 첫 결과 보기</h2>
 <p>VS Code에서는 Lean 4 확장의 Setup Guide를 완료한다. 터미널만 쓴다면 수동 안내에서 버전 관리자 <code>elan</code>을 설치한다. 실습 검사에 Python 3도 필요하다. 저장소 폴더에서 실행한다. 이미 <code>pilot/</code>에 있다면 첫 줄을 건너뛴다. <a href="https://lean-lang.org/install/">공식 설치</a> · <a href="https://lean-lang.org/install/manual/">수동 설치</a></p>
@@ -6,10 +7,21 @@
 elan toolchain install leanprover/lean4:v4.36.0
 lean --version
 python3 --version
-lake build Chapter01
-lake env lean Chapter01/Start.lean</code></pre>
+lean Chapter01/First.lean</code></pre>
 <p>Lean 버전은 4.36.0이다. 실행이 여기서 실패하면 먼저 설치와 폴더를 확인한다. 뒤 과제의 미해결 목표는 연습 과정에서 볼 메시지다.</p>
 
+{{firstTerms}}
+<p>콜론 다음에는 증명할 명제를, <code>:=</code> 다음에는 그 명제의 증명 항을 쓴다. <code>rfl</code>은 양변을 계산해 같은 값이 되는 등식에 쓸 수 있다.</p>
+{{fiveProof}}
+{{inspectProof}}
+<pre><samp>5
+2 + 3 : Nat
+2 + 3 = 5 : Prop
+Chapter01.fiveProof : 2 + 3 = 5</samp></pre>
+<p>처음 두 줄은 5와 Nat을 보여 준다. 셋째 줄에서 등식 전체의 타입은 Prop이다. 마지막 줄의 항에는 바로 그 등식이 타입으로 붙는다. First.lean의 사본에서 fiveProof 정의의 5를 6으로 바꾸고 다시 실행하면 rfl로 양변이 같음을 보일 수 없다는 진단이 나온다.</p>
+<p>이제 행렬 예제를 빌드하고 실행하자.</p>
+<pre><code>lake build Chapter01
+lake env lean Chapter01/Start.lean</code></pre>
 <h2>2. 행, 열, 원소</h2>
 {{Matrix}}
 <p><code>Matrix</code>는 행 수와 열 수, 두 좌표에서 정수를 읽는 함수를 갖는 레코드다. <code>Fin n</code>은 0 이상 n 미만인 인덱스다. 첫 좌표는 행, 둘째는 열이다. 이 타입의 인덱스가 범위를 보장한다. 예를 들어 2행 3열 행렬에서 행 인덱스 2는 만들 수 없다. 모양은 원소와 따로 저장하므로 0행 3열과 0행 0열도 구별된다.</p>
@@ -36,10 +48,7 @@ shape (transpose sample) = (3, 2) : Prop</code></pre>
 <p><code>column</code>을 손으로 채운 뒤 전치의 모양과 행을 예측한다. 사본의 <code>closedResult</code>에 예측을 쓰고 <code>closedPrediction</code>을 증명한다. 첫 검사에서 <code>done</code>이 미해결 목표를 보고한다.</p>
 <pre><code>cp -n exercises/01/C01-CALC.lean MyC01Calc.lean
 python3 check_chapter01.py C01-CALC MyC01Calc.lean</code></pre>
-<p>PowerShell에서는 복사 줄을 새 파일 이름의 <code>Copy-Item 원본 사본</code>으로 바꾼다. 수정 후 다시 검사한다. <a href="#hint-C01-CALC">단계별 힌트</a></p>
-<details><summary>풀이와 검산</summary><p>원본 3×1의 세 행은 [2], [1], [0]이다. 결과는 1×3의 한 행 [2, 1, 0]이다.</p>
-{{C01_CALC}}
-</details>
+<p>PowerShell에서는 복사 줄을 새 파일 이름의 <code>Copy-Item 원본 사본</code>으로 바꾼다. 수정 후 다시 검사한다. <a href="hints01-ko.html#hint-C01-CALC">단계별 힌트</a> · <a href="solutions01-ko.html#C01-CALC">풀이</a></p>
 
 <h2>4. 임의의 행렬에서도 성립하는 관계</h2>
 <p>임의의 행렬에서도 전치의 인덱스 관계가 정의로 계산된다. 두 번 전치하면 축 길이가 제자리로 오고, 원소 좌표도 (i, j) → (j, i) → (i, j)로 돌아온다. <code>cases m</code>으로 행렬의 필드를 꺼내면 <code>rfl</code>로 확인할 수 있다.</p>
@@ -50,29 +59,24 @@ python3 check_chapter01.py C01-CALC MyC01Calc.lean</code></pre>
 <p>첫 검사에서 <code>⊢</code> 위의 문맥과 뒤의 목표를 읽는다. 임의의 행렬에서 세 번 전치가 한 번과 같음을 증명한다.</p>
 <pre><code>cp -n exercises/01/C01-GOAL.lean MyC01Goal.lean
 python3 check_chapter01.py C01-GOAL MyC01Goal.lean</code></pre>
-<p><a href="#hint-C01-GOAL">단계별 힌트</a></p>
-<details><summary>풀이와 검산</summary><p>안쪽 두 전치를 <code>transpose_twice m</code>으로 바꾼다. <code>rw</code>는 등식의 왼쪽에 맞는 항을 오른쪽으로 바꾼다.</p>
-{{C01_GOAL}}
-</details>
+<p><a href="hints01-ko.html#hint-C01-GOAL">단계별 힌트</a> · <a href="solutions01-ko.html#C01-GOAL">풀이</a></p>
 
 <h3 id="C01-PROBE">C01-PROBE · 가짜 전치를 잡는 입력 설계</h3>
 <p>두 후보를 구별하는 새 입력을 직접 만든다. 첫 입력은 원소가 있는 직사각형이고 두 결과의 모양이 달라야 한다. 둘째 입력은 정사각형이고 모양은 같은 채 적어도 한 원소가 달라야 한다. 서로 바뀌는 좌표 한 쌍을 종이에 표시하고, 각 입력에서 올바른 전치의 모양과 원소를 예측한다.</p>
 <pre><code>cp -n exercises/01/C01-PROBE.lean MyC01Probe.lean
 python3 check_chapter01.py C01-PROBE MyC01Probe.lean</code></pre>
-<p>사본의 행렬 두 개와 예상 결과를 수정한 뒤 검사기를 다시 실행한다. 검사기는 특정 행렬을 요구하지 않으며 두 후보가 정말 구별되는지와 예측값이 올바른지를 확인한다. <a href="#hint-C01-PROBE">단계별 힌트</a></p>
-<details><summary>시도 뒤 열기 · 예시 답안</summary>
-<p>1×2의 행 [−1, 0]은 2×1로 바뀐다. 2×2의 예에서는 위치 (0, 1)과 (1, 0)에 서로 다른 수를 놓았으므로 모양이 그대로여도 두 값의 자리가 바뀐다.</p>
-{{C01_PROBE}}
-</details>
+<p>사본의 행렬 두 개와 예상 결과를 수정한 뒤 검사기를 다시 실행한다. 검사기는 특정 행렬을 요구하지 않으며 두 후보가 정말 구별되는지와 예측값이 올바른지를 확인한다. <a href="hints01-ko.html#hint-C01-PROBE">단계별 힌트</a> · <a href="solutions01-ko.html#C01-PROBE">풀이</a></p>
 
 <h3 id="C01-TRANSFER">C01-TRANSFER · 네 번 전치하기</h3>
 <p>안쪽을 한 번 재작성한 뒤 남을 목표를 적고, 임의의 행렬에서 전치 네 개가 원본을 돌려줌을 증명한다.</p>
 <pre><code>cp -n exercises/01/C01-TRANSFER.lean MyC01Transfer.lean
 python3 check_chapter01.py C01-TRANSFER MyC01Transfer.lean</code></pre>
-<p><a href="#hint-C01-TRANSFER">단계별 힌트</a></p>
-<details><summary>풀이와 검산</summary><p>안쪽 쌍을 지우면 전치 두 개가 남는다. 같은 보조정리로 그 쌍을 지운다.</p>
-{{C01_TRANSFER}}
-</details>
+<p><a href="hints01-ko.html#hint-C01-TRANSFER">단계별 힌트</a> · <a href="solutions01-ko.html#C01-TRANSFER">풀이</a></p>
 
+<h3 id="C01-WORKSHOP">C01-WORKSHOP · 자정을 넘는 시계</h3>
+<p>24시간 시계에서 23시의 두 시간 뒤는 1시다. 사본에서 이 예측의 증명을 완성하자. 제출한 항의 타입은 무엇인가?</p>
+<p><code>done</code>에서 멈춘 목표는 <code>advance 23 2 = 1</code>이다. 증명을 편집하기 전에 왼쪽 값을 손으로 계산하자.</p>
+<pre><code>cp -n exercises/01/C01-WORKSHOP.lean My01Workshop.lean
+python3 check_exercise.py C01-WORKSHOP My01Workshop.lean</code></pre>
+<p>첫 검사에서 <code>unsolved goals</code>와 <code>⊢</code> 오른쪽의 목표를 읽자. <a href="hints01-ko.html#hint-C01-WORKSHOP">힌트</a> · <a href="solutions01-ko.html#C01-WORKSHOP">풀이</a></p>
 <p>다음 장에서는 값이 같은 두 계산을 식 나무로 표현한다. 변수를 환경에서 조회하므로 평가 전에 입력 행렬을 몰라도 식을 저장할 수 있다.</p>
-<!-- hints -->

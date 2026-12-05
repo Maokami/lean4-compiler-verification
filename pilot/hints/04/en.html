@@ -3,3 +3,6 @@
 <details><summary>1. Build the result of folding a literal</summary><p>Once you extract m from the child, which constructor should hold the computed matrix?</p></details>
 <details><summary>2. Check the two cases separately</summary><p>For the literal example, check the axes and entries after transposition. Send a double transpose of a variable through the existing rule.</p></details>
 <details><summary>3. Reuse the traversal proof</summary><p>Write the local equality that walk_value requires and split it by the child constructor.</p></details>
+<h3 id="hint-C04-WORKSHOP">C04-WORKSHOP</h3>
+<details><summary>1. Hint</summary><p>Identity preserves the price. Does it remove a constructor?</p></details>
+<details><summary>2. Hint</summary><p>Split on the outer tag, then on the fee. No recursion into the child is required.</p></details>

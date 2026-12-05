@@ -1,14 +1,15 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chapter 2 · Tensor expressions and environments</title>
+<title>Chapter 2 · Constructors, functions and errors</title>
 <style>
 body { max-width: 47rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7;
 font-family: system-ui,sans-serif; color: #17293c }
 pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
 details { border-left: .2rem solid #598280; padding-left: 1rem }
 summary { cursor: pointer } h2 { margin-top: 2.2rem }
-</style><main><h1>Chapter 2 · Tensor expressions and environments</h1>
+</style><main><h1>Chapter 2 · Constructors, functions and errors</h1>
+<p>Use Chapter 1’s records and values to build expression trees. Trace pattern matching one constructor at a time and follow an Except result through a parent node. Chapter 3 turns these cases into proof obligations.</p>
 <p>Build a program that transposes input x and adds a fixed matrix. We can store the program as a tree before knowing the value of x. By the end of this chapter, you will be able to mark which subexpressions change when a single input changes, and identify the two operand shapes when addition fails.</p>
 
 <h2>1. Distinguish values, expressions, and inputs</h2>
@@ -89,55 +90,24 @@ lake env lean Chapter02/Start.lean</code></pre>
 <pre><code>lake build Chapter02
 cp -n exercises/02/C02-PROBE.lean MyC02Probe.lean
 python3 check_exercise.py C02-PROBE MyC02Probe.lean</code></pre>
-<p>In PowerShell, replace each copy command with <code>Copy-Item source destination</code> and choose a fresh destination name. Read the first failure, edit the copy, and rerun the check for the exercise ID followed by <code>PASS</code>. <a href="#hint-C02-PROBE">Progressive hints</a></p>
-<details><summary>Open after attempting · Solution and check</summary>
-<p>Replacing x with 4×3 slips past a check of column counts alone. Replacing it with 2×1 slips past a check of rows alone. Each error records the actual left shape and the unchanged right shape of 2×3.</p>
-<pre><code>import Chapter02.Core
-
-open Chapter01 (Matrix)
-open Chapter02 (Observation)
-
-def rowMismatch : Matrix := ⟨4, 3, fun _ _ =&gt; 1⟩
-def colMismatch : Matrix := ⟨2, 1, fun _ _ =&gt; 1⟩
-
-def rowPrediction : Observation := .error (.shapeMismatch (4, 3) (2, 3))
-def colPrediction : Observation := .error (.shapeMismatch (2, 1) (2, 3))</code></pre>
-</details>
+<p>In PowerShell, replace each copy command with <code>Copy-Item source destination</code> and choose a fresh destination name. Read the first failure, edit the copy, and rerun the check for the exercise ID followed by <code>PASS</code>. <a href="hints02-en.html#hint-C02-PROBE">Progressive hints</a> · <a href="solutions02-en.html#C02-PROBE">Solution</a></p>
 
 <h3 id="C02-TRACE">C02-TRACE · What does a transpose return when its child addition fails?</h3>
 <p>Build <code>transpose (x + y)</code> in <code>practiceTree</code>. For A, use <code>inputs sample sample</code>. For B, use <code>inputs column sample</code>. Record the root, addition, x, and y observations, in that order, in <code>traceA</code> and <code>traceB</code>. Each observation is <code>.ok ((rows, cols), entriesByRow)</code> or <code>.error (.shapeMismatch leftShape rightShape)</code>.</p>
 <pre><code>lake build Chapter02
 cp -n exercises/02/C02-TRACE.lean MyC02Trace.lean
 python3 check_exercise.py C02-TRACE MyC02Trace.lean</code></pre>
-<p><a href="#hint-C02-TRACE">Progressive hints</a></p>
-<details><summary>Open after attempting · Solution and check</summary>
-<p>In A, addition doubles each entry, then the outer node transposes the result. In B, the inner addition cannot add a 3×1 matrix to a 2×3 matrix. The outer transpose returns the same error. Evaluating y on its own gives the same value in both environments.</p>
-<pre><code>import Chapter02.Core
+<p><a href="hints02-en.html#hint-C02-TRACE">Progressive hints</a> · <a href="solutions02-en.html#C02-TRACE">Solution</a></p>
 
-open Chapter02
-
-def practiceTree : Expr := .trans (.add (.var &quot;x&quot;) (.var &quot;y&quot;))
-
-def traceA : List Observation :=
-  [.ok ((3, 2), [[-4, 2], [-2, 4], [0, 6]]),
-   .ok ((2, 3), [[-4, -2, 0], [2, 4, 6]]),
-   .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]]),
-   .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]])]
-
-def traceB : List Observation :=
-  [.error (.shapeMismatch (3, 1) (2, 3)),
-   .error (.shapeMismatch (3, 1) (2, 3)),
-   .ok ((3, 1), [[2], [1], [0]]),
-   .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]])]</code></pre>
-</details>
-
+<h3 id="C02-WORKSHOP">C02-WORKSHOP · Look up a parcel</h3>
+<p>A parcel lookup returns an Except value. Implement the two branches of route: pass a failed lookup through unchanged and add one stop to a successful count. Prove both contracts for arbitrary payloads.</p>
+<p>Read <code>∀</code> as “for every” and <code>∧</code> as “and”. Replace <code>done</code> with the three lines below. The tactic <code>constructor</code> splits the goal in two. The bullet <code>·</code> focuses on the left goal, where <code>intro x</code> names an arbitrary input.</p>
+<pre><code>  constructor
+  · intro x
+    rfl</code></pre>
+<p>With the starter function, <code>rfl</code> fails on <code>route (Except.ok x) = Except.ok (x + 1)</code>. Repair the function and run the same three lines again. The left goal closes. On the right you will see <code>⊢ ∀ (msg : String), route (Except.error msg) = Except.error msg</code>. Finish this proof yourself.</p>
+<pre><code>cp -n exercises/02/C02-WORKSHOP.lean My02Workshop.lean
+python3 check_exercise.py C02-WORKSHOP My02Workshop.lean</code></pre>
+<p>On the first check, read <code>unsolved goals</code> and the target to the right of <code>⊢</code>. <a href="hints02-en.html#hint-C02-WORKSHOP">Hints</a> · <a href="solutions02-en.html#C02-WORKSHOP">Solution</a></p>
 <p>The next chapter recursively rebuilds a transpose with one child and an addition with two. We will move from checking a single environment to proving that the transformation preserves matrices and errors for every expression and environment.</p>
-<h2>Progressive hints</h2>
-<h3 id="hint-C02-PROBE">C02-PROBE</h3>
-<details><summary>1. Write the fixed shape first</summary><p>Write both axis lengths of the right-hand <code>sample</code>, and change just one position in each attempt.</p></details>
-<details><summary>2. Read the arguments of the error</summary><p>When <code>addMatrices</code> fails, check which operand’s shape is supplied first.</p></details>
-<h3 id="hint-C02-TRACE">C02-TRACE</h3>
-<details><summary>1. Distinguish the two parent nodes</summary><p>A transpose has one child and an addition has two. Which one is the root of this tree?</p></details>
-<details><summary>2. Compute from the leaves and record from the root</summary><p>Find the values of x and y first. At the addition, compare shapes before adding, and check whether a value or an error reaches the transpose. List the results from the root down.</p></details>
-
 </main></html>
