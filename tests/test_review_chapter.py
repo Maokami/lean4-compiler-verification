@@ -3,7 +3,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from tools.review_chapter import chapter_sources, review
+from tools.review_chapter import chapter_sources, main, review
 
 
 def completion(findings, reason="stop"):
@@ -36,6 +36,21 @@ class ChapterReviewTest(unittest.TestCase):
                     path, number, quote = lines[index - 1]
                     self.assertEqual(review(lines)[0]["evidence"],
                                      {"path": path, "line": number, "quote": quote})
+
+    def test_report_records_key_and_revision(self):
+        with (patch("sys.argv", ["review", "--chapter", "06", "--key"]),
+              patch("sys.stdout", new_callable=io.StringIO) as output):
+            main()
+            key = output.getvalue().strip()
+        with (patch("sys.argv", ["review", "--chapter", "06"]),
+              patch("tools.review_chapter.review", return_value=[]),
+              patch("sys.stdout", new_callable=io.StringIO) as output):
+            main()
+            report = json.loads(output.getvalue())
+        self.assertEqual(report["key"], key)
+        self.assertEqual(report["chapter"], "06")
+        self.assertRegex(report["sha"], r"^[a-f0-9]{40}$")
+        self.assertEqual(report["findings"], [])
 
     def test_empty_and_truncated(self):
         with patch("tools.review_chapter.urlopen", return_value=completion([])):

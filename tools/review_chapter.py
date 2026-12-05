@@ -47,7 +47,7 @@ def review(lines):
                    "name": "chapter_review", "schema": schema}}}
     request = Request("http://127.0.0.1:18085/v1/chat/completions",
                       data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-    with urlopen(request, timeout=1500) as response:
+    with urlopen(request, timeout=3600) as response:
         choice = json.load(response)["choices"][0]
     if choice["finish_reason"] != "stop":
         raise ValueError("incomplete inference")
