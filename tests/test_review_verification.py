@@ -10,8 +10,10 @@ from tempfile import TemporaryDirectory
 
 STUB = """
 import io, json, urllib.request
+from pathlib import Path
 def complete(request, **kwargs):
     source = json.loads(request.data)["messages"][1]["content"]
+    Path("model-input.txt").write_text(source)
     options = json.loads(source)["options"] if source.startswith("{") else []
     findings = [dict(options[0]["edit"], verification="Check the cited source.")] if options else []
     message = {"content": json.dumps({"findings": findings})}
@@ -45,6 +47,80 @@ class ReviewVerificationTest(unittest.TestCase):
 
     def verify(self, finding):
         return subprocess.run(["sh", "-c", finding["verification"]], cwd=self.root, check=False).returncode
+
+    def test_solution_tactic_citations_follow_the_paragraph(self):
+        en = self.root / "pilot/solutions/02/en.html"
+        ko = self.root / "pilot/solutions/02/ko.html"
+        original, witness = en.read_text(), ko.read_text()
+        token = "&lt;;&gt;"
+        for before_code, after_open, ko_break in (("", "", ""), ("\n", "", ""),
+                                                  ("", "\n", "\n"), ("\n", "\n", "\n")):
+            with self.subTest(before_code=before_code, after_open=after_open, ko_break=ko_break):
+                en_text = original.replace("<code>" + token,
+                                           before_code + "<code>" + after_open + "TYPO_TACTIC")
+                ko_text = witness.replace("<code>", ko_break + "<code>")
+                en.write_text(en_text)
+                ko.write_text(ko_text)
+                report = self.run_cli("C02-WORKSHOP")
+                source = (self.root / "model-input.txt").read_text()
+                self.assertIn("TYPO_TACTIC", source)
+                self.assertIn(token, source)
+                option = json.loads(source)["options"][0]
+                context = option["target"].get("context", option["target"]["text"])
+                self.assertIn("Once route computes", context)
+                self.assertIn("every resulting goal", context)
+                finding, = report["findings"]
+                self.assertEqual((finding["before"], finding["proposal"]), ("TYPO_TACTIC", token))
+                for key, path, text, literal in (("evidence", en, en_text, "TYPO_TACTIC"),
+                                                 ("corroboration", ko, ko_text, token)):
+                    number, quote = next((i, line) for i, line in enumerate(text.splitlines(), 1) if literal in line)
+                    self.assertEqual(finding[key], {"path": str(path.relative_to(self.root)),
+                                                     "line": number, "quote": quote})
+                self.assertEqual(self.verify(finding), 1)
+                en.write_text(en_text.replace("TYPO_TACTIC", token))
+                self.assertEqual(self.verify(finding), 0)
+                ko.write_text(ko_text.replace(token, "CHANGED"))
+                self.assertEqual(self.verify(finding), 1)
+
+    def test_edit_changes_code_at_its_cited_position(self):
+        en = self.root / "pilot/solutions/02/en.html"
+        ko = self.root / "pilot/solutions/02/ko.html"
+        manuscript = en.read_text().replace(
+            "<p>Once route", "<p>TYPO_TACTIC is a placeholder.</p><p>Once route").replace(
+            "<code>&lt;;&gt;</code>", "<code>TYPO_TACTIC</code>")
+        en.write_text(manuscript)
+        ko.write_text(ko.read_text().replace("<p>route가", "<p>편집 표시.</p>\n<p>route가"))
+        finding, = self.run_cli("C02-WORKSHOP")["findings"]
+        en.write_text(manuscript.replace("TYPO_TACTIC", "&lt;;&gt;", 1))
+        self.assertEqual(self.verify(finding), 1)
+        en.write_text(manuscript.replace("<code>TYPO_TACTIC", "<code>&lt;;&gt;"))
+        self.assertEqual(self.verify(finding), 0)
+
+    def test_multiline_code_uses_the_verbatim_range(self):
+        en = self.root / "pilot/solutions/02/en.html"
+        ko = self.root / "pilot/solutions/02/ko.html"
+        wrong, right = "bad  tactic\n  \nargument", "good\n  tactic"
+        source = en.read_text().replace("&lt;;&gt;", wrong)
+        witness = ko.read_text().replace("&lt;;&gt;", right)
+        en.write_text(source)
+        ko.write_text(witness)
+        finding, = self.run_cli("C02-WORKSHOP")["findings"]
+        self.assertEqual((finding["before"], finding["proposal"]), (wrong, right))
+        for field, text in (("evidence", source), ("corroboration", witness)):
+            citation = finding[field]
+            self.assertEqual(citation["quote"], "\n".join(text.splitlines()[citation["line"] - 1:citation["end_line"]]))
+        self.assertEqual(self.verify(finding), 1)
+        en.write_text(source.replace(wrong, right))
+        self.assertEqual(self.verify(finding), 0)
+        ko.write_text(witness.replace(right, "good\n  different"))
+        self.assertEqual(self.verify(finding), 1)
+
+    def test_interface_includes_the_continuation_of_a_clean_solution(self):
+        en = self.root / "pilot/solutions/02/en.html"
+        en.write_text(en.read_text().replace(" <code>&lt;;&gt;", "\n<code>&lt;;&gt;"))
+        self.assertEqual(self.run_cli("C02-WORKSHOP")["status"], "no_findings")
+        source = (self.root / "model-input.txt").read_text()
+        self.assertIn("applies the next tactic", source)
 
     def test_key_tracks_only_the_selected_solution_section(self):
         # Use the working manuscript as well when running the tests before committing a merge.

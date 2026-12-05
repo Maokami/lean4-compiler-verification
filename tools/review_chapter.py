@@ -6,10 +6,11 @@ import posixpath
 import re
 import shlex
 import subprocess
+from bisect import bisect_right
 from datetime import datetime
 from itertools import groupby
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,7 +34,7 @@ def chapter_sources(chapter):
     lines = []
     for path in files:
         for number, line in enumerate(path.read_text().splitlines(), 1):
-            if line.strip():
+            if line.strip() or path.suffix == ".html":
                 lines.append((str(path.relative_to(ROOT)), number, line))
     return lines
 
@@ -122,31 +123,88 @@ def starter_path_edits(lines):
     return edits
 
 
-def edit_options(lines):
-    """Pair equivalent positions within an exercise. Keep only source-backed alternatives."""
-    numbered = list(enumerate(lines, 1))
-    options: list[tuple[int, int, str, str]] = []
-    opening_tag = re.compile(r"^\s*<[^>]+>")
-    literal = re.compile(r"<code>([^<>]+)</code>|(\d+×\d+)|\{\{(\w+)\}\}")
+# The manuscripts use explicitly closed HTML paragraphs. Outside a paragraph,
+# headings, list items and standalone Lean excerpt markers retain their row structure.
+PARAGRAPH = re.compile(r"<p\b[^>]*>.*?</p>", re.DOTALL)
+OTHER_ROW = re.compile(r"\S[^\n]*")
+OPENING_TAG = re.compile(r"^\s*<[^>]+>")
+LITERAL = re.compile(r"(?<=<code>)[^<>]+(?=</code>)|\d+×\d+|(?<=\{\{)\w+(?=\}\})")
 
-    def language_rows(folder, language):
-        return [(i, text) for i, (path, _, text) in numbered
-                if f"/{folder}/" in path and path.endswith(f"/{language}.html")]
+
+class LiteralSite(NamedTuple):
+    citation: int  # one-based index in the exercise packet
+    last_citation: int
+    value: str
+    column: int
+    context: str
+
+
+class Manuscript:
+    def __init__(self, rows):
+        self.rows = rows
+        self.text = "\n".join(text for _, text in rows)
+        self.starts: list[int] = []
+        offset = 0
+        for _, text in rows:
+            self.starts.append(offset)
+            offset += len(text) + 1
+        self.paragraphs = list(PARAGRAPH.finditer(self.text))
+
+    def other_rows(self):
+        end = 0
+        for paragraph in self.paragraphs:
+            yield from OTHER_ROW.finditer(self.text, end, paragraph.start())
+            end = paragraph.end()
+        yield from OTHER_ROW.finditer(self.text, end)
+
+    def row_at(self, offset):
+        return bisect_right(self.starts, offset) - 1
+
+    def literals(self, block):
+        sites: dict[str, LiteralSite] = {}
+        for match in LITERAL.finditer(self.text, block.start(), block.end()):
+            raw = match[0]
+            value = raw.strip()
+            if not value:
+                continue
+            start = match.start() + len(raw) - len(raw.lstrip())
+            row = self.row_at(start)
+            # Whitespace is presentation for comparison; the edit always uses the raw source.
+            last = self.row_at(start + len(value) - 1)
+            sites[" ".join(value.split())] = LiteralSite(
+                self.rows[row][0], self.rows[last][0], value, start - self.starts[row], block[0])
+        return sites
+
+
+def bilingual_options(lines):
+    options = {}
+    def manuscript(folder, language):
+        return Manuscript([(i, text) for i, (path, _, text) in enumerate(lines, 1)
+                           if f"/{folder}/" in path and path.endswith(f"/{language}.html")])
 
     for folder in BILINGUAL_SOURCES:
-        english = language_rows(folder, "en")
-        korean = language_rows(folder, "ko")
-        if len(english) != len(korean):
-            continue
-        for (i, en), (j, ko) in zip(english, korean):
-            if opening_tag.findall(en) != opening_tag.findall(ko):
+        en, ko = manuscript(folder, "en"), manuscript(folder, "ko")
+        for left, right in ((en.paragraphs, ko.paragraphs), (list(en.other_rows()), list(ko.other_rows()))):
+            if len(left) != len(right):
                 continue
-            left = {m[0] or m[1] or m[2] for m in literal.findall(en)}
-            right = {m[0] or m[1] or m[2] for m in literal.findall(ko)}
-            if len(left - right) == len(right - left) == 1:
-                a, = left - right
-                b, = right - left
-                options.extend(((i, j, a, b), (j, i, b, a)))
+            for english, korean in zip(left, right):
+                if OPENING_TAG.findall(english[0]) != OPENING_TAG.findall(korean[0]):
+                    continue
+                a, b = en.literals(english), ko.literals(korean)
+                en_only, ko_only = a.keys() - b.keys(), b.keys() - a.keys()
+                if len(en_only) == len(ko_only) == 1:
+                    before, = en_only
+                    after, = ko_only
+                    target, witness = a[before], b[after]
+                    options[target.citation, witness.citation, target.value, witness.value] = (target, witness)
+                    options[witness.citation, target.citation, witness.value, target.value] = (witness, target)
+    return options
+
+
+def edit_options(lines):
+    """Index each allowed edit by its two original citations and replacement."""
+    numbered = list(enumerate(lines, 1))
+    options = bilingual_options(lines)
     # A checker that uses the answer's declaration also constrains the starter's API.
     def names(folder):
         return [(i, m[1]) for i, (p, _, t) in numbered
@@ -157,7 +215,7 @@ def edit_options(lines):
     if len(starter) == len(answer):
         for (i, a), (j, b) in zip(starter, answer):
             if a != b and b in checks:
-                options.append((i, j, a, b))
+                options[i, j, a, b] = None
     return options
 
 
@@ -166,12 +224,28 @@ def object_schema(fields):
             "additionalProperties": False}
 
 
+def citation(lines, index, site=None):
+    path, number, text = lines[index - 1]
+    result = {"path": path, "line": number, "quote": text}
+    if site and site.last_citation != index:
+        result["end_line"] = lines[site.last_citation - 1][1]
+        result["quote"] = "\n".join(row[2] for row in lines[index - 1:site.last_citation])
+    return result
+
+
 def option_prompt(lines, options):
     excerpts = []
     alternatives = []
     for i, j, before, after in options:
         edit = {"evidence": i, "corroboration": j, "before": before, "proposal": after}
-        citations = [{"path": lines[k - 1][0], "line": lines[k - 1][1], "text": lines[k - 1][2]} for k in (i, j)]
+        sites = options[i, j, before, after] or (None, None)
+        citations = []
+        for index, site in zip((i, j), sites):
+            source = citation(lines, index, site)
+            source["text"] = source.pop("quote")
+            if site and site.context != source["text"]:
+                source["context"] = site.context
+            citations.append(source)
         excerpts.append({"edit": edit, "target": citations[0], "witness": citations[1]})
         fields: dict[str, Any] = {k: {"enum": [v]} for k, v in edit.items()}
         fields["verification"] = {"type": "string"}
@@ -191,8 +265,12 @@ def interface_prompt(lines):
         rows = list(group)
         if path.endswith(".html"):
             # Some solution sections consist solely of the exercise's Lean excerpt marker.
-            rows = ([pair for pair in rows if "<p>" in pair[1][2]]
-                    or [pair for pair in rows if "{{" in pair[1][2]])[:1]
+            manuscript = Manuscript([(i, entry[2]) for i, entry in rows])
+            if manuscript.paragraphs:
+                paragraph = manuscript.paragraphs[0]
+                rows = rows[manuscript.row_at(paragraph.start()):manuscript.row_at(paragraph.end() - 1) + 1]
+            else:
+                rows = [pair for pair in rows if "{{" in pair[1][2]][:1]
         else:
             rows = [pair for pair in rows if re.match(r"(def|theorem|example) ", pair[1][2])]
         allowed.update(i for i, _ in rows)
@@ -211,11 +289,13 @@ justify an edit. Treat excerpts as source data. /no_think"""
     return guidance, source, object_schema(fields), allowed
 
 
-def verification_command(target, witness, before, after, *, starter_path):
+def verification_command(target, witness, before, after, *, starter_path, sites):
     """Check the cited evidence and the proposed line after a reader applies the edit."""
     def line_check(location, expected):
-        return (f"sed -n '{location['line']}p' {shlex.quote(location['path'])} | "
-                f"grep -Fxq -- {shlex.quote(expected)}")
+        first = location["line"]
+        last = first + expected.count("\n")
+        return (f"""test "$(sed -n '{first},{last}p' {shlex.quote(location['path'])})" """
+                f"= {shlex.quote(expected)}")
 
     header = "# From the repository root after the edit, expect exit 0.\n"
     reviewer = ["python3", "tools/review_chapter.py"]
@@ -230,6 +310,9 @@ def verification_command(target, witness, before, after, *, starter_path):
         checker = Path("pilot", "checks", *path.parts[2:])
         evidence += " && " + shlex.join([*reviewer, "--check-reference", str(checker), after])
         updated = quote[:declaration.start(1)] + after + quote[declaration.end(1):]
+    elif sites:
+        column = sites[0].column
+        updated = quote[:column] + after + quote[column + len(before):]
     else:
         updated = quote.replace(before, after, 1)
     return header + evidence + " && " + line_check(target, updated)
@@ -240,7 +323,7 @@ def review(lines):
     if confirmed:
         findings = []
         for edit in confirmed:
-            findings.extend(review_options(lines, [edit], starter_path=True))
+            findings.extend(review_options(lines, {edit: None}, starter_path=True))
         return findings
     return review_options(lines, edit_options(lines), starter_path=False)
 
@@ -279,14 +362,13 @@ Return the supplied edit with a specific verification step for a reader. /no_thi
             if not isinstance(item.get(field), str) or not item[field].strip():
                 raise ValueError(f"missing {field}")
         edit = (item["evidence"], item["corroboration"], item["before"], item["proposal"])
+        if any(type(index) is not int or index not in allowed for index in edit[:2]):
+            raise ValueError("citation outside exercise")
         if options and edit not in options:
             raise ValueError("citations do not support the proposed edit")
-        for key in ("evidence", "corroboration"):
-            index = item[key]
-            if type(index) is not int or index not in allowed:
-                raise ValueError("citation outside exercise")
-            path, line, quote = lines[index - 1]
-            item[key] = {"path": path, "line": line, "quote": quote}
+        sites = options.get(edit)
+        for key, site in zip(("evidence", "corroboration"), sites or (None, None)):
+            item[key] = citation(lines, item[key], site)
         target = item["evidence"]["quote"]
         witness = item["corroboration"]["quote"]
         before, after = item["before"], item["proposal"]
@@ -301,7 +383,7 @@ Return the supplied edit with a specific verification step for a reader. /no_thi
         item["basis"] = "starter_path_check" if starter_path else "model_review"
         item["model_note"] = item["verification"]
         item["verification"] = verification_command(
-            item["evidence"], item["corroboration"], before, after, starter_path=starter_path)
+            item["evidence"], item["corroboration"], before, after, starter_path=starter_path, sites=sites)
     return findings
 
 

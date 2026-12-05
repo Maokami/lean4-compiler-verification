@@ -92,8 +92,32 @@ class ChapterReviewTest(unittest.TestCase):
                 self.assertTrue("<p>" in cited[0] or exercise.replace("-", "_") in cited[0])
         en = ("pilot/solutions/01/en.html", 2, "{{C01_MISSING}}")
         ko = ("pilot/solutions/01/ko.html", 2, "{{C01_WORKSHOP}}")
-        self.assertEqual(edit_options([en, ko]), [
+        self.assertEqual(list(edit_options([en, ko])), [
             (1, 2, "C01_MISSING", "C01_WORKSHOP"), (2, 1, "C01_WORKSHOP", "C01_MISSING")])
+
+    def test_tactic_comparison_at_each_paragraph_word_break(self):
+        def layouts(lang, name):
+            path = Path(f"pilot/solutions/02/{lang}.html")
+            paragraph = next(line for line in path.read_text().splitlines() if "&lt;;&gt;" in line)
+            paragraph = paragraph.replace("&lt;;&gt;", name)
+            for offset in [0, *(m.start() + 1 for m in re.finditer(" ", paragraph))]:
+                pieces = [s for s in (paragraph[:offset], paragraph[offset:]) if s]
+                yield [(str(path), i, s) for i, s in enumerate(pieces, 8)]
+
+        for en in layouts("en", "TYPO_TACTIC"):
+            for ko in layouts("ko", "&lt;;&gt;"):
+                rows = en + ko
+                i = next(i for i, (_, _, line) in enumerate(rows, 1) if "TYPO_TACTIC" in line)
+                j = next(i for i, (_, _, line) in enumerate(rows, 1) if "&lt;;&gt;" in line)
+                self.assertEqual(set(edit_options(rows)), {(i, j, "TYPO_TACTIC", "&lt;;&gt;"),
+                                                          (j, i, "&lt;;&gt;", "TYPO_TACTIC")})
+
+    def test_reflowed_and_blank_inline_code_agree(self):
+        en = "pilot/book/01/en.html"
+        ko = "pilot/book/01/ko.html"
+        lines = [(en, 1, "<p><code>run"), (en, 2, " state</code><code> </code></p>"),
+                 (ko, 1, "<p><code>run state</code></p>")]
+        self.assertEqual(list(edit_options(lines)), [])
 
     def test_original_run_time_selects_same_key(self):
         start = date(2026, 12, 7)
@@ -284,22 +308,22 @@ class ChapterReviewTest(unittest.TestCase):
         starter = ("pilot/exercises/03/C03-WRAP.lean", 1, "theorem wraap : P := by")
         answer = ("pilot/answers/03/C03-WRAP.lean", 1, "theorem wrap : P := by")
         check = ("pilot/checks/03/C03-WRAP.lean", 1, "example : P := wrap")
-        self.assertEqual(edit_options([starter, answer, check]), [(1, 2, "wraap", "wrap")])
-        self.assertEqual(edit_options([starter, answer]), [])
+        self.assertEqual(list(edit_options([starter, answer, check])), [(1, 2, "wraap", "wrap")])
+        self.assertEqual(list(edit_options([starter, answer])), [])
         for checker_text, supported in (
                 ("-- wrap\n/- /- wrap -/\n#print axioms wrap\n-/", False),
                 ('#check "wrap"\n#check r##"wrap"##', False),
                 ("/- wrap -/\nexample : P := wrap -- real dependency", True)):
             with self.subTest(checker=checker_text):
                 checker_lines = [(check[0], n, line) for n, line in enumerate(checker_text.splitlines(), 1)]
-                self.assertEqual(edit_options([starter, answer, *checker_lines]),
+                self.assertEqual(list(edit_options([starter, answer, *checker_lines])),
                                  [(1, 2, "wraap", "wrap")] if supported else [])
         en = ("pilot/book/01/en.html", 1, "<p>Result: 2×3</p>")
         ko = ("pilot/book/01/ko.html", 1, "<p>결과: 3×2</p>")
-        self.assertEqual(edit_options([en, ko]), [(1, 2, "2×3", "3×2"), (2, 1, "3×2", "2×3")])
-        self.assertEqual(edit_options([en, ko, (ko[0], 2, "<p>추가 문단</p>")]), [])
-        self.assertEqual(edit_options([en, (ko[0], 1, "<li>결과: 3×2</li>")]), [])
-        self.assertEqual(edit_options([starter, answer, answer, check]), [])
+        self.assertEqual(list(edit_options([en, ko])), [(1, 2, "2×3", "3×2"), (2, 1, "3×2", "2×3")])
+        self.assertEqual(list(edit_options([en, ko, (ko[0], 2, "<p>추가 문단</p>")])), [])
+        self.assertEqual(list(edit_options([en, (ko[0], 1, "<li>결과: 3×2</li>")])), [])
+        self.assertEqual(list(edit_options([starter, answer, answer, check])), [])
         item = {"evidence": 2, "corroboration": 1, "before": "3×2", "proposal": "2×3",
                 "verification": "Compare the result with the evaluated shape."}
         with patch("tools.review_chapter.urlopen", return_value=completion([item])):
