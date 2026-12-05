@@ -12,5 +12,10 @@ jobs:
           persist-credentials: false
       - run: python3 .github/check_template_drift.py --strict
       - run: python3 -m unittest discover -s tests
+      - run: node --test tests/test_pilot_feedback.mjs
+      - name: Test portable feedback in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pilot-browser" --no-save --no-audit --no-fund --ignore-scripts playwright@1.65.2
+          NODE_PATH="$RUNNER_TEMP/pilot-browser/node_modules" node --test tests/test_pilot_feedback_browser.cjs
       - run: sudo apt-get update && sudo apt-get install -y elan
       - run: sh pilot/verify.sh

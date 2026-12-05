@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 from check_exercise import exercise_ids
+from feedback import FEEDBACK_STYLE, feedback_panel
 
 ROOT = Path(__file__).resolve().parent
 DECL = re.compile(r"^(?:inductive|structure|abbrev|def|theorem) (\w+)\b", re.M)
@@ -83,7 +84,7 @@ def audit(chapter, theorems):
             raise ValueError(f"unapproved or missing axiom report for {name}")
 
 
-def write_page(path, lang, title, body):
+def write_page(path, lang, title, body, *, styles=""):
     page = f"""<!doctype html>
 <html lang="{lang}"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -94,7 +95,7 @@ font-family: system-ui,sans-serif; color: #17293c }}
 pre {{ padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }}
 details {{ border-left: .2rem solid #598280; padding-left: 1rem }}
 summary {{ cursor: pointer }} h2 {{ margin-top: 2.2rem }}
-</style><main>{body}</main></html>
+{styles}</style><main>{body}</main></html>
 """
     path.write_text(page)
 
@@ -135,7 +136,9 @@ def render_chapter(stage, chapter, manuscripts, ids):
             for page, anchor in ((hint_page, f"hint-{exercise}"), (solution_page, exercise)):
                 if f'href="{page}#{anchor}"' not in body or f' id="{anchor}"' not in destinations[page]:
                     raise ValueError(f"broken internal link in chapter {chapter} ({lang}): {anchor}")
-        write_page(stage / chapter_page, lang, title, body)
+        feedback_link, feedback = feedback_panel(chapter_page, lang)
+        body = body.replace("</h1>", "</h1>\n" + feedback_link, 1)
+        write_page(stage / chapter_page, lang, title, body + feedback, styles=FEEDBACK_STYLE)
         back = f'<nav><a href="{chapter_page}">{title}</a></nav>'
         for filename, label in ((hint_page, "힌트" if lang == "ko" else "Hints"),
                                 (solution_page, "풀이" if lang == "ko" else "Solutions")):
