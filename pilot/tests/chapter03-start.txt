@@ -1,0 +1,6 @@
+(Chapter02.Observation.ok ((3, 2), [[-4, 2], [-2, 4], [0, 6]]),
+ Chapter02.Observation.ok ((3, 2), [[-4, 2], [-2, 4], [0, 6]]))
+(Chapter02.Observation.ok ((3, 2), [[-1, 2], [0, 3], [1, 4]]),
+ Chapter02.Observation.ok ((3, 2), [[-4, 2], [-2, 4], [0, 6]]))
+(Chapter02.Observation.error (Chapter02.EvalError.shapeMismatch (3, 2) (3, 1)),
+ Chapter02.Observation.ok ((3, 2), [[-4, 2], [-2, 4], [0, 6]]))

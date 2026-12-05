@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6장 · 프로젝트 A · 식 컴파일러</title>
+<style>
+body { max-width: 47rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7;
+font-family: system-ui,sans-serif; color: #17293c }
+pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
+details { border-left: .2rem solid #598280; padding-left: 1rem }
+summary { cursor: pointer } h2 { margin-top: 2.2rem }
+</style><main><h1>6장 · 프로젝트 A · 식 컴파일러</h1>
+<p>5장에서는 덧셈 하나에 맞춰 명령열을 손으로 짰다. 이제 2장의 식을 하나 받으면 그 식을 실행할 명령열을 만드는 함수를 작성한다. 명령을 적을 때마다 다음 질문에 답해 보자. 이 부분을 실행하고 나면 다음 명령은 어떤 스택에서 출발하는가?</p>
+<h2>1. 나무를 명령열로 읽기</h2>
+<p>리터럴은 행렬 자체를 가지고 있으므로 push에 그 행렬을 담는다. 변수의 값은 실행 시점의 환경이 정하므로 load에 이름을 담는다. 전치는 자식을 먼저 컴파일하고 끝에 전치 명령을 붙인다. 덧셈은 왼쪽 자식, 오른쪽 자식, 덧셈 명령 순서다. VM이 피연산자를 꺼낼 때 오른쪽 값이 맨 위에 있게 된다.</p>
+<pre><code>def compile : Expr → List Instr
+  | .lit m =&gt; [.push m]
+  | .var name =&gt; [.load name]
+  | .trans e =&gt; compile e ++ [.transpose]
+  | .add l r =&gt; compile l ++ compile r ++ [.add]</code></pre>
+<pre><code>def doubled : Expr := .add (.trans (.trans (.var &quot;y&quot;))) (.lit column)</code></pre>
+<p>y가 열 [[2], [1], [0]]이라고 하자. <code>doubled</code>의 명령을 적은 뒤 4장의 이중 전치 제거로 사라질 명령에 줄을 그어 보자. 스택에는 처음부터 2×3 행렬 <code>sample</code>이 있다. 생성된 코드 뒤에 전치 명령 하나를 더 붙이면 마지막 스택은 어떻게 될까?</p>
+<details><summary>최적화한 명령열 따라가기</summary>
+<p>원래 명령열은 y를 올리고 두 번 전치하는 것으로 시작한다. 최적화하면 식 전체가 load y, push column, add가 된다. load는 sample 위에 y를, push는 y 위에 리터럴을 놓는다. 더하면 sample 위에 3×1 열 [[4], [2], [0]]이 남는다. 후속 전치는 합만 행 [[4, 2, 0]]으로 바꾼다.</p>
+<pre><code>#eval observeStack (run (inputs sample column)
+  (compile (Chapter04.walk Chapter04.cancelPair doubled) ++ [.transpose]) [sample])</code></pre></details>
+<h2>2. 어느 자식에서 먼저 실패할까?</h2>
+<pre><code>def competing : Expr :=
+  .add (.add (.var &quot;x&quot;) (.var &quot;y&quot;)) (.add (.trans (.var &quot;x&quot;)) (.var &quot;y&quot;))</code></pre>
+<pre><code>def rightFirst : Expr → List Instr
+  | .lit m =&gt; [.push m]
+  | .var name =&gt; [.load name]
+  | .trans e =&gt; rightFirst e ++ [.transpose]
+  | .add l r =&gt; rightFirst r ++ rightFirst l ++ [.add]</code></pre>
+<p>x에 2×3인 sample, y에 3×1인 column을 넣자. 두 안쪽 덧셈 모두 실패한다. 각 생성기가 내놓는 첫 세 명령에 표시하고 오류에 들어갈 두 모양을 순서대로 적어 보자. 맨 뒤에 add를 하나 더 붙이면 결과가 달라질까?</p>
+<details><summary>두 실행 대조하기</summary>
+<p>소스는 x + y부터 계산한다. 컴파일러는 x, y를 차례로 올리고 더하다가 (2×3, 3×1)을 보고한다. 순서를 뒤집은 생성기는 오른쪽 덧셈부터 시작한다. y를 올리고 x를 올린 뒤 x를 전치한다. 다음 add는 3×2 전치 행렬 아래에서 y를 꺼내 (3×1, 3×2)를 보고한다. 두 실행 모두 맨 뒤 add에 도달하지 못한다. 같은 모양끼리 더하는 성공 예에서는 이 차이가 숨을 수 있다.</p>
+<pre><code>#eval observeStack (run (inputs sample column) (compile competing ++ [.add]) [])
+#eval observeStack (run (inputs sample column) (rightFirst competing ++ [.add]) [])</code></pre></details>
+<h2>3. 귀납 가설 강화하기</h2>
+<p>시작 스택과 남은 명령이 모두 비었다고 놓고 정리를 써 보자. 덧셈의 오른쪽 자식은 왼쪽 결과가 스택에 있는 상태에서 시작한다. 왼쪽 자식을 실행할 때는 오른쪽 명령열과 마지막 add까지 남아 있다. 증명을 읽기 전에 두 자식 각각에 필요한 스택과 후속 명령열을 적어 보자.</p>
+<pre><code>theorem compile_correct (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
+    run ρ (compile e ++ k) s =
+      match eval ρ e with
+      | .ok m =&gt; run ρ k (m :: s)
+      | .error err =&gt; .error (.eval err) := by
+  induction e generalizing s k with
+  | lit m =&gt; rfl
+  | var name =&gt; rfl
+  | trans e ih =&gt;
+    simp only [compile, List.append_assoc, List.cons_append, List.nil_append, ih, eval]
+    cases eval ρ e &lt;;&gt; rfl
+  | add l r ihL ihR =&gt;
+    simp only [compile, List.append_assoc, List.cons_append, List.nil_append, ihL, eval]
+    cases eval ρ l with
+    | error err =&gt; rfl
+    | ok a =&gt;
+      change run ρ (compile r ++ .add :: k) (a :: s) = _
+      rw [ihR]
+      cases eval ρ r with
+      | error err =&gt; rfl
+      | ok b =&gt;
+        change (do
+          let next ← step ρ .add (b :: a :: s)
+          run ρ k next) = match addMatrices a b with
+            | .ok m =&gt; run ρ k (m :: s)
+            | .error err =&gt; .error (.eval err)
+        simp only [step]
+        cases addMatrices a b &lt;;&gt; rfl</code></pre>
+<p><code>s</code>에는 미리 저장한 값들이 있고 <code>k</code>는 뒤에 실행할 명령열이다. k가 비었으면 성공 시 s 위에 행렬 딱 하나가 올라간다. 일반적인 k에는 새 스택 전체를 넘기고, k가 스택 부족을 일으키면 그 오류까지 그대로 돌려준다. 소스가 실패하면 VM은 같은 원인을 감싸서 반환하고 k에 들어가기 전에 멈춘다.</p>
+<p>s와 k를 일반화하고 식에 대해 귀납한다. 잎에서는 명령 하나를 실행한다. 전치의 자식에는 <code>.transpose :: k</code>를 넘긴다. 덧셈에서는 이어 붙이기의 괄호를 옮겨 왼쪽 귀납 가설에 <code>compile r ++ .add :: k</code>를 넘긴다. 왼쪽 오류면 이 갈래는 끝난다. 값 a를 얻으면 오른쪽 귀납 가설의 시작 스택은 <code>a :: s</code>, 후속 코드는 <code>.add :: k</code>다. 오른쪽 오류도 그대로 전파된다. 둘 다 성공하면 VM의 스택은 <code>b :: a :: s</code>다. 양쪽이 똑같이 <code>addMatrices a b</code>를 호출하므로 이 호출의 성공과 실패를 나누면 증명이 끝난다. 경계마다 다음 코드가 받는 스택은 5장의 명령열 연결 법칙과 일치한다.</p>
+<h2>4. 앞에 최적화 붙이기</h2>
+<pre><code>theorem optimized_correct (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
+    run ρ (compile (Chapter04.walk Chapter04.cancelPair e) ++ k) s =
+      match eval ρ e with
+      | .ok m =&gt; run ρ k (m :: s)
+      | .error err =&gt; .error (.eval err) := by
+  rw [compile_correct, Chapter04.fold_value]</code></pre>
+<p>재작성된 나무에 컴파일 정리를 적용하면 우변은 그 나무의 평가 결과를 검사한다. 4장의 <code>fold_value</code>로 그 평가를 원래 식의 평가로 치환한다. 오류도 포함한 등식이므로 전체 파이프라인의 계약을 한 번 더 귀납할 필요 없이 얻는다.</p>
+<h3 id="C06-PREDICT">C06-PREDICT · 같은 후속 코드에 세 스택 넣기</h3>
+<p>x가 sample이고 y가 column일 때 변수 y를 컴파일하고 뒤에 add, transpose를 붙인다. 시작 스택을 맨 위부터 적었을 때 [column, sample], [], [sample]인 세 경우의 최종 관찰을 각각 <code>saved</code>, <code>empty</code>, <code>wrongShape</code>에 채워 보자. 어느 오류가 컴파일된 부분을 지난 뒤에 일어나는가?</p>
+<pre><code>cp -n exercises/06/C06-PREDICT.lean MyPredict.lean
+python3 check_exercise.py C06-PREDICT MyPredict.lean</code></pre>
+<a href="#hint-C06-PREDICT">단계별 힌트</a>
+<details><summary>예측 대조하기</summary><p>세 경우 모두 앞부분은 성공한다. 저장된 값이 두 개면 후속 코드가 첫 값을 소비해 열을 두 배로 만들고 그 합을 sample 위에서 전치한다. 저장된 값이 없으면 add의 피연산자가 하나뿐이다. sample만 저장돼 있으면 add의 왼쪽은 sample, 오른쪽은 column이다.</p><pre><code>import Chapter06.Core
+
+open Chapter05 (Observation)
+
+def saved : Observation := .ok [((1, 3), [[4, 2, 0]]), Chapter01.view Chapter01.sample]
+def empty : Observation := .error (.stackUnderflow 2)
+def wrongShape : Observation := .error (.eval (.shapeMismatch (2, 3) (3, 1)))</code></pre></details>
+<h3 id="C06-RESUME">C06-RESUME · 후속 실행을 복구하고 증명하기</h3>
+<p>시작 파일은 최적화된 식을 컴파일한 뒤 결과를 전치하지만 호출자가 준 명령열을 잃어버린다. 먼저 e가 리터럴 column, s가 [], k가 [add]일 때 현재 결과와 기대 결과를 각각 예측해 보자. <code>program</code>의 명령열이 최적화된 식의 코드, 전치 하나, k 전체 순서가 되도록 고치자. 소스 평가가 성공한 모든 경우에 임의의 스택과 후속 코드에 대해 <code>resume</code>을 증명하자.</p>
+<p>검사기는 생성된 명령열과 그 실행을 모두 확인한다. 명령열 등식에 별도 논증이 필요한 구현이라면 시작 파일의 선언 형태에 맞춰 <code>program_code</code>를 증명하자.</p>
+<pre><code>cp -n exercises/06/C06-RESUME.lean MyResume.lean
+python3 check_exercise.py C06-RESUME MyResume.lean</code></pre>
+<a href="#hint-C06-RESUME">단계별 힌트</a>
+<details><summary>수정과 증명 대조하기</summary><p>시작 파일은 행 [[2, 1, 0]] 하나를 돌려준다. 기대한 실행에서 add는 이 행 하나만 받으므로 스택 부족 2를 보고한다. 전체 파이프라인 정리에 전치 명령을 하나 더 붙인 후속 코드를 넘긴다. h로 치환하면 성공 갈래가 선택된다. VM 한 걸음 뒤에는 원래 s 위에 전치한 값이 남는다. 이 구현에서는 정의를 펼치면 명령열 등식이 성립한다. 그 등식으로 치환하면 최적화된 앞부분이 드러난다.</p><pre><code>import Chapter06.Core
+
+open Chapter01 (Matrix transpose)
+open Chapter02 (Env Expr eval)
+open Chapter04 (walk cancelPair)
+open Chapter05 (Instr Stack run)
+open Chapter06 (compile optimized_correct)
+
+def program (e : Expr) (k : List Instr) : List Instr :=
+  compile (walk cancelPair e) ++ .transpose :: k
+
+theorem program_code (e : Expr) (k : List Instr) :
+    program e k = compile (walk cancelPair e) ++ (.transpose :: k) := by
+  rfl
+
+theorem resume (ρ : Env) (e : Expr) (m : Matrix) (h : eval ρ e = .ok m)
+    (s : Stack) (k : List Instr) :
+    run ρ (program e k) s = run ρ k (transpose m :: s) := by
+  rw [program_code, optimized_correct, h]
+  rfl</code></pre></details>
+<p><code>pilot/</code>에서 <code>lake build Chapter06</code>을 실행한 뒤 실습한다. 예제는 <code>lake env lean Chapter06/Start.lean</code>으로 다시 실행한다. 프로젝트 A에서는 행렬 평가기, 최적화기, VM을 모든 소스 식에 대한 정리 하나로 연결했다.</p>
+<details id="hint-C06-PREDICT"><summary>힌트 1 · load 직후 그리기</summary><p>각 시작 스택 맨 위에 y를 올려 보자.</p><details><summary>힌트 2 · 두 값 꺼내기</summary><p>add에는 모양이 같은 두 번째 값이 필요하다. 성공해야 다음 전치가 실행된다.</p></details></details>
+<details id="hint-C06-RESUME"><summary>힌트 1 · 생성된 명령열에서 k 찾기</summary><p>전치 명령부터 꼬리를 적어 보자. k는 어디에 들어가는가? 후속 명령열을 분기해서 코드를 만들었다면 같은 분기로 <code>program_code</code>를 증명해 보자. 실행 증명에서는 그 등식으로 치환할 수 있다.</p><details><summary>힌트 2 · 최적화된 앞부분 드러내기</summary><p>program을 펼치고 optimized_correct를 적용하자. 가설 h로 match의 대상을 치환하자.</p></details></details>
+
+</main></html>

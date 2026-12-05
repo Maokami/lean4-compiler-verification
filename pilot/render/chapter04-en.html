@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chapter 4 · Eliminate double transposes</title>
+<style>
+body { max-width: 47rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7;
+font-family: system-ui,sans-serif; color: #17293c }
+pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
+details { border-left: .2rem solid #598280; padding-left: 1rem }
+summary { cursor: pointer } h2 { margin-top: 2.2rem }
+</style><main><h1>Chapter 4 · Eliminate double transposes</h1>
+<p>Chapter 3 proved that rebuilding a tree preserves its evaluated result. This time we change the tree by eliminating consecutive transposes. Compare a candidate that drops every transpose with one that leaves the tree as it was, and check the output tree separately from the evaluated result.</p>
+
+<h2>1. When can you detect a dropped single transpose?</h2>
+<p>We keep Chapter 2’s expressions and evaluator. <code>walk combine</code> keeps the leaves and visits both children of an addition in order. At a transpose, it transforms the child first, then lets <code>combine</code> decide what to return for the outer transpose. The faulty <code>badDrop</code> returns the child itself, so every transpose disappears.</p>
+<pre><code>inductive Expr where
+  | lit (matrix : Matrix)
+  | var (name : String)
+  | trans (child : Expr)
+  | add (left right : Expr)</code></pre>
+<pre><code>def walk (combine : Expr → Expr) : Expr → Expr
+  | .lit m =&gt; .lit m
+  | .var name =&gt; .var name
+  | .trans e =&gt; combine (walk combine e)
+  | .add l r =&gt; .add (walk combine l) (walk combine r)</code></pre>
+<pre><code>def badDrop (child : Expr) : Expr := child</code></pre>
+<pre><code>def probe : Expr := .trans (.var &quot;x&quot;)</code></pre>
+<pre><code>def symmetric : Matrix :=
+  ⟨2, 2, fun i j =&gt; Int.ofNat (i.val + j.val)⟩
+
+def asymmetric : Matrix :=
+  ⟨2, 2, fun i j =&gt; Int.ofNat (2 * i.val + j.val)⟩</code></pre>
+<p><code>probe</code> is <code>transpose x</code>. A symmetric 2×2 input can give the same result before and after <code>badDrop</code>. What changes when x is the rectangular <code>sample</code>? For a nonsymmetric square, predict each shape and the entry at (0, 1).</p>
+<details><summary>Open after predicting · Check what dropping one transpose does</summary>
+<pre><code>lake build Chapter04
+lake env lean Chapter04/Start.lean</code></pre>
+<pre><code>def trial (m : Matrix) :=
+  let ρ := inputs m m
+  (observe ρ probe, observe ρ (walk badDrop probe))</code></pre>
+<pre><code>#eval trial symmetric
+#eval trial sample
+#eval trial asymmetric</code></pre>
+<p>Each pair lists the original followed by the result with the transpose removed. The symmetric 2×2 case gives [[0, 1], [1, 2]] both times. With the rectangle, the original gives 3×2 and the faulty result gives 2×3. With the nonsymmetric square, the shape stays the same, but entry (0, 1) is 2 in the original and 1 in the faulty result.</p>
+</details>
+
+<h2>2. Remove only consecutive pairs</h2>
+<p>Consider the outer transpose. If the already transformed child is <code>.trans inner</code>, remove the outer and inner transpose together, leaving <code>inner</code>. Otherwise put the outer transpose back. Since <code>walk</code> visits each addition branch separately, transposes in different branches do not form a pair.</p>
+<pre><code>def cancelPair : Expr → Expr
+  | .trans inner =&gt; inner
+  | child =&gt; .trans child</code></pre>
+<pre><code>def nested : Expr :=
+  .add (.trans probe) (.trans (.trans (.var &quot;y&quot;)))</code></pre>
+<p>Predict the resulting syntax. Which constructor should remain after <code>transpose x</code> and <code>transpose (transpose x)</code>? The expression <code>nested</code> has one double transpose on each side of an addition. What addition remains after visiting both sides?</p>
+<pre><code>theorem single_shape : walk cancelPair probe = probe := by
+  rfl</code></pre>
+<pre><code>theorem pair_shape : walk cancelPair (.trans probe) = .var &quot;x&quot; := by
+  rfl</code></pre>
+<pre><code>theorem nested_shape : walk cancelPair nested = .add (.var &quot;x&quot;) (.var &quot;y&quot;) := by
+  rfl</code></pre>
+<p>These three equalities compare abstract syntax trees. A candidate that always puts the outer transpose back preserves evaluated results but fails the test that requires removing both transposes. A candidate that drops every transpose may pass on a double transpose input, but it fails the test that requires keeping a single transpose.</p>
+
+<h2>3. Lift the local law to every expression</h2>
+<p>The local law says that evaluating the folded expression agrees with evaluating its child and applying a transpose to the successful result. Here <code>Except.map</code> applies the function to the matrix inside <code>.ok</code> and carries the same <code>.error</code> through.</p>
+<pre><code>theorem cancelPair_value (ρ : Env) (child : Expr) :
+    eval ρ (cancelPair child) = (eval ρ child).map transpose := by
+  cases child with
+  | lit m =&gt; rfl
+  | var name =&gt; rfl
+  | add l r =&gt; rfl
+  | trans inner =&gt;
+    simp only [cancelPair, eval]
+    cases eval ρ inner with
+    | error reason =&gt; rfl
+    | ok m =&gt;
+      change Except.ok m = Except.ok (transpose (transpose m))
+      rw [transpose_twice]</code></pre>
+<p>When the child is a transpose, split on the result of evaluating <code>inner</code>. An error remains the same on both sides. For success, Chapter 1’s <code>transpose_twice</code> gives back the same matrix, including its shape and all its entries. With any other child, the outer transpose remains and the equation holds by definition.</p>
+<pre><code>theorem walk_value {ρ : Env} (combine : Expr → Expr)
+    (localLaw : ∀ child, eval ρ (combine child) = (eval ρ child).map transpose)
+    (e : Expr) : eval ρ (walk combine e) = eval ρ e := by
+  induction e with
+  | lit m =&gt; rfl
+  | var name =&gt; rfl
+  | trans child ih =&gt;
+    change eval ρ (combine (walk combine child)) = (eval ρ child).map transpose
+    rw [localLaw, ih]
+  | add l r ihL ihR =&gt;
+    simp only [walk, eval]
+    rw [ihL, ihR]</code></pre>
+<pre><code>theorem fold_value (ρ : Env) (e : Expr) :
+    eval ρ (walk cancelPair e) = eval ρ e :=
+  walk_value cancelPair (cancelPair_value ρ) e</code></pre>
+<p>For the whole traversal, induct on the expression as in Chapter 3. At a transpose, use the local law to rewrite the result of <code>combine</code> and then apply the child hypothesis. At an addition, apply both hypotheses in their respective positions. The evaluator then adds the same values in the same order or returns the same error. <code>fold_value</code> specializes this proof to our rule for every expression and environment.</p>
+<pre><code>#eval [observe (inputs sample sample) nested,
+       observe (inputs sample sample) (walk cancelPair nested)]
+#eval [observe (inputs sample column) nested,
+       observe (inputs sample column) (walk cancelPair nested)]</code></pre>
+<p>If x and y are both the 2×3 <code>sample</code>, the input <code>nested</code> and its folded form each return a 2×3 matrix with entries [[−4, −2, 0], [2, 4, 6]]. If only y changes to a 3×1 matrix, both return <code>shapeMismatch (2, 3) (3, 1)</code>. The structure theorem above checks the tree change independently of the environment.</p>
+
+<h3 id="C04-LITERAL">C04-LITERAL · Also fold a transpose of a literal</h3>
+<p>Implement <code>foldLiteral</code>. When the child is a matrix literal, return a new literal containing its transpose. For every other child, use the existing double transpose rule. Draw the results for <code>transpose (literal sample)</code> and <code>transpose (transpose z)</code>, and record the shape and entries inside the first result. Then prove the equality of evaluations for every input.</p>
+<pre><code>lake build Chapter04
+cp -n exercises/04/C04-LITERAL.lean MyC04Literal.lean
+python3 check_exercise.py C04-LITERAL MyC04Literal.lean</code></pre>
+<p>In PowerShell, use <code>Copy-Item source destination</code> with a fresh destination filename. The checker tests the new literal constructor and its matrix contents separately, and checks that a double transpose of z still reduces to the variable. An expression that evaluates to the right result can still fail a structure check. Open the hints one at a time if you need them. <a href="#hint-C04-LITERAL">Progressive hints</a></p>
+<details><summary>Open after attempting · Solution</summary>
+<p>Folding a literal performs the same matrix operation that evaluation would perform later. Use <code>cancelPair_value</code> for the cases delegated to the existing rule, and pass the local law to <code>walk_value</code> to prove the claim for every expression.</p>
+<pre><code>import Chapter04.Complete
+
+open Chapter01 (transpose)
+open Chapter02 (Expr Env eval)
+open Chapter04 (walk cancelPair walk_value)
+
+def foldLiteral : Expr → Expr
+  | .lit m =&gt; .lit (transpose m)
+  | child =&gt; cancelPair child
+
+theorem foldLiteral_value (ρ : Env) (e : Expr) :
+    eval ρ (walk foldLiteral e) = eval ρ e := by
+  apply walk_value
+  intro child
+  cases child with
+  | lit m =&gt; rfl
+  | var name =&gt; exact Chapter04.cancelPair_value ρ (.var name)
+  | trans inner =&gt; exact Chapter04.cancelPair_value ρ (.trans inner)
+  | add l r =&gt; exact Chapter04.cancelPair_value ρ (.add l r)</code></pre>
+</details>
+
+<p>Chapter 5 executes literals, inputs, transposes, and additions with stack instructions. Chapter 4’s preservation theorem lets later compilation target the folded expression while aiming for the original returned matrix or shape error.</p>
+<h2>Progressive hints</h2>
+<h3 id="hint-C04-LITERAL">C04-LITERAL</h3>
+<details><summary>1. Build the result of folding a literal</summary><p>Once you extract m from the child, which constructor should hold the computed matrix?</p></details>
+<details><summary>2. Check the two cases separately</summary><p>For the literal example, check the axes and entries after transposition. Send a double transpose of a variable through the existing rule.</p></details>
+<details><summary>3. Reuse the traversal proof</summary><p>Write the local equality that walk_value requires and split it by the child constructor.</p></details>
+
+</main></html>

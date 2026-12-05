@@ -1,0 +1,21 @@
+name = "pilot"
+version = "0.1.0"
+defaultTargets = ["Chapter01", "Chapter02", "Chapter03", "Chapter04", "Chapter05", "Chapter06"]
+
+[[lean_lib]]
+name = "Chapter01"
+
+[[lean_lib]]
+name = "Chapter02"
+
+[[lean_lib]]
+name = "Chapter03"
+
+[[lean_lib]]
+name = "Chapter04"
+
+[[lean_lib]]
+name = "Chapter05"
+
+[[lean_lib]]
+name = "Chapter06"

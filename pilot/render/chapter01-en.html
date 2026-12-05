@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chapter 1 · Matrix computations and propositions</title>
+<style>
+body { max-width: 47rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7;
+font-family: system-ui,sans-serif; color: #17293c }
+pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
+details { border-left: .2rem solid #598280; padding-left: 1rem }
+summary { cursor: pointer } h2 { margin-top: 2.2rem }
+</style><main><h1>Chapter 1 · Matrix computations and propositions</h1>
+<p>A matrix has two rows and three entries in each row. What will its shape be after transposition, and where will its upper entries move? Draw the new shape, then state the calculation as an equality and check it in Lean.</p>
+<h2>1. Install Lean and run the first file</h2>
+<p>In VS Code, complete the Lean 4 extension's Setup Guide. For terminal use, install the toolchain manager <code>elan</code> using the manual guide. Exercise checks require Python 3. Run these commands from the repository folder. Skip the first line if you are already in <code>pilot/</code>. <a href="https://lean-lang.org/install/">Official installation guide</a> · <a href="https://lean-lang.org/install/manual/">Manual setup</a></p>
+<pre><code>cd pilot
+elan toolchain install leanprover/lean4:v4.36.0
+lean --version
+python3 --version
+lake build Chapter01
+lake env lean Chapter01/Start.lean</code></pre>
+<p>Lean should report version 4.36.0. If this run fails, check the installation and current directory first. Unsolved goals in the later exercises are part of the practice.</p>
+
+<h2>2. Rows, columns, and entries</h2>
+<pre><code>structure Matrix where
+  rows : Nat
+  cols : Nat
+  entry : Fin rows → Fin cols → Int</code></pre>
+<p>A <code>Matrix</code> is a record with a row count, a column count, and a function that reads an integer at two coordinates. <code>Fin n</code> is the type of indices from zero up to, but excluding, n. The first index selects a row and the second selects a column. The types enforce the bounds. For example, a two-row matrix has no row with index 2. Shape is stored separately, so a matrix with zero rows and three columns is distinct from one with zero rows and zero columns.</p>
+<pre><code>def transpose (m : Matrix) : Matrix :=
+  ⟨m.cols, m.rows, fun i j =&gt; m.entry j i⟩</code></pre>
+<pre><code>def sample : Matrix :=
+  ⟨2, 3, fun i j =&gt; Int.ofNat (3 * i.val + j.val) - 2⟩</code></pre>
+<p>The record notation <code>⟨…⟩</code> supplies fields in declaration order. Transposition swaps the axis lengths and reads output entry (i, j) from input entry (j, i). In the examples, <code>i.val</code> is the natural-number index without its bound proof. <code>Int.ofNat</code> converts the index calculation to an integer before subtraction, which allows negative entries.</p>
+
+<h2>3. State a calculation as an equality</h2>
+<pre><code>def toRows (m : Matrix) : List (List Int) :=
+  (List.finRange m.rows).map fun i =&gt; (List.finRange m.cols).map (m.entry i)</code></pre>
+<pre><code>def view (m : Matrix) : (Nat × Nat) × List (List Int) := (shape m, toRows m)</code></pre>
+<p><code>toRows</code> lists the valid row and column indices in order to display the entries. <code>view</code> prints the shape together with the entries. Entry (0, 2) of the 2×3 example is 0. After transposition it is at (2, 0). Check both values and the type shown by the third line.</p>
+<pre><code>#eval view sample
+#eval view (transpose sample)
+#check (shape (transpose sample) = (3, 2))</code></pre>
+<pre><code>((2, 3), [[-2, -1, 0], [1, 2, 3]])
+((3, 2), [[-2, 1], [-1, 2], [0, 3]])
+shape (transpose sample) = (3, 2) : Prop</code></pre>
+<p><code>#eval</code> computes a value and <code>#check</code> shows a type. An equality has type <code>Prop</code>. After <code>theorem</code>, state the proposition and use <code>:= by</code> to start the proof. <code>rfl</code> closes an equality whose sides agree by computation.</p>
+<pre><code>theorem computed : shape (transpose sample) = (3, 2) := by
+  rfl</code></pre>
+<p>Apply the real transpose and a fake one to the same input. The fake returns its input unchanged. The last line of the run compares the two shapes in that order. What could a shape comparison miss with a square matrix?</p>
+<pre><code>def fakeTranspose (m : Matrix) : Matrix := m</code></pre>
+<pre><code>#eval [shape (transpose sample), shape (fakeTranspose sample)]</code></pre>
+
+<h3 id="C01-CALC">C01-CALC · Transpose a column</h3>
+<pre><code>def column : Matrix :=
+  ⟨3, 1, fun i _ =&gt; 2 - Int.ofNat i.val⟩</code></pre>
+<p>Fill in <code>column</code> on paper and predict the shape and rows of its transpose. Write the prediction in <code>closedResult</code> and prove <code>closedPrediction</code>. The first check reports an unsolved goal at <code>done</code>.</p>
+<pre><code>cp -n exercises/01/C01-CALC.lean MyC01Calc.lean
+python3 check_chapter01.py C01-CALC MyC01Calc.lean</code></pre>
+<p>In PowerShell, replace each copy command with <code>Copy-Item source destination</code> and use a fresh destination filename. Rerun the checker after editing. <a href="#hint-C01-CALC">Progressive hints</a></p>
+<details><summary>Solution and calculation</summary><p>The three rows of the 3×1 input are [2], [1], and [0]. The 1×3 result has the single row [2, 1, 0].</p>
+<pre><code>import Chapter01.Core
+
+open Chapter01
+
+def closedResult : (Nat × Nat) × List (List Int) := ((1, 3), [[2, 1, 0]])
+
+theorem closedPrediction : view (transpose column) = closedResult := by
+  rfl</code></pre>
+</details>
+
+<h2>4. Prove relationships for every matrix</h2>
+<p>The index relationship follows by definition for an arbitrary matrix. Two transpositions restore the axis lengths and send (i, j) to (j, i) and back to (i, j). <code>cases m</code> exposes the fields of the matrix. Then <code>rfl</code> checks the equality.</p>
+<pre><code>theorem transpose_entry (m : Matrix) (i : Fin m.cols) (j : Fin m.rows) :
+    (transpose m).entry i j = m.entry j i := by
+  rfl</code></pre>
+<pre><code>theorem transpose_twice (m : Matrix) : transpose (transpose m) = m := by
+  cases m
+  rfl</code></pre>
+
+<h3 id="C01-GOAL">C01-GOAL · Read the goal for three transpositions</h3>
+<p>On the first check, read the context above <code>⊢</code> and the goal beside it. Prove that three transpositions equal one for any matrix.</p>
+<pre><code>cp -n exercises/01/C01-GOAL.lean MyC01Goal.lean
+python3 check_chapter01.py C01-GOAL MyC01Goal.lean</code></pre>
+<p><a href="#hint-C01-GOAL">Progressive hints</a></p>
+<details><summary>Solution and calculation</summary><p>Rewrite the inner two transpositions with <code>transpose_twice m</code>. The tactic <code>rw</code> replaces a term that matches the left side of an equality with the right side.</p>
+<pre><code>import Chapter01.Start
+
+open Chapter01
+
+theorem transpose_three (m : Matrix) :
+    transpose (transpose (transpose m)) = transpose m := by
+  rw [transpose_twice m]</code></pre>
+</details>
+
+<h3 id="C01-PROBE">C01-PROBE · Design inputs that expose the fake transpose</h3>
+<p>Choose two new inputs that distinguish the candidates. The first is a nonempty rectangle and must give different shapes. The second is square and must give different entries with the same shape. On paper, mark one pair of exchanged coordinates and predict the correct result's shape and entries for each input.</p>
+<pre><code>cp -n exercises/01/C01-PROBE.lean MyC01Probe.lean
+python3 check_chapter01.py C01-PROBE MyC01Probe.lean</code></pre>
+<p>Edit the two matrices and their predicted results in your copy, then run the checker again. It accepts any inputs that distinguish the two implementations and checks both predictions. <a href="#hint-C01-PROBE">Progressive hints</a></p>
+<details><summary>Open after attempting · Example solution</summary>
+<p>The 1×2 row [−1, 0] becomes 2×1. The 2×2 example puts different numbers at (0, 1) and (1, 0), so their places change while the shape stays the same.</p>
+<pre><code>import Chapter01.Start
+
+open Chapter01
+
+def rectangle : Matrix := ⟨1, 2, fun _ j =&gt; Int.ofNat j.val - 1⟩
+def square : Matrix := ⟨2, 2, fun i j =&gt; Int.ofNat (2 * i.val + j.val)⟩
+
+def rectanglePrediction : (Nat × Nat) × List (List Int) := ((2, 1), [[-1], [0]])
+def squarePrediction : (Nat × Nat) × List (List Int) := ((2, 2), [[0, 2], [1, 3]])</code></pre>
+</details>
+
+<h3 id="C01-TRANSFER">C01-TRANSFER · Transpose four times</h3>
+<p>Write down what goal will remain after the first rewrite. Prove that four transpositions give back any input matrix.</p>
+<pre><code>cp -n exercises/01/C01-TRANSFER.lean MyC01Transfer.lean
+python3 check_chapter01.py C01-TRANSFER MyC01Transfer.lean</code></pre>
+<p><a href="#hint-C01-TRANSFER">Progressive hints</a></p>
+<details><summary>Solution and calculation</summary><p>After removing the inner pair, two transpositions remain. Use the same lemma to remove that pair.</p>
+<pre><code>import Chapter01.Start
+
+open Chapter01
+
+theorem four_transposes (m : Matrix) :
+    transpose (transpose (transpose (transpose m))) = m := by
+  rw [transpose_twice m, transpose_twice m]</code></pre>
+</details>
+
+<p>The next chapter represents two computations that yield the same matrix as different expression trees. An environment supplies variable values, so we can store an expression before knowing its input matrix.</p>
+<h2>Progressive hints</h2>
+<h3 id="hint-C01-CALC">C01-CALC</h3>
+<details><summary>1. Start with the axes</summary><p>Where do the rows and columns of a 3×1 matrix go?</p></details>
+<details><summary>2. Read the coordinates</summary><p>Which input coordinate gives the new (0, j)?</p></details>
+<h3 id="hint-C01-GOAL">C01-GOAL</h3>
+<details><summary>1. Find the inner pair</summary><p>Which two transpositions apply consecutively to the same matrix?</p></details>
+<details><summary>2. Use an earlier equality</summary><p>Which subterm matches the left side of transpose_twice m?</p></details>
+<h3 id="hint-C01-PROBE">C01-PROBE</h3>
+<details><summary>1. Start with the axis lengths</summary><p>When does swapping two lengths change the shape?</p></details>
+<details><summary>2. Pick an off-diagonal pair</summary><p>What would you observe if both exchanged coordinates held the same value?</p></details>
+<h3 id="hint-C01-TRANSFER">C01-TRANSFER</h3>
+<details><summary>1. Start inside</summary><p>Find a position where the lemma can be applied to m.</p></details>
+<details><summary>2. Read the remaining goal</summary><p>How many transpositions remain after one rewrite?</p></details>
+
+</main></html>

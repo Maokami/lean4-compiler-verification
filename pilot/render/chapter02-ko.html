@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2장 · 텐서 식과 환경</title>
+<style>
+body { max-width: 47rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7;
+font-family: system-ui,sans-serif; color: #17293c }
+pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
+details { border-left: .2rem solid #598280; padding-left: 1rem }
+summary { cursor: pointer } h2 { margin-top: 2.2rem }
+</style><main><h1>2장 · 텐서 식과 환경</h1>
+<p>입력 x를 전치한 뒤 고정 행렬을 더하는 프로그램을 만들어 보자. x의 실제 값이 없어도 프로그램을 나무로 저장할 수 있다. 이 장을 마치면 같은 나무의 입력 하나를 바꿔 변하는 부분식을 표시하고, 덧셈이 실패하면 어느 두 모양이 맞지 않았는지 설명할 수 있다.</p>
+
+<h2>1. 값, 식, 입력을 구분하기</h2>
+<pre><code>inductive Expr where
+  | lit (matrix : Matrix)
+  | var (name : String)
+  | trans (child : Expr)
+  | add (left right : Expr)</code></pre>
+<pre><code>abbrev Env := String → Matrix</code></pre>
+<pre><code>def inputs (x y : Matrix) : Env :=
+  fun name =&gt; if name == &quot;x&quot; then x else y</code></pre>
+<p><code>Matrix</code>는 1장에서 사용한 정수 행렬이다. 리터럴 마디는 이 값을 직접 담고, 입력 마디는 조회할 이름을 담는다. 전치는 자식 식 하나를, 덧셈은 왼쪽과 오른쪽 자식을 가진다. <code>Env</code>는 이름에 행렬을 대응시키는 함수다. 이 장의 <code>inputs</code>에서는 x에 첫 행렬을 주고, y를 포함한 다른 이름에는 둘째 행렬을 준다.</p>
+
+<h2>2. 같은 모양의 같은 좌표 더하기</h2>
+<pre><code>inductive EvalError where
+  | shapeMismatch (left right : Nat × Nat)
+  deriving Repr, DecidableEq</code></pre>
+<pre><code>def addMatrices (left right : Matrix) : Except EvalError Matrix :=
+  if hr : left.rows = right.rows then
+    if hc : left.cols = right.cols then
+      .ok ⟨left.rows, left.cols, fun i j =&gt;
+        left.entry i j + right.entry (Fin.cast hr i) (Fin.cast hc j)⟩
+    else .error (.shapeMismatch (shape left) (shape right))
+  else .error (.shapeMismatch (shape left) (shape right))</code></pre>
+<p>(i, j)의 결과는 왼쪽 (i, j)와 오른쪽 (i, j)의 정수 합이다. 어느 한 축의 길이라도 다르면 <code>shapeMismatch</code>에 왼쪽, 오른쪽 모양을 차례로 담는다. <code>Except</code> 값의 <code>.ok</code>는 성공이고 <code>.error</code>는 이 실패다. <code>if hr : …</code>는 참인 가지에서 행 수가 같다는 증거 <code>hr</code>를 준다. <code>Fin.cast hr i</code>는 같은 행 번호 i를 오른쪽 행렬의 유효한 인덱스로 읽는다. 열 수도 같은 방식으로 확인한다.</p>
+<pre><code>def eval (ρ : Env) : Expr → Except EvalError Matrix
+  | .lit m =&gt; .ok m
+  | .var name =&gt; .ok (ρ name)
+  | .trans e =&gt; do
+    let m ← eval ρ e
+    return transpose m
+  | .add l r =&gt; do
+    let left ← eval ρ l
+    let right ← eval ρ r
+    addMatrices left right</code></pre>
+<p><code>eval</code>은 리터럴에서 바로 값을 반환하고 입력에서 이름을 조회한다. 전치는 자식 값에 1장의 <code>transpose</code>를 적용한다. 덧셈은 왼쪽, 오른쪽 순으로 평가한다. <code>←</code> 뒤 계산이 실패하면 그 오류를 그대로 반환하고 다음 줄을 실행하지 않는다. 각 재귀 호출은 현재 식의 자식에 있다.</p>
+
+<h2>3. 환경에서 x 하나 바꾸기</h2>
+<pre><code>def workedTree : Expr := .add (.trans (.var &quot;x&quot;)) (.lit ⟨3, 2, fun _ _ =&gt; 1⟩)</code></pre>
+<pre><code>def firstEnv := inputs sample sample
+def changedX := inputs column sample</code></pre>
+<p><code>workedTree</code>에는 x, x의 전치, 고정 리터럴, 뿌리 덧셈이 있다. x를 2×3의 <code>sample</code>에서 3×1의 <code>column</code>으로 바꾸면 네 위치에 어떤 결과가 생길까? 각 환경에서 뿌리, 왼쪽 전치, 그 자식 x, 오른쪽 리터럴 순서로 모양과 원소 또는 오류를 먼저 적는다.</p>
+<pre><code>inductive Observation where
+  | ok (value : (Nat × Nat) × List (List Int))
+  | error (reason : EvalError)
+  deriving Repr, DecidableEq</code></pre>
+<pre><code>def observe (ρ : Env) (e : Expr) : Observation :=
+  match eval ρ e with
+  | .ok m =&gt; .ok (view m)
+  | .error reason =&gt; .error reason</code></pre>
+<pre><code>def subexpressions (e : Expr) : List Expr :=
+  e :: match e with
+  | .lit _ | .var _ =&gt; []
+  | .trans child =&gt; subexpressions child
+  | .add l r =&gt; subexpressions l ++ subexpressions r</code></pre>
+<pre><code>def results (ρ : Env) (e : Expr) : List Observation :=
+  (subexpressions e).map (observe ρ)</code></pre>
+<p><code>observe</code>는 성공한 행렬을 모양과 행별 원소로 표시하고 오류를 남긴다. <code>results</code>는 뿌리를 먼저 두고 왼쪽 가지 전체, 오른쪽 가지 전체 순서로 부분식을 각각 따로 평가한다. 이 표의 순서는 검산용이다. 한 번의 실행에서 뿌리의 덧셈은 자식 값을 얻은 뒤에 한다.</p>
+<details><summary>예측 뒤 열기 · 실행과 검산</summary>
+<pre><code>lake build Chapter02
+lake env lean Chapter02/Start.lean</code></pre>
+<pre><code>#eval results firstEnv workedTree
+#eval results changedX workedTree</code></pre>
+<table>
+<thead><tr><th scope="col">위치</th><th scope="col">처음</th><th scope="col">x만 교체</th></tr></thead>
+<tbody>
+<tr><th scope="row">뿌리 덧셈</th><td>3×2, [[−1, 2], [0, 3], [1, 4]]</td><td>모양 불일치 (1×3, 3×2)</td></tr>
+<tr><th scope="row">왼쪽 전치</th><td>3×2, [[−2, 1], [−1, 2], [0, 3]]</td><td>1×3, [[2, 1, 0]]</td></tr>
+<tr><th scope="row">전치의 자식 x</th><td>2×3, [[−2, −1, 0], [1, 2, 3]]</td><td>3×1, [[2], [1], [0]]</td></tr>
+<tr><th scope="row">오른쪽 리터럴</th><td>3×2, [[1, 1], [1, 1], [1, 1]]</td><td>같은 모양과 원소</td></tr>
+</tbody>
+</table>
+<p>두 환경에서 오른쪽은 같은 리터럴이다. 두 번째 환경에서도 왼쪽 전치 자체는 성공한다. 두 자식의 결과를 더하려는 뿌리에서 처음 오류가 생긴다.</p>
+</details>
+
+<h3 id="C02-PROBE">C02-PROBE · 한 축만 검사하는 덧셈을 구별하기</h3>
+<p><code>x + y</code>에서 두 입력을 <code>sample</code>로 시작한다. y를 고정하고 x만 교체하는 반례 두 개를 만들자. 첫 반례에서는 행 수만, 둘째에서는 열 수만 바꾼다. 행만 비교하는 검사와 열만 비교하는 검사 중 각각 어느 쪽이 그 반례를 통과시킬지 종이에 적는다. 사본에 두 입력과 실제 평가 결과를 적는다. 검사기는 정해진 크기나 원소를 요구하지 않는다.</p>
+<pre><code>lake build Chapter02
+cp -n exercises/02/C02-PROBE.lean MyC02Probe.lean
+python3 check_exercise.py C02-PROBE MyC02Probe.lean</code></pre>
+<p>PowerShell에서는 각 복사 명령에 새 사본 이름을 써서 <code>Copy-Item 원본 사본</code>으로 실행한다. 시작 상태에서 실패 메시지를 읽고, 수정한 뒤 문제 ID와 함께 <code>PASS</code>가 나오는지 확인한다. <a href="#hint-C02-PROBE">단계별 힌트</a></p>
+<details><summary>시도 뒤 열기 · 풀이와 검산</summary>
+<p>x를 4×3으로 바꾸면 열 수만 검사하는 규칙은 오류를 놓친다. 2×1로 바꾸면 행 수만 검사하는 규칙이 놓친다. 두 오류 모두 실제 왼쪽 모양과 그대로 둔 오른쪽 2×3을 담는다.</p>
+<pre><code>import Chapter02.Core
+
+open Chapter01 (Matrix)
+open Chapter02 (Observation)
+
+def rowMismatch : Matrix := ⟨4, 3, fun _ _ =&gt; 1⟩
+def colMismatch : Matrix := ⟨2, 1, fun _ _ =&gt; 1⟩
+
+def rowPrediction : Observation := .error (.shapeMismatch (4, 3) (2, 3))
+def colPrediction : Observation := .error (.shapeMismatch (2, 1) (2, 3))</code></pre>
+</details>
+
+<h3 id="C02-TRACE">C02-TRACE · 덧셈이 실패하면 그 위의 전치는?</h3>
+<p><code>transpose (x + y)</code>를 <code>practiceTree</code>에 만든다. A는 <code>inputs sample sample</code>, B는 <code>inputs column sample</code>이다. 두 환경의 관찰을 뿌리, 덧셈, x, y의 순서로 <code>traceA</code>와 <code>traceB</code>에 적는다. 관찰 하나는 <code>.ok ((행 수, 열 수), 행 목록)</code> 또는 <code>.error (.shapeMismatch 왼쪽모양 오른쪽모양)</code>이다.</p>
+<pre><code>lake build Chapter02
+cp -n exercises/02/C02-TRACE.lean MyC02Trace.lean
+python3 check_exercise.py C02-TRACE MyC02Trace.lean</code></pre>
+<p><a href="#hint-C02-TRACE">단계별 힌트</a></p>
+<details><summary>시도 뒤 열기 · 풀이와 검산</summary>
+<p>A에서는 같은 좌표를 두 배 한 다음 전치한다. B에서는 안쪽 덧셈이 3×1과 2×3을 더하지 못한다. 바깥 전치는 이 오류를 그대로 돌려준다. y를 단독으로 평가하면 두 환경에서 같은 값이 나온다.</p>
+<pre><code>import Chapter02.Core
+
+open Chapter02
+
+def practiceTree : Expr := .trans (.add (.var &quot;x&quot;) (.var &quot;y&quot;))
+
+def traceA : List Observation :=
+  [.ok ((3, 2), [[-4, 2], [-2, 4], [0, 6]]),
+   .ok ((2, 3), [[-4, -2, 0], [2, 4, 6]]),
+   .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]]),
+   .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]])]
+
+def traceB : List Observation :=
+  [.error (.shapeMismatch (3, 1) (2, 3)),
+   .error (.shapeMismatch (3, 1) (2, 3)),
+   .ok ((3, 1), [[2], [1], [0]]),
+   .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]])]</code></pre>
+</details>
+
+<p>다음 장에서는 자식 하나인 전치와 자식 둘인 덧셈을 재귀적으로 재조립한다. 변환 전후에 행렬과 오류가 보존된다는 명제를 한 환경의 결과에서 모든 식과 환경으로 넓힌다.</p>
+<h2>단계별 힌트</h2>
+<h3 id="hint-C02-PROBE">C02-PROBE</h3>
+<details><summary>1. 고정된 쪽부터 쓰기</summary><p>오른쪽 <code>sample</code>의 두 축 길이를 적고 각 시도에서 한 자리만 바꾼다.</p></details>
+<details><summary>2. 오류의 인자 읽기</summary><p><code>addMatrices</code>가 실패할 때 어느 피연산자의 모양을 첫 인자에 넣는지 살핀다.</p></details>
+<h3 id="hint-C02-TRACE">C02-TRACE</h3>
+<details><summary>1. 두 종류의 부모 구별하기</summary><p>전치에는 자식 하나, 덧셈에는 두 자식이 들어간다. 어느 쪽이 이 나무의 뿌리인가?</p></details>
+<details><summary>2. 아래에서 계산하고 위에서 기록하기</summary><p>x와 y의 값부터 구한다. 덧셈에서 모양을 먼저 대조하고, 전치에 넘겨지는 것이 성공 값인지 오류인지 확인한다. 결과 목록은 뿌리부터 적는다.</p></details>
+
+</main></html>

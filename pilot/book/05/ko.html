@@ -1,0 +1,72 @@
+<h1>5장 · 텐서 스택 VM</h1>
+<p>4장에서 이중 전치를 없애도 식은 같은 행렬을 계산하거나 같은 모양 오류를 낸다는 것을 보였다. 그때 평가기는 식의 자식으로 들어갔다가 돌아오면서 중간값을 얻었다. 이번 장에서는 명령을 앞에서부터 하나씩 읽고, 다음 명령에 필요한 중간값을 스택에 쌓는다. 장을 마치면 직접 명령열을 쓰고, 실행 직전의 스택에서 덧셈의 좌우 피연산자와 첫 오류를 읽고, 두 명령열을 이어 붙였을 때 뒷부분이 받을 스택을 설명할 수 있다.</p>
+
+<h2>1. 높이가 같으면 덧셈도 성공할까?</h2>
+<p>리스트의 맨 앞이 스택의 꼭대기다. <code>load</code>는 2장의 환경에서 이름을 찾아 그 행렬을 올리고, <code>push</code>는 명령에 담긴 행렬 리터럴을 올린다. <code>transpose</code>는 맨 위 행렬을 전치한 행렬로 바꾼다. <code>add</code>는 맨 위를 오른쪽, 그 아래를 왼쪽으로 읽고, 성공하면 두 값을 합 하나로 바꾼다. 행렬의 모양과 원소 표기는 1장의 것을 그대로 쓴다.</p>
+{{Instr}}
+{{Stack}}
+{{VMError}}
+<p><code>sample</code>은 2×3의 [[−2, −1, 0], [1, 2, 3]]이고, <code>column</code>은 3×1의 [[2], [1], [0]]이다. 아래 세 경우의 <code>add</code> 직전 높이와 결과를 먼저 적어 보자. 오류에 모양이 들어간다면 어느 쪽 모양이 먼저 나오는가?</p>
+{{pairLoads}}
+<ol>
+  <li>빈 스택에서 <code>[.load "x", .add]</code>를 실행한다. x는 <code>sample</code>이다.</li>
+  <li>빈 스택에서 <code>pairLoads ++ [.add]</code>를 실행한다. x는 <code>sample</code>, y는 <code>column</code>이다.</li>
+  <li>두 번째 경우에서 y만 <code>sample</code>로 바꾼다.</li>
+</ol>
+<details><summary>예측 뒤 열기 · 스택과 결과</summary>
+<pre><code>lake build Chapter05
+lake env lean Chapter05/Start.lean</code></pre>
+{{tryHeights}}
+<ol>
+  <li>높이 1에서 <code>stackUnderflow 2</code>가 난다. 2는 필요한 피연산자 개수다.</li>
+  <li>높이 2에서 스택은 꼭대기부터 [y, x]다. <code>shapeMismatch (2, 3) (3, 1)</code>의 두 모양은 왼쪽 x, 오른쪽 y 순이다.</li>
+  <li>높이는 여전히 2다. 각 위치에서 같은 원소 두 개를 더하므로 스택에는 2×3의 [[−4, −2, 0], [2, 4, 6]] 하나가 남는다.</li>
+</ol>
+</details>
+
+<h2>2. 한 명령에서 행렬 연산 재사용하기</h2>
+<p><code>step</code>은 먼저 스택 패턴으로 피연산자의 개수를 확인한다. <code>right :: left :: rest</code>가 맞으면 2장의 <code>addMatrices left right</code>가 행과 열을 비교하고 원소를 더한다. VM은 이 함수가 반환하는 <code>EvalError</code>를 <code>VMError.eval</code> 안에 넣어 두 모양을 그대로 전달한다. 빈 스택의 전치는 <code>stackUnderflow 1</code>을 반환한다. <code>observeStack</code>은 성공한 스택의 각 행렬을 모양과 원소 표로 표시한다.</p>
+{{step}}
+{{Observation}}
+{{observeStack}}
+<p><code>x + transpose (literal (transpose sample))</code>에 해당하는 명령열을 손으로 써 보자. 왼쪽 x를 먼저 올린다. 오른쪽 식의 리터럴을 올린 뒤 전치하면 오른쪽 계산이 끝나므로, 그다음에 덧셈을 실행할 수 있다.</p>
+{{literalSum}}
+<p>처음에 <code>column</code>이 하나 있고 x는 <code>sample</code>이다. <code>push</code> 직후 꼭대기의 리터럴은 3×2의 [[−2, 1], [−1, 2], [0, 3]]이다. 전치 후에는 2×3의 <code>sample</code>로 돌아온다. <code>add</code>는 위의 2×3 두 개만 소비한다. 꼭대기부터 합 [[−4, −2, 0], [2, 4, 6]], 처음의 열 [[2], [1], [0]] 순서로 남는다.</p>
+{{tryLiteral}}
+
+<h2>3. 앞부분의 결과로 뒷부분 실행하기</h2>
+<p><code>run</code>은 빈 명령열에서 받은 스택을 그대로 반환한다. 명령이 하나 이상이면 <code>step</code>으로 새 스택을 얻고 남은 명령에 넘긴다. 이때 <code>let next ← ...</code>는 첫 오류를 만나면 그 오류를 반환한다. 다음 명령은 성공해 새 스택을 얻었을 때 실행된다.</p>
+{{run}}
+<p><code>run_append</code>는 명령열 <code>first ++ second</code>를 한 번에 실행한 결과가 <code>first</code>의 실행 결과에 <code>second</code>를 잇는 것과 같다는 정리다. 우변의 <code>&gt;&gt;=</code>는 앞부분이 <code>.ok</code>이면 그 스택을 넘기고, <code>.error</code>이면 같은 오류를 반환한다. <code>first</code>에 대해 귀납한다. 빈 경우에는 두 변이 <code>second</code>를 처음 스택에서 실행한다. 첫 명령이 실패하면 양변에 같은 오류가 남는다. 성공하면 그 명령이 만든 <code>next</code>에서 귀납 가설을 쓴다. <code>generalizing stack</code> 덕분에 귀납 가설을 이 새 스택에 적용할 수 있다.</p>
+{{run_append}}
+<p>x와 y가 둘 다 <code>sample</code>이면 <code>pairLoads</code>의 두 값이 후속 <code>[.add, .transpose]</code>에 전달된다. 최종 스택은 3×2의 [[−4, 2], [−2, 4], [0, 6]] 하나다. y가 <code>column</code>이면 <code>pairLoads ++ [.add]</code>에서 먼저 <code>shapeMismatch (2, 3) (3, 1)</code>이 난다. 뒤에 <code>[.add]</code>를 더 붙여도 관찰되는 오류는 같다.</p>
+{{tryAppend}}
+
+<h3 id="C05-PROBE">C05-PROBE · 전치 뒤의 높이와 모양 예측하기</h3>
+<p>세 실행은 모두 빈 스택에서 시작한다. 각 실행의 덧셈 직전 스택을 꼭대기부터 그린 뒤, 시작 파일의 세 예측에 최종 스택이나 오류를 적는다. 모양은 (행, 열)이고 성공한 스택은 꼭대기 행렬부터 적는다.</p>
+<ol>
+  <li><code>shortPrediction</code>은 x가 <code>sample</code>, y가 <code>column</code>일 때 <code>[.load "y", .add]</code>의 결과다.</li>
+  <li><code>mismatchPrediction</code>은 같은 환경에서 <code>[.load "y", .load "x", .transpose, .add]</code>의 결과다.</li>
+  <li><code>repairedPrediction</code>은 두 번째 명령열에서 x만 <code>transpose column</code>으로 바꾼 결과다.</li>
+</ol>
+<pre><code>cp -n exercises/05/C05-PROBE.lean MyC05Probe.lean
+python3 check_exercise.py C05-PROBE MyC05Probe.lean</code></pre>
+<p><a href="#hint-C05-PROBE">단계별 힌트</a></p>
+<details><summary>시도 뒤 열기 · 해설</summary>
+<p>첫 번째는 열 하나뿐이다. 두 번째는 오른쪽 x가 전치되어 3×2가 인자로 들어오고, 왼쪽 y는 3×1이다. 세 번째에서는 x가 1×3으로 시작하므로 전치 뒤 y와 같은 열이 된다. [[2], [1], [0]]의 각 원소를 두 배로 만들면 된다.</p>
+{{C05_PROBE}}
+</details>
+
+<h3 id="C05-TRANSFER">C05-TRANSFER · 후속 명령에 넘길 스택 만들기</h3>
+<p>두 명령열을 직접 작성한다. <code>prepare</code>는 <code>transpose x + literal column</code>의 두 피연산자를 임의의 시작 스택 위에 준비한다. 이 단계에서는 덧셈을 실행하지 않는다. <code>combine</code>은 두 피연산자를 합 하나로 바꾼다. x는 매번 환경에서 읽고, 어떤 값을 미리 스택에 넣어 두더라도 그 값은 원래 순서대로 보존한다.</p>
+<p>새 입력 x가 1×3의 [[−1, 0, 1]]이고 시작 스택에 <code>sample</code>이 있다. 종이에 <code>prepare</code>가 끝난 스택과 <code>prepare ++ combine ++ [.transpose]</code>의 최종 스택을 그린다. 이어 빈 스택에서 마지막 명령을 <code>.add</code>로 바꿔 첫 오류를 찾는다. x가 새 입력일 때와 <code>sample</code>일 때를 비교한다. 힌트와 풀이를 열기 전에 사본에 명령을 적어 검사한다.</p>
+<pre><code>cp -n exercises/05/C05-TRANSFER.lean MyC05Transfer.lean
+python3 check_exercise.py C05-TRANSFER MyC05Transfer.lean</code></pre>
+<p>모든 명령은 <code>pilot/</code>에서 실행한다. PowerShell에서는 새 파일 이름을 골라 <code>Copy-Item 원본 사본</code>으로 시작 파일을 복사한다. <a href="#hint-C05-TRANSFER">단계별 힌트</a></p>
+<details><summary>시도 뒤 열기 · 해설</summary>
+<p>준비가 끝나면 꼭대기부터 <code>column</code>, 전치한 x, <code>sample</code>이다. 합은 3×1의 [[1], [1], [1]]이므로 후속 전치까지 하면 [[1, 1, 1]]이 <code>sample</code> 위에 남는다. 빈 스택으로 시작할 때 x가 1×3이면 앞부분은 성공하지만 후속 덧셈에는 값 하나만 전달된다. x가 2×3이면 앞부분의 덧셈에서 먼저 <code>shapeMismatch (3, 2) (3, 1)</code>이 난다. 따라서 후속 덧셈의 스택 부족보다 이 모양 오류가 먼저 관찰된다.</p>
+{{C05_TRANSFER}}
+</details>
+
+<p>이 장에서는 각 명령열을 직접 적었다. 6장에서는 식의 각 생성자에서 명령열을 만든다. 성공한 식은 임의의 시작 스택 위에 결과 하나를 올려 후속 명령을 실행하고, 실패한 식은 그 첫 오류를 반환해야 한다. 덧셈의 귀납 단계에서는 오른쪽 자식의 코드가 남은 상태에 왼쪽 자식의 귀납 가설을 적용한다. 이어서 왼쪽 값이 스택에 올라간 상태에 오른쪽 자식의 귀납 가설을 적용한다.</p>
+<!-- hints -->

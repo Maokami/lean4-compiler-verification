@@ -1,0 +1,9 @@
+<h2>Step-by-step hints</h2>
+<h3 id="hint-C05-PROBE">C05-PROBE</h3>
+<details><summary>1. Count the height first</summary><p>One load increases the height by one. Transpose replaces the top value. In each case, check whether add can take two values.</p></details>
+<details><summary>2. Find the left operand</summary><p>The first of the two loads supplies the left operand. Write down the shape that transpose produces.</p></details>
+<details><summary>3. Draw the successful stack</summary><p>Transpose <code>transpose column</code> once more and add each entry to the corresponding entry of y. Consume two operands and push one sum.</p></details>
+<h3 id="hint-C05-TRANSFER">C05-TRANSFER</h3>
+<details><summary>1. At the end of preparation</summary><p>From the top down, you need the right operand, the left operand, and the starting stack.</p></details>
+<details><summary>2. Where is the value to change?</summary><p>Transpose acts only on the top. Transpose x while it is on top, and then push the literal.</p></details>
+<details><summary>3. At the start of the suffix</summary><p>If the prefix succeeds, it passes one sum above the starting stack to the suffix. Count how many values the appended add receives.</p></details>

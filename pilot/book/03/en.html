@@ -1,0 +1,60 @@
+<h1>Chapter 3 · Induction over a whole expression</h1>
+<p>In Chapter 2 we changed an input and compared runs of the same expression. Now we rebuild the expression recursively before running it. Choose inputs that expose a faulty rebuild, then go from checking particular environments to proving a theorem for all expressions and environments.</p>
+
+<h2>1. Choose inputs that expose the defect</h2>
+<p>We reuse <code>Expr</code>, <code>Env</code>, and <code>eval</code> from Chapter 2. <code>rebuild</code> returns both kinds of leaves unchanged. At a transpose it rebuilds one child, and at an addition it rebuilds both children in their original positions.</p>
+{{Expr}}
+{{Env}}
+{{eval}}
+{{rebuild}}
+{{sampleTree}}
+{{duplicateAtRoot}}
+<p><code>sampleTree</code> is <code>transpose x + y</code>. A rival candidate, <code>duplicateAtRoot</code>, puts a second copy of the rebuilt left child in the right position of the root addition. With Chapter 1’s <code>sample</code> for x, the transpose is 3×2 with entries [[−2, 1], [−1, 2], [0, 3]]. When y has that same value, both candidates return [[−4, 2], [−2, 4], [0, 6]].</p>
+<p><strong>Before running the code</strong>, keep x fixed and change only y. Choose one input for which both candidates succeed with different entries, then another for which the correct candidate fails with a shape mismatch and the duplicate succeeds. Predict the shapes and entries or errors in both cases.</p>
+<details><summary>Open after predicting · Check three environments</summary>
+<pre><code>lake build Chapter03
+lake env lean Chapter03/Start.lean</code></pre>
+{{compareCandidates}}
+{{runCandidates}}
+<p>Each printed pair lists correct rebuild first and duplicate second. Changing y to a 3×2 matrix of ones gives [[−1, 2], [0, 3], [1, 4]] for the rebuild while the duplicate stays the same. With the 3×1 <code>column</code> for y, the rebuild gives <code>shapeMismatch (3, 2) (3, 1)</code> while the duplicate still returns a 3×2 matrix.</p>
+</details>
+
+<h3 id="C03-PROBE">C03-PROBE · Design two inputs of your own</h3>
+<p>Construct <code>sameShapeY</code> to give different entries at the same shape and <code>badShapeY</code> to expose the missing shape error. In <code>sameShapePrediction</code> and <code>badShapePrediction</code>, record each pair in rebuild, duplicate order. The checker accepts any sizes and entries that distinguish the candidates as requested.</p>
+<pre><code>lake build Chapter03
+cp -n exercises/03/C03-PROBE.lean MyC03Probe.lean
+python3 check_exercise.py C03-PROBE MyC03Probe.lean</code></pre>
+<p>In PowerShell, replace the copy command with <code>Copy-Item source destination</code> and use a fresh destination. Rerun the checker after editing for the exercise ID followed by <code>PASS</code>. <a href="#hint-C03-PROBE">Progressive hints</a></p>
+<details><summary>Open after attempting · Solution</summary>
+<p>With a zero 3×2 matrix for y, the rebuild returns the unchanged left transpose, while the duplicate doubles it. With a 2×2 matrix for y, only the correct rebuild returns <code>shapeMismatch (3, 2) (2, 2)</code>.</p>
+{{C03_PROBE}}
+</details>
+
+<h2>2. Choose a hypothesis for each recursive call</h2>
+<p>Our goal is <code>eval ρ (rebuild e) = eval ρ e</code> for any environment <code>ρ</code> and expression <code>e</code>. Equal successes contain the same matrix, including its shape and every entry. Equal failures contain the same error and operand shapes. Each recursive call uses the same environment, so fix <code>ρ</code> and split the proof by expression constructor.</p>
+<p>Draw <code>transpose x + y</code> and mark the recursive calls. At the transpose with child x, which equality will make the transpose results agree? After using the equality for the left transpose at the root addition, which equality about the right child is still needed? The equality for the whole parent is the current goal.</p>
+<table>
+<thead><tr><th scope="col">Current node</th><th scope="col">Equalities supplied as induction hypotheses</th><th scope="col">Where to use them</th></tr></thead>
+<tbody>
+<tr><th scope="row">Literal or input</th><td>None</td><td>The leaf equations compute.</td></tr>
+<tr><th scope="row">Transpose child</th><td>eval ρ (rebuild child) = eval ρ child</td><td>The result passed to transpose</td></tr>
+<tr><th scope="row">Addition left right</th><td>eval ρ (rebuild left) = eval ρ left<br>eval ρ (rebuild right) = eval ρ right</td><td>The computation of the left result<br>The computation of the right result</td></tr>
+</tbody>
+</table>
+<p>In Lean, <code>rfl</code> closes the leaf cases. In each recursive case, <code>simp only [rebuild, eval]</code> unfolds the equations at the current constructor. A transpose rewrites its child result once. The first rewrite for an addition restores only the left result, so the right result still needs its own hypothesis. These equalities cover both <code>.ok</code> and <code>.error</code>. A left error gives the same early return, while a successful left result lets the evaluator use the matching right result.</p>
+{{eval_rebuild}}
+
+<h3 id="C03-WRAP">C03-WRAP · Insert two transposes at each variable leaf</h3>
+{{wrapVariables}}
+<p><code>wrapVariables</code> wraps each variable leaf in two transposes. Draw the result for <code>transpose x + y</code>. Pick one environment that succeeds and one that gives a shape error, and predict the results. Then prove <code>eval_wrap</code> in your copy for every environment and expression.</p>
+<pre><code>lake build Chapter01 Chapter03
+cp -n exercises/03/C03-WRAP.lean MyC03Wrap.lean
+python3 check_exercise.py C03-WRAP MyC03Wrap.lean</code></pre>
+<p><a href="#hint-C03-WRAP">Progressive hints</a></p>
+<details><summary>Open after attempting · Solution</summary>
+<p>At a variable, apply Chapter 1’s <code>transpose_twice</code> to the matrix returned by the environment. Use the child hypothesis at an existing transpose and both child hypotheses at an addition. The transformation leaves literals unchanged.</p>
+{{C03_WRAP}}
+</details>
+
+<p>Chapter 4 removes some transpose nodes. We will check that the new tree returns the same matrix or shape error, and separately check that the intended nodes are gone.</p>
+<!-- hints -->

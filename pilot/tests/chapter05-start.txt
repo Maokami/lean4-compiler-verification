@@ -1,0 +1,6 @@
+Chapter05.Observation.error (Chapter05.VMError.stackUnderflow 2)
+Chapter05.Observation.error (Chapter05.VMError.eval (Chapter02.EvalError.shapeMismatch (2, 3) (3, 1)))
+Chapter05.Observation.ok [((2, 3), [[-4, -2, 0], [2, 4, 6]])]
+Chapter05.Observation.ok [((2, 3), [[-4, -2, 0], [2, 4, 6]]), ((3, 1), [[2], [1], [0]])]
+Chapter05.Observation.ok [((3, 2), [[-4, 2], [-2, 4], [0, 6]])]
+Chapter05.Observation.error (Chapter05.VMError.eval (Chapter02.EvalError.shapeMismatch (2, 3) (3, 1)))
