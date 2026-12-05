@@ -7,19 +7,23 @@ on:
         type: choice
         options: ['01', '02', '03', '04', '05', '06']
         default: '01'
+      exercise:
+        description: Optional exercise ID in the selected chapter
+        type: string
+        required: false
   schedule:
     - cron: '17 1 * * 1'
 permissions:
   contents: read
   actions: read
-concurrency:
-  group: chapter-maintenance
-  cancel-in-progress: false
 jobs:
-  review:
+  select:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.TOY_JAX_WEEKLY == 'true')
     runs-on: ubuntu-24.04
-    timeout-minutes: 70
+    outputs:
+      key: ${{ steps.select.outputs.key }}
+      chapter: ${{ steps.select.outputs.chapter }}
+      exercise: ${{ steps.select.outputs.exercise }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -27,21 +31,40 @@ jobs:
       - id: select
         env:
           CHAPTER: ${{ inputs.chapter }}
+          EXERCISE: ${{ inputs.exercise }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          args=()
-          if [[ -n "$CHAPTER" ]]; then args=(--chapter "$CHAPTER"); fi
-          key=$(python3 tools/review_chapter.py "${args[@]}" --key)
-          existing=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$key" --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | length')
-          {
-            echo "key=$key"
-            echo "chapter=${key:7:2}"
-            echo "existing=$existing"
-          } >> "$GITHUB_OUTPUT"
-          echo "Review input $key · $existing matching retained artifact(s)" >> "$GITHUB_STEP_SUMMARY"
-      - if: steps.select.outputs.existing == '0'
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+            args=(--scheduled-at "$created")
+          else
+            args=(--chapter "$CHAPTER")
+            if [[ -n "$EXERCISE" ]]; then args+=(--exercise "$EXERCISE"); fi
+          fi
+          python3 tools/review_chapter.py "${args[@]}" --selection >> "$GITHUB_OUTPUT"
+  review:
+    needs: select
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    concurrency:
+      group: textbook-${{ needs.select.outputs.key }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - id: retained
         env:
-          CHAPTER: ${{ steps.select.outputs.chapter }}
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ needs.select.outputs.key }}
+        run: |
+          existing=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$KEY" --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | length')
+          echo "existing=$existing" >> "$GITHUB_OUTPUT"
+          echo "Review input $KEY · $existing matching retained artifact(s)" >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.retained.outputs.existing == '0'
+        env:
+          CHAPTER: ${{ needs.select.outputs.chapter }}
+          EXERCISE: ${{ needs.select.outputs.exercise }}
         run: |
           cd "$RUNNER_TEMP"
           curl -fLsS --retry 3 -o llama.tgz https://github.com/ggml-org/llama.cpp/releases/download/b7760/llama-b7760-bin-ubuntu-x64.tar.gz
@@ -49,15 +72,18 @@ jobs:
           tar -xf llama.tgz
           curl -fLsS --retry 3 -o model.gguf https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf
           echo '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5  model.gguf' | sha256sum -c -
-          llama-b7760/llama-server -m model.gguf --alias Qwen3-4B-Q4_K_M -c 16384 -np 1 --jinja --host 127.0.0.1 --port 18085 > llama.log 2>&1 &
+          llama-b7760/llama-server -m model.gguf --alias Qwen3-4B-Q4_K_M -c 8192 -np 1 --jinja --host 127.0.0.1 --port 18085 > llama.log 2>&1 &
           server=$!
           trap 'kill "$server" || true' EXIT
-          curl -fsS --retry 40 --retry-all-errors --retry-delay 2 http://127.0.0.1:18085/health
-          python3 "$GITHUB_WORKSPACE/tools/review_chapter.py" --chapter "$CHAPTER" > review.json
-      - if: steps.select.outputs.existing == '0'
+          curl -fsS --retry 150 --retry-all-errors --retry-delay 2 http://127.0.0.1:18085/health
+          python3 "$GITHUB_WORKSPACE/tools/review_chapter.py" --chapter "$CHAPTER" --exercise "$EXERCISE" > review.json
+          jq -r '"Review status · " + .status' review.json >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.retained.outputs.existing == '0'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ${{ steps.select.outputs.key }}
+          name: ${{ needs.select.outputs.key }}
           path: ${{ runner.temp }}/review.json
           if-no-files-found: error
           retention-days: 90
+      - if: failure()
+        run: echo 'Review failed · check the failed step before retrying.' >> "$GITHUB_STEP_SUMMARY"

@@ -19,11 +19,14 @@ sh pilot/verify.sh
 
 ## 교재 유지보수 AI
 
-수동 pilot은 한 장의 한영 본문·힌트, Lean 선언, 실습·정답·검사를 읽는다. 매주 월요일 01:17 UTC에는 6주 주기로 한 장씩 검토한다. runner가 공개 Qwen3-4B GGUF와 llama.cpp b7760 바이너리를 내려받아 SHA-256을 확인하고 loopback에서 추론한다. 비공개 원고를 모델 서비스로 보내지 않는다. runner 시간과 약 2.5 GB 다운로드가 필요하다. 모델 API 키, GitHub App, 배포 권한은 필요하지 않다.
+한 번에 한 장의 실습 하나를 검토한다. 입력은 선택된 실습의 한국어·영어 본문과 힌트, 시작 파일, Lean 정답 및 검사다. 월요일 01:17 UTC에 예약을 활성화하면 6주에 걸쳐 여섯 장을 방문하고, 같은 장을 다시 방문할 때 다음 실습을 고른다. GitHub run ID로 조회한 최초 생성 시각이 장과 실습을 결정하므로 재실행도 같은 자료를 검토한다.
 
-1. 독립 리뷰와 초기 push 승인 후 `main`에서 **Verify textbook** 성공을 확인한다. Actions가 활성화되고 GitHub-hosted Linux x64 runner와 공개 GitHub Releases·Hugging Face 다운로드가 허용되어야 한다. 워크플로 권한은 `contents: read`와 artifact 조회용 `actions: read`다.
-2. Actions → **Chapter maintenance** → **Run workflow**에서 `main`, `01`을 선택한다. CLI에서는 `gh workflow run maintenance.yml --ref main -f chapter=01`이다. 완료된 run의 `review-01-…` artifact에서 `review.json`을 열어 SHA, 인용 두 곳의 파일·줄·원문, 제안과 확인 방법을 대조한다. 근거가 부족하면 findings는 빈 배열이다. 모델 제안은 사람이 검토한다.
-3. 같은 입력을 다시 실행하면 요약에 기존 artifact 수가 표시되고 모델 호출을 건너뛴다. 키에는 장별 입력과 검토 코드·워크플로가 들어간다. artifact가 만료되면 다시 검토한다.
-4. 수동 결과를 확인한 뒤 repository Actions variable `TOY_JAX_WEEKLY=true`로 예약 추론을 활성화한다. 변수 삭제 또는 `false`로 중단한다. `gh run list -w maintenance.yml -e schedule`에서 예약 run의 **review** job과 artifact 또는 중복 건너뜀을 확인한다. 수동 성공과 예약 실행은 따로 기록한다.
+runner는 공개 Qwen3-4B GGUF와 llama.cpp b7760을 받아 SHA-256을 확인하고 loopback에서 추론한다. 모델 서비스로 원고를 전송하지 않는다. 새 입력이나 실패 재시도마다 약 2.52 GB 다운로드와 private runner 시간이 든다. 동일 입력의 보관 결과가 있으면 다운로드와 추론을 건너뛴다.
+
+1. 독립 리뷰와 초기 push 승인 후 `main`의 **Verify textbook** 결과를 확인한다. Actions, GitHub-hosted Linux x64 runner, GitHub Releases와 Hugging Face 다운로드가 필요하다. 워크플로 권한은 `contents: read`와 run·artifact 조회용 `actions: read`다.
+2. **Chapter maintenance**에서 장을 선택한다. 실습 ID를 비워 두면 해당 장의 첫 실습을 고른다. 예를 들어 `gh workflow run maintenance.yml --ref main -f chapter=05 -f exercise=C05-TRANSFER`는 5장의 후속 명령 실습을 검토한다.
+3. run 요약의 `no_findings`는 선택된 자료에서 모델이 제안을 내지 않았다는 뜻이다. `needs_human_review`면 artifact의 `review.json`에서 SHA·실습·두 인용·교체 전후 문구·검증 방법을 확인한다. 편집 후보는 한 인용의 정확한 문자열을 다른 인용에 있는 문자열로 교체해야 한다. 의미상의 타당성은 사람이 두 문맥을 읽고 판단한다. 공백, 중복 줄, 인용에서 확인할 수 없는 교체 문구, 잘린 추론은 실패로 끝나 재시도할 수 있다.
+4. 같은 입력을 다시 실행해 기존 artifact 수와 건너뜀을 확인한다. 키는 실제 전달한 자료(파일·줄 포함), 검토 코드, workflow에 의존한다. 서로 다른 키는 대기 슬롯을 공유하지 않는다. 보존 기간은 최대 90일이다.
+5. 예약을 켜기 전에 5장의 `C05-TRANSFER`를 새 runner에서 수동 실행해 총시간과 결과를 확인한다. repository Actions variable `TOY_JAX_WEEKLY=true`가 예약 검토를 켜며, 삭제하거나 `false`로 설정하면 중단한다. `gh run list -w maintenance.yml -e schedule`에서 실제 예약 job의 artifact 또는 중복 건너뜀을 별도로 확인한다.
 
 원본 템플릿은 정적 Pages 시작 파일과 drift 검사를 제공한다. AI 검토는 이 교재가 소유한다. PL의 Claude/gh-aw triage는 API 키와 safe outputs를 사용하고, VLIW는 Claude 구독 토큰으로 제안을 만든 뒤 게시 단계에 별도 App 인증을 사용한다. 실행한 작업 및 산출물은 [PL triage](https://github.com/Maokami/programming-languages/actions/runs/47381633869)와 [VLIW proposal](https://github.com/Maokami/vliw-compiler-book/actions/runs/47110558270)에서 확인할 수 있다.
