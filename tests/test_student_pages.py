@@ -8,6 +8,16 @@ PILOT = Path(__file__).resolve().parents[1] / "pilot"
 
 
 class StudentPagesTest(unittest.TestCase):
+    def test_parcel_solution_tactics_stay_in_the_solution(self):
+        solution = (PILOT / "answers/02/C02-WORKSHOP.lean").read_text()
+        proof = solution.split(":= by", 1)[1].strip()
+        for lang in ("ko", "en"):
+            with self.subTest(lang=lang):
+                student = unescape((PILOT / f"render/chapter02-{lang}.html").read_text())
+                explanation = unescape((PILOT / f"render/solutions02-{lang}.html").read_text())
+                self.assertNotIn(proof, student)
+                self.assertIn(proof, explanation)
+
     def test_reading_route(self):
         index = (PILOT / "README.md").read_text()
         for chapter in range(1, 7):

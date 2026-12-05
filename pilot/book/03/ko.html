@@ -50,7 +50,7 @@ python3 check_exercise.py C03-WRAP MyC03Wrap.lean</code></pre>
 <p><a href="hints03-ko.html#hint-C03-WRAP">단계별 힌트</a> · <a href="solutions03-ko.html#C03-WRAP">풀이</a></p>
 
 <h3 id="C03-WORKSHOP">C03-WORKSHOP · 모빌 두 번 뒤집기</h3>
-<p>모빌은 추 하나이거나 두 모빌을 매단 쌍이다. mirror를 읽고 두 번 뒤집으면 모든 모빌이 복원됨을 증명하자. 쌍인 경우 두 가설이 각각 어느 자식에 관한 것인지 표시하자.</p>
+<p>모빌은 추 하나이거나 두 모빌을 매단 쌍이다. 주어진 Mobile과 mirror 정의를 그대로 두고 mirrorMirror의 증명만 편집하자. 두 번 뒤집으면 모든 모빌이 복원됨을 증명하자. 쌍인 경우 두 가설이 각각 어느 자식에 관한 것인지 표시하자.</p>
 <p>첫 목표에서 <code>rfl</code>을 시도하자. m의 생성자를 모르는 상태에서는 <code>mirror (mirror m)</code>의 계산이 멈춘다. 증명에서 어떤 생성자를 다뤄야 하는가?</p>
 <pre><code>cp -n exercises/03/C03-WORKSHOP.lean My03Workshop.lean
 python3 check_exercise.py C03-WORKSHOP My03Workshop.lean</code></pre>

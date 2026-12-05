@@ -46,7 +46,7 @@ python3 check_exercise.py C04-LITERAL MyC04Literal.lean</code></pre>
 <p>PowerShell에서는 사본을 만들 때 새 파일 이름을 골라 <code>Copy-Item 원본 사본</code>을 사용한다. 검사기는 새 리터럴 생성자, 그 행렬의 모양과 원소, 변수 z로 남는 이중 전치 결과를 따로 검사한다. 평가가 같은 식을 만들었다는 사실만으로는 합격하지 않는다. 필요하면 아래 힌트를 한 단계씩 연다. <a href="hints04-ko.html#hint-C04-LITERAL">단계별 힌트</a> · <a href="solutions04-ko.html#C04-LITERAL">풀이</a></p>
 
 <h3 id="C04-WORKSHOP">C04-WORKSHOP · 가격표 단순화하기</h3>
-<p>가격표는 금액 하나이거나 안쪽 가격표에 수수료를 더한 것이다. 가장 바깥 수수료가 0이면 자식 자체를 돌려주는 한 단계 규칙을 구현하자. 모든 가격표에서 최종 금액도 보존해야 한다.</p>
+<p>가격표는 금액 하나이거나 안쪽 가격표에 수수료를 더한 것이다. 가장 바깥 생성자 하나를 검사하자. 수수료가 0이면 자식도 0원 수수료로 시작하더라도 그 자식을 그대로 돌려준다. 단순 금액표는 그대로 두고, 양수 수수료이면 수수료 액수와 자식 전체를 그대로 유지한다. 따라서 3원 가격표에 2원 수수료를 붙인 입력에는 이 단계 뒤에도 두 마디가 남아야 한다. 최종 금액 보존과 0원 수수료의 자식 반환을 증명하자. 유지되는 두 경우에 별도 증명이 필요한 구현을 위해 시작 파일에 선택 정리 unchangedTags의 형식을 적었다.</p>
 <p>시작 규칙에서 <code>constructor &lt;;&gt; intro t &lt;;&gt; rfl</code>을 시도하면 <code>simplify (Tag.fee 0 t) = t</code>만 남는다. 금액만 검사하면 이 규칙이 왜 통과하는지 설명하자.</p>
 <pre><code>cp -n exercises/04/C04-WORKSHOP.lean My04Workshop.lean
 python3 check_exercise.py C04-WORKSHOP My04Workshop.lean</code></pre>

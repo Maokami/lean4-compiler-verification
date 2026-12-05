@@ -42,6 +42,12 @@ def check_chapter04_submissions(copy):
                              "unsolved goals", "simplify (Tag.fee")
         finally:
             stored.rename(answers)
+    # Both implementations prove tagRule. Only one preserves the positive-fee node.
+    solution = (answers / "04/C04-WORKSHOP.lean").read_text()
+    flattened = solution.replace("| t => t", "| t => .price (cost t)")
+    draft = copy / "My04Workshop.lean"
+    draft.write_text(flattened + "\nexample : simplify (.fee 2 (.price 3)) = .price 5 := rfl\n")
+    check_submission(copy, "C04-WORKSHOP", draft.name, "preserve plain price tags")
     print("Chapter 4 learner checks completed without the answers directory.")
 
 

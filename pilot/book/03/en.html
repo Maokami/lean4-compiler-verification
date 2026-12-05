@@ -50,7 +50,7 @@ python3 check_exercise.py C03-WRAP MyC03Wrap.lean</code></pre>
 <p><a href="hints03-en.html#hint-C03-WRAP">Progressive hints</a> · <a href="solutions03-en.html#C03-WRAP">Solution</a></p>
 
 <h3 id="C03-WORKSHOP">C03-WORKSHOP · Mirror a mobile twice</h3>
-<p>A hanging mobile is a weight or a pair of mobiles. Read mirror and prove that mirroring twice restores every mobile. In the pair case, identify which child each hypothesis concerns.</p>
+<p>A hanging mobile is a weight or a pair of mobiles. Keep the supplied Mobile and mirror definitions. Edit only the proof of mirrorMirror to show that mirroring twice restores every mobile. In the pair case, identify which child each hypothesis concerns.</p>
 <p>Try <code>rfl</code> on the initial goal. Lean cannot reduce <code>mirror (mirror m)</code> while the constructor of m is unknown. Which constructors must your proof cover?</p>
 <pre><code>cp -n exercises/03/C03-WORKSHOP.lean My03Workshop.lean
 python3 check_exercise.py C03-WORKSHOP My03Workshop.lean</code></pre>

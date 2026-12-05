@@ -46,7 +46,7 @@ python3 check_exercise.py C04-LITERAL MyC04Literal.lean</code></pre>
 <p>In PowerShell, use <code>Copy-Item source destination</code> with a fresh destination filename. The checker tests the new literal constructor and its matrix contents separately, and checks that a double transpose of z still reduces to the variable. An expression that evaluates to the right result can still fail a structure check. Open the hints one at a time if you need them. <a href="hints04-en.html#hint-C04-LITERAL">Progressive hints</a> · <a href="solutions04-en.html#C04-LITERAL">Solution</a></p>
 
 <h3 id="C04-WORKSHOP">C04-WORKSHOP · Simplify a price tag</h3>
-<p>A tag either holds a price or adds a fee. Implement a one-step rule that removes an outer fee of zero. Preserve prices for every tag and produce the child itself whenever the outer fee is zero.</p>
+<p>A tag either holds a price or adds a fee. Inspect just the outer constructor. For a zero fee return its child exactly as supplied, even if that child starts with another zero fee. Return a plain price unchanged. For a positive fee retain its amount and the entire original child. Thus a fee of 2 around a price of 3 must still have both nodes after this step. Prove that the cost is preserved and that the zero-fee case returns its child. If your implementation needs a separate proof of the unchanged cases, the starter gives the optional unchangedTags signature.</p>
 <p>Try <code>constructor &lt;;&gt; intro t &lt;;&gt; rfl</code> with the starter rule. Only <code>simplify (Tag.fee 0 t) = t</code> remains. Explain why the price test alone accepts this rule.</p>
 <pre><code>cp -n exercises/04/C04-WORKSHOP.lean My04Workshop.lean
 python3 check_exercise.py C04-WORKSHOP My04Workshop.lean</code></pre>

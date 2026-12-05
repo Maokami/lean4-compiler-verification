@@ -56,8 +56,11 @@ python3 check_exercise.py C02-TRACE MyC02Trace.lean</code></pre>
 
 <h3 id="C02-WORKSHOP">C02-WORKSHOP · Look up a parcel</h3>
 <p>A parcel lookup returns an Except value. Implement the two branches of route: pass a failed lookup through unchanged and add one stop to a successful count. Prove both contracts for arbitrary payloads.</p>
-<p>Read <code>∀</code> as “for every” and <code>∧</code> as “and”. The tactic <code>constructor</code> creates the two goals, and <code>intro</code> names an arbitrary input. The combinator <code>&lt;;&gt;</code> applies the following tactic to every resulting goal.</p>
-<p>With the starter implementation, try <code>constructor &lt;;&gt; intro x &lt;;&gt; rfl</code> in place of <code>done</code>. Lean leaves <code>route (Except.ok x) = Except.ok (x + 1)</code>. Which branch of the function needs work?</p>
+<p>Read <code>∀</code> as “for every” and <code>∧</code> as “and”. Replace <code>done</code> with the three lines below. The tactic <code>constructor</code> splits the goal in two. The bullet <code>·</code> focuses on the left goal, where <code>intro x</code> names an arbitrary input.</p>
+<pre><code>  constructor
+  · intro x
+    rfl</code></pre>
+<p>With the starter function, <code>rfl</code> fails on <code>route (Except.ok x) = Except.ok (x + 1)</code>. Repair the function and run the same three lines again. The left goal closes. On the right you will see <code>⊢ ∀ (msg : String), route (Except.error msg) = Except.error msg</code>. Finish this proof yourself.</p>
 <pre><code>cp -n exercises/02/C02-WORKSHOP.lean My02Workshop.lean
 python3 check_exercise.py C02-WORKSHOP My02Workshop.lean</code></pre>
 <p>On the first check, read <code>unsolved goals</code> and the target to the right of <code>⊢</code>. <a href="hints02-en.html#hint-C02-WORKSHOP">Hints</a> · <a href="solutions02-en.html#C02-WORKSHOP">Solution</a></p>

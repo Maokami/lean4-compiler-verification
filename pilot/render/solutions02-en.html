@@ -40,6 +40,7 @@ def traceB : List Observation :=
    .ok ((3, 1), [[2], [1], [0]]),
    .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]])]</code></pre>
 <h3 id="C02-WORKSHOP">C02-WORKSHOP · Look up a parcel</h3>
+<p>Once route computes on its input constructor, each branch closes by introducing an arbitrary input and reducing both sides. In the proof below, <code>&lt;;&gt;</code> applies the next tactic to every resulting goal.</p>
 <pre><code>def route (lookup : Except String Nat) : Except String Nat :=
   match lookup with
   | .error reason =&gt; .error reason

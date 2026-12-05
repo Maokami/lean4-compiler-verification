@@ -108,7 +108,7 @@ python3 check_exercise.py C05-TRANSFER MyC05Transfer.lean</code></pre>
 <p>Run all commands from <code>pilot/</code>. In PowerShell, use <code>Copy-Item source new-file</code> with a fresh filename to copy a starter. <a href="hints05-en.html#hint-C05-TRANSFER">Step-by-step hints</a> · <a href="solutions05-en.html#C05-TRANSFER">Solution</a></p>
 
 <h3 id="C05-WORKSHOP">C05-WORKSHOP · Batch a ticket counter</h3>
-<p>Each group requests seats from a counter. A group that exceeds the remaining count fails. Prove that processing two batches in order hands the remaining count to the second batch, propagating any first failure.</p>
+<p>Each group requests seats from a counter. A group that exceeds the remaining count fails. Keep the supplied definition of book. Edit only the proof of batch to show that processing two batches in order hands the remaining count to the second batch, propagating any first failure.</p>
 <p>Try <code>induction xs</code> followed by <code>case nil =&gt; rfl</code>. In the remaining case the hypothesis mentions the current <code>seats</code>. Find the seat count the recursive call actually receives.</p>
 <pre><code>cp -n exercises/05/C05-WORKSHOP.lean My05Workshop.lean
 python3 check_exercise.py C05-WORKSHOP My05Workshop.lean</code></pre>
