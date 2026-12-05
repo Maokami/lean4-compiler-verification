@@ -11,5 +11,6 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 .github/check_template_drift.py --strict
+      - run: python3 -m unittest discover -s tests
       - run: sudo apt-get update && sudo apt-get install -y elan
       - run: sh pilot/verify.sh

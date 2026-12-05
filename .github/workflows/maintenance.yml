@@ -33,9 +33,11 @@ jobs:
           if [[ -n "$CHAPTER" ]]; then args=(--chapter "$CHAPTER"); fi
           key=$(python3 tools/review_chapter.py "${args[@]}" --key)
           existing=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$key" --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | length')
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-          echo "chapter=${key:7:2}" >> "$GITHUB_OUTPUT"
-          echo "existing=$existing" >> "$GITHUB_OUTPUT"
+          {
+            echo "key=$key"
+            echo "chapter=${key:7:2}"
+            echo "existing=$existing"
+          } >> "$GITHUB_OUTPUT"
           echo "Review input $key · $existing matching retained artifact(s)" >> "$GITHUB_STEP_SUMMARY"
       - if: steps.select.outputs.existing == '0'
         env:
