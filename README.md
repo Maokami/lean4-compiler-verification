@@ -1,8 +1,8 @@
-# Lean 4로 만드는 Toy JAX · An expression compiler
+# Lean 4 실습 교과서 · Learning Lean 4 by Verifying a Compiler
 
-[한국어·영어 교재와 장별 실습 / Read chapters 1–6 and try the exercises](pilot/README.md)
+[첫 Lean 식 실행하기 · Start learning Lean 4](pilot/README.md)
 
-Lean 4.36.0에서 행렬, 텐서 식, 귀납, 이중 전치 제거, 스택 VM을 거쳐 식 컴파일러의 정확성을 증명한다. 한영 HTML은 `pilot/render/`에서 로컬로 열 수 있다.
+값과 타입, 패턴 매칭, 구조적 귀납, 정리 합성을 작은 텐서 언어의 컴파일러를 만들며 익힌다. Learn Lean 4 through a cumulative tensor-language project, from checking a proof term to proving compiler correctness. 한국어·English, Lean 4.36.0. 제안 저장소 이름은 `learning-lean4-by-verifying-a-compiler`다.
 
 ## 판본과 검증
 
@@ -15,7 +15,7 @@ python3 .github/check_template_drift.py --strict
 sh pilot/verify.sh
 ```
 
-전체 검증은 고정 Lean 빌드, 13개 풀이, 독자 제출의 성공·실패 사례, 정리 공리 의존성, 양 언어의 인용 순서를 검사한다. 누적 렌더가 보관된 HTML 12개와 바이트 단위로 같은지 확인하고, 변이 후보가 기존 결과를 덮어쓰거나 새 결과를 남기면 실패한다. 정상 후보만 따로 만들려면 `python3 pilot/build_book.py --out site`를 새 출력 경로에서 실행한다.
+전체 검증은 고정 Lean 빌드, 19개 풀이, 독자 제출의 성공·실패 사례, 정리 공리 의존성, 양 언어의 인용 순서를 검사한다. 누적 렌더가 보관된 학생용·힌트·풀이 HTML 36개와 바이트 단위로 같은지 확인하고, 변이 후보가 기존 결과를 덮어쓰거나 새 결과를 남기면 실패한다. 정상 후보만 따로 만들려면 `python3 pilot/build_book.py --out site`를 새 출력 경로에서 실행한다.
 
 ## 교재 유지보수 AI
 

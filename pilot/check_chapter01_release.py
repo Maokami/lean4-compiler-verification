@@ -1,4 +1,4 @@
-"""Verify the first Toy JAX chapter in a fresh working copy."""
+"""Verify the first Lean chapter in a fresh working copy."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -97,10 +97,11 @@ def main():
         candidate = scratch / "candidate"
         subprocess.run([sys.executable, "build_book.py", "--chapter", "01", "--out", candidate],
                        cwd=copy, check=True)
-        assert {path.name for path in candidate.iterdir()} == {"chapter01-ko.html", "chapter01-en.html"}
+        assert {path.name for path in candidate.iterdir()} == {f"{kind}01-{lang}.html"
+                for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
         for page in candidate.iterdir():
             assert page.read_bytes() == (ROOT / "render" / page.name).read_bytes(), page.name
-        print("Chapter 1: both committed renders match the rebuilt pages.")
+        print("Chapter 1: all six committed pages match the rebuilt pages.")
 
 
 if __name__ == "__main__":

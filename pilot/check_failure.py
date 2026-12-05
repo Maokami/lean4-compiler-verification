@@ -138,7 +138,7 @@ with TemporaryDirectory() as tmp:
     page = copy / "book/05/en.html"
     check_mutation(page, page.read_text().replace("{{run_append}}", ""),
                    ["incomplete or inconsistent chapter references"], proof=False)
-    check_mutation(page, page.read_text().replace('href="#hint-C05-TRANSFER"', 'href="#missing"'),
+    check_mutation(page, page.read_text().replace('href="hints05-en.html#hint-C05-TRANSFER"', 'href="#missing"'),
                    ["broken internal link in chapter 05 (en)"], proof=False)
     for name, declaration in [("Chapter04.lean", "example : False := by sorry"),
                               ("Chapter06.lean", "axiom undetected : False")]:

@@ -1,4 +1,5 @@
-<h1>Chapter 4 · Eliminate double transposes</h1>
+<h1>Chapter 4 · Rewriting under a semantic invariant</h1>
+<p>Use Chapter 3’s induction and Chapter 1’s transpose lemma to justify a local simplification. Check the shape of the rewritten tree separately from its value. Chapter 6 will reuse the semantic equality.</p>
 <p>Chapter 3 proved that rebuilding a tree preserves its evaluated result. This time we change the tree by eliminating consecutive transposes. Compare a candidate that drops every transpose with one that leaves the tree as it was, and check the output tree separately from the evaluated result.</p>
 
 <h2>1. When can you detect a dropped single transpose?</h2>
@@ -42,11 +43,12 @@ lake env lean Chapter04/Start.lean</code></pre>
 <pre><code>lake build Chapter04
 cp -n exercises/04/C04-LITERAL.lean MyC04Literal.lean
 python3 check_exercise.py C04-LITERAL MyC04Literal.lean</code></pre>
-<p>In PowerShell, use <code>Copy-Item source destination</code> with a fresh destination filename. The checker tests the new literal constructor and its matrix contents separately, and checks that a double transpose of z still reduces to the variable. An expression that evaluates to the right result can still fail a structure check. Open the hints one at a time if you need them. <a href="#hint-C04-LITERAL">Progressive hints</a></p>
-<details><summary>Open after attempting · Solution</summary>
-<p>Folding a literal performs the same matrix operation that evaluation would perform later. Use <code>cancelPair_value</code> for the cases delegated to the existing rule, and pass the local law to <code>walk_value</code> to prove the claim for every expression.</p>
-{{C04_LITERAL}}
-</details>
+<p>In PowerShell, use <code>Copy-Item source destination</code> with a fresh destination filename. The checker tests the new literal constructor and its matrix contents separately, and checks that a double transpose of z still reduces to the variable. An expression that evaluates to the right result can still fail a structure check. Open the hints one at a time if you need them. <a href="hints04-en.html#hint-C04-LITERAL">Progressive hints</a> · <a href="solutions04-en.html#C04-LITERAL">Solution</a></p>
 
+<h3 id="C04-WORKSHOP">C04-WORKSHOP · Simplify a price tag</h3>
+<p>A tag either holds a price or adds a fee. Implement a one-step rule that removes an outer fee of zero. Preserve prices for every tag and produce the child itself whenever the outer fee is zero.</p>
+<p>Try <code>constructor &lt;;&gt; intro t &lt;;&gt; rfl</code> with the starter rule. Only <code>simplify (Tag.fee 0 t) = t</code> remains. Explain why the price test alone accepts this rule.</p>
+<pre><code>cp -n exercises/04/C04-WORKSHOP.lean My04Workshop.lean
+python3 check_exercise.py C04-WORKSHOP My04Workshop.lean</code></pre>
+<p>On the first check, read <code>unsolved goals</code> and the target to the right of <code>⊢</code>. <a href="hints04-en.html#hint-C04-WORKSHOP">Hints</a> · <a href="solutions04-en.html#C04-WORKSHOP">Solution</a></p>
 <p>Chapter 5 executes literals, inputs, transposes, and additions with stack instructions. Chapter 4’s preservation theorem lets later compilation target the folded expression while aiming for the original returned matrix or shape error.</p>
-<!-- hints -->

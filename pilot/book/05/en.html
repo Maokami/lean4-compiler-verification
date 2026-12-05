@@ -1,4 +1,5 @@
-<h1>Chapter 5 · A Tensor Stack VM</h1>
+<h1>Chapter 5 · Sequencing with Except</h1>
+<p>Trace Chapter 2’s success and error constructors through a list of instructions. Generalize the changing stack before induction. The resulting sequencing law explains the suffix used in Chapter 6.</p>
 <p>In Chapter 4, removing a double transpose preserved the resulting matrix or shape error. The evaluator got intermediate results by visiting the children of an expression and returning to their parent. In this chapter, we read instructions from left to right and put intermediate values on a stack for later instructions to use. By the end, you can write an instruction sequence, read the left and right operands and predict the first error, and explain which stack a second sequence receives when you join the two.</p>
 
 <h2>1. Do stacks of the same height give the same result?</h2>
@@ -51,22 +52,19 @@ lake env lean Chapter05/Start.lean</code></pre>
 </ol>
 <pre><code>cp -n exercises/05/C05-PROBE.lean MyC05Probe.lean
 python3 check_exercise.py C05-PROBE MyC05Probe.lean</code></pre>
-<p><a href="#hint-C05-PROBE">Step-by-step hints</a></p>
-<details><summary>Open after trying · explanation</summary>
-<p>The first run supplies a single column. In the second run, the right operand x has become 3×2 after transposing, and the left operand y is 3×1. In the third, x starts at 1×3 and becomes the same column as y. Double each entry of [[2], [1], [0]] to get the sum.</p>
-{{C05_PROBE}}
-</details>
+<p><a href="hints05-en.html#hint-C05-PROBE">Step-by-step hints</a> · <a href="solutions05-en.html#C05-PROBE">Solution</a></p>
 
 <h3 id="C05-TRANSFER">C05-TRANSFER · Prepare a stack for a suffix</h3>
 <p>Write two instruction sequences. <code>prepare</code> sets up the two operands of <code>transpose x + literal column</code> on any starting stack. Addition takes place in <code>combine</code>, which replaces the two operands with their sum. Read x from the environment on every run and preserve the order and contents of every value already on the stack.</p>
 <p>Let x be the new 1×3 matrix [[−1, 0, 1]] and start with <code>sample</code> on the stack. Draw the stack after <code>prepare</code> and the final stack after <code>prepare ++ combine ++ [.transpose]</code>. Then start from an empty stack and replace the final instruction with <code>.add</code>. Find the first error with x set to the new input and compare it with the first error when x is <code>sample</code>. Write and check your sequences in a copy of the starter before opening the hints or solution.</p>
 <pre><code>cp -n exercises/05/C05-TRANSFER.lean MyC05Transfer.lean
 python3 check_exercise.py C05-TRANSFER MyC05Transfer.lean</code></pre>
-<p>Run all commands from <code>pilot/</code>. In PowerShell, use <code>Copy-Item source new-file</code> with a fresh filename to copy a starter. <a href="#hint-C05-TRANSFER">Step-by-step hints</a></p>
-<details><summary>Open after trying · explanation</summary>
-<p>After preparation, the stack holds <code>column</code>, the transpose of x, then <code>sample</code>. The sum is the 3×1 matrix [[1], [1], [1]], so the suffix transposes it and leaves [[1, 1, 1]] above <code>sample</code>. When starting from an empty stack with a 1×3 input, the prefix succeeds and passes a single value to the final <code>add</code>. With a 2×3 input, the prefix's addition fails first with <code>shapeMismatch (3, 2) (3, 1)</code>. That is the error the caller sees when it runs the whole sequence.</p>
-{{C05_TRANSFER}}
-</details>
+<p>Run all commands from <code>pilot/</code>. In PowerShell, use <code>Copy-Item source new-file</code> with a fresh filename to copy a starter. <a href="hints05-en.html#hint-C05-TRANSFER">Step-by-step hints</a> · <a href="solutions05-en.html#C05-TRANSFER">Solution</a></p>
 
+<h3 id="C05-WORKSHOP">C05-WORKSHOP · Batch a ticket counter</h3>
+<p>Each group requests seats from a counter. A group that exceeds the remaining count fails. Prove that processing two batches in order hands the remaining count to the second batch, propagating any first failure.</p>
+<p>Try <code>induction xs</code> followed by <code>case nil =&gt; rfl</code>. In the remaining case the hypothesis mentions the current <code>seats</code>. Find the seat count the recursive call actually receives.</p>
+<pre><code>cp -n exercises/05/C05-WORKSHOP.lean My05Workshop.lean
+python3 check_exercise.py C05-WORKSHOP My05Workshop.lean</code></pre>
+<p>On the first check, read <code>unsolved goals</code> and the target to the right of <code>⊢</code>. <a href="hints05-en.html#hint-C05-WORKSHOP">Hints</a> · <a href="solutions05-en.html#C05-WORKSHOP">Solution</a></p>
 <p>In this chapter, we wrote each sequence by hand. In Chapter 6, we will generate instructions from each expression constructor. A successful expression must push one result onto any starting stack before running the suffix. A failed expression must return its first error. In the addition case of the proof, we will apply the left child’s induction hypothesis with the right child’s code still to run. Then we can apply the right child’s hypothesis with the left value on the stack.</p>
-<!-- hints -->

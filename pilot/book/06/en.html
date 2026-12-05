@@ -1,4 +1,5 @@
-<h1>Chapter 6 · Project A · An expression compiler</h1>
+<h1>Chapter 6 · Composing correctness theorems</h1>
+<p>Bring Chapter 4’s evaluator equality and Chapter 5’s VM semantics to a compiler proof. State what is quantified over the environment, stack and suffix. Then use the proved contract at a new call site.</p>
 <p>In Chapter 5 you wrote a program for one sum. Now take any Chapter 2 expression and produce its program. Keep a second question beside the instruction list as you work. When this piece of code finishes, what stack can the next instruction count on?</p>
 <h2>1. From a tree to instructions</h2>
 <p>A literal carries its matrix into a <code>push</code>. A variable becomes a <code>load</code> because its value depends on the environment at run time. For a transpose, emit the child before the operation. For an addition, emit the left child, the right child, then the operation. The right value will be on top when the VM pops its operands.</p>
@@ -23,18 +24,24 @@
 <h2>4. Put the optimizer in front</h2>
 {{optimized_correct}}
 <p>Apply the compiler theorem to the rewritten tree. Its right-hand side now inspects the evaluation of that tree. Chapter 4's <code>fold_value</code> rewrites this evaluation to the original one, including its error. This proves the whole pipeline's contract without another induction.</p>
+<p>The theorem quantifies over every expression of this language, every environment (a total function from names to matrices), every initial stack and every suffix. Shapes may disagree and the stack may already contain values. Chapter 5’s run_append explains sequencing. The two lemmas used as rewrites in the pipeline proof are compile_correct and fold_value.</p>
 <h3 id="C06-PREDICT">C06-PREDICT · One suffix, three stacks</h3>
 <p>Compile y with x = sample and y = column. Append add followed by transpose. Predict the complete final observation for each initial stack in top-first order. Use [column, sample] for <code>saved</code>, [] for <code>empty</code>, and [sample] for <code>wrongShape</code>. Which failures arise after the compiled prefix?</p>
 <pre><code>cp -n exercises/06/C06-PREDICT.lean MyPredict.lean
 python3 check_exercise.py C06-PREDICT MyPredict.lean</code></pre>
-<a href="#hint-C06-PREDICT">Hints</a>
-<details><summary>Compare your prediction</summary><p>The prefix always succeeds. With two saved values the suffix consumes the first, doubles the column and transposes the sum above sample. With none, add has only one operand. With sample alone, add takes sample on its left and column on its right.</p>{{C06_PREDICT}}</details>
+<a href="hints06-en.html#hint-C06-PREDICT">Hints</a> · <a href="solutions06-en.html#C06-PREDICT">Solution</a>
+
 <h3 id="C06-RESUME">C06-RESUME · Repair the handoff and prove it</h3>
 <p>The starter compiles the optimized tree and transposes its result, but loses the caller's instructions. First take e = literal column, s = [] and k = [add]. Predict the starter's result and the required one. Repair <code>program</code> so its instruction list is the optimized compilation followed by transpose and every instruction in k. Prove <code>resume</code> for every successful source evaluation, stack and suffix.</p>
 <p>The checker verifies both the instruction list and its execution. If your implementation needs its own argument for the list equality, prove <code>program_code</code> using the signature in the starter.</p>
 <pre><code>cp -n exercises/06/C06-RESUME.lean MyResume.lean
 python3 check_exercise.py C06-RESUME MyResume.lean</code></pre>
-<a href="#hint-C06-RESUME">Hints</a>
-<details><summary>Compare the repair</summary><p>The starter returns the row [[2, 1, 0]] alone. The required add sees that single row and raises underflow 2. Use the pipeline theorem with one more instruction in its suffix. Rewriting by h selects its success branch. A single VM step leaves the transposed value above the original s. For this implementation the instruction list equality holds by definition. Rewriting with it exposes the optimized prefix.</p>{{C06_RESUME}}</details>
+<a href="hints06-en.html#hint-C06-RESUME">Hints</a> · <a href="solutions06-en.html#C06-RESUME">Solution</a>
+
+<h3 id="C06-WORKSHOP">C06-WORKSHOP · Certify an error handler boundary</h3>
+<p>A caller places setup code before a failing source expression and cleanup code after it. Given that setup succeeds with stack prepared, prove that the whole run returns the wrapped source error. Why would the conclusion change if setup itself could fail first?</p>
+<p>Try <code>rw [compile_correct]</code> at the initial goal. Lean cannot find a run starting with the compiled prefix. Which code does the current run execute first? Identify where Chapter 5’s sequencing theorem and Chapter 4’s evaluator equality are needed.</p>
+<pre><code>cp -n exercises/06/C06-WORKSHOP.lean My06Workshop.lean
+python3 check_exercise.py C06-WORKSHOP My06Workshop.lean</code></pre>
+<p>On the first check, read <code>unsolved goals</code> and the target to the right of <code>⊢</code>. <a href="hints06-en.html#hint-C06-WORKSHOP">Hints</a> · <a href="solutions06-en.html#C06-WORKSHOP">Solution</a></p>
 <p>Run the commands from <code>pilot/</code> after <code>lake build Chapter06</code>. Replay the traces with <code>lake env lean Chapter06/Start.lean</code>. Project A now connects the matrix evaluator, optimizer and VM through one theorem about every source tree.</p>
-<!-- hints -->

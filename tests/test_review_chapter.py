@@ -76,7 +76,8 @@ class ChapterReviewTest(unittest.TestCase):
     def test_original_run_time_selects_same_key(self):
         start = date(2026, 12, 7)
         seen = set()
-        for week in range(24):
+        rounds = max(len(list(folder.glob("*.lean"))) for folder in Path("pilot/exercises").iterdir())
+        for week in range(6 * rounds):
             day = start + timedelta(weeks=week)
             args = ["review", "--scheduled-at", day.isoformat() + "T01:17:00Z", "--selection"]
             with (patch("sys.argv", args), patch("sys.stdout", new_callable=io.StringIO) as out):

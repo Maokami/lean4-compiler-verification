@@ -1,14 +1,15 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>4장 · 이중 전치 제거</title>
+<title>제4장 · 의미를 보존하는 재작성</title>
 <style>
 body { max-width: 47rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7;
 font-family: system-ui,sans-serif; color: #17293c }
 pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
 details { border-left: .2rem solid #598280; padding-left: 1rem }
 summary { cursor: pointer } h2 { margin-top: 2.2rem }
-</style><main><h1>4장 · 이중 전치 제거</h1>
+</style><main><h1>제4장 · 의미를 보존하는 재작성</h1>
+<p>3장의 귀납과 1장의 전치 정리로 국소 단순화를 정당화한다. 재작성된 나무의 구조와 계산값을 따로 검사하자. 6장에서는 여기서 얻은 평가 등식을 다시 쓴다.</p>
 <p>3장에서는 재조립 전후의 평가 결과가 같음을 증명했다. 이번에는 연속한 두 전치를 없애 나무를 바꾼다. 각각의 전치를 지워도 된다는 후보와 아무것도 지우지 않는 후보를 비교하며, 결과 나무의 모양과 평가 결과를 따로 검사한다.</p>
 
 <h2>1. 전치 하나를 지우면 언제 드러날까?</h2>
@@ -102,35 +103,13 @@ lake env lean Chapter04/Start.lean</code></pre>
 <pre><code>lake build Chapter04
 cp -n exercises/04/C04-LITERAL.lean MyC04Literal.lean
 python3 check_exercise.py C04-LITERAL MyC04Literal.lean</code></pre>
-<p>PowerShell에서는 사본을 만들 때 새 파일 이름을 골라 <code>Copy-Item 원본 사본</code>을 사용한다. 검사기는 새 리터럴 생성자, 그 행렬의 모양과 원소, 변수 z로 남는 이중 전치 결과를 따로 검사한다. 평가가 같은 식을 만들었다는 사실만으로는 합격하지 않는다. 필요하면 아래 힌트를 한 단계씩 연다. <a href="#hint-C04-LITERAL">단계별 힌트</a></p>
-<details><summary>시도 뒤 열기 · 해설</summary>
-<p>리터럴의 전치는 평가기가 하는 것과 같은 행렬 연산을 미리 수행한다. 기존 규칙에 넘기는 경우의 정확성은 <code>cancelPair_value</code>에서 얻고, <code>walk_value</code>에 한 마디의 정리를 전달해 모든 식의 정리를 얻는다.</p>
-<pre><code>import Chapter04.Complete
+<p>PowerShell에서는 사본을 만들 때 새 파일 이름을 골라 <code>Copy-Item 원본 사본</code>을 사용한다. 검사기는 새 리터럴 생성자, 그 행렬의 모양과 원소, 변수 z로 남는 이중 전치 결과를 따로 검사한다. 평가가 같은 식을 만들었다는 사실만으로는 합격하지 않는다. 필요하면 아래 힌트를 한 단계씩 연다. <a href="hints04-ko.html#hint-C04-LITERAL">단계별 힌트</a> · <a href="solutions04-ko.html#C04-LITERAL">풀이</a></p>
 
-open Chapter01 (transpose)
-open Chapter02 (Expr Env eval)
-open Chapter04 (walk cancelPair walk_value)
-
-def foldLiteral : Expr → Expr
-  | .lit m =&gt; .lit (transpose m)
-  | child =&gt; cancelPair child
-
-theorem foldLiteral_value (ρ : Env) (e : Expr) :
-    eval ρ (walk foldLiteral e) = eval ρ e := by
-  apply walk_value
-  intro child
-  cases child with
-  | lit m =&gt; rfl
-  | var name =&gt; exact Chapter04.cancelPair_value ρ (.var name)
-  | trans inner =&gt; exact Chapter04.cancelPair_value ρ (.trans inner)
-  | add l r =&gt; exact Chapter04.cancelPair_value ρ (.add l r)</code></pre>
-</details>
-
+<h3 id="C04-WORKSHOP">C04-WORKSHOP · 가격표 단순화하기</h3>
+<p>가격표는 금액 하나이거나 안쪽 가격표에 수수료를 더한 것이다. 가장 바깥 수수료가 0이면 자식 자체를 돌려주는 한 단계 규칙을 구현하자. 모든 가격표에서 최종 금액도 보존해야 한다.</p>
+<p>시작 규칙에서 <code>constructor &lt;;&gt; intro t &lt;;&gt; rfl</code>을 시도하면 <code>simplify (Tag.fee 0 t) = t</code>만 남는다. 금액만 검사하면 이 규칙이 왜 통과하는지 설명하자.</p>
+<pre><code>cp -n exercises/04/C04-WORKSHOP.lean My04Workshop.lean
+python3 check_exercise.py C04-WORKSHOP My04Workshop.lean</code></pre>
+<p>첫 검사에서 <code>unsolved goals</code>와 <code>⊢</code> 오른쪽의 목표를 읽자. <a href="hints04-ko.html#hint-C04-WORKSHOP">힌트</a> · <a href="solutions04-ko.html#C04-WORKSHOP">풀이</a></p>
 <p>5장에서는 리터럴, 입력, 전치, 덧셈을 스택 명령으로 실행한다. 4장의 정리가 평가 결과를 보존하므로 이후 컴파일러는 최적화한 식에서 명령을 생성해도 같은 반환값이나 모양 오류를 목표로 삼을 수 있다.</p>
-<h2>단계별 힌트</h2>
-<h3 id="hint-C04-LITERAL">C04-LITERAL</h3>
-<details><summary>1. 리터럴을 다시 감싸는 방법</summary><p>자식에서 행렬 m을 꺼냈다면 계산이 끝난 행렬은 어느 생성자 안에 넣어야 할까?</p></details>
-<details><summary>2. 한 마디씩 검산하기</summary><p>리터럴 예에서 전치 후 행렬의 축과 원소를 확인한다. 변수가 든 이중 전치는 기존 규칙으로 보낸다.</p></details>
-<details><summary>3. 전체 정리 재사용하기</summary><p>walk_value가 요구하는 combine의 지역 등식을 적고 자식의 생성자로 나눈다.</p></details>
-
 </main></html>

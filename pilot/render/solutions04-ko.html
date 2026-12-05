@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>제4장 · 의미를 보존하는 재작성 · 풀이</title>
+<style>
+body { max-width: 47rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.7;
+font-family: system-ui,sans-serif; color: #17293c }
+pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
+details { border-left: .2rem solid #598280; padding-left: 1rem }
+summary { cursor: pointer } h2 { margin-top: 2.2rem }
+</style><main><nav><a href="chapter04-ko.html">제4장 · 의미를 보존하는 재작성</a></nav><h1>풀이</h1><h3 id="C04-LITERAL">C04-LITERAL</h3>
+<p>리터럴의 전치는 평가기가 하는 것과 같은 행렬 연산을 미리 수행한다. 기존 규칙에 넘기는 경우의 정확성은 <code>cancelPair_value</code>에서 얻고, <code>walk_value</code>에 한 마디의 정리를 전달해 모든 식의 정리를 얻는다.</p>
+<pre><code>import Chapter04.Complete
+
+open Chapter01 (transpose)
+open Chapter02 (Expr Env eval)
+open Chapter04 (walk cancelPair walk_value)
+
+def foldLiteral : Expr → Expr
+  | .lit m =&gt; .lit (transpose m)
+  | child =&gt; cancelPair child
+
+theorem foldLiteral_value (ρ : Env) (e : Expr) :
+    eval ρ (walk foldLiteral e) = eval ρ e := by
+  apply walk_value
+  intro child
+  cases child with
+  | lit m =&gt; rfl
+  | var name =&gt; exact Chapter04.cancelPair_value ρ (.var name)
+  | trans inner =&gt; exact Chapter04.cancelPair_value ρ (.trans inner)
+  | add l r =&gt; exact Chapter04.cancelPair_value ρ (.add l r)</code></pre>
+<h3 id="C04-WORKSHOP">C04-WORKSHOP · 가격표 단순화하기</h3>
+<pre><code>inductive Tag where
+  | price (n : Nat)
+  | fee (n : Nat) (inner : Tag)
+
+def cost : Tag → Nat
+  | .price n =&gt; n
+  | .fee n t =&gt; cost t + n
+
+def simplify : Tag → Tag
+  | .fee 0 t =&gt; t
+  | t =&gt; t
+
+theorem tagRule : (∀ t, cost (simplify t) = cost t) ∧ (∀ t, simplify (.fee 0 t) = t) := by
+  constructor
+  · intro t
+    cases t with
+    | price n =&gt; rfl
+    | fee n t =&gt; cases n &lt;;&gt; rfl
+  · intro t
+    rfl</code></pre>
+</main></html>

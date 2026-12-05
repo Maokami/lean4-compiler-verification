@@ -1,4 +1,5 @@
-<h1>Chapter 2 · Tensor expressions and environments</h1>
+<h1>Chapter 2 · Constructors, functions and errors</h1>
+<p>Use Chapter 1’s records and values to build expression trees. Trace pattern matching one constructor at a time and follow an Except result through a parent node. Chapter 3 turns these cases into proof obligations.</p>
 <p>Build a program that transposes input x and adds a fixed matrix. We can store the program as a tree before knowing the value of x. By the end of this chapter, you will be able to mark which subexpressions change when a single input changes, and identify the two operand shapes when addition fails.</p>
 
 <h2>1. Distinguish values, expressions, and inputs</h2>
@@ -44,22 +45,20 @@ lake env lean Chapter02/Start.lean</code></pre>
 <pre><code>lake build Chapter02
 cp -n exercises/02/C02-PROBE.lean MyC02Probe.lean
 python3 check_exercise.py C02-PROBE MyC02Probe.lean</code></pre>
-<p>In PowerShell, replace each copy command with <code>Copy-Item source destination</code> and choose a fresh destination name. Read the first failure, edit the copy, and rerun the check for the exercise ID followed by <code>PASS</code>. <a href="#hint-C02-PROBE">Progressive hints</a></p>
-<details><summary>Open after attempting · Solution and check</summary>
-<p>Replacing x with 4×3 slips past a check of column counts alone. Replacing it with 2×1 slips past a check of rows alone. Each error records the actual left shape and the unchanged right shape of 2×3.</p>
-{{C02_PROBE}}
-</details>
+<p>In PowerShell, replace each copy command with <code>Copy-Item source destination</code> and choose a fresh destination name. Read the first failure, edit the copy, and rerun the check for the exercise ID followed by <code>PASS</code>. <a href="hints02-en.html#hint-C02-PROBE">Progressive hints</a> · <a href="solutions02-en.html#C02-PROBE">Solution</a></p>
 
 <h3 id="C02-TRACE">C02-TRACE · What does a transpose return when its child addition fails?</h3>
 <p>Build <code>transpose (x + y)</code> in <code>practiceTree</code>. For A, use <code>inputs sample sample</code>. For B, use <code>inputs column sample</code>. Record the root, addition, x, and y observations, in that order, in <code>traceA</code> and <code>traceB</code>. Each observation is <code>.ok ((rows, cols), entriesByRow)</code> or <code>.error (.shapeMismatch leftShape rightShape)</code>.</p>
 <pre><code>lake build Chapter02
 cp -n exercises/02/C02-TRACE.lean MyC02Trace.lean
 python3 check_exercise.py C02-TRACE MyC02Trace.lean</code></pre>
-<p><a href="#hint-C02-TRACE">Progressive hints</a></p>
-<details><summary>Open after attempting · Solution and check</summary>
-<p>In A, addition doubles each entry, then the outer node transposes the result. In B, the inner addition cannot add a 3×1 matrix to a 2×3 matrix. The outer transpose returns the same error. Evaluating y on its own gives the same value in both environments.</p>
-{{C02_TRACE}}
-</details>
+<p><a href="hints02-en.html#hint-C02-TRACE">Progressive hints</a> · <a href="solutions02-en.html#C02-TRACE">Solution</a></p>
 
+<h3 id="C02-WORKSHOP">C02-WORKSHOP · Look up a parcel</h3>
+<p>A parcel lookup returns an Except value. Implement the two branches of route: pass a failed lookup through unchanged and add one stop to a successful count. Prove both contracts for arbitrary payloads.</p>
+<p>Read <code>∀</code> as “for every” and <code>∧</code> as “and”. The tactic <code>constructor</code> creates the two goals, and <code>intro</code> names an arbitrary input. The combinator <code>&lt;;&gt;</code> applies the following tactic to every resulting goal.</p>
+<p>With the starter implementation, try <code>constructor &lt;;&gt; intro x &lt;;&gt; rfl</code> in place of <code>done</code>. Lean leaves <code>route (Except.ok x) = Except.ok (x + 1)</code>. Which branch of the function needs work?</p>
+<pre><code>cp -n exercises/02/C02-WORKSHOP.lean My02Workshop.lean
+python3 check_exercise.py C02-WORKSHOP My02Workshop.lean</code></pre>
+<p>On the first check, read <code>unsolved goals</code> and the target to the right of <code>⊢</code>. <a href="hints02-en.html#hint-C02-WORKSHOP">Hints</a> · <a href="solutions02-en.html#C02-WORKSHOP">Solution</a></p>
 <p>The next chapter recursively rebuilds a transpose with one child and an addition with two. We will move from checking a single environment to proving that the transformation preserves matrices and errors for every expression and environment.</p>
-<!-- hints -->

@@ -1,4 +1,4 @@
-"""Verify the third Toy JAX chapter in a fresh working copy."""
+"""Verify the third Lean chapter in a fresh working copy."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -18,6 +18,8 @@ def check_chapter03_submissions(copy):
         try:
             subprocess.run(["lake", "build", "Chapter01", "Chapter03"], cwd=copy, check=True)
             run_chapter03_cases(copy)
+            check_submission(copy, "C03-WORKSHOP", "exercises/03/C03-WORKSHOP.lean",
+                             "unsolved goals", "mirror (mirror m)")
         finally:
             stored.rename(answers)
     print("Chapter 3 learner checks completed without the answers directory.")
@@ -114,10 +116,11 @@ def main():
         candidate = scratch / "candidate"
         subprocess.run([sys.executable, "build_book.py", "--chapter", "03", "--out", candidate],
                        cwd=copy, check=True)
-        assert {path.name for path in candidate.iterdir()} == {"chapter03-ko.html", "chapter03-en.html"}
+        assert {path.name for path in candidate.iterdir()} == {f"{kind}03-{lang}.html"
+                for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
         for page in candidate.iterdir():
             assert page.read_bytes() == (ROOT / "render" / page.name).read_bytes(), page.name
-        print("Chapter 3: both committed renders match the rebuilt pages.")
+        print("Chapter 3: all six committed pages match the rebuilt pages.")
 
 
 if __name__ == "__main__":

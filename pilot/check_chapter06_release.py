@@ -93,6 +93,8 @@ def check_chapter06_submissions(copy):
         try:
             subprocess.run(["lake", "build", "Chapter06"], cwd=copy, check=True)
             run_cases(copy)
+            check_submission(copy, "C06-WORKSHOP", "exercises/06/C06-WORKSHOP.lean",
+                             "unsolved goals", "setup ++ (compile")
         finally:
             stored.rename(answers)
 
@@ -106,10 +108,11 @@ def main():
         candidate = scratch / "candidate"
         subprocess.run([sys.executable, "build_book.py", "--chapter", "06", "--out", candidate],
                        cwd=copy, check=True)
-        assert {p.name for p in candidate.iterdir()} == {"chapter06-ko.html", "chapter06-en.html"}
+        assert {p.name for p in candidate.iterdir()} == {f"{kind}06-{lang}.html"
+                for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
         for page in candidate.iterdir():
             assert page.read_bytes() == (ROOT / "render" / page.name).read_bytes(), page.name
-        print("Chapter 6: both committed renders match.")
+        print("Chapter 6: all six committed pages match.")
 
 
 if __name__ == "__main__":
