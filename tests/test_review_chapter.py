@@ -1,9 +1,12 @@
 import io
 import json
+import re
+import subprocess
 import unittest
 from contextlib import redirect_stderr
 from datetime import date, timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from tools.review_chapter import (
@@ -12,6 +15,7 @@ from tools.review_chapter import (
     exercise_packet,
     main,
     review,
+    starter_path_edits,
 )
 
 
@@ -113,32 +117,116 @@ class ChapterReviewTest(unittest.TestCase):
         self.assertEqual(report["findings"], [])
         self.assertEqual(report["status"], "no_findings")
 
-    def test_bilingual_correction_through_cli(self):
-        lines = chapter_sources("05")
-        path = "pilot/book/05/en.html"
-        correct, incorrect = "exercises/05/C05-PROBE.lean", "exercises/05/C05-BROKEN.lean"
-        damaged = [(p, n, text.replace(correct, incorrect) if p == path else text) for p, n, text in lines]
-        packet = exercise_packet(damaged, "C05-PROBE")
-        quotes = [(i, p) for i, (p, _, text) in enumerate(packet, 1) if "cp -n exercises" in text]
-        (target, target_path), (witness, _) = quotes
-        self.assertEqual(target_path, path)
-        item = {"evidence": target, "corroboration": witness, "before": incorrect, "proposal": correct,
-                "verification": "copy the named exercise in pilot/"}
-        with (patch("tools.review_chapter.chapter_sources", return_value=damaged),
-              patch("tools.review_chapter.urlopen", return_value=completion([item])),
+    def test_each_copy_path_uses_real_starter(self):
+        correct = "exercises/05/C05-PROBE.lean"
+        for en, ko in ((correct, correct), ("missing.lean", correct), (correct, "missing.lean"),
+                       ("missing.lean", "missing.lean"), ("missing.lean", "other.lean")):
+            with self.subTest(en=en, ko=ko):
+                lines = exercise_packet(chapter_sources("05"), "C05-PROBE")
+                lines = [(p, n, t.replace(correct, {"en": en, "ko": ko}[Path(p).stem]))
+                         if "/book/" in p else (p, n, t) for p, n, t in lines]
+                expected = [(f"pilot/book/05/{lang}.html", actual) for lang, actual in (("en", en), ("ko", ko))
+                            if actual != correct]
+                edits = starter_path_edits(lines)
+                self.assertEqual([(lines[i-1][0], before) for i, _, before, _ in edits], expected)
+                for _, j, _, after in edits:
+                    self.assertEqual((lines[j-1][0], after), ("pilot/" + correct, correct))
+                responses = [completion([{"evidence": i, "corroboration": j, "before": before,
+                                          "proposal": after, "verification": "It already matches."}])
+                             for i, j, before, after in edits]
+                with (patch("tools.review_chapter.urlopen", side_effect=responses or [completion([])]),
+                      patch("tools.review_chapter.chapter_sources", return_value=lines),
+                      patch("sys.argv", ["review", "--chapter", "05", "--exercise", "C05-PROBE"]),
+                      patch("sys.stdout", new_callable=io.StringIO) as out):
+                    main()
+                report = json.loads(out.getvalue())
+                self.assertEqual(report["status"], "needs_human_review" if expected else "no_findings")
+                findings = report["findings"]
+                self.assertEqual(len(findings), len(expected))
+                if findings:
+                    with (patch("tools.review_chapter.urlopen", return_value=completion([])),
+                          self.assertRaisesRegex(ValueError, "omitted verified")):
+                        review(lines)
+                with TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    for item in findings:
+                        target = item["evidence"]
+                        witness = item["corroboration"]
+                        self.assertEqual(witness["path"], "pilot/" + correct)
+                        starter = root / witness["path"]
+                        starter.parent.mkdir(parents=True, exist_ok=True)
+                        starter.write_text("import Chapter05.Core\n")
+                        manuscript = root / target["path"]
+                        manuscript.parent.mkdir(parents=True, exist_ok=True)
+                        prefix = "\n" * (target["line"] - 1)
+                        manuscript.write_text(prefix + target["quote"] + "\n")
+                        self.assertNotEqual(subprocess.run(["sh", "-c", item["verification"]], cwd=root, check=False).returncode, 0)
+                        fixed = target["quote"].replace(item["before"], item["proposal"])
+                        manuscript.write_text(prefix + fixed + "\n")
+                        subprocess.run(["sh", "-c", item["verification"]], cwd=root, check=True)
+                        self.assertEqual(item["model_note"], "It already matches.")
+
+    def test_failed_second_path_review_emits_no_partial_report(self):
+        lines = exercise_packet(chapter_sources("05"), "C05-PROBE")
+        wrong = [(p, n, t.replace("cp -n exercises/05/C05-PROBE.lean", "cp -n missing.lean"))
+                 for p, n, t in lines]
+        first, _ = starter_path_edits(wrong)
+        i, j, before, after = first
+        valid = {"evidence": i, "corroboration": j, "before": before, "proposal": after,
+                 "verification": "Compare the path."}
+        with (patch("tools.review_chapter.chapter_sources", return_value=wrong),
+              patch("tools.review_chapter.urlopen", side_effect=[completion([valid]), completion([])]),
               patch("sys.argv", ["review", "--chapter", "05", "--exercise", "C05-PROBE"]),
-              patch("sys.stdout", new_callable=io.StringIO) as output):
-            main()
-            report = json.loads(output.getvalue())
-        self.assertEqual(report["status"], "needs_human_review")
-        self.assertEqual(report["findings"][0]["basis"], "starter_path_check")
-        with (patch("tools.review_chapter.urlopen", return_value=completion([])),
-              self.assertRaisesRegex(ValueError, "omitted verified")):
-            review(packet)
-        self.assertIn(incorrect, report["findings"][0]["evidence"]["quote"])
-        with (patch("tools.review_chapter.urlopen", return_value=completion([item])),
+              patch("sys.stdout", new_callable=io.StringIO) as out,
               self.assertRaises(ValueError)):
-            review(exercise_packet(lines, "C05-PROBE"))
+            main()
+        self.assertEqual(out.getvalue(), "")
+
+    def test_shared_name_and_type_do_not_justify_rename(self):
+        packet = exercise_packet(chapter_sources("05"), "C05-PROBE")
+        self.assertIn("def shortPrediction : Observation", packet[38][2])
+        self.assertIn("def shortPrediction : Observation", packet[43][2])
+        item = {"evidence": 39, "corroboration": 44, "before": "shortPrediction", "proposal": "Observation",
+                "verification": "Run python3 check_exercise.py C05-PROBE MyC05Probe.lean."}
+        with (patch("tools.review_chapter.urlopen", return_value=completion([item])),
+              self.assertRaisesRegex(ValueError, "do not support")):
+            review(packet)
+
+    def test_rename_verification_checks_reader_file_and_checker(self):
+        lines = exercise_packet(chapter_sources("03"), "C03-WRAP")
+        lines = [(p, n, t.replace("theorem eval_wrap", "theorem eval_warp")
+                  if "/exercises/" in p else t) for p, n, t in lines]
+        i, j, before, after = next(option for option in edit_options(lines) if option[2] == "eval_warp")
+        response = completion([{"evidence": i, "corroboration": j, "before": before, "proposal": after,
+                                "verification": "The name was already corrected."}])
+        with patch("tools.review_chapter.urlopen", return_value=response):
+            finding, = review(lines)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (finding["evidence"]["path"], finding["corroboration"]["path"], "pilot/checks/03/C03-WRAP.lean"):
+                dest = root / path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(Path(path).read_bytes())
+            run = ["sh", "-c", finding["verification"]]
+            subprocess.run(run, cwd=root, check=True)
+            starter = root / finding["evidence"]["path"]
+            starter.write_text(starter.read_text().replace("theorem eval_wrap", "theorem eval_warp"))
+            self.assertNotEqual(subprocess.run(run, cwd=root, check=False).returncode, 0)
+            self.assertNotIn(finding["model_note"], finding["verification"])
+
+    def test_review_concurrency_uses_selected_key(self):
+        workflow = Path(".github/workflows/maintenance.yml").read_text()
+        review_job = workflow.split("\n  review:\n")[1]
+        group = re.search(r"^    concurrency:\n      group: (.+)$", review_job, re.MULTILINE).group(1)
+        groups = []
+        for chapter in ("01", "02", "03", "01"):
+            with (patch("sys.argv", ["review", "--chapter", chapter, "--selection"]),
+                  patch("sys.stdout", new_callable=io.StringIO) as out):
+                main()
+                key = dict(row.split("=", 1) for row in out.getvalue().splitlines())["key"]
+            groups.append(group.replace("${{ needs.select.outputs.key }}", key))
+        self.assertEqual(len(set(groups)), 3)
+        self.assertEqual(groups[0], groups[-1])
 
     def test_proof_and_translation_options(self):
         starter = ("pilot/exercises/03/C03-WRAP.lean", 1, "theorem wraap : P := by")

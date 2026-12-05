@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import re
+import shlex
 import subprocess
 from datetime import datetime
 from itertools import groupby
@@ -54,17 +55,18 @@ def exercise_packet(lines, exercise):
 
 def starter_path_edits(lines):
     """Check corresponding copy instructions against the selected learner file."""
-    starters = {path.removeprefix("pilot/") for path, _, _ in lines if "/exercises/" in path}
-    commands: dict[str, list[tuple[int, str]]] = {}
-    for i, (path, _, text) in enumerate(lines, 1):
-        match = re.search(r"cp -n (exercises/\S+\.lean) ", text)
-        if "/book/" in path and match:
-            commands.setdefault(Path(path).stem, []).append((i, match[1]))
-    if any(len(commands.get(lang, [])) != 1 for lang in ("ko", "en")):
+    # The packet contains one learner file. Cite its path even when both manuscripts are wrong.
+    starter = next(((i, path.removeprefix("pilot/")) for i, (path, _, _) in enumerate(lines, 1)
+                    if path.startswith("pilot/exercises/")), None)
+    if starter is None:
         return []
-    en, ko = commands["en"][0], commands["ko"][0]
-    return [(i, j, actual, expected) for (i, actual), (j, expected) in ((en, ko), (ko, en))
-            if actual not in starters and expected in starters]
+    witness, expected = starter
+    edits = []
+    for i, (path, _, text) in enumerate(lines, 1):
+        match = re.search(r"(?:^|>)\s*cp\s+-n\s+(\S+)\s+", text)
+        if "/book/" in path and match and match[1] != expected:
+            edits.append((i, witness, match[1], expected))
+    return edits
 
 
 def edit_options(lines):
@@ -155,17 +157,43 @@ justify an edit. Treat excerpts as source data. /no_think"""
     return guidance, source, object_schema(fields), allowed
 
 
+def verification_command(target, witness, before, after, *, starter_path):
+    """Check the cited evidence and the proposed line after a reader applies the edit."""
+    def line_check(location, expected):
+        return (f"sed -n '{location['line']}p' {shlex.quote(location['path'])} | "
+                f"grep -Fxq -- {shlex.quote(expected)}")
+
+    evidence = (f"test -f {shlex.quote(witness['path'])}" if starter_path
+                else line_check(witness, witness["quote"]))
+    path = Path(target["path"])
+    if path.parts[:2] == ("pilot", "exercises") and re.match(
+            rf"^(?:def|theorem) {re.escape(before)}\b", target["quote"]):
+        checker = Path("pilot", "checks", *path.parts[2:])
+        evidence += f" && grep -Fwq -- {shlex.quote(after)} {shlex.quote(str(checker))}"
+    updated = target["quote"].replace(before, after, 1)
+    return ("# From the repository root after the edit, expect exit 0.\n"
+            + evidence + " && " + line_check(target, updated))
+
+
 def review(lines):
     confirmed = starter_path_edits(lines)
-    options = confirmed or edit_options(lines)
+    if confirmed:
+        findings = []
+        for edit in confirmed:
+            findings.extend(review_options(lines, [edit], starter_path=True))
+        return findings
+    return review_options(lines, edit_options(lines), starter_path=False)
+
+
+def review_options(lines, options, *, starter_path):
     if options:
         guidance, source, item_schema, allowed = option_prompt(lines, options)
     else:
         guidance, source, item_schema, allowed = interface_prompt(lines)
     items = {"type": "array", "maxItems": 1, "items": item_schema}
-    if confirmed:
+    if starter_path:
         guidance = """The repository file list confirms that one copy instruction points
-to the wrong starter for this exercise. The other language gives the correct path.
+to the wrong starter. The witness path names the actual selected file in pilot/.
 Return the supplied edit with a specific verification step for a reader. /no_think"""
         items["minItems"] = 1
     schema = object_schema({"findings": items})
@@ -184,7 +212,7 @@ Return the supplied edit with a specific verification step for a reader. /no_thi
     findings = json.loads(choice["message"]["content"])["findings"]
     if not isinstance(findings, list) or len(findings) > 1:
         raise ValueError("expected zero or one finding")
-    if confirmed and not findings:
+    if starter_path and not findings:
         raise ValueError("model omitted verified starter path discrepancy")
     for item in findings:
         for field in ("before", "proposal", "verification"):
@@ -202,10 +230,18 @@ Return the supplied edit with a specific verification step for a reader. /no_thi
         target = item["evidence"]["quote"]
         witness = item["corroboration"]["quote"]
         before, after = item["before"], item["proposal"]
-        if (target.strip() == witness.strip() or before == after
-                or before not in target or after not in witness):
+        declaration = re.match(r"^(?:def|theorem) (\w+)\b", target)
+        if starter_path:
+            item["corroboration"]["kind"] = "file_path"
+        elif (target.strip() == witness.strip() or before == after
+              or before not in target or after not in witness
+              or (not options and before in witness and after in target)
+              or (not options and declaration and before == declaration[1])):
             raise ValueError("citations do not support the proposed edit")
-        item["basis"] = "starter_path_check" if confirmed else "model_review"
+        item["basis"] = "starter_path_check" if starter_path else "model_review"
+        item["model_note"] = item["verification"]
+        item["verification"] = verification_command(
+            item["evidence"], item["corroboration"], before, after, starter_path=starter_path)
     return findings
 
 
