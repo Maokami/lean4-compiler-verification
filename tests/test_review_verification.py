@@ -96,6 +96,35 @@ class ReviewVerificationTest(unittest.TestCase):
         en.write_text(manuscript.replace("<code>TYPO_TACTIC", "<code>&lt;;&gt;"))
         self.assertEqual(self.verify(finding), 0)
 
+    def test_nbsp_in_lean_tactic_is_cited_and_repaired_verbatim(self):
+        en = self.root / "pilot/book/02/en.html"
+        ko = self.root / "pilot/book/02/ko.html"
+        original, witness = en.read_text(), ko.read_text()
+        code = "<code>intro x</code>"
+        for broken in ("\u00a0intro x", "intro\u00a0x", "intro x\u00a0", "\u00a0"):
+            # Also put the token on its own line, after collapsible indentation.
+            for opening, closing in (("", ""), ("\n \t", "\n")):
+                with self.subTest(broken=ascii(broken), opening=opening):
+                    en_text = original.replace(code, f"<code>{opening}{broken}{closing}</code>")
+                    ko_text = witness.replace(code, f"<code>{opening}intro x{closing}</code>")
+                    en.write_text(en_text)
+                    ko.write_text(ko_text)
+                    report = self.run_cli("C02-WORKSHOP")
+                    self.assertEqual(report["status"], "needs_human_review")
+                    finding, = report["findings"]
+                    self.assertEqual((finding["before"], finding["proposal"]), (broken, "intro x"))
+                    for field, path, literal in (("evidence", en, broken), ("corroboration", ko, "intro x")):
+                        lines = path.read_text().splitlines()
+                        number = 60 if opening else 59
+                        self.assertIn(literal, lines[number - 1])
+                        self.assertEqual(finding[field], {"path": str(path.relative_to(self.root)),
+                                                          "line": number, "quote": lines[number - 1]})
+                    self.assertEqual(self.verify(finding), 1)
+                    en.write_text(en_text.replace(broken, "intro x"))
+                    self.assertEqual(self.verify(finding), 0)
+                    ko.write_text(ko_text.replace("intro x", "intro y"))
+                    self.assertEqual(self.verify(finding), 1)
+
     def test_multiline_code_uses_the_verbatim_range(self):
         en = self.root / "pilot/solutions/02/en.html"
         ko = self.root / "pilot/solutions/02/ko.html"

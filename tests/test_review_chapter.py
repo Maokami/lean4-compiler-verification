@@ -112,6 +112,24 @@ class ChapterReviewTest(unittest.TestCase):
                 self.assertEqual(set(edit_options(rows)), {(i, j, "TYPO_TACTIC", "&lt;;&gt;"),
                                                           (j, i, "&lt;;&gt;", "TYPO_TACTIC")})
 
+    def test_literal_offsets_exclude_only_layout_whitespace(self):
+        def rows(lang, raw):
+            return [(f"pilot/book/02/{lang}.html", number, line) for number, line in
+                    enumerate(f"<p><code>{raw}</code></p>".splitlines(), 59)]
+
+        ko = rows("ko", "intro x")
+        for padding in ("", " \t", "\r\n\t"):
+            self.assertFalse(edit_options(rows("en", padding + "intro \t\nx" + padding) + ko))
+            for value in ("\u00a0intro x", "intro\u00a0x", "intro x\u00a0"):
+                with self.subTest(padding=padding, value=ascii(value)):
+                    en = rows("en", padding + value + padding)
+                    index, column = next((i, text.index(value)) for i, (_, _, text) in enumerate(en, 1)
+                                         if value in text)
+                    edits = edit_options(en + ko)
+                    literal, witness = edits[index, len(en) + 1, value, "intro x"]
+                    self.assertEqual((literal.citation, literal.column, literal.value), (index, column, value))
+                    self.assertEqual(witness.column, ko[0][2].index("intro x"))
+
     def test_reflowed_and_blank_inline_code_agree(self):
         en = "pilot/book/01/en.html"
         ko = "pilot/book/01/ko.html"
@@ -328,9 +346,10 @@ class ChapterReviewTest(unittest.TestCase):
                 "verification": "Compare the result with the evaluated shape."}
         with patch("tools.review_chapter.urlopen", return_value=completion([item])):
             self.assertEqual(review([en, ko])[0]["proposal"], "2×3")
-        with (patch("tools.review_chapter.urlopen", return_value=completion([item | {"before": "2"}])),
-              self.assertRaises(ValueError)):
-            review([en, ko])
+        for invalid in ({"before": "2"}, {"verification": "\u00a0"}):
+            with (patch("tools.review_chapter.urlopen", return_value=completion([item | invalid])),
+                  self.assertRaises(ValueError)):
+                review([en, ko])
 
     def test_empty_and_truncated(self):
         for invalid in ({}, [1, 2]):

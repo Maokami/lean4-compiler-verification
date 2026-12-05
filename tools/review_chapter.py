@@ -130,6 +130,10 @@ OTHER_ROW = re.compile(r"\S[^\n]*")
 OPENING_TAG = re.compile(r"^\s*<[^>]+>")
 LITERAL = re.compile(r"(?<=<code>)[^<>]+(?=</code>)|\d+×\d+|(?<=\{\{)\w+(?=\}\})")
 
+# Inline HTML collapses spaces, tabs and source line breaks. NBSP is code data.
+HTML_LAYOUT_SPACE = " \t\r\n"
+HTML_LAYOUT_RUN = re.compile(f"[{HTML_LAYOUT_SPACE}]+")
+
 
 class LiteralSite(NamedTuple):
     citation: int  # one-based index in the exercise packet
@@ -164,14 +168,13 @@ class Manuscript:
         sites: dict[str, LiteralSite] = {}
         for match in LITERAL.finditer(self.text, block.start(), block.end()):
             raw = match[0]
-            value = raw.strip()
+            value = raw.strip(HTML_LAYOUT_SPACE)
             if not value:
                 continue
-            start = match.start() + len(raw) - len(raw.lstrip())
+            start = match.start() + raw.index(value)
             row = self.row_at(start)
-            # Whitespace is presentation for comparison; the edit always uses the raw source.
             last = self.row_at(start + len(value) - 1)
-            sites[" ".join(value.split())] = LiteralSite(
+            sites[HTML_LAYOUT_RUN.sub(" ", value)] = LiteralSite(
                 self.rows[row][0], self.rows[last][0], value, start - self.starts[row], block[0])
         return sites
 
@@ -359,7 +362,8 @@ Return the supplied edit with a specific verification step for a reader. /no_thi
         raise ValueError("model omitted verified starter path discrepancy")
     for item in findings:
         for field in ("before", "proposal", "verification"):
-            if not isinstance(item.get(field), str) or not item[field].strip():
+            padding = HTML_LAYOUT_SPACE if options and field != "verification" else None
+            if not isinstance(item.get(field), str) or not item[field].strip(padding):
                 raise ValueError(f"missing {field}")
         edit = (item["evidence"], item["corroboration"], item["before"], item["proposal"])
         if any(type(index) is not int or index not in allowed for index in edit[:2]):
@@ -373,9 +377,10 @@ Return the supplied edit with a specific verification step for a reader. /no_thi
         witness = item["corroboration"]["quote"]
         before, after = item["before"], item["proposal"]
         declaration = DECLARATION.match(target)
+        padding = HTML_LAYOUT_SPACE if sites else None
         if starter_path:
             item["corroboration"]["kind"] = "file_path"
-        elif (target.strip() == witness.strip() or before == after
+        elif (target.strip(padding) == witness.strip(padding) or before == after
               or before not in target or after not in witness
               or (not options and before in witness and after in target)
               or (not options and declaration and before == declaration[1])):
