@@ -10,6 +10,7 @@ Start by evaluating a numeral and inspecting a proof term. Build a small tensor 
 
 ```sh
 cd pilot
+export PATH="$HOME/.elan/bin:$PATH"
 elan toolchain install leanprover/lean4:v4.36.0
 lean --version
 lean Chapter01/First.lean
@@ -30,10 +31,10 @@ The four lines show a value, the type of a numerical expression, the type of an 
 
 각 장에서 먼저 한국어 또는 English 본문의 예제를 실행한다. 과제 번호 바로 아래의 명령은 편집할 새 사본과 검사 명령을 짝지어 둔다. <code>done</code>에서 보고한 목표를 읽고 사본을 고친 다음 같은 검사에서 <code>PASS</code>를 확인한다. 힌트와 풀이는 필요할 때 본문의 해당 링크로 따로 연다.
 
-Both languages use the same Lean files and expected observations. From `pilot/`, choose a chapter number below. Run the guided example, copy the independent problem to a fresh filename and check your edits. The initial workshop check reports an unsolved goal. Each chapter also gives copy and check commands for its other exercises.
+Both languages use the same Lean files and expected observations. From `pilot/`, choose a chapter number from 01 through 06. Run the guided example, copy the independent problem to a fresh filename and check your edits. The initial workshop check reports an unsolved goal. Each chapter also gives copy and check commands for its other exercises.
 
 ```sh
-n=01  # 01, 02, 03, 04, 05, 06
+n=01
 lake build "Chapter$n"
 lake env lean "Chapter$n/Start.lean"
 cp -n "exercises/$n/C$n-WORKSHOP.lean" "My${n}Workshop.lean"
