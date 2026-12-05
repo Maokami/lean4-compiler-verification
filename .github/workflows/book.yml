@@ -1,0 +1,69 @@
+name: Book
+on: [pull_request, push]
+permissions: {}
+concurrency:
+  group: pages-publish-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.check.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 .github/check_template_drift.py --strict
+      - run: python3 tools/build_book.py --out "$RUNNER_TEMP/site"
+      - id: check
+        run: |
+          site="$RUNNER_TEMP/site"
+          test "$(find "$site" -mindepth 1 -printf '%y %P\n' | sort)" = "$(printf 'f index.html\nf release.json')"
+          cmp book/index.html "$site/index.html"
+          jq -se --arg sha "$GITHUB_SHA" '. == [{source_commit: $sha}]' "$site/release.json"
+          echo "digest=$(sha256sum book/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          path: ${{ runner.temp }}/site
+  deploy:
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+  verify:
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          PAGE_URL: ${{ needs.deploy.outputs.url }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          set -o pipefail
+          for attempt in {1..36}; do
+            query="commit=$GITHUB_SHA&run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT&attempt=$attempt"
+            fetch() {
+              local status
+              status=$(curl -fsS --max-time 8 -H 'Cache-Control: no-cache' -o "$1" -w '%{http_code}' "${PAGE_URL%/}/$1?$query") && [[ $status == 200 ]]
+            }
+            if fetch release.json && fetch index.html &&
+               jq -se --arg sha "$GITHUB_SHA" '. == [{source_commit: $sha}]' release.json &&
+               echo "$DIGEST  index.html" | sha256sum -c -; then
+              exit 0
+            fi
+            if (( attempt < 36 )); then sleep 10; fi
+          done
+          exit 1
