@@ -6,7 +6,13 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.review_chapter import chapter_sources, exercise_packet, main, review
+from tools.review_chapter import (
+    chapter_sources,
+    edit_options,
+    exercise_packet,
+    main,
+    review,
+)
 
 
 def completion(findings, reason="stop"):
@@ -30,7 +36,7 @@ class ChapterReviewTest(unittest.TestCase):
             self.assertFalse(any("17" in path for path in paths))
 
     def test_citations(self):
-        lines = [("pilot/book/01/en.html", 8, "text"), ("pilot/book/01/ko.html", 9, "원고")]
+        lines = [("pilot/book/01/en.html", 8, "<p>text</p>"), ("pilot/book/01/ko.html", 9, "<p>원고</p>")]
         valid = {"evidence": 1, "corroboration": 2, "before": "text",
                  "proposal": "원고", "verification": "compare the two titles"}
         for changes in ({"evidence": 0}, {"evidence": 3}, {"corroboration": 1},
@@ -42,14 +48,14 @@ class ChapterReviewTest(unittest.TestCase):
                 review(lines)
         with patch("tools.review_chapter.urlopen", return_value=completion([valid])):
             self.assertEqual(review(lines)[0]["evidence"],
-                             {"path": lines[0][0], "line": 8, "quote": "text"})
+                             {"path": lines[0][0], "line": 8, "quote": "<p>text</p>"})
 
     def test_matching_lines_in_different_files_are_not_a_discrepancy(self):
-        lines = [("pilot/book/01/en.html", 8, "copy A B"), ("pilot/book/01/ko.html", 9, "copy A B")]
+        lines = [("pilot/book/01/en.html", 8, "<p>copy A B</p>"), ("pilot/book/01/ko.html", 9, "<p>copy A B</p>")]
         item = {"evidence": 1, "corroboration": 2, "before": "A", "proposal": "B",
                 "verification": "compare the paths"}
         with (patch("tools.review_chapter.urlopen", return_value=completion([item])),
-              self.assertRaisesRegex(ValueError, "do not support")):
+              self.assertRaises(ValueError)):
             review(lines)
 
     def test_packets_by_exercise(self):
@@ -110,7 +116,7 @@ class ChapterReviewTest(unittest.TestCase):
     def test_bilingual_correction_through_cli(self):
         lines = chapter_sources("05")
         path = "pilot/book/05/en.html"
-        correct, incorrect = "C05-PROBE.lean", "C05-BROKEN.lean"
+        correct, incorrect = "exercises/05/C05-PROBE.lean", "exercises/05/C05-BROKEN.lean"
         damaged = [(p, n, text.replace(correct, incorrect) if p == path else text) for p, n, text in lines]
         packet = exercise_packet(damaged, "C05-PROBE")
         quotes = [(i, p) for i, (p, _, text) in enumerate(packet, 1) if "cp -n exercises" in text]
@@ -125,10 +131,34 @@ class ChapterReviewTest(unittest.TestCase):
             main()
             report = json.loads(output.getvalue())
         self.assertEqual(report["status"], "needs_human_review")
+        self.assertEqual(report["findings"][0]["basis"], "starter_path_check")
+        with (patch("tools.review_chapter.urlopen", return_value=completion([])),
+              self.assertRaisesRegex(ValueError, "omitted verified")):
+            review(packet)
         self.assertIn(incorrect, report["findings"][0]["evidence"]["quote"])
         with (patch("tools.review_chapter.urlopen", return_value=completion([item])),
-              self.assertRaisesRegex(ValueError, "do not support")):
+              self.assertRaises(ValueError)):
             review(exercise_packet(lines, "C05-PROBE"))
+
+    def test_proof_and_translation_options(self):
+        starter = ("pilot/exercises/03/C03-WRAP.lean", 1, "theorem wraap : P := by")
+        answer = ("pilot/answers/03/C03-WRAP.lean", 1, "theorem wrap : P := by")
+        check = ("pilot/checks/03/C03-WRAP.lean", 1, "example : P := wrap")
+        self.assertEqual(edit_options([starter, answer, check]), [(1, 2, "wraap", "wrap")])
+        self.assertEqual(edit_options([starter, answer]), [])
+        en = ("pilot/book/01/en.html", 1, "<p>Result: 2×3</p>")
+        ko = ("pilot/book/01/ko.html", 1, "<p>결과: 3×2</p>")
+        self.assertEqual(edit_options([en, ko]), [(1, 2, "2×3", "3×2"), (2, 1, "3×2", "2×3")])
+        self.assertEqual(edit_options([en, ko, (ko[0], 2, "<p>추가 문단</p>")]), [])
+        self.assertEqual(edit_options([en, (ko[0], 1, "<li>결과: 3×2</li>")]), [])
+        self.assertEqual(edit_options([starter, answer, answer, check]), [])
+        item = {"evidence": 2, "corroboration": 1, "before": "3×2", "proposal": "2×3",
+                "verification": "Compare the result with the evaluated shape."}
+        with patch("tools.review_chapter.urlopen", return_value=completion([item])):
+            self.assertEqual(review([en, ko])[0]["proposal"], "2×3")
+        with (patch("tools.review_chapter.urlopen", return_value=completion([item | {"before": "2"}])),
+              self.assertRaises(ValueError)):
+            review([en, ko])
 
     def test_empty_and_truncated(self):
         for invalid in ({}, [1, 2]):

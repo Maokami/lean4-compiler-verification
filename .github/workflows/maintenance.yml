@@ -67,6 +67,7 @@ jobs:
           EXERCISE: ${{ needs.select.outputs.exercise }}
         run: |
           cd "$RUNNER_TEMP"
+          started=$SECONDS
           curl -fLsS --retry 3 -o llama.tgz https://github.com/ggml-org/llama.cpp/releases/download/b7760/llama-b7760-bin-ubuntu-x64.tar.gz
           echo '3aa5dd27e5ae2c9d8bf9275aa51554ca31fb49ebc0a249475c44fb43cef0ebd8  llama.tgz' | sha256sum -c -
           tar -xf llama.tgz
@@ -76,8 +77,13 @@ jobs:
           server=$!
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 150 --retry-all-errors --retry-delay 2 http://127.0.0.1:18085/health
+          ready=$SECONDS
           python3 "$GITHUB_WORKSPACE/tools/review_chapter.py" --chapter "$CHAPTER" --exercise "$EXERCISE" > review.json
-          jq -r '"Review status · " + .status' review.json >> "$GITHUB_STEP_SUMMARY"
+          {
+            jq -r '"Review status · " + .status' review.json
+            echo "Download and startup $((ready - started)) s · inference $((SECONDS - ready)) s"
+            awk '/^VmHWM:/ {print "Peak model server RSS " $2 " KiB"}' "/proc/$server/status"
+          } >> "$GITHUB_STEP_SUMMARY"
       - if: steps.retained.outputs.existing == '0'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
