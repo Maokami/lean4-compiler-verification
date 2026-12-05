@@ -8,7 +8,14 @@ font-family: system-ui,sans-serif; color: #17293c }
 pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
 details { border-left: .2rem solid #598280; padding-left: 1rem }
 summary { cursor: pointer } h2 { margin-top: 2.2rem }
+#feedback { margin-top: 2rem }
+#feedback input, #feedback textarea { display: block; box-sizing: border-box;
+width: 100%; padding: .5rem; font: inherit }
+#feedback textarea { resize: vertical }
+#feedback button, #feedback summary { min-height: 2.75rem; font: inherit }
+#feedback button { padding: .25rem .75rem }
 </style><main><h1>제6장 · 정확성 정리 합성</h1>
+<p><a href="#feedback">교재 의견</a></p>
 <p>4장의 평가 등식과 5장의 VM 의미론으로 컴파일러의 정확성을 증명한다. 환경·스택·후속 코드의 양화 범위를 읽고, 증명한 계약을 새 호출 지점에 적용하자.</p>
 <p>5장에서는 덧셈 하나에 맞춰 명령열을 손으로 짰다. 이제 2장의 식을 하나 받으면 그 식을 실행할 명령열을 만드는 함수를 작성한다. 명령을 적을 때마다 다음 질문에 답해 보자. 이 부분을 실행하고 나면 다음 명령은 어떤 스택에서 출발하는가?</p>
 <h2>1. 나무를 명령열로 읽기</h2>
@@ -98,4 +105,65 @@ python3 check_exercise.py C06-RESUME MyResume.lean</code></pre>
 python3 check_exercise.py C06-WORKSHOP My06Workshop.lean</code></pre>
 <p>첫 검사에서 <code>unsolved goals</code>와 <code>⊢</code> 오른쪽의 목표를 읽자. <a href="hints06-ko.html#hint-C06-WORKSHOP">힌트</a> · <a href="solutions06-ko.html#C06-WORKSHOP">풀이</a></p>
 <p><code>pilot/</code>에서 <code>lake build Chapter06</code>을 실행한 뒤 실습한다. 예제는 <code>lake env lean Chapter06/Start.lean</code>으로 다시 실행한다. 이제 모든 소스 식에 대해 컴파일러 정리로 평가기, 최적화기, VM의 실행 결과를 연결할 수 있다.</p>
-</main></html>
+<details id="feedback">
+<summary>교재 의견</summary>
+<form id="feedback-form" data-source="pilot/render/chapter06-ko.html" hidden>
+<p><label>본문 위치 (선택, 예: 절 제목이나 과제 ID)<input name="location" maxlength="300"></label></p>
+<p><label>수정 제안 또는 질문과 근거<textarea name="feedback" rows="5" required></textarea></label></p>
+<p><label>확인한 커밋 (아는 경우)<input name="revision" maxlength="64"></label></p>
+<button type="submit">이슈 본문 복사</button>
+<p id="feedback-status" role="status" data-copied="초안을 복사했습니다. GitHub 양식에 붙여넣어 주세요." data-manual="자동 복사에 실패했습니다. 아래 본문을 직접 복사하거나 다시 시도하세요." data-empty="의견을 입력해 주세요."></p>
+<p id="feedback-draft" hidden><label>복사할 이슈 본문<textarea id="feedback-body" rows="8" readonly></textarea></label></p>
+<p>GitHub 양식에 제목을 쓰고 복사한 초안을 본문에 붙여넣으세요. 로그인이나 등록에 문제가 생기면 이 탭에 남은 초안으로 다시 시도하세요.</p>
+</form>
+<p id="feedback-direct">GitHub 양식에서 제목과 본문을 직접 작성하세요.</p>
+<p><a href="https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues/new?template=correction.md" target="_blank" rel="noopener noreferrer">GitHub 교정 양식 열기 (새 탭)</a></p>
+<p>기존 저장소 접근 권한이 있는 GitHub 계정으로 양식을 연 뒤 Create issue를 눌러 등록하세요. GitHub가 이슈 번호를 표시하면 접수된 것입니다.</p>
+<p>등록 여부가 확실하지 않으면 먼저 이슈 목록을 확인하세요. <a href="https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues" target="_blank" rel="noopener noreferrer">비공개 이슈 목록 (새 탭)</a></p>
+</details>
+<script>(() => {
+    const form = document.querySelector('#feedback-form');
+    const draft = document.querySelector('#feedback-draft');
+    const body = document.querySelector('#feedback-body');
+    const status = document.querySelector('#feedback-status');
+    let version = 0;
+
+    form.addEventListener('input', () => {
+        version++;
+        draft.hidden = true;
+        status.textContent = '';
+    });
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const feedback = form.elements.namedItem('feedback').value;
+        if (!feedback.trim()) {
+            status.textContent = status.dataset.empty;
+            return;
+        }
+        const location = form.elements.namedItem('location').value.trim();
+        const revision = form.elements.namedItem('revision').value.trim();
+        const source = [form.dataset.source, location].filter(Boolean).join('\n');
+        const text = [
+            '## 본문 위치', '', source, '',
+            '## 수정 제안과 근거', '', feedback, '',
+            '## 확인한 커밋', '', revision || '—',
+        ].join('\n');
+
+        const copyVersion = ++version;
+        body.value = text;
+        draft.hidden = false;
+        status.textContent = '';
+        let message = status.dataset.copied;
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            message = status.dataset.manual;
+        }
+        if (copyVersion === version) status.textContent = message;
+    });
+
+    document.querySelector('#feedback-direct').hidden = true;
+    form.hidden = false;
+})();
+</script></main></html>

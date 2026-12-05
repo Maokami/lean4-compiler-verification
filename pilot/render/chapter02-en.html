@@ -8,7 +8,14 @@ font-family: system-ui,sans-serif; color: #17293c }
 pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
 details { border-left: .2rem solid #598280; padding-left: 1rem }
 summary { cursor: pointer } h2 { margin-top: 2.2rem }
+#feedback { margin-top: 2rem }
+#feedback input, #feedback textarea { display: block; box-sizing: border-box;
+width: 100%; padding: .5rem; font: inherit }
+#feedback textarea { resize: vertical }
+#feedback button, #feedback summary { min-height: 2.75rem; font: inherit }
+#feedback button { padding: .25rem .75rem }
 </style><main><h1>Chapter 2 · Constructors, functions and errors</h1>
+<p><a href="#feedback">Textbook feedback</a></p>
 <p>Use Chapter 1’s records and values to build expression trees. Trace pattern matching one constructor at a time and follow an Except result through a parent node. Chapter 3 turns these cases into proof obligations.</p>
 <p>Build a program that transposes input x and adds a fixed matrix. We can store the program as a tree before knowing the value of x. By the end of this chapter, you will be able to mark which subexpressions change when a single input changes, and identify the two operand shapes when addition fails.</p>
 
@@ -110,4 +117,65 @@ python3 check_exercise.py C02-TRACE MyC02Trace.lean</code></pre>
 python3 check_exercise.py C02-WORKSHOP My02Workshop.lean</code></pre>
 <p>On the first check, read <code>unsolved goals</code> and the target to the right of <code>⊢</code>. <a href="hints02-en.html#hint-C02-WORKSHOP">Hints</a> · <a href="solutions02-en.html#C02-WORKSHOP">Solution</a></p>
 <p>The next chapter recursively rebuilds a transpose with one child and an addition with two. We will move from checking a single environment to proving that the transformation preserves matrices and errors for every expression and environment.</p>
-</main></html>
+<details id="feedback">
+<summary>Textbook feedback</summary>
+<form id="feedback-form" data-source="pilot/render/chapter02-en.html" hidden>
+<p><label>Location (optional, e.g. section title or exercise ID)<input name="location" maxlength="300"></label></p>
+<p><label>Correction or question, with supporting details<textarea name="feedback" rows="5" required></textarea></label></p>
+<p><label>Commit you checked (if known)<input name="revision" maxlength="64"></label></p>
+<button type="submit">Copy issue body</button>
+<p id="feedback-status" role="status" data-copied="Draft copied. Paste it into the GitHub form." data-manual="Automatic copy failed. Copy the body below manually or try again." data-empty="Enter your feedback."></p>
+<p id="feedback-draft" hidden><label>Issue body to copy<textarea id="feedback-body" rows="8" readonly></textarea></label></p>
+<p>Add a title to the GitHub form and paste your copied draft into the body. If sign-in or filing fails, use the draft in this tab to retry.</p>
+</form>
+<p id="feedback-direct">Write the title and body directly in the GitHub form.</p>
+<p><a href="https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues/new?template=correction.md" target="_blank" rel="noopener noreferrer">Open GitHub correction form (new tab)</a></p>
+<p>Open the form with a GitHub account that already has repository access and select Create issue to file it. GitHub displays the issue number when it is filed.</p>
+<p>If you are unsure whether GitHub filed it, check the issue list first. <a href="https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues" target="_blank" rel="noopener noreferrer">Private issue list (new tab)</a></p>
+</details>
+<script>(() => {
+    const form = document.querySelector('#feedback-form');
+    const draft = document.querySelector('#feedback-draft');
+    const body = document.querySelector('#feedback-body');
+    const status = document.querySelector('#feedback-status');
+    let version = 0;
+
+    form.addEventListener('input', () => {
+        version++;
+        draft.hidden = true;
+        status.textContent = '';
+    });
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const feedback = form.elements.namedItem('feedback').value;
+        if (!feedback.trim()) {
+            status.textContent = status.dataset.empty;
+            return;
+        }
+        const location = form.elements.namedItem('location').value.trim();
+        const revision = form.elements.namedItem('revision').value.trim();
+        const source = [form.dataset.source, location].filter(Boolean).join('\n');
+        const text = [
+            '## 본문 위치', '', source, '',
+            '## 수정 제안과 근거', '', feedback, '',
+            '## 확인한 커밋', '', revision || '—',
+        ].join('\n');
+
+        const copyVersion = ++version;
+        body.value = text;
+        draft.hidden = false;
+        status.textContent = '';
+        let message = status.dataset.copied;
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            message = status.dataset.manual;
+        }
+        if (copyVersion === version) status.textContent = message;
+    });
+
+    document.querySelector('#feedback-direct').hidden = true;
+    form.hidden = false;
+})();
+</script></main></html>

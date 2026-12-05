@@ -8,7 +8,14 @@ font-family: system-ui,sans-serif; color: #17293c }
 pre { padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }
 details { border-left: .2rem solid #598280; padding-left: 1rem }
 summary { cursor: pointer } h2 { margin-top: 2.2rem }
+#feedback { margin-top: 2rem }
+#feedback input, #feedback textarea { display: block; box-sizing: border-box;
+width: 100%; padding: .5rem; font: inherit }
+#feedback textarea { resize: vertical }
+#feedback button, #feedback summary { min-height: 2.75rem; font: inherit }
+#feedback button { padding: .25rem .75rem }
 </style><main><h1>제4장 · 의미를 보존하는 재작성</h1>
+<p><a href="#feedback">교재 의견</a></p>
 <p>3장의 귀납과 1장의 전치 정리로 국소 단순화를 정당화한다. 재작성된 나무의 구조와 계산값을 따로 검사하자. 6장에서는 여기서 얻은 평가 등식을 다시 쓴다.</p>
 <p>3장에서는 재조립 전후의 평가 결과가 같음을 증명했다. 이번에는 연속한 두 전치를 없애 나무를 바꾼다. 각각의 전치를 지워도 된다는 후보와 아무것도 지우지 않는 후보를 비교하며, 결과 나무의 모양과 평가 결과를 따로 검사한다.</p>
 
@@ -112,4 +119,65 @@ python3 check_exercise.py C04-LITERAL MyC04Literal.lean</code></pre>
 python3 check_exercise.py C04-WORKSHOP My04Workshop.lean</code></pre>
 <p>첫 검사에서 <code>unsolved goals</code>와 <code>⊢</code> 오른쪽의 목표를 읽자. <a href="hints04-ko.html#hint-C04-WORKSHOP">힌트</a> · <a href="solutions04-ko.html#C04-WORKSHOP">풀이</a></p>
 <p>5장에서는 리터럴, 입력, 전치, 덧셈을 스택 명령으로 실행한다. 4장의 정리가 평가 결과를 보존하므로 이후 컴파일러는 최적화한 식에서 명령을 생성해도 같은 반환값이나 모양 오류를 목표로 삼을 수 있다.</p>
-</main></html>
+<details id="feedback">
+<summary>교재 의견</summary>
+<form id="feedback-form" data-source="pilot/render/chapter04-ko.html" hidden>
+<p><label>본문 위치 (선택, 예: 절 제목이나 과제 ID)<input name="location" maxlength="300"></label></p>
+<p><label>수정 제안 또는 질문과 근거<textarea name="feedback" rows="5" required></textarea></label></p>
+<p><label>확인한 커밋 (아는 경우)<input name="revision" maxlength="64"></label></p>
+<button type="submit">이슈 본문 복사</button>
+<p id="feedback-status" role="status" data-copied="초안을 복사했습니다. GitHub 양식에 붙여넣어 주세요." data-manual="자동 복사에 실패했습니다. 아래 본문을 직접 복사하거나 다시 시도하세요." data-empty="의견을 입력해 주세요."></p>
+<p id="feedback-draft" hidden><label>복사할 이슈 본문<textarea id="feedback-body" rows="8" readonly></textarea></label></p>
+<p>GitHub 양식에 제목을 쓰고 복사한 초안을 본문에 붙여넣으세요. 로그인이나 등록에 문제가 생기면 이 탭에 남은 초안으로 다시 시도하세요.</p>
+</form>
+<p id="feedback-direct">GitHub 양식에서 제목과 본문을 직접 작성하세요.</p>
+<p><a href="https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues/new?template=correction.md" target="_blank" rel="noopener noreferrer">GitHub 교정 양식 열기 (새 탭)</a></p>
+<p>기존 저장소 접근 권한이 있는 GitHub 계정으로 양식을 연 뒤 Create issue를 눌러 등록하세요. GitHub가 이슈 번호를 표시하면 접수된 것입니다.</p>
+<p>등록 여부가 확실하지 않으면 먼저 이슈 목록을 확인하세요. <a href="https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues" target="_blank" rel="noopener noreferrer">비공개 이슈 목록 (새 탭)</a></p>
+</details>
+<script>(() => {
+    const form = document.querySelector('#feedback-form');
+    const draft = document.querySelector('#feedback-draft');
+    const body = document.querySelector('#feedback-body');
+    const status = document.querySelector('#feedback-status');
+    let version = 0;
+
+    form.addEventListener('input', () => {
+        version++;
+        draft.hidden = true;
+        status.textContent = '';
+    });
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const feedback = form.elements.namedItem('feedback').value;
+        if (!feedback.trim()) {
+            status.textContent = status.dataset.empty;
+            return;
+        }
+        const location = form.elements.namedItem('location').value.trim();
+        const revision = form.elements.namedItem('revision').value.trim();
+        const source = [form.dataset.source, location].filter(Boolean).join('\n');
+        const text = [
+            '## 본문 위치', '', source, '',
+            '## 수정 제안과 근거', '', feedback, '',
+            '## 확인한 커밋', '', revision || '—',
+        ].join('\n');
+
+        const copyVersion = ++version;
+        body.value = text;
+        draft.hidden = false;
+        status.textContent = '';
+        let message = status.dataset.copied;
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            message = status.dataset.manual;
+        }
+        if (copyVersion === version) status.textContent = message;
+    });
+
+    document.querySelector('#feedback-direct').hidden = true;
+    form.hidden = false;
+})();
+</script></main></html>

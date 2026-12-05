@@ -41,6 +41,12 @@ cp -n "exercises/$n/C$n-WORKSHOP.lean" "My${n}Workshop.lean"
 python3 check_exercise.py "C$n-WORKSHOP" "My${n}Workshop.lean"
 ```
 
+## 교재 의견 · Textbook feedback
+
+ZIP을 풀거나 checkout한 뒤 각 장의 학생 본문을 브라우저에서 연다. **교재 의견**에서 초안을 작성하고 복사한 다음, 기존 저장소 접근 권한이 있는 GitHub 계정으로 비공개 교정 양식을 열어 등록한다. GitHub에 이슈 번호가 표시되면 접수된 것이다.
+
+After extracting the ZIP or checking out the repository, open a student chapter in your browser. Use **Textbook feedback** to write and copy a draft, then file it in the private GitHub correction form with an account that already has repository access. GitHub displays an issue number once it is filed.
+
 ## 검증 · Verification
 
 From `pilot/`, run `python3 check_chapter06_release.py` for Chapter 6 (substitute 01–05 for earlier chapters), or `sh verify.sh` for the cumulative build, proofs, exercise checks and bilingual render comparison. Run `python3 build_book.py --out site` with a fresh output directory to build the reading pages and their linked hint and solution pages.
