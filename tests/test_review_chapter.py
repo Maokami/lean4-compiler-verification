@@ -1,6 +1,7 @@
 import io
 import json
 import re
+import shutil
 import subprocess
 import unittest
 from contextlib import redirect_stderr
@@ -117,6 +118,24 @@ class ChapterReviewTest(unittest.TestCase):
         self.assertEqual(report["findings"], [])
         self.assertEqual(report["status"], "no_findings")
 
+    def test_verification_cli_boundaries(self):
+        starter = "pilot/exercises/05/C05-PROBE.lean"
+        book = "pilot/book/05/en.html"
+        number, quote = next((n, text) for path, n, text in chapter_sources("05")
+                             if path == book and "cp -n exercises/05/C05-PROBE.lean" in text)
+        args = ["--verify-copy", book, str(number), quote, starter]
+        for options, expected in (
+                (args, 0), (args[:2] + ["0"] + args[3:], 1),
+                (args[:3] + ["broken command", starter], 1),
+                (args[:3] + [quote.replace("<pre>", ""), starter], 1),
+                (args[:-1] + [starter + ".absent"], 1),
+                (["--check-reference", "pilot/checks/03/C03-WRAP.lean", "eval_wrap"], 0),
+                (["--check-reference", "pilot/checks/03/C03-WRAP.lean", "eval_warp"], 1)):
+            with (self.subTest(options=options), patch("sys.argv", ["review", *options]),
+                  self.assertRaises(SystemExit) as exit_status):
+                main()
+            self.assertEqual(exit_status.exception.code, expected)
+
     def test_each_copy_path_uses_real_starter(self):
         correct = "exercises/05/C05-PROBE.lean"
         for en, ko in ((correct, correct), ("missing.lean", correct), (correct, "missing.lean"),
@@ -149,6 +168,8 @@ class ChapterReviewTest(unittest.TestCase):
                         review(lines)
                 with TemporaryDirectory() as directory:
                     root = Path(directory)
+                    (root / "tools").mkdir()
+                    shutil.copy("tools/review_chapter.py", root / "tools")
                     for item in findings:
                         target = item["evidence"]
                         witness = item["corroboration"]
@@ -203,6 +224,8 @@ class ChapterReviewTest(unittest.TestCase):
             finding, = review(lines)
         with TemporaryDirectory() as directory:
             root = Path(directory)
+            (root / "tools").mkdir()
+            shutil.copy("tools/review_chapter.py", root / "tools")
             for path in (finding["evidence"]["path"], finding["corroboration"]["path"], "pilot/checks/03/C03-WRAP.lean"):
                 dest = root / path
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -234,6 +257,14 @@ class ChapterReviewTest(unittest.TestCase):
         check = ("pilot/checks/03/C03-WRAP.lean", 1, "example : P := wrap")
         self.assertEqual(edit_options([starter, answer, check]), [(1, 2, "wraap", "wrap")])
         self.assertEqual(edit_options([starter, answer]), [])
+        for checker_text, supported in (
+                ("-- wrap\n/- /- wrap -/\n#print axioms wrap\n-/", False),
+                ('#check "wrap"\n#check r##"wrap"##', False),
+                ("/- wrap -/\nexample : P := wrap -- real dependency", True)):
+            with self.subTest(checker=checker_text):
+                checker_lines = [(check[0], n, line) for n, line in enumerate(checker_text.splitlines(), 1)]
+                self.assertEqual(edit_options([starter, answer, *checker_lines]),
+                                 [(1, 2, "wraap", "wrap")] if supported else [])
         en = ("pilot/book/01/en.html", 1, "<p>Result: 2×3</p>")
         ko = ("pilot/book/01/ko.html", 1, "<p>결과: 3×2</p>")
         self.assertEqual(edit_options([en, ko]), [(1, 2, "2×3", "3×2"), (2, 1, "3×2", "2×3")])
