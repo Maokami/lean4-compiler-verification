@@ -5,18 +5,17 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: read
 jobs:
   audit:
-    if: github.repository_id == '1484306040' && vars.BOOK_PAGES_ENABLED == 'true'
+    if: github.repository_id == '1484306040' && vars.BOOK_PUBLIC_PAGES_ENABLED == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Compare hosted revision with current main
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Check public main and served files against current source main
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          base=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)
-          expected=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          curl -fsSL --max-time 20 "${base%/}/release.json?sha=$expected" -o release.json
-          jq -e --arg sha "$expected" '.source_commit == $sha' release.json
+          GIT_TERMINAL_PROMPT: '0'
+        run: python3 tools/public_pages.py audit

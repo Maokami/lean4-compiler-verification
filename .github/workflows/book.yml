@@ -32,39 +32,50 @@ jobs:
         id: site
       - id: gate
         env:
-          BOOK_PAGES_ENABLED: ${{ vars.BOOK_PAGES_ENABLED }}
+          BOOK_PUBLIC_PAGES_ENABLED: ${{ vars.BOOK_PUBLIC_PAGES_ENABLED }}
         run: sh tools/pages-eligible.sh >> "$GITHUB_OUTPUT"
-      - name: Pack verified files
-        id: pack
-        if: steps.gate.outputs.publish == 'true'
-        run: tar -C site -cf "$RUNNER_TEMP/artifact.tar" .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: steps.gate.outputs.publish == 'true'
+        id: upload
         with:
-          name: github-pages-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/artifact.tar
+          name: reader-edition-${{ github.run_attempt }}
+          path: site/
           if-no-files-found: error
     outputs:
       publish: ${{ steps.gate.outputs.publish }}
       manifest: ${{ steps.site.outputs.manifest }}
-      artifact: github-pages-${{ github.run_attempt }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
 
   deploy:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.verify.outputs.publish == 'true' && vars.BOOK_PAGES_ENABLED == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.verify.outputs.publish == 'true' && vars.BOOK_PUBLIC_PAGES_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
+      name: public-book
+      url: https://maokami.github.io/learning-lean4-by-verifying-a-compiler-public/
     concurrency:
       group: textbook-pages
       queue: max
     permissions:
+      actions: read
       contents: read
-      pages: write
-      id-token: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require the verified artifact ID
+        env:
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact }}
+        run: test -n "$ARTIFACT_ID"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/reader-edition
       - name: Compare the queued revision with current main
         id: head
         env:
@@ -76,29 +87,31 @@ jobs:
           else
             echo "Superseded by $latest" >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+      - name: Update the public reader repository
         if: steps.head.outputs.current == 'true'
-        id: pages
-        with:
-          artifact_name: ${{ needs.verify.outputs.artifact }}
-      - name: Check hosted release and bilingual routes
-        if: steps.head.outputs.current == 'true'
+        id: publish
         env:
-          SITE_URL: ${{ steps.pages.outputs.page_url }}
+          BOOK_PUBLIC_DEPLOY_KEY: ${{ secrets.BOOK_PUBLIC_DEPLOY_KEY }}
           EXPECTED_MANIFEST: ${{ needs.verify.outputs.manifest }}
         run: |
-          base=${SITE_URL%/}
-          for _ in {1..12}; do
-            if curl -fsSL --max-time 20 "$base/release.json?sha=$GITHUB_SHA" -o release.json &&
-               echo "$EXPECTED_MANIFEST  release.json" | sha256sum --check --status; then break; fi
-            sleep 5
+          set -euo pipefail
+          test -n "$BOOK_PUBLIC_DEPLOY_KEY"
+          umask 077
+          keys=$(mktemp -d)
+          trap 'rm -rf "$keys"' EXIT
+          printf '%s\n' "$BOOK_PUBLIC_DEPLOY_KEY" > "$keys/key"
+          unset BOOK_PUBLIC_DEPLOY_KEY
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$keys/known_hosts"
+          export GIT_SSH_COMMAND="ssh -F /dev/null -i $keys/key -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile=$keys/known_hosts"
+          python3 tools/public_pages.py publish "$RUNNER_TEMP/reader-edition" "$EXPECTED_MANIFEST"
+      - name: Wait for the public Pages edition
+        if: steps.head.outputs.current == 'true'
+        env:
+          EXPECTED_MANIFEST: ${{ needs.verify.outputs.manifest }}
+        run: |
+          for attempt in {1..24}; do
+            if python3 tools/public_pages.py smoke "$GITHUB_SHA" "$EXPECTED_MANIFEST"; then exit 0; fi
+            echo "Waiting for the public Pages build ($attempt/24)"
+            sleep 10
           done
-          echo "$EXPECTED_MANIFEST  release.json" | sha256sum --check
-          jq -e --arg sha "$GITHUB_SHA" '.source_commit == $sha' release.json
-          for file in index.html {index,chapter01,hints01,solutions01,practice}-{ko,en}.html pilot/exercises/01/C01-CALC.lean; do
-            url="$base/$file"
-            if [[ "$file" == index.html ]]; then url="$base/"; fi
-            curl -fsSL --max-time 20 "$url" -o response
-            echo "$(jq -er --arg file "$file" '.sha256[$file]' release.json)  response" | sha256sum --check
-          done
-          echo "Verified $GITHUB_SHA at $base/" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
