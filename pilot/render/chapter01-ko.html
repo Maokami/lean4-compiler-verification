@@ -30,7 +30,7 @@ lean Chapter01/First.lean</code></pre>
 <pre><code>#eval (2 + 3 : Nat)
 #check (2 + 3 : Nat)
 #check ((2 + 3 : Nat) = 5)</code></pre>
-<p>콜론 다음에는 증명할 명제를, <code>:=</code> 다음에는 그 명제의 증명 항을 쓴다. <code>rfl</code>은 양변을 계산해 같은 값이 되는 등식에 쓸 수 있다.</p>
+<p>콜론 다음에는 증명할 명제를, <code>:=</code> 다음에는 그 명제의 증명 항을 쓴다. <code>rfl</code>은 양변이 정의에 따라 같은 식으로 줄어드는 등식에 쓸 수 있다.</p>
 <pre><code>theorem fiveProof : (2 + 3 : Nat) = 5 := rfl</code></pre>
 <pre><code>#check fiveProof</code></pre>
 <pre><samp>5
@@ -38,6 +38,26 @@ lean Chapter01/First.lean</code></pre>
 2 + 3 = 5 : Prop
 Chapter01.fiveProof : 2 + 3 = 5</samp></pre>
 <p>처음 두 줄은 5와 Nat을 보여 준다. 셋째 줄에서 등식 전체의 타입은 Prop이다. 마지막 줄의 항에는 바로 그 등식이 타입으로 붙는다. First.lean의 사본에서 fiveProof 정의의 5를 6으로 바꾸고 다시 실행하면 rfl로 양변이 같음을 보일 수 없다는 진단이 나온다.</p>
+<p>두 계산의 결과를 먼저 예상하고 연습 파일에서 확인하자.</p>
+<pre><code>#eval (3 + 0, 0 + 3)</code></pre>
+<p>출력은 <code>(3, 3)</code>이다. 여기서 확인한 입력은 3이다. 이제 3 대신 아직 값을 모르는 자연수 <code>n</code>을 넣어 보자. <code>n + 0 = n</code>과 <code>0 + n = n</code> 중 어느 등식이 <code>rfl</code>로 닫힐까?</p>
+<pre><code>example (n : Nat) : n + 0 = n := by rfl</code></pre>
+<p>자연수 덧셈은 둘째 인수를 보고 계산한다. 그 자리가 0이면 <code>n + 0</code>은 <code>n</code>으로 줄어든다. 이처럼 양변이 같은 식으로 줄어들 때 Lean은 양변이 정의적으로 같다고 본다.</p>
+<pre><code>/--
+error: Tactic `rfl` failed: The left-hand side
+  0 + n
+is not definitionally equal to the right-hand side
+  n
+
+n : Nat
+⊢ 0 + n = n
+-/
+#guard_msgs in
+example (n : Nat) : 0 + n = n := by rfl</code></pre>
+<p>마지막 줄만 실행해 보자. 주석에는 Lean의 진단이 들어 있고, 교재를 빌드할 때 <code>#guard_msgs</code>가 이 진단을 확인한다. <code>⊢</code> 위에는 임의의 자연수 <code>n</code>이 주어져 있고, 오른쪽에는 아직 증명할 등식이 남아 있다. <code>0 + n</code>에서는 둘째 인수의 값을 몰라 계산이 멈춘다.</p>
+<pre><code>example (n : Nat) : 0 + n = n := by
+  exact Nat.zero_add n</code></pre>
+<p><code>Nat.zero_add</code>는 모든 자연수에 대해 이 등식을 증명한 정리다. 여기에 현재 목표의 <code>n</code>을 주면 필요한 타입의 증명이 생기므로 <code>exact</code>가 목표를 닫는다.</p>
 <p>이제 행렬 예제를 빌드하고 실행하자.</p>
 <pre><code>lake build Chapter01
 lake env lean Chapter01/Start.lean</code></pre>

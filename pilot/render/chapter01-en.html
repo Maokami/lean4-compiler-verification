@@ -38,6 +38,26 @@ lean Chapter01/First.lean</code></pre>
 2 + 3 = 5 : Prop
 Chapter01.fiveProof : 2 + 3 = 5</samp></pre>
 <p>Read the first two outputs as 5 and Nat. On the third line the equality itself has type Prop. On the last line the term has that equality as its type. In a copy of First.lean, change 5 to 6 in the definition of fiveProof and rerun it to see why rfl cannot establish that equality.</p>
+<p>Predict the pair of values, then try the command in a scratch file.</p>
+<pre><code>#eval (3 + 0, 0 + 3)</code></pre>
+<p>Lean prints <code>(3, 3)</code>. This checks the input 3. Now replace 3 by an unknown natural number <code>n</code>. Which equality will <code>rfl</code> close, <code>n + 0 = n</code> or <code>0 + n = n</code>?</p>
+<pre><code>example (n : Nat) : n + 0 = n := by rfl</code></pre>
+<p>Natural-number addition computes by inspecting its second argument. With 0 there, <code>n + 0</code> reduces to <code>n</code>. Lean calls the two sides definitionally equal.</p>
+<pre><code>/--
+error: Tactic `rfl` failed: The left-hand side
+  0 + n
+is not definitionally equal to the right-hand side
+  n
+
+n : Nat
+⊢ 0 + n = n
+-/
+#guard_msgs in
+example (n : Nat) : 0 + n = n := by rfl</code></pre>
+<p>Try the last line on its own. The comment records Lean’s diagnostic, and <code>#guard_msgs</code> checks it when the book builds. The line above <code>⊢</code> gives you an arbitrary natural number. To the right is the equality still to prove. In <code>0 + n</code>, computation stops because the second argument is unknown.</p>
+<pre><code>example (n : Nat) : 0 + n = n := by
+  exact Nat.zero_add n</code></pre>
+<p>The theorem <code>Nat.zero_add</code> proves the equality for every natural number. Giving it this goal’s <code>n</code> produces a proof of exactly the required type, so <code>exact</code> closes the goal.</p>
 <p>Now build and run the matrix examples.</p>
 <pre><code>lake build Chapter01
 lake env lean Chapter01/Start.lean</code></pre>

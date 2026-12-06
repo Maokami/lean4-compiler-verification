@@ -48,6 +48,19 @@ def badShapePrediction : Observation × Observation :=
 
 
 def run_chapter03_cases(copy):
+    workshop = "C03-WORKSHOP"
+    draft = copy / "My03Workshop.lean"
+    starter = (copy / f"exercises/03/{workshop}.lean").read_text()
+    shadow = """def mirror (m : Mobile) := m
+
+theorem mirrorMirror (m : Mobile) : mirror (mirror m) = m := by rfl
+"""
+    draft.write_text("import Chapter03.Workshop\nopen Chapter03.Workshop (Mobile)\n" + shadow)
+    check_submission(copy, workshop, draft.name, "Type mismatch", "Chapter03.Workshop.MirrorInvolution")
+    proof = "  induction m <;> simp_all [mirror]"
+    draft.write_text(starter.replace("  done", proof))
+    check_submission(copy, workshop, draft.name, f"{workshop} PASS", success=True)
+
     probe = copy / "MyC03Probe.lean"
     shutil.copyfile(copy / "exercises/03/C03-PROBE.lean", probe)
     check_submission(copy, "C03-PROBE", probe.name, "sameShapeY: both", "badShapeY: the",
