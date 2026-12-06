@@ -1,5 +1,6 @@
+import json
 import os
-import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,7 +17,20 @@ class ReleaseTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.site = Path(temp.name) / "book"
-        shutil.copytree(ROOT / "pilot/render", self.site)
+        self.render_site()
+
+    def render_site(self):
+        self.site.mkdir()
+        # Full builds exercise the same renderer with the Lean audit enabled.
+        with patch.object(release.build_book, "audit"):
+            for number, (sources, ids) in release.build_book.CHAPTERS.items():
+                release.build_book.render_chapter(
+                    self.site,
+                    number,
+                    sources,
+                    ids,
+                    render_feedback=release.public_feedback,
+                )
         release.finish(self.site)
 
     def test_routes_and_manifest(self):
@@ -81,3 +95,83 @@ class ReleaseTest(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(ValueError, "linked practice input"):
                     release.finish(self.site)
+
+    def test_public_reader_routes(self):
+        private_issues = (
+            "https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues"
+        )
+        for lang in ("ko", "en"):
+            for number in range(1, 7):
+                name = f"chapter{number:02}-{lang}.html"
+                with self.subTest(page=name):
+                    private_path = ROOT / "pilot/render" / name
+                    private = release.Page(private_path)
+                    _, panel = release.feedback_panel(name, lang)
+                    self.assertIn(panel, private_path.read_text())
+                    self.assertEqual(
+                        sum(url.startswith(private_issues) for url in private.links), 2
+                    )
+                    public = release.Page(self.site / name)
+                    self.assertFalse(
+                        any(url.startswith(private_issues) for url in public.links)
+                    )
+                    self.assertIn("feedback-form", public.ids)
+            with self.subTest(setup=lang):
+                text = (self.site / f"chapter01-{lang}.html").read_text()
+                setup = text.split("<h2>", 1)[1].split("cd pilot", 1)[0]
+                self.assertIn(f'href="practice-{lang}.html"', setup)
+                self.assertNotIn(
+                    "repository folder" if lang == "en" else "저장소 폴더", setup
+                )
+                practice = release.Page(self.site / f"practice-{lang}.html")
+                self.assertIn("pilot/Chapter01/First.lean", practice.links)
+
+    def test_symlink_at_allowed_name(self):
+        path = self.site / "index-en.html"
+        copy = self.site.parent / "index-en.html"
+        path.rename(copy)
+        path.symlink_to(copy)
+        with self.assertRaisesRegex(ValueError, "inventory.*index-en"):
+            release.verify(self.site)
+
+    def test_starter_inventory_disagrees_with_chapter(self):
+        path = self.site / "chapter01-en.html"
+        # The allowlist and practice index still contain a starter the chapter no longer offers.
+        path.write_text(path.read_text().replace('id="C01-CALC"', 'id="retired"'))
+        (self.site / "release.json").write_text(json.dumps(release.manifest(self.site)))
+        with self.assertRaisesRegex(
+            ValueError, "incomplete practice files for chapter01-en"
+        ):
+            release.verify(self.site)
+
+    def test_unapproved_external_link(self):
+        path = self.site / "chapter01-en.html"
+        path.write_text(
+            path.read_text().replace(
+                "https://lean-lang.org/install/", "https://example.org/"
+            )
+        )
+        with self.assertRaisesRegex(ValueError, "broken link.*example.org"):
+            release.verify(self.site)
+
+    def test_wrong_source_commit_with_unchanged_files(self):
+        path = self.site / "release.json"
+        metadata = json.loads(path.read_text())
+        head = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip()
+        self.assertEqual(metadata["source_commit"], head)
+        metadata["source_commit"] = "0" * 40
+        path.write_text(json.dumps(metadata))
+        with self.assertRaisesRegex(ValueError, "manifest mismatch"):
+            release.verify(self.site)
+
+    def test_configured_public_feedback_destination(self):
+        destination = "https://example.org/feedback"
+        with patch.object(release, "PUBLIC_FEEDBACK_URL", destination):
+            self.site = self.site.parent / "configured"
+            self.render_site()
+            release.verify(self.site)
+            for lang in ("ko", "en"):
+                page = release.Page(self.site / f"chapter01-{lang}.html")
+                self.assertEqual(page.links.count(destination), 1)

@@ -13,10 +13,14 @@ jobs:
       - run: python3 .github/check_template_drift.py --strict
       - run: python3 -m unittest discover -s tests
       - run: node --test tests/test_pilot_feedback.mjs
-      - name: Test portable feedback in Chrome
+      - name: Install browser and workflow test dependencies
+        run: npm install --prefix "$RUNNER_TEMP/pilot-browser" --no-save --no-audit --no-fund --ignore-scripts playwright@1.65.2 yaml@2.8.2 @actions/expressions@0.3.62
+      - name: Test Pages workflow conditions
         run: |
-          npm install --prefix "$RUNNER_TEMP/pilot-browser" --no-save --no-audit --no-fund --ignore-scripts playwright@1.65.2
-          NODE_PATH="$RUNNER_TEMP/pilot-browser/node_modules" node --test tests/test_pilot_feedback_browser.cjs
+          cp tests/test_pages_workflow.mjs "$RUNNER_TEMP/pilot-browser/"
+          node --test "$RUNNER_TEMP/pilot-browser/test_pages_workflow.mjs"
+      - name: Test portable feedback in Chrome
+        run: NODE_PATH="$RUNNER_TEMP/pilot-browser/node_modules" node --test tests/test_pilot_feedback_browser.cjs
       - run: sudo apt-get update && sudo apt-get install -y elan
       - run: sh pilot/verify.sh
       - name: Build and verify the public directory
@@ -31,6 +35,7 @@ jobs:
           BOOK_PAGES_ENABLED: ${{ vars.BOOK_PAGES_ENABLED }}
         run: sh tools/pages-eligible.sh >> "$GITHUB_OUTPUT"
       - name: Pack verified files
+        id: pack
         if: steps.gate.outputs.publish == 'true'
         run: tar -C site -cf "$RUNNER_TEMP/artifact.tar" .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

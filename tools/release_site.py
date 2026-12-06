@@ -12,6 +12,11 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "pilot"))
+import build_book
+from feedback import feedback_panel
+
+PUBLIC_FEEDBACK_URL: str | None = None
 CHAPTERS = ("01", "02", "03", "04", "05", "06")
 LANGS = ("ko", "en")
 PRACTICE = (ROOT / "tools/practice-files.txt").read_text().splitlines()
@@ -30,8 +35,6 @@ DIRECTORIES = {str(parent) for name in PUBLIC for parent in Path(name).parents} 
 EXTERNAL = {
     "https://lean-lang.org/install/",
     "https://lean-lang.org/install/manual/",
-    "https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues",
-    "https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues/new?template=correction.md",
 }
 
 
@@ -101,7 +104,9 @@ def verify(site):
                 raise ValueError(f"incomplete practice files for {chapter}")
     for name, page in pages.items():
         for link in page.links:
-            if link in EXTERNAL:
+            if link in EXTERNAL or (
+                PUBLIC_FEEDBACK_URL and link == PUBLIC_FEEDBACK_URL
+            ):
                 continue
             target, _, anchor = link.partition("#")
             target = target or name
@@ -124,6 +129,24 @@ def index(site, name, lang, title, links, instructions=""):
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{title}</title><main><h1>{title}</h1>{instructions}<ul>{items}</ul></main></html>"
     )
+
+
+def public_feedback(filename, lang):
+    return feedback_panel(filename, lang, public=True, destination=PUBLIC_FEEDBACK_URL)
+
+
+def first_session(page, lang, practice_link):
+    repository, setup = {
+        "ko": (
+            "저장소 폴더에서 실행한다.",
+            f"{practice_link}의 파일을 빈 폴더에 표시된 경로대로 모두 저장하고 그 폴더에서 실행한다.",
+        ),
+        "en": (
+            "Run these commands from the repository folder.",
+            f"Save all the {practice_link} in an empty folder using the paths shown. Run these commands from that folder.",
+        ),
+    }[lang]
+    return page.replace(repository, setup, 1)
 
 
 def finish(site):
@@ -162,6 +185,8 @@ def finish(site):
             name = f"chapter{number}-{lang}.html"
             path = site / name
             page = path.read_text()
+            if number == "01":
+                page = first_session(page, lang, link(practice_page, practice))
             title = page.split("<title>", 1)[1].split("</title>", 1)[0]
             chapters.append(link(name, title))
             path.write_text(page.replace("<main>", f"<main><nav>{nav}</nav>", 1))
@@ -192,9 +217,7 @@ def build(out):
         raise ValueError(f"choose a fresh directory: {out}")
     with tempfile.TemporaryDirectory(dir=out.parent) as temp:
         site = Path(temp) / "site"
-        subprocess.run(
-            [sys.executable, ROOT / "pilot/build_book.py", "--out", site], check=True
-        )
+        build_book.build(site, render_feedback=public_feedback)
         finish(site)
         verify(site)
         site.rename(out)

@@ -24,6 +24,15 @@ test('published project routes in both languages', async t => {
             const chapter = `chapter${number}-${lang}.html`;
             await page.click(`a[href="${chapter}"]`);
             assert.equal(await page.locator('html').getAttribute('lang'), lang);
+            if (number === '01') {
+                const setup = page.locator('p').filter({ has: page.locator('a[href="https://lean-lang.org/install/"]') });
+                await setup.locator(`a[href="practice-${lang}.html"]`).click();
+                const first = page.locator('a[href="pilot/Chapter01/First.lean"]');
+                const file = await page.request.get(new URL(await first.getAttribute('href'), page.url()).href);
+                assert.equal(file.status(), 200);
+                assert.match(await file.text(), /theorem fiveProof/);
+                await page.goBack();
+            }
             for (const kind of ['hints', 'solutions']) {
                 await page.locator(`a[href^="${kind}${number}-${lang}.html#"]`).first().click();
                 assert.equal(await page.locator(':target').count(), 1);
