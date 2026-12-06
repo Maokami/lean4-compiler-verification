@@ -139,11 +139,11 @@ def first_session(page, lang, practice_link):
     repository, setup = {
         "ko": (
             "저장소 폴더에서 실행한다.",
-            f"{practice_link}의 파일을 빈 폴더에 표시된 경로대로 모두 저장하고 그 폴더에서 실행한다.",
+            f"{practice_link} 목록에서 모든 파일을 표시된 경로대로 빈 폴더에 저장한 뒤 그 폴더에서 실행한다.",
         ),
         "en": (
             "Run these commands from the repository folder.",
-            f"Save all the {practice_link} in an empty folder using the paths shown. Run these commands from that folder.",
+            f"Open {practice_link} and save every file in an empty folder using the paths shown. Run these commands from that folder.",
         ),
     }[lang]
     return page.replace(repository, setup, 1)

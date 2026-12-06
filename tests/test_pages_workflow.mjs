@@ -62,16 +62,21 @@ test('only a gated main push can upload or enter the Pages deployment job', t =>
                     assert.equal(runs(upload, context), allowed, 'upload ' + scenario);
                     assert.equal(runs(jobs.deploy, context), allowed, 'deploy job ' + scenario);
                     assert.equal(runs(jobs.deploy, context) && runs(deploy, context), allowed, 'Pages ' + scenario);
+                    context.steps.head.outputs.current = '';
+                    assert.equal(runs(deploy, context), false, 'superseded ' + scenario);
                 }
             }
         }
     }
 });
 
-test('the write job rejects PRs and topic pushes even with a positive upstream output', () => {
+test('the write job rechecks the event, branch and switch after a positive upstream output', () => {
     const context = { github: { event_name: 'pull_request', ref: 'refs/heads/main' },
         vars: { BOOK_PAGES_ENABLED: 'true' }, needs: { verify: { outputs: { publish: 'true' } } } };
     assert.equal(runs(jobs.deploy, context), false);
     context.github = { event_name: 'push', ref: 'refs/heads/topic' };
+    assert.equal(runs(jobs.deploy, context), false);
+    context.github.ref = 'refs/heads/main';
+    context.vars.BOOK_PAGES_ENABLED = 'false';
     assert.equal(runs(jobs.deploy, context), false);
 });
