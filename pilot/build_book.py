@@ -100,7 +100,7 @@ summary {{ cursor: pointer }} h2 {{ margin-top: 2.2rem }}
     path.write_text(page)
 
 
-def render_chapter(stage, chapter, manuscripts, ids):
+def render_chapter(stage, chapter, manuscripts, ids, *, render_feedback=feedback_panel):
     snippets, theorems = sources(chapter)
     audit(chapter, theorems)
     if chapter in ("03", "04"):
@@ -136,7 +136,7 @@ def render_chapter(stage, chapter, manuscripts, ids):
             for page, anchor in ((hint_page, f"hint-{exercise}"), (solution_page, exercise)):
                 if f'href="{page}#{anchor}"' not in body or f' id="{anchor}"' not in destinations[page]:
                     raise ValueError(f"broken internal link in chapter {chapter} ({lang}): {anchor}")
-        feedback_link, feedback = feedback_panel(chapter_page, lang)
+        feedback_link, feedback = render_feedback(chapter_page, lang)
         body = body.replace("</h1>", "</h1>\n" + feedback_link, 1)
         write_page(stage / chapter_page, lang, title, body + feedback, styles=FEEDBACK_STYLE)
         back = f'<nav><a href="{chapter_page}">{title}</a></nav>'
@@ -148,7 +148,7 @@ def render_chapter(stage, chapter, manuscripts, ids):
         raise ValueError("incomplete or inconsistent chapter references")
 
 
-def build(out, chapter=None):
+def build(out, chapter=None, *, render_feedback=feedback_panel):
     chapters = CHAPTERS if chapter is None else {chapter: CHAPTERS[chapter]}
     targets = [] if chapter is None else [f"Chapter{chapter}"]
     subprocess.run(["lake", "build", *targets], cwd=ROOT, check=True)
@@ -157,7 +157,7 @@ def build(out, chapter=None):
         stage = Path(work) / "site"
         stage.mkdir()
         for number, (manuscripts, ids) in chapters.items():
-            render_chapter(stage, number, manuscripts, ids)
+            render_chapter(stage, number, manuscripts, ids, render_feedback=render_feedback)
         if out.exists() or out.is_symlink():
             raise ValueError(f"choose a fresh output directory: {out}")
         stage.rename(out)

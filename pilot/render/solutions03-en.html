@@ -47,13 +47,9 @@ theorem eval_wrap (ρ : Env) (e : Expr) : eval ρ (wrapVariables e) = eval ρ e 
     simp only [wrapVariables, eval]
     rw [ihLeft, ihRight]</code></pre>
 <h3 id="C03-WORKSHOP">C03-WORKSHOP · Mirror a mobile twice</h3>
-<pre><code>inductive Mobile where
-  | weight (mass : Nat)
-  | fork (left right : Mobile)
+<pre><code>import Chapter03.Workshop
 
-def mirror : Mobile → Mobile
-  | .weight n =&gt; .weight n
-  | .fork l r =&gt; .fork (mirror r) (mirror l)
+open Chapter03.Workshop (Mobile mirror)
 
 theorem mirrorMirror (m : Mobile) : mirror (mirror m) = m := by
   induction m with

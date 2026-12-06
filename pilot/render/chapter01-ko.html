@@ -16,7 +16,7 @@ width: 100%; padding: .5rem; font: inherit }
 #feedback button { padding: .25rem .75rem }
 </style><main><h1>제1장 · 값, 타입, 증명</h1>
 <p><a href="#feedback">교재 의견</a></p>
-<p>숫자만 알고 시작해도 된다. 식의 타입을 읽고, 등식을 명제로 쓰고, 그 명제를 타입으로 갖는 항을 제출하자. 이어 같은 구별을 텐서의 모양에 적용한다.</p>
+<p>실습 프로젝트 Toy JAX에서는 작은 텐서 언어의 컴파일러를 만들고 Lean 4로 그 정확성을 증명한다. 숫자만 알고 시작해도 된다. 식의 타입을 읽고, 등식을 명제로 쓰고, 그 명제를 타입으로 갖는 항을 제출하자. 이어 같은 구별을 텐서의 모양에 적용한다.</p>
 <p>행 두 줄에 각각 세 원소가 있다. 전치하면 몇 행 몇 열이 되고 왼쪽 위의 원소들은 어디로 갈까? 먼저 종이에 새 모양을 그리고, 실행 결과를 등식으로 써서 Lean으로 확인하자.</p>
 <h2>1. 설치하고 첫 결과 보기</h2>
 <p>VS Code에서는 Lean 4 확장의 Setup Guide를 완료한다. 터미널만 쓴다면 수동 안내에서 버전 관리자 <code>elan</code>을 설치한다. 실습 검사에 Python 3도 필요하다. 저장소 폴더에서 실행한다. 이미 <code>pilot/</code>에 있다면 첫 줄을 건너뛴다. <a href="https://lean-lang.org/install/">공식 설치</a> · <a href="https://lean-lang.org/install/manual/">수동 설치</a></p>
@@ -30,7 +30,7 @@ lean Chapter01/First.lean</code></pre>
 <pre><code>#eval (2 + 3 : Nat)
 #check (2 + 3 : Nat)
 #check ((2 + 3 : Nat) = 5)</code></pre>
-<p>콜론 다음에는 증명할 명제를, <code>:=</code> 다음에는 그 명제의 증명 항을 쓴다. <code>rfl</code>은 양변을 계산해 같은 값이 되는 등식에 쓸 수 있다.</p>
+<p>콜론 다음에는 증명할 명제를, <code>:=</code> 다음에는 그 명제의 증명 항을 쓴다. <code>rfl</code>은 양변이 정의에 따라 같은 식으로 줄어드는 등식에 쓸 수 있다.</p>
 <pre><code>theorem fiveProof : (2 + 3 : Nat) = 5 := rfl</code></pre>
 <pre><code>#check fiveProof</code></pre>
 <pre><samp>5
@@ -38,6 +38,26 @@ lean Chapter01/First.lean</code></pre>
 2 + 3 = 5 : Prop
 Chapter01.fiveProof : 2 + 3 = 5</samp></pre>
 <p>처음 두 줄은 5와 Nat을 보여 준다. 셋째 줄에서 등식 전체의 타입은 Prop이다. 마지막 줄의 항에는 바로 그 등식이 타입으로 붙는다. First.lean의 사본에서 fiveProof 정의의 5를 6으로 바꾸고 다시 실행하면 rfl로 양변이 같음을 보일 수 없다는 진단이 나온다.</p>
+<p>두 계산의 결과를 먼저 예상하고 연습 파일에서 확인하자.</p>
+<pre><code>#eval (3 + 0, 0 + 3)</code></pre>
+<p>출력은 <code>(3, 3)</code>이다. 여기서 확인한 입력은 3이다. 이제 3 대신 아직 값을 모르는 자연수 <code>n</code>을 넣어 보자. <code>n + 0 = n</code>과 <code>0 + n = n</code> 중 어느 등식이 <code>rfl</code>로 닫힐까?</p>
+<pre><code>example (n : Nat) : n + 0 = n := by rfl</code></pre>
+<p>자연수 덧셈은 둘째 인수를 보고 계산한다. 그 자리가 0이면 <code>n + 0</code>은 <code>n</code>으로 줄어든다. 이처럼 양변이 같은 식으로 줄어들 때 Lean은 양변이 정의적으로 같다고 본다.</p>
+<pre><code>/--
+error: Tactic `rfl` failed: The left-hand side
+  0 + n
+is not definitionally equal to the right-hand side
+  n
+
+n : Nat
+⊢ 0 + n = n
+-/
+#guard_msgs in
+example (n : Nat) : 0 + n = n := by rfl</code></pre>
+<p>마지막 줄만 실행해 보자. 주석에는 Lean의 진단이 들어 있고, 교재를 빌드할 때 <code>#guard_msgs</code>가 이 진단을 확인한다. <code>⊢</code> 위에는 임의의 자연수 <code>n</code>이 주어져 있고, 오른쪽에는 아직 증명할 등식이 남아 있다. <code>0 + n</code>에서는 둘째 인수의 값을 몰라 계산이 멈춘다.</p>
+<pre><code>example (n : Nat) : 0 + n = n := by
+  exact Nat.zero_add n</code></pre>
+<p><code>Nat.zero_add</code>는 모든 자연수에 대해 이 등식을 증명한 정리다. 여기에 현재 목표의 <code>n</code>을 주면 필요한 타입의 증명이 생기므로 <code>exact</code>가 목표를 닫는다.</p>
 <p>이제 행렬 예제를 빌드하고 실행하자.</p>
 <pre><code>lake build Chapter01
 lake env lean Chapter01/Start.lean</code></pre>
@@ -125,9 +145,9 @@ python3 check_exercise.py C01-WORKSHOP My01Workshop.lean</code></pre>
 <p>GitHub 양식에 제목을 쓰고 복사한 초안을 본문에 붙여넣으세요. 로그인이나 등록에 문제가 생기면 이 탭에 남은 초안으로 다시 시도하세요.</p>
 </form>
 <p id="feedback-direct">GitHub 양식에서 제목과 본문을 직접 작성하세요.</p>
-<p><a href="https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues/new?template=correction.md" target="_blank" rel="noopener noreferrer">GitHub 교정 양식 열기 (새 탭)</a></p>
+<p><a href="https://github.com/Maokami/lean4-compiler-verification/issues/new?template=correction.md" target="_blank" rel="noopener noreferrer">GitHub 교정 양식 열기 (새 탭)</a></p>
 <p>기존 저장소 접근 권한이 있는 GitHub 계정으로 양식을 연 뒤 Create issue를 눌러 등록하세요. GitHub가 이슈 번호를 표시하면 접수된 것입니다.</p>
-<p>등록 여부가 확실하지 않으면 먼저 이슈 목록을 확인하세요. <a href="https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues" target="_blank" rel="noopener noreferrer">비공개 이슈 목록 (새 탭)</a></p>
+<p>등록 여부가 확실하지 않으면 먼저 이슈 목록을 확인하세요. <a href="https://github.com/Maokami/lean4-compiler-verification/issues" target="_blank" rel="noopener noreferrer">비공개 이슈 목록 (새 탭)</a></p>
 </details>
 <script>(() => {
     const form = document.querySelector('#feedback-form');

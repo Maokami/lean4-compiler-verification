@@ -5,7 +5,7 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
 const render = process.env.PILOT_RENDER_DIR ?? resolve(__dirname, '../pilot/render');
-const issues = 'https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues';
+const issues = 'https://github.com/Maokami/lean4-compiler-verification/issues';
 const correction = issues + '/new?template=correction.md';
 const languages = ['ko', 'en'];
 let browser;

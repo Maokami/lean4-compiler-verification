@@ -1,0 +1,21 @@
+name: Check published textbook revision
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository_id == '1484306040' && vars.BOOK_PUBLIC_PAGES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Check public main and served files against current source main
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+        run: python3 tools/public_pages.py audit

@@ -1,2 +1,4 @@
-example (xs ys : List Nat) (s : Nat) : book (xs ++ ys) s = (book xs s >>= book ys) := batch xs ys s
+import Chapter05.Workshop
+
+example : _root_.Chapter05.Workshop.BatchAppend := _root_.batch
 #print axioms batch

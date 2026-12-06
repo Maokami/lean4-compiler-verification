@@ -4,7 +4,7 @@ from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-ISSUES = "https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues"
+ISSUES = "https://github.com/Maokami/lean4-compiler-verification/issues"
 
 FEEDBACK_STYLE = """#feedback { margin-top: 2rem }
 #feedback input, #feedback textarea { display: block; box-sizing: border-box;
@@ -52,10 +52,39 @@ STRINGS = {
 }
 
 
-def feedback_panel(filename, lang):
+PUBLIC_STRINGS = {
+    "ko": {
+        "copy": "의견 초안 복사", "draft": "의견 초안", "copied": "초안을 복사했습니다.",
+        "instruction": "나중에 사용할 수 있도록 초안을 저장하세요.",
+        "direct": "초안을 만들려면 JavaScript를 켜세요.",
+        "destination": "의견 제출 페이지 열기",
+    },
+    "en": {
+        "copy": "Copy feedback draft", "draft": "Feedback draft", "copied": "Draft copied.",
+        "instruction": "Save a copy of your draft for later.",
+        "direct": "Enable JavaScript to prepare a feedback draft.",
+        "destination": "Open the feedback submission page",
+    },
+}
+
+
+def feedback_panel(filename, lang, *, public=False, destination=None):
     labels = {key: escape(value) for key, value in STRINGS[lang].items()}
     script = (ROOT / "feedback.js").read_text(encoding="utf-8")
     jump = f'<p><a href="#feedback">{labels["heading"]}</a></p>'
+    if public:
+        labels.update(PUBLIC_STRINGS[lang])
+        handoff = ""
+        if destination:
+            handoff = (f'\n<p><a href="{escape(destination)}" target="_blank" '
+                       f'rel="noopener noreferrer">{labels["destination"]}</a></p>')
+    else:
+        handoff = """
+<p><a href="{issues}/new?template=correction.md" target="_blank" rel="noopener noreferrer">{handoff}</a></p>
+<p>{submit}</p>
+<p>{check} <a href="{issues}" target="_blank" rel="noopener noreferrer">{issue_list}</a></p>""".format(
+            issues=ISSUES, **labels,
+        )
     panel = """<details id="feedback">
 <summary>{heading}</summary>
 <form id="feedback-form" data-source="pilot/render/{filename}" hidden>
@@ -67,12 +96,9 @@ def feedback_panel(filename, lang):
 <p id="feedback-draft" hidden><label>{draft}<textarea id="feedback-body" rows="8" readonly></textarea></label></p>
 <p>{instruction}</p>
 </form>
-<p id="feedback-direct">{direct}</p>
-<p><a href="{issues}/new?template=correction.md" target="_blank" rel="noopener noreferrer">{handoff}</a></p>
-<p>{submit}</p>
-<p>{check} <a href="{issues}" target="_blank" rel="noopener noreferrer">{issue_list}</a></p>
+<p id="feedback-direct">{direct}</p>{handoff_html}
 </details>
 <script>{script}</script>""".format(
-        filename=escape(filename), issues=ISSUES, script=script, **labels,
+        filename=escape(filename), handoff_html=handoff, script=script, **labels,
     )
     return jump, panel

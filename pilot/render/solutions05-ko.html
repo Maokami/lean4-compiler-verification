@@ -27,9 +27,9 @@ open Chapter05 (Instr)
 def prepare : List Instr := [.load &quot;x&quot;, .transpose, .push column]
 def combine : List Instr := [.add]</code></pre>
 <h3 id="C05-WORKSHOP">C05-WORKSHOP · 승차권 묶음 처리하기</h3>
-<pre><code>def book : List Nat → Nat → Except String Nat
-  | [], seats =&gt; .ok seats
-  | n :: ns, seats =&gt; if n ≤ seats then book ns (seats - n) else .error &quot;full&quot;
+<pre><code>import Chapter05.Workshop
+
+open Chapter05.Workshop (book)
 
 theorem batch (xs ys : List Nat) (seats : Nat) :
     book (xs ++ ys) seats = (book xs seats &gt;&gt;= book ys) := by

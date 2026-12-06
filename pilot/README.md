@@ -1,8 +1,8 @@
-# Lean 4 실습 교과서 · Learning Lean 4 by Verifying a Compiler
+# Lean 4와 컴파일러 검증 · Lean 4 and Compiler Verification
 
-처음에는 숫자 식의 값과 타입을 확인한다. 다음에는 작은 텐서 언어를 만들며 재귀 함수를 쓰고 귀납 가설을 적용한다. 마지막에는 최적화와 코드 생성의 정리를 조합해 프로그램의 값과 오류가 보존됨을 증명한다.
+처음에는 숫자 식의 값과 타입을 확인한다. 실습 프로젝트 Toy JAX에서는 작은 텐서 언어와 컴파일러를 만들며 재귀 함수를 쓰고 귀납 가설을 적용한다. 마지막에는 최적화와 코드 생성의 정리를 조합해 프로그램의 값과 오류가 보존됨을 증명한다.
 
-Start by evaluating a numeral and inspecting a proof term. Build a small tensor language across six chapters, learning to define recursive functions, use induction hypotheses and compose correctness proofs.
+Start by evaluating a numeral and inspecting a proof term. In the Toy JAX project you build a small tensor language and verify its compiler across six chapters, learning to define recursive functions, use induction hypotheses and compose correctness proofs.
 
 ## 첫 실행 · First session
 
