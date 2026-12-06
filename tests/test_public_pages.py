@@ -1,6 +1,7 @@
 import hashlib
 import http.server
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -138,6 +139,35 @@ class PublicPagesTest(unittest.TestCase):
             json.loads(git(self.remote, "show", "main:release.json"))["source_commit"],
             revert,
         )
+
+    def test_file_changed_after_directory_check_is_not_pushed(self):
+        def change_after_verify(site):
+            release.verify(site)
+            (site / "chapter01-en.html").write_bytes(b"unverified content")
+
+        with (
+            patch.object(pages, "verify", side_effect=change_after_verify),
+            self.assertRaisesRegex(ValueError, "artifact changed.*chapter01-en"),
+        ):
+            pages.publish(self.site, str(self.remote), self.digest())
+        self.assertEqual(git(self.remote, "for-each-ref"), "")
+
+    def test_private_git_index_cannot_add_paths_to_public_tree(self):
+        # Simulate a caller with its own index and object directory in the environment.
+        index = self.root / "private-index"
+        env = {
+            "GIT_INDEX_FILE": str(index),
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(self.source / ".git/objects"),
+        }
+        with patch.dict(os.environ, env):
+            git(self.source, "read-tree", "HEAD")
+            saved_index = index.read_bytes()
+            pages.publish(self.site, str(self.remote), self.digest())
+            names = git(
+                self.remote, "ls-tree", "-r", "--name-only", "main"
+            ).splitlines()
+            self.assertEqual(set(names), release.PUBLIC | {"release.json"})
+            self.assertEqual(index.read_bytes(), saved_index)
 
     def test_served_project_path_sha_and_bilingual_bytes(self):
         server = http.server.ThreadingHTTPServer(

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -17,29 +18,48 @@ OWNER, PROJECT = REPOSITORY.split("/")
 SITE_URL = f"https://{OWNER.lower()}.github.io/{PROJECT}/"
 
 
+def separate_git_environment() -> dict[str, str]:
+    # Git's repository-local overrides include the caller's index and object stores.
+    env = os.environ.copy()
+    local = subprocess.check_output(["git", "rev-parse", "--local-env-vars"], text=True)
+    for key in local.splitlines():
+        env.pop(key, None)
+    return env
+
+
 def publish(site: Path, remote: str, expected_digest: str) -> None:
     verify(site)
     manifest = (site / "release.json").read_bytes()
     if hashlib.sha256(manifest).hexdigest() != expected_digest:
         raise ValueError("downloaded manifest digest differs from verified build")
-    sha = json.loads(manifest)["source_commit"]
+    metadata = json.loads(manifest)
+    sha = metadata["source_commit"]
+    hashes = {**metadata["sha256"], "release.json": expected_digest}
+    env = separate_git_environment()
     names = sorted(PUBLIC | {"release.json"})
     with tempfile.TemporaryDirectory() as work:
         # An empty object database has no references or alternates to the source repo.
-        subprocess.run(["git", "init", "-q", "--bare", work], check=True)
+        subprocess.run(["git", "init", "-q", "--bare", work], env=env, check=True)
 
-        def git(*args: str, stdin: str | None = None) -> str:
-            return subprocess.check_output(
-                ["git", "-C", work, *args], input=stdin, text=True
-            ).strip()
+        def git(*args: str, stdin: bytes | None = None) -> str:
+            return (
+                subprocess.check_output(
+                    ["git", "-C", work, *args], input=stdin, env=env
+                )
+                .decode()
+                .strip()
+            )
 
-        # Store literal bytes without working-tree clean filters or newline conversion.
-        paths = [str((site / name).resolve()) for name in names]
-        blobs = git("hash-object", "-w", "--no-filters", "--", *paths).splitlines()
-        index = "".join(
-            f"100644 {blob}\t{name}\n" for name, blob in zip(names, blobs, strict=True)
-        )
-        git("update-index", "--index-info", stdin=index)
+        # Check the exact buffer stored by Git; never stage a working directory.
+        index = []
+        for name in names:
+            content = (site / name).read_bytes()
+            if hashlib.sha256(content).hexdigest() != hashes[name]:
+                raise ValueError(f"artifact changed before publication: {name}")
+            blob = git("hash-object", "-w", "--stdin", stdin=content)
+            index.append(f"100644 {blob}\t{name}\n")
+        git("read-tree", "--empty")
+        git("update-index", "--index-info", stdin="".join(index).encode())
         tree = git("write-tree")
         parents = []
         if git("ls-remote", remote, "refs/heads/main"):
@@ -108,6 +128,7 @@ def audit(remote: str, base: str) -> None:
                 remote,
                 site,
             ],
+            env=separate_git_environment(),
             check=True,
         )
         (
