@@ -1,0 +1,22 @@
+name: Check published textbook revision
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: read
+jobs:
+  audit:
+    if: github.repository_id == '1484306040' && vars.BOOK_PAGES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Compare hosted revision with current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)
+          expected=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          curl -fsSL --max-time 20 "${base%/}/release.json?sha=$expected" -o release.json
+          jq -e --arg sha "$expected" '.source_commit == $sha' release.json

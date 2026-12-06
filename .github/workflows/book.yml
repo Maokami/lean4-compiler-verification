@@ -19,3 +19,81 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/pilot-browser/node_modules" node --test tests/test_pilot_feedback_browser.cjs
       - run: sudo apt-get update && sudo apt-get install -y elan
       - run: sh pilot/verify.sh
+      - name: Build and verify the public directory
+        run: |
+          python3 tools/release_site.py build site
+          NODE_PATH="$RUNNER_TEMP/pilot-browser/node_modules" node tests/test_release_browser.cjs site
+          python3 tools/release_site.py verify site
+          sha256sum site/release.json | cut -d' ' -f1 | sed 's/^/manifest=/' >> "$GITHUB_OUTPUT"
+        id: site
+      - id: gate
+        env:
+          BOOK_PAGES_ENABLED: ${{ vars.BOOK_PAGES_ENABLED }}
+        run: sh tools/pages-eligible.sh >> "$GITHUB_OUTPUT"
+      - name: Pack verified files
+        if: steps.gate.outputs.publish == 'true'
+        run: tar -C site -cf "$RUNNER_TEMP/artifact.tar" .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.gate.outputs.publish == 'true'
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/artifact.tar
+          if-no-files-found: error
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+      manifest: ${{ steps.site.outputs.manifest }}
+      artifact: github-pages-${{ github.run_attempt }}
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.verify.outputs.publish == 'true' && vars.BOOK_PAGES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    concurrency:
+      group: textbook-pages
+      queue: max
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Compare the queued revision with current main
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$latest" == "$GITHUB_SHA" ]]; then
+            echo current=true >> "$GITHUB_OUTPUT"
+          else
+            echo "Superseded by $latest" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+        if: steps.head.outputs.current == 'true'
+        id: pages
+        with:
+          artifact_name: ${{ needs.verify.outputs.artifact }}
+      - name: Check hosted release and bilingual routes
+        if: steps.head.outputs.current == 'true'
+        env:
+          SITE_URL: ${{ steps.pages.outputs.page_url }}
+          EXPECTED_MANIFEST: ${{ needs.verify.outputs.manifest }}
+        run: |
+          base=${SITE_URL%/}
+          for _ in {1..12}; do
+            if curl -fsSL --max-time 20 "$base/release.json?sha=$GITHUB_SHA" -o release.json &&
+               echo "$EXPECTED_MANIFEST  release.json" | sha256sum --check --status; then break; fi
+            sleep 5
+          done
+          echo "$EXPECTED_MANIFEST  release.json" | sha256sum --check
+          jq -e --arg sha "$GITHUB_SHA" '.source_commit == $sha' release.json
+          for file in index.html {index,chapter01,hints01,solutions01,practice}-{ko,en}.html pilot/exercises/01/C01-CALC.lean; do
+            url="$base/$file"
+            if [[ "$file" == index.html ]]; then url="$base/"; fi
+            curl -fsSL --max-time 20 "$url" -o response
+            echo "$(jq -er --arg file "$file" '.sha256[$file]' release.json)  response" | sha256sum --check
+          done
+          echo "Verified $GITHUB_SHA at $base/" >> "$GITHUB_STEP_SUMMARY"
