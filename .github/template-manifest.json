@@ -2,7 +2,7 @@
   "files": {
     ".copier-answers.yml": {
       "mode": "100644",
-      "sha256": "2a46c6b23babb6e7e646e02071973b72709a7b50024925c85a73233a770d5b64"
+      "sha256": "86aff86ce72f29f259142b810b0ecf14982ae153555a2efde2490e936bb9f5f2"
     },
     ".github/CODEOWNERS": {
       "mode": "100644",
@@ -14,7 +14,7 @@
     },
     ".github/book.json": {
       "mode": "100644",
-      "sha256": "3c18379e17a280e64786896b5dda4052e4fdf7ec5fa471d7180a236ff3ad1de2"
+      "sha256": "11da7492cb14677d8fd2b391e6541187f97a84c89ba6aeb151fdfb29915e3953"
     },
     ".github/check_template_drift.py": {
       "mode": "100644",

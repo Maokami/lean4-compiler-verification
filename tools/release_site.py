@@ -160,18 +160,22 @@ def finish(site):
         site,
         "index.html",
         "ko",
-        "Lean 4",
+        "Lean 4와 컴파일러 검증 · Lean 4 and Compiler Verification",
         [link("index-ko.html", "한국어"), link("index-en.html", "English")],
     )
-    for lang, contents, practice, instruction in (
+    for lang, title, introduction, contents, practice, instruction in (
         (
             "ko",
+            "Lean 4와 컴파일러 검증",
+            "실습 프로젝트 Toy JAX의 텐서 언어와 컴파일러를 만들고 Lean 4로 정확성을 증명합니다.",
             "목차",
             "실습 파일",
             "파일을 아래 경로대로 저장한 뒤 본문의 명령을 실행하세요.",
         ),
         (
             "en",
+            "Lean 4 and Compiler Verification",
+            "Build the Toy JAX tensor language and its compiler, then prove the compiler correct in Lean 4.",
             "Contents",
             "Practice files",
             "Save the files at the paths below, then run the commands in the chapter.",
@@ -187,19 +191,20 @@ def finish(site):
             page = path.read_text()
             if number == "01":
                 page = first_session(page, lang, link(practice_page, practice))
-            title = page.split("<title>", 1)[1].split("</title>", 1)[0]
-            chapters.append(link(name, title))
+            chapter_title = page.split("<title>", 1)[1].split("</title>", 1)[0]
+            chapters.append(link(name, chapter_title))
             path.write_text(page.replace("<main>", f"<main><nav>{nav}</nav>", 1))
         index(
             site,
             toc,
             lang,
-            contents,
+            title,
             [
                 *chapters,
                 link(practice_page, practice),
                 link("index.html", "한국어 / English"),
             ],
+            f"<p>{introduction}</p><h2>{contents}</h2>",
         )
         index(
             site,

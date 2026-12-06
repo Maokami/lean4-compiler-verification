@@ -4,7 +4,7 @@ from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-ISSUES = "https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues"
+ISSUES = "https://github.com/Maokami/lean4-compiler-verification/issues"
 
 FEEDBACK_STYLE = """#feedback { margin-top: 2rem }
 #feedback input, #feedback textarea { display: block; box-sizing: border-box;

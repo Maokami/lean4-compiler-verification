@@ -20,8 +20,12 @@ test('published project routes in both languages', async t => {
     const page = await browser.newPage();
     const modules = { '01': 'Chapter01/Addition.lean', '03': 'Chapter03/Workshop.lean', '05': 'Chapter05/Workshop.lean' };
     for (const lang of ['ko', 'en']) {
+        const title = lang === 'ko' ? 'Lean 4와 컴파일러 검증' : 'Lean 4 and Compiler Verification';
         await page.goto(base);
+        assert.ok((await page.locator('h1').innerText()).includes(title));
         await page.click(`a[href="index-${lang}.html"]`);
+        assert.ok((await page.title()).includes(title));
+        assert.match(await page.locator('main').innerText(), /Toy JAX/);
         for (const number of ['01', '02', '03', '04', '05', '06']) {
             const chapter = `chapter${number}-${lang}.html`;
             await page.click(`a[href="${chapter}"]`);

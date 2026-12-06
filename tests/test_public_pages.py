@@ -208,7 +208,7 @@ class PublicPagesTest(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(server.shutdown)
-        project_path = "/learning-lean4-by-verifying-a-compiler-public/"
+        project_path = "/lean4-compiler-verification-public/"
         self.assertEqual(urlsplit(pages.SITE_URL).path, project_path)
         base = f"http://127.0.0.1:{server.server_port}{project_path}"
         pages.smoke(base, self.sha, self.digest())

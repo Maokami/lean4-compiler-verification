@@ -98,7 +98,7 @@ class ReleaseTest(unittest.TestCase):
 
     def test_public_reader_routes(self):
         private_issues = (
-            "https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues"
+            "https://github.com/Maokami/lean4-compiler-verification/issues"
         )
         for lang in ("ko", "en"):
             for number in range(1, 7):

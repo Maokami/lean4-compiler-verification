@@ -12,7 +12,7 @@ from urllib.request import urlopen
 
 from release_site import PUBLIC, verify
 
-REPOSITORY = "Maokami/learning-lean4-by-verifying-a-compiler-public"
+REPOSITORY = "Maokami/lean4-compiler-verification-public"
 REMOTE = f"git@github.com:{REPOSITORY}.git"
 OWNER, PROJECT = REPOSITORY.split("/")
 SITE_URL = f"https://{OWNER.lower()}.github.io/{PROJECT}/"

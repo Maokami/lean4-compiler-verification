@@ -55,7 +55,7 @@ jobs:
     timeout-minutes: 20
     environment:
       name: public-book
-      url: https://maokami.github.io/learning-lean4-by-verifying-a-compiler-public/
+      url: https://maokami.github.io/lean4-compiler-verification-public/
     concurrency:
       group: textbook-pages
       queue: max

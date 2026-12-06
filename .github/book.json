@@ -2,6 +2,6 @@
   "code_owner": "@Maokami",
   "default_branch": "main",
   "profile": "static-pages",
-  "repository": "Maokami/learning-lean4-by-verifying-a-compiler",
+  "repository": "Maokami/lean4-compiler-verification",
   "schema_version": 1
 }

@@ -46,6 +46,7 @@ test('only a gated main push can upload or enter the Pages deployment job', t =>
     assert.equal(jobs.verify.permissions, undefined);
     assert.equal(jobs.verify.environment, undefined);
     assert.equal(jobs.deploy.environment.name, 'public-book');
+    assert.equal(jobs.deploy.environment.url, 'https://maokami.github.io/lean4-compiler-verification-public/');
     assert.ok(!JSON.stringify(jobs.verify).includes('secrets.'));
     assert.deepEqual(jobs.deploy.steps.filter(step => JSON.stringify(step).includes('secrets.')), [deploy]);
     assert.equal(deploy.env.BOOK_PUBLIC_DEPLOY_KEY, '${{ secrets.BOOK_PUBLIC_DEPLOY_KEY }}');

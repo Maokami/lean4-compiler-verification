@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const scriptPath = fileURLToPath(new URL('../pilot/feedback.js', import.meta.url));
-const correction = 'https://github.com/Maokami/learning-lean4-by-verifying-a-compiler/issues/new?template=correction.md';
+const correction = 'https://github.com/Maokami/lean4-compiler-verification/issues/new?template=correction.md';
 
 function renderedPage(filename) {
     return readFileSync(new URL(`../pilot/render/${filename}`, import.meta.url), 'utf8');

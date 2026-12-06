@@ -1,8 +1,8 @@
-# Lean 4 실습 교과서 · Learning Lean 4 by Verifying a Compiler
+# Lean 4와 컴파일러 검증 · Lean 4 and Compiler Verification
 
 [첫 Lean 식 실행하기 · Start learning Lean 4](pilot/README.md)
 
-값과 타입, 패턴 매칭, 구조적 귀납, 정리 합성을 작은 텐서 언어의 컴파일러를 만들며 익힌다. Learn Lean 4 through a cumulative tensor-language project, from checking a proof term to proving compiler correctness. 한국어·English, Lean 4.36.0. [Maokami/learning-lean4-by-verifying-a-compiler](https://github.com/Maokami/learning-lean4-by-verifying-a-compiler)
+실습 프로젝트 Toy JAX의 작은 텐서 언어와 컴파일러를 만들고, Lean 4로 컴파일 전후의 값과 오류가 보존됨을 증명한다. In the Toy JAX project, you build a small tensor language and its compiler, then use Lean 4 to prove that compilation preserves values and errors. 한국어·English, Lean 4.36.0. [Maokami/lean4-compiler-verification](https://github.com/Maokami/lean4-compiler-verification)
 
 ## 판본과 검증
 
@@ -15,7 +15,7 @@ python3 .github/check_template_drift.py --strict
 sh pilot/verify.sh
 ```
 
-전체 검증은 고정 Lean 빌드, 19개 풀이, 독자 제출의 성공·실패 사례, 정리 공리 의존성, 양 언어의 인용 순서를 검사한다. 누적 렌더가 보관된 학생용·힌트·풀이 HTML 36개와 바이트 단위로 같은지 확인하고, 변이 후보가 기존 결과를 덮어쓰거나 새 결과를 남기면 실패한다. 정상 후보만 따로 만들려면 `python3 pilot/build_book.py --out site`를 새 출력 경로에서 실행한다.
+전체 검증은 고정 Lean 빌드, 19개 풀이, 독자 제출의 성공·실패 사례, 정리 공리 의존성, 양 언어의 인용 순서를 검사한다. 누적 렌더가 보관된 학생용·힌트·풀이 HTML 36개와 바이트 단위로 같은지 확인하고, 변이 후보가 기존 결과를 덮어쓰거나 새 결과를 남기면 실패한다. 정상 후보만 따로 만들려면 `python3 tools/release_site.py build site`를 새 출력 경로에서 실행한다. 공개 파일과 manifest를 다시 검사하려면 `python3 tools/release_site.py verify site`를 실행한다. 게시 승인을 받은 main의 목적지는 `Maokami/lean4-compiler-verification-public`의 Pages다.
 
 ## 교재 유지보수 AI
 
