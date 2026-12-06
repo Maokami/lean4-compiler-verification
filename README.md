@@ -4,6 +4,13 @@
 
 실습 프로젝트 Toy JAX의 작은 텐서 언어와 컴파일러를 만들고, Lean 4로 컴파일 전후의 값과 오류가 보존됨을 증명한다. In the Toy JAX project, you build a small tensor language and its compiler, then use Lean 4 to prove that compilation preserves values and errors. 한국어·English, Lean 4.36.0. [Maokami/lean4-compiler-verification](https://github.com/Maokami/lean4-compiler-verification)
 
+## 대상 독자와 시작 경로 · Where to start
+
+Lean 4로 컴파일러를 만들며 검증을 배우려는 독자를 위한 독립 응용편이다. 1–6장은 하나의 Toy JAX 프로젝트를 이룬다. These six chapters form a self-contained project for readers who want to learn Lean 4 by building and verifying a compiler.
+
+- **바로 시작 · Start here.** [첫 실행 안내 · First session](pilot/README.md#첫-실행--first-session)를 따라 Lean을 준비한 뒤 [1장 한국어](pilot/render/chapter01-ko.html) 또는 [Chapter 1 in English](pilot/render/chapter01-en.html)에서 첫 식을 실행한다. You can start with Chapter 1 directly.
+- **선택 기초편 · Optional foundations.** 명세와 증명을 먼저 익히고 싶은 독자는 접근 권한이 있으면 비공개 [명세와 증명의 기초편 · Specifications and proofs](https://github.com/Maokami/lean4-dependent-types)을 읽을 수 있다. Readers with access to this private repository can use it for optional preparation.
+
 ## 판본과 검증
 
 `textbook-template` v0.2.0 (`a74e6fea649fe1ba2fbbfb9424d6dbf2ba033945`)의 `release.py init`과 `static-pages` 프로필로 생성했다. 생성 답은 `.copier-answers.yml`, 관리 파일의 SHA-256과 모드는 `.github/template-manifest.json`에 있다. 교재 소유 빌드와 워크플로는 아래의 비공개 검증 경로를 사용한다.
