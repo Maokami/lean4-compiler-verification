@@ -1,4 +1,5 @@
 pilot/Chapter01.lean
+pilot/Chapter01/Addition.lean
 pilot/Chapter01/Core.lean
 pilot/Chapter01/First.lean
 pilot/Chapter01/Start.lean
@@ -8,6 +9,7 @@ pilot/Chapter02/Start.lean
 pilot/Chapter03.lean
 pilot/Chapter03/Core.lean
 pilot/Chapter03/Start.lean
+pilot/Chapter03/Workshop.lean
 pilot/Chapter04.lean
 pilot/Chapter04/Complete.lean
 pilot/Chapter04/Core.lean
@@ -15,6 +17,7 @@ pilot/Chapter04/Start.lean
 pilot/Chapter05.lean
 pilot/Chapter05/Core.lean
 pilot/Chapter05/Start.lean
+pilot/Chapter05/Workshop.lean
 pilot/Chapter06.lean
 pilot/Chapter06/Core.lean
 pilot/Chapter06/Start.lean

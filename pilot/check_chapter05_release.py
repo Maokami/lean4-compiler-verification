@@ -46,6 +46,29 @@ def check_chapter05_submissions(copy):
 
 
 def run_chapter05_cases(copy):
+    workshop = "C05-WORKSHOP"
+    draft = copy / "My05Workshop.lean"
+    starter = (copy / f"exercises/05/{workshop}.lean").read_text()
+    shadow = """def book (_ : List Nat) (s : Nat) : Except String Nat := .ok s
+
+theorem batch (xs ys : List Nat) (s : Nat) :
+    book (xs ++ ys) s = (book xs s >>= book ys) := by rfl
+"""
+    draft.write_text("import Chapter05.Workshop\n" + shadow)
+    check_submission(copy, workshop, draft.name, "Type mismatch", "Chapter05.Workshop.BatchAppend")
+    # Omitting the import must not let a submission define the expected type itself.
+    draft.write_text("abbrev Chapter05.Workshop.BatchAppend := True\ntheorem batch : True := trivial\n")
+    check_submission(copy, workshop, draft.name, "Chapter05.Workshop.BatchAppend", "already")
+    proof = """  induction xs generalizing seats with
+  | nil => rfl
+  | cons n ns ih =>
+    by_cases fits : n ≤ seats
+    · simpa only [List.cons_append, book, if_pos fits] using ih (seats - n)
+    · simp only [List.cons_append, book, if_neg fits]
+      rfl"""
+    draft.write_text(starter.replace("  done", proof))
+    check_submission(copy, workshop, draft.name, f"{workshop} PASS", success=True)
+
     probe = "C05-PROBE"
     draft = copy / "MyC05Probe.lean"
     shutil.copyfile(copy / f"exercises/05/{probe}.lean", draft)

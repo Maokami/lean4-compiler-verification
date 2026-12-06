@@ -1,6 +1,7 @@
 // Serve the verified directory below a project path, just like GitHub Pages.
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const { readFileSync } = require('node:fs');
 const { once } = require('node:events');
 const { basename, dirname, resolve } = require('node:path');
 const { test } = require('node:test');
@@ -17,6 +18,7 @@ test('published project routes in both languages', async t => {
     const browser = await chromium.launch({ channel: 'chrome' });
     t.after(() => browser.close());
     const page = await browser.newPage();
+    const modules = { '01': 'Chapter01/Addition.lean', '03': 'Chapter03/Workshop.lean', '05': 'Chapter05/Workshop.lean' };
     for (const lang of ['ko', 'en']) {
         await page.goto(base);
         await page.click(`a[href="index-${lang}.html"]`);
@@ -45,6 +47,13 @@ test('published project routes in both languages', async t => {
             await panel.locator('button[type="submit"]').click();
             assert.match(await panel.locator('#feedback-body').inputValue(), /Chapter feedback/);
             await page.click(`a[href="practice-${lang}.html"]`);
+            if (modules[number]) {
+                const path = 'pilot/' + modules[number];
+                const link = page.locator(`a[href="${path}"]`);
+                const source = await page.request.get(new URL(await link.getAttribute('href'), page.url()).href);
+                assert.equal(source.status(), 200);
+                assert.deepEqual(await source.body(), readFileSync(resolve(__dirname, '..', path)));
+            }
             const starter = page.locator(`a[href^="pilot/exercises/${number}/"]`).first();
             const response = await page.request.get(new URL(await starter.getAttribute('href'), page.url()).href);
             assert.equal(response.status(), 200);

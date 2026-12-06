@@ -115,8 +115,12 @@ python3 check_exercise.py C05-TRANSFER MyC05Transfer.lean</code></pre>
 <p>모든 명령은 <code>pilot/</code>에서 실행한다. PowerShell에서는 새 파일 이름을 골라 <code>Copy-Item 원본 사본</code>으로 시작 파일을 복사한다. <a href="hints05-ko.html#hint-C05-TRANSFER">단계별 힌트</a> · <a href="solutions05-ko.html#C05-TRANSFER">풀이</a></p>
 
 <h3 id="C05-WORKSHOP">C05-WORKSHOP · 승차권 묶음 처리하기</h3>
+<pre><code>def book : List Nat → Nat → Except String Nat
+  | [], seats =&gt; .ok seats
+  | n :: ns, seats =&gt; if n ≤ seats then book ns (seats - n) else .error &quot;full&quot;</code></pre>
 <p>승객 그룹마다 남은 좌석에서 요청 수만큼 차감하며 부족하면 실패한다. 주어진 book 정의를 그대로 두고 batch의 증명만 편집하자. 두 묶음을 차례로 처리할 때 첫 묶음의 남은 좌석을 둘째에 넘기고 첫 실패는 그대로 전파함을 증명하자.</p>
 <p><code>induction xs</code> 다음 줄에 <code>case nil =&gt; rfl</code>을 넣자. 남은 갈래의 가설에는 현재 <code>seats</code>가 들어 있다. 재귀 호출이 실제 받는 좌석 수를 찾아보자.</p>
+<p>이전 버전의 풀이가 있다면 새 시작 파일을 다른 이름으로 복사하고 <code>:= by</code> 뒤의 증명만 옮기자. 위 정의는 <code>Chapter05.Workshop</code>에서 가져온다.</p>
 <pre><code>cp -n exercises/05/C05-WORKSHOP.lean My05Workshop.lean
 python3 check_exercise.py C05-WORKSHOP My05Workshop.lean</code></pre>
 <p>첫 검사에서 <code>unsolved goals</code>와 <code>⊢</code> 오른쪽의 목표를 읽자. <a href="hints05-ko.html#hint-C05-WORKSHOP">힌트</a> · <a href="solutions05-ko.html#C05-WORKSHOP">풀이</a></p>

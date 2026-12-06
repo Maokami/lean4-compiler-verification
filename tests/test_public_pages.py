@@ -10,6 +10,7 @@ import unittest
 from functools import partial
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -35,7 +36,7 @@ class PublicPagesTest(unittest.TestCase):
         subprocess.run(
             ["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True
         )
-        self.site = self.root / "edition"
+        self.site = self.root / pages.PROJECT
         self.site.mkdir()
         with patch.object(release.build_book, "audit"):
             for number, (sources, ids) in release.build_book.CHAPTERS.items():
@@ -78,7 +79,7 @@ class PublicPagesTest(unittest.TestCase):
         first = git(self.remote, "rev-parse", "main")
         self.assertEqual(git(self.remote, "rev-list", "--parents", "main"), first)
         names = git(self.remote, "ls-tree", "-r", "--name-only", "main").splitlines()
-        self.assertEqual(len(names), 105)
+        self.assertEqual(len(names), 108)
         self.assertEqual(set(names), release.PUBLIC | {"release.json"})
         for private_object in [
             self.sha,
@@ -140,6 +141,36 @@ class PublicPagesTest(unittest.TestCase):
             revert,
         )
 
+    def test_concurrent_public_commit_survives_a_late_push(self):
+        pages.publish(self.site, str(self.remote), self.digest())
+        editor = self.root / "editor"
+        subprocess.run(["git", "clone", "-q", self.remote, editor], check=True)
+        with (editor / "index.html").open("ab") as stream:
+            stream.write(b"\n<!-- concurrent public edit -->\n")
+        git(editor, "config", "user.name", "Editor")
+        git(editor, "config", "user.email", "editor@example.invalid")
+        git(editor, "commit", "-qam", "Concurrent public edit")
+        competing = git(editor, "rev-parse", "HEAD")
+        with (self.site / "index.html").open("ab") as stream:
+            stream.write(b"\n")
+        self.seal()
+        check_output = subprocess.check_output
+
+        def advance_before_push(command, **kwargs):
+            if command[3:4] == ["push"]:
+                subprocess.run(
+                    ["git", "-C", editor, "push", "origin", "main"], check=True
+                )
+            return check_output(command, **kwargs)
+
+        with (
+            patch.object(subprocess, "check_output", side_effect=advance_before_push),
+            self.assertRaises(subprocess.CalledProcessError) as rejected,
+        ):
+            pages.publish(self.site, str(self.remote), self.digest())
+        self.assertIn("push", rejected.exception.cmd)
+        self.assertEqual(git(self.remote, "rev-parse", "main"), competing)
+
     def test_file_changed_after_directory_check_is_not_pushed(self):
         def change_after_verify(site):
             release.verify(site)
@@ -177,7 +208,9 @@ class PublicPagesTest(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(server.shutdown)
-        base = f"http://127.0.0.1:{server.server_port}/edition/"
+        project_path = "/learning-lean4-by-verifying-a-compiler-public/"
+        self.assertEqual(urlsplit(pages.SITE_URL).path, project_path)
+        base = f"http://127.0.0.1:{server.server_port}{project_path}"
         pages.smoke(base, self.sha, self.digest())
         pages.publish(self.site, str(self.remote), self.digest())
         pages.audit(self.remote.as_uri(), base)
@@ -185,6 +218,19 @@ class PublicPagesTest(unittest.TestCase):
             pages.smoke(base, "1" * 40, self.digest())
         with self.assertRaisesRegex(ValueError, "digest"):
             pages.smoke(base, self.sha, "0" * 64)
+
+        def serve_wrong_root(handler):
+            if urlsplit(handler.path).path == project_path:
+                handler.path = f"/{pages.PROJECT}/chapter01-en.html"
+            http.server.SimpleHTTPRequestHandler.do_GET(handler)
+
+        with (
+            patch.object(QuietHTTP, "do_GET", serve_wrong_root),
+            self.assertRaisesRegex(
+                ValueError, r"hosted file differs from manifest: /$"
+            ),
+        ):
+            pages.smoke(base, self.sha, self.digest())
         manifest = self.site / "release.json"
         saved = manifest.read_bytes()
         wrong = json.loads(saved)

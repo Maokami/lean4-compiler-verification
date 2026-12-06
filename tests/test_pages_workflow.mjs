@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -114,4 +114,76 @@ test('a delayed source revision never reaches the public key or hosted check', t
         assert.equal(runs(smoke, context), allowed);
     }
     assert.match(readFileSync(join(dir, 'summary'), 'utf8'), /Superseded by B/);
+});
+
+test('public Pages workflow steps', async t => {
+    const dir = mkdtempSync(join(tmpdir(), 'pages-transport-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const publisher = jobs.deploy.steps.find(step => step.id === 'publish');
+    const smoke = jobs.deploy.steps.at(-1);
+    const audit = parse(readFileSync('.github/workflows/pages-audit.yml', 'utf8')).jobs.audit;
+    const trusted = 'a'.repeat(64);
+    const sha = 'b'.repeat(40);
+    const context = { steps: { site: { outputs: { manifest: trusted } } } };
+    const manifest = evaluate(jobs.verify.outputs.manifest, context);
+    const needs = { verify: { outputs: { manifest } } };
+    const download = join(dir, 'reader-edition');
+    mkdirSync(download);
+    writeFileSync(join(download, 'release.json'), '{"origin":"download"}');
+    // Stand in for the public CLI at the workflow boundary, recording its actual inputs.
+    writeFileSync(join(dir, 'python3'), `#!/bin/sh
+set -eu
+printf '%s\\n' "$@" >> "$ARGV"
+case "$2" in
+  publish)
+    $GIT_SSH_COMMAND -G github.com > "$SSH_CONFIG"
+    known=$(awk '$1 == "userknownhostsfile" { print $2 }' "$SSH_CONFIG")
+    ssh-keygen -F github.com -f "$known" | ssh-keygen -lf - > "$FINGERPRINT" ;;
+  smoke) test "$3" = "$SERVED_SHA" ;;
+  audit) exit "$AUDIT_RESULT" ;;
+  *) exit 2 ;;
+esac
+`);
+    writeFileSync(join(dir, 'sleep'), '#!/bin/sh\nexit 0\n');
+    for (const exe of ['sleep', 'python3']) chmodSync(join(dir, exe), 0o700);
+    const env = { ...process.env, PATH: dir + ':' + process.env.PATH, RUNNER_TEMP: dir, GITHUB_SHA: sha,
+        ARGV: join(dir, 'args'), SSH_CONFIG: join(dir, 'config'), FINGERPRINT: join(dir, 'fingerprint') };
+    function runStep(step, overrides) {
+        writeFileSync(env.ARGV, '');
+        const result = spawnSync('bash', ['-ec', step.run], { env: { ...env, ...overrides }, encoding: 'utf8' });
+        assert.ifError(result.error);
+        return { code: result.status, stderr: result.stderr, args: readFileSync(env.ARGV, 'utf8').trim().split('\n') };
+    }
+    await t.test('publish passes the build digest and pins the GitHub SSH key', () => {
+        const published = runStep(publisher, { EXPECTED_MANIFEST: evaluate(publisher.env.EXPECTED_MANIFEST, { needs }),
+            BOOK_PUBLIC_DEPLOY_KEY: 'fixture' });
+        assert.equal(published.code, 0, published.stderr);
+        assert.deepEqual(published.args, ['tools/public_pages.py', 'publish', download, trusted]);
+        const config = readFileSync(env.SSH_CONFIG, 'utf8');
+        assert.match(config, /^stricthostkeychecking (yes|true)$/m);
+        assert.match(config, /^globalknownhostsfile \/dev\/null$/m);
+        assert.match(config, /^userknownhostsfile \S+$/m);
+        const fingerprints = readFileSync(env.FINGERPRINT, 'utf8').trim().split('\n');
+        assert.deepEqual(fingerprints.map(line => line.split(' ')[1]), ['SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU']);
+    });
+    await t.test('smoke passes the build digest and fails when the hosted SHA stays stale', () => {
+        const expected = ['tools/public_pages.py', 'smoke', sha, trusted];
+        for (const [served, code] of [[sha, 0], ['c'.repeat(40), 1]]) {
+            const result = runStep(smoke, { EXPECTED_MANIFEST: evaluate(smoke.env.EXPECTED_MANIFEST, { needs }), SERVED_SHA: served });
+            assert.equal(result.code, code, result.stderr);
+            assert.ok(result.args.length >= expected.length);
+            for (let i = 0; i < result.args.length; i += expected.length) {
+                assert.deepEqual(result.args.slice(i, i + expected.length), expected);
+            }
+        }
+    });
+    await t.test('the enabled audit propagates its exit status', () => {
+        const check = audit.steps.at(-1);
+        assert.equal(runs(audit, { github: { repository_id: '1484306040' }, vars: { BOOK_PUBLIC_PAGES_ENABLED: 'true' } }), true);
+        for (const code of [0, 1]) {
+            const result = runStep(check, { AUDIT_RESULT: String(code) });
+            assert.deepEqual(result.args, ['tools/public_pages.py', 'audit']);
+            assert.equal(result.code, code);
+        }
+    });
 });

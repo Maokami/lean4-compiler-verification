@@ -1,10 +1,6 @@
-inductive Mobile where
-  | weight (mass : Nat)
-  | fork (left right : Mobile)
+import Chapter03.Workshop
 
-def mirror : Mobile → Mobile
-  | .weight n => .weight n
-  | .fork l r => .fork (mirror r) (mirror l)
+open Chapter03.Workshop (Mobile mirror)
 
 theorem mirrorMirror (m : Mobile) : mirror (mirror m) = m := by
   induction m with

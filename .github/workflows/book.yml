@@ -26,6 +26,8 @@ jobs:
       - name: Build and verify the public directory
         run: |
           python3 tools/release_site.py build site
+          cp -R site/pilot "$RUNNER_TEMP/public-practice"
+          (cd "$RUNNER_TEMP/public-practice" && lake build)
           NODE_PATH="$RUNNER_TEMP/pilot-browser/node_modules" node tests/test_release_browser.cjs site
           python3 tools/release_site.py verify site
           sha256sum site/release.json | cut -d' ' -f1 | sed 's/^/manifest=/' >> "$GITHUB_OUTPUT"

@@ -103,8 +103,15 @@ python3 check_exercise.py C03-WRAP MyC03Wrap.lean</code></pre>
 <p><a href="hints03-en.html#hint-C03-WRAP">Progressive hints</a> · <a href="solutions03-en.html#C03-WRAP">Solution</a></p>
 
 <h3 id="C03-WORKSHOP">C03-WORKSHOP · Mirror a mobile twice</h3>
+<pre><code>inductive Mobile where
+  | weight (mass : Nat)
+  | fork (left right : Mobile)</code></pre>
+<pre><code>def mirror : Mobile → Mobile
+  | .weight n =&gt; .weight n
+  | .fork l r =&gt; .fork (mirror r) (mirror l)</code></pre>
 <p>A hanging mobile is a weight or a pair of mobiles. Keep the supplied Mobile and mirror definitions. Edit only the proof of mirrorMirror to show that mirroring twice restores every mobile. In the pair case, identify which child each hypothesis concerns.</p>
 <p>Try <code>rfl</code> on the initial goal. Lean cannot reduce <code>mirror (mirror m)</code> while the constructor of m is unknown. Which constructors must your proof cover?</p>
+<p>If you have a solution from an earlier version, copy the new starter to a fresh filename and transfer the proof after <code>:= by</code>. The definitions above come from <code>Chapter03.Workshop</code>.</p>
 <pre><code>cp -n exercises/03/C03-WORKSHOP.lean My03Workshop.lean
 python3 check_exercise.py C03-WORKSHOP My03Workshop.lean</code></pre>
 <p>On the first check, read <code>unsolved goals</code> and the target to the right of <code>⊢</code>. <a href="hints03-en.html#hint-C03-WORKSHOP">Hints</a> · <a href="solutions03-en.html#C03-WORKSHOP">Solution</a></p>
