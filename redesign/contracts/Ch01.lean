@@ -1,4 +1,5 @@
 import Redesign01
+import Chapter02.Core
 /-!
 # 1장이 다른 장에 약속하는 선언 (통합 계약)
 
