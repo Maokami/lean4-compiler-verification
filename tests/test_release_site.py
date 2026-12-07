@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -7,6 +8,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 from render_pages import render_pages
 
@@ -35,6 +37,18 @@ class ReleaseTest(unittest.TestCase):
             "pilot/exercises/01/C01-CALC.lean",
             (self.site / "practice-ko.html").read_text(),
         )
+
+    def test_quoted_lean_string_displays_literal_markup(self):
+        book = release.build_book
+        snippets, theorems = book.sources("01")
+        literal = '#eval "<em>Lean</em> &amp;"'
+        snippets["firstTerms"] = literal
+        with patch.object(book, "sources", return_value=(snippets, theorems)), patch.object(book, "audit"):
+            book.render_chapter(self.site, "01", *book.CHAPTERS["01"])
+        for lang in release.LANGS:
+            page = (self.site / f"chapter01-{lang}.html").read_text()
+            code = re.search(r"<code>#eval [^\n]*?</code>", page)[0]
+            self.assertEqual("".join(ElementTree.fromstring(code).itertext()), literal)
 
     def test_practice_download(self):
         bundle = self.site / "practice.zip"
