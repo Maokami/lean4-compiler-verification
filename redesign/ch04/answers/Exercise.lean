@@ -1,6 +1,5 @@
 import Redesign04
 
-/-! 첫 연습의 스택은 각각 `[A]`, `[B, D]`, `[B, A]`다. 두 번째 스택에서 왼쪽 값은 `D`다. -/
 /-!
 # 제4장 Exercise · 두 피연산자가 만나는 자리
 
@@ -21,6 +20,8 @@ open Redesign03 (A B D ρA ρD)
 (1c) `x = A`에 같은 접은 코드를 실행한다. `add` 직전의 두 값과 실행 뒤의 꼭대기를 적는다.
 각 오류가 요구한 개수 또는 검사한 두 모양을 순서까지 써 보라.
 -/
+
+/-! 첫 연습의 스택은 각각 `[A]`, `[B, D]`, `[B, A]`다. 두 번째 스택에서 왼쪽 값은 `D`다. -/
 
 example : run ρA shortCode [] = .error (.stackUnderflow 2) := rfl
 
