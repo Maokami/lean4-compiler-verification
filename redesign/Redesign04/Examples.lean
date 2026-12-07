@@ -57,6 +57,8 @@ def reversedCode : List Instr := [.push B, .load "x", .add]
 #guard observeStack (run ρA reversedCode []) == .ok [view S]
 #guard observeStack (run ρD reversedCode []) == .error (.eval (.shapeMismatch (2, 3) (3, 1)))
 #guard observeStack (run ρA [.add] [D, B, A]) == .error (.eval (.shapeMismatch (2, 3) (3, 1)))
+#guard observeStack (run ρA [.add] [transpose S, D]) ==
+  .error (.eval (.shapeMismatch (3, 1) (3, 2)))
 #guard observeStack (run ρA foldedCode [D]) == .ok [view S, view D]
 #guard observeStack (run ρA (foldedCode ++ [.transpose]) [D]) == .ok [view (transpose S), view D]
 #guard observeStack (run ρA [.load "x", .push B, .transpose, .transpose, .add] []) == .ok [view S]

@@ -8,7 +8,7 @@ import Redesign04
 실행할 때는 `redesign/`에서 `lake env lean ch04/answers/Exercise.lean`을 사용한다.
 -/
 
-namespace Redesign04.Exercise
+namespace Redesign04
 
 open Chapter01 (transpose)
 open Redesign03 (A B D ρA ρD)
@@ -71,4 +71,4 @@ example :
       .error (.eval (.shapeMismatch (3, 1) (2, 3))) := by
   exact run_append_error ρD foldedCode [.add] [] _ rfl
 
-end Redesign04.Exercise
+end Redesign04
