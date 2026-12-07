@@ -60,6 +60,11 @@ def chapter_files(chapter):
     files = [MANUSCRIPT.format(chapter), TRANSLATION.format(chapter)]
     for folder in ('exercises', 'checks'):
         files += sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'pilot' / folder / chapter).glob('*.lean'))
+    # The learner modules the exercises import and the checker that judges them: a
+    # change to either must count as a new input, not as an already reviewed one.
+    files += sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'pilot').glob(f'Chapter{chapter}*.lean'))
+    files += sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'pilot' / f'Chapter{chapter}').glob('*.lean'))
+    files.append('pilot/check_exercise.py')
     return files
 
 

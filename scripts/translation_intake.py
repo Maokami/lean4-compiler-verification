@@ -207,10 +207,15 @@ def proposal_decisions(pr, fingerprints_by_path, read):
             yield key
 
 
+class DecisionHistoryUnavailable(Exception):
+    """The owner's closed translation decisions could not all be read."""
+
+
 def closed_translation_decisions(fingerprints_by_path):
     path = (f'repos/{REPO}/pulls?state=closed&base={BASE}'
             f'&sort=updated&direction=desc&per_page={CLOSED_PRS_PER_PAGE}')
     decisions = set()
+    incomplete = False
     pending_keys = {key for _, _, key in fingerprints_by_path.values()}
     deadline = monotonic() + DECISION_LOOKUP_SECONDS
     remaining_requests = MAX_DECISION_REQUESTS
@@ -235,19 +240,24 @@ def closed_translation_decisions(fingerprints_by_path):
                 try:
                     decisions.update(proposal_decisions(pr, fingerprints_by_path, read))
                 except LOOKUP_ERRORS:
-                    continue  # Keep decisions verified before an incomplete read.
+                    incomplete = True  # Keep decisions verified before an incomplete read.
                 if pending_keys <= decisions:
                     return decisions
             if len(closed) < CLOSED_PRS_PER_PAGE:
+                if incomplete:
+                    raise DecisionHistoryUnavailable('a closed pull request could not be read')
                 return decisions
         raise DecisionLookupLimit('page limit')
     except DecisionLookupLimit as exc:
-        message = f'Closed translation decision lookup reached its {exc}. Unverified decisions were skipped.'
-        print(message, file=sys.stderr)
-        summary(message)
-    except LOOKUP_ERRORS:
-        pass
-    return decisions
+        reason = f'reached its {exc}'
+    except LOOKUP_ERRORS as exc:
+        reason = f'failed ({type(exc).__name__})'
+    # An owner may have closed this very translation. Without the full history, hold
+    # every pending chapter rather than pay for a proposal the owner already rejected.
+    message = f'Closed translation decision lookup {reason}. Translation proposals are held.'
+    print(message, file=sys.stderr)
+    summary(message)
+    raise DecisionHistoryUnavailable(reason)
 
 
 def revision_key(n):
@@ -267,7 +277,10 @@ def available_chapters(pending):
         fingerprints_by_path[korean.relative_to(ROOT.parent).as_posix()] = (english, english_sha, key)
     if not chapters:
         return
-    decisions = closed_translation_decisions(fingerprints_by_path)
+    try:
+        decisions = closed_translation_decisions(fingerprints_by_path)
+    except DecisionHistoryUnavailable:
+        return
     for n, key in chapters:
         if key not in decisions:
             yield n, key

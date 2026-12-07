@@ -90,7 +90,7 @@ jobs:
           fetch-depth: 0
           ref: ${{ matrix.sha }}
           persist-credentials: false
-      # Same toolchain as book.yml's Textbook verification: Node for node:sqlite tests,
+      # Same toolchain as book.yml's Textbook verification: Node for the browser tests,
       # lean-action for elan and the cached verso/.lake.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -100,7 +100,24 @@ jobs:
           lake-package-directory: verso
           auto-config: 'false'
           build: 'false'
-      - run: sh tools/verify.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pilot/.lake
+          key: pilot-lake-${{ runner.os }}-${{ hashFiles('pilot/lean-toolchain', 'pilot/lake-manifest.json') }}-${{ matrix.sha }}
+          restore-keys: pilot-lake-${{ runner.os }}-${{ hashFiles('pilot/lean-toolchain', 'pilot/lake-manifest.json') }}-
+      - name: Install verification tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh tools/install_ci_tools.sh "$RUNNER_TEMP/ci-tools"
+      # The same checks as book.yml's Textbook verification, including the public
+      # directory, the extracted practice ZIP and the browser tests.
+      - name: Textbook verification
+        env:
+          CI_TOOLS: ${{ runner.temp }}/ci-tools
+          TOYJAX_PUBLIC: '1'
+          READER_INTAKE_ENDPOINT: ${{ vars.READER_INTAKE_ENDPOINT }}
+          READER_INTAKE_SITEKEY: ${{ vars.READER_INTAKE_SITEKEY }}
+        run: sh tools/ci_verify.sh "$RUNNER_TEMP/site"
       # This file is consumed as data by an isolated write-only status job.
       - name: Record result
         if: always()

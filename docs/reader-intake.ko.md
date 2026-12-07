@@ -19,3 +19,5 @@
 4. 공개판 한 장에서 `[Synthetic]` 제목으로 접수해 Issue 번호·작성자·라벨·본문 끝 줄을 확인하고 그 Issue를 닫는다.
 
 변수 둘 중 하나라도 비어 있으면 빌드는 접수 UI를 넣지 않고 초안 복사만 제공한다. 엔드포인트는 `https://pl-reader-intake.<계정>.workers.dev/submit` 형식이어야 하며 다르면 빌드가 실패한다. 접수를 끄려면 두 변수를 지우고 다시 게시한다.
+
+**합성 접수와 질문.** 4단계처럼 제목이 `[Synthetic]`으로 시작하는(Worker가 붙이는 `[Chapter NN] ` 뒤 포함) 접수는 `scripts/reader_feedback.py`가 즉시 검토와 예약 수집 모두에서 제외하므로 유료 검토를 시작하지 않는다. 확인이 끝나면 닫는다. 이 교재 사이트의 의견 창은 정정(`mode: correction`)만 보낸다. Worker는 질문 모드도 받지만, 질문 경로(Discussions)는 private 원본 저장소에 없으므로 사이트에서 제공하지 않는다.

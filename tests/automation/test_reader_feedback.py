@@ -359,7 +359,15 @@ class WorkflowTests(unittest.TestCase):
         book = by_name['book']
         self.assertIn('ref: ${{ matrix.sha }}', book)
         self.assertIn('persist-credentials: false', book)
-        self.assertIn('run: sh tools/verify.sh', book)
+        # The same script as book.yml's verification job, so the status covers the same checks.
+        self.assertIn('run: sh tools/ci_verify.sh "$RUNNER_TEMP/site"', book)
+        main = (REPO_ROOT / '.github/workflows/book.yml').read_text()
+        self.assertIn('sh tools/ci_verify.sh site', main)
+        script = (REPO_ROOT / 'tools/ci_verify.sh').read_text()
+        for check in ('test_pages_workflow.mjs', 'sh tools/verify.sh', 'release_site.py build', 'lake build',
+                      'test_release_browser.cjs', 'test_feedback_browser.cjs', 'test_stale_browser.cjs',
+                      'release_site.py verify'):
+            self.assertIn(check, script)
         self.assertNotIn('secrets.', book)
         self.assertEqual(re.search(r'permissions:\n((?:      .+\n)+)', book)[1], '      contents: read\n')
         self.assertIn("context='Textbook verification'", by_name['status'])
@@ -372,3 +380,17 @@ class WorkflowTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SyntheticIntakeTests(unittest.TestCase):
+    def test_synthetic_intake_issues_never_start_a_review(self):
+        app = {'login': next(iter(f.READER_INTAKE_LOGINS)), 'type': 'Bot'}
+        for title, expected in (('[Chapter 03] [Synthetic] intake check', False),
+                                ('[Synthetic] intake check', False), ('[Chapter 03] Typo', True)):
+            event = {'action': 'opened', 'sender': app,
+                     'issue': {'title': title, 'state': 'open', 'user': app,
+                               'labels': [{'name': f.FEEDBACK_LABEL}]}}
+            with self.subTest(title=title):
+                self.assertEqual(f.event_qualifies('issues', event), expected)
+        self.assertTrue(f.synthetic({'title': '[Chapter 01] [Synthetic] x'}))
+        self.assertFalse(f.synthetic({'title': 'Synthetic data question'}))

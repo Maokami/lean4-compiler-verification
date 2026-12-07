@@ -10,7 +10,7 @@
 | **Chapter maintenance** (`maintenance.yml`) | 월 01:17·월 13:47·화 06:23 UTC, 수동(`chapter=auto` 기본) | 로컬 Qwen3-4B로 실습 하나를 검토하고 `review.json` artifact(90일)를 남긴다. 아래 절 | API 비용 없음 · 최대 70분 |
 | **Continuous chapter review** (`chapter-review.md`) | 월 02:37·월 15:07·화 07:53 UTC, `main`의 장·실습 push, 수동 | Claude가 한 장을 검토해 finding이 있으면 `[Chapter review]` Issue 하나. [장 검토 AI](chapter-review.ko.md) | sonnet USD 1.00/24턴/20분/60 AIC · 하루 자동 2회 |
 | **Continuous reader feedback** (`reader-feedback.md`) | `textbook feedback` Issue·사람 댓글, 매일 예약, 수동 | 수정 PR `[Reader feedback]` 하나. [독자 의견 유지보수](feedback-maintenance.ko.md) | sonnet USD 2.00/35턴/20분/100 AIC · 하루 자동 3회 |
-| **Reader feedback checks and decisions** (`reader-feedback-followup.yml`) | 봇 PR 사건 | 봇 PR head를 `sh tools/verify.sh`로 빌드해 commit status `Textbook verification` 기록, 원 Issue 알림 | AI 없음 |
+| **Reader feedback checks and decisions** (`reader-feedback-followup.yml`) | 봇 PR 사건 | 봇 PR head를 PR CI와 같은 `sh tools/ci_verify.sh`(전체 검사, 공개판, 실습 ZIP 빌드, 브라우저 검사)로 검증해 commit status `Textbook verification` 기록, 원 Issue 알림 | AI 없음 |
 | **Continuous Korean translation** (`korean-translation.md`) | 영어 장·용어 push, 매일 예약, 수동 | 한 장의 draft PR `[Korean translation]`. [한국어판 갱신](korean-translation.ko.md) | sonnet USD 2.00/45턴/30분/100 AIC · 하루 자동 3회 |
 | **Continuous PR revision** (`pr-revision.md`) | 소유자의 `/revise` 댓글, 현재 head의 Request changes | 같은 PR에 커밋 하나와 댓글 하나. [PR 보완 요청](pr-revisions.ko.md) | sonnet USD 2.00/40턴/25분/100 AIC · 요청마다 |
 | **Continuous issue and PR triage** (`maintenance-triage.md`) | 사람의 Issue·댓글·PR 사건, 수동 | #8 본문 교체. [Issue·PR 정리 현황](maintenance-triage.ko.md) | sonnet USD 0.50/16턴/10분/50 AIC · 하루 자동 4회 |
@@ -95,12 +95,13 @@ App 변수나 키가 비어 있으면 gh-aw의 `github-app … ignore-if-missing
 
 ## 예산
 
-PL 교재의 방식대로 비용을 네 겹으로 묶는다.
+PL 교재의 방식대로 비용을 네 겹으로 묶고, 소유자가 정한 하루 300 AIC(USD 3)를 저장소 전체 상한으로 보장하는 관문을 더한다.
 
 1. 실행당 주 세션 한도 `--max-budget-usd`(0.50–2.00)
 2. `max-turns`와 `timeout-minutes`
-3. gh-aw `max-ai-credits`(실행당)와 일일 관문 `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS=300`(하루 USD 3)
-4. `scripts/review_capacity.py`의 UTC 하루 자동 실행 상한(장 검토 2, 독자 의견 3, 번역 3, triage 4). 사람의 Run workflow와 재실행은 제외
+3. gh-aw `max-ai-credits`(실행당)와 gh-aw의 일일 관문. gh-aw 관문은 워크플로마다 따로 지난 24시간 사용량을 세고 수동 실행은 건너뛰므로 저장소 합계를 보장하지 못한다.
+4. `scripts/review_capacity.py`의 **저장소 일일 크레딧 예약**: 모델을 부르기 전에, 지난 24시간 동안 모델 단계에 도달한 모든 AI 실행(다섯 워크플로, 사람·봇·예약 모두)에 대해 각 워크플로의 `max-ai-credits`와 위협 검사(Haiku) 여유분 10을 예약한 것으로 보고, 이번 실행분까지 더해 `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS`(300)를 넘으면 보류한다. 사람의 Run workflow와 `/revise`도 이 관문을 지난다. 실제 사용량이 상한보다 적어도 예약은 상한으로 잡으므로, 예를 들어 독자 의견 두 번(220)과 triage 한 번(60) 뒤에는 그날 다른 AI 실행이 보류된다. 더 쓰려면 소유자가 변수를 올린다.
+5. `scripts/review_capacity.py`의 UTC 하루 자동 실행 상한(장 검토 2, 독자 의견 3, 번역 3, triage 4). 사람의 Run workflow와 재실행은 이 횟수 상한에서만 제외
 
 주 세션 한도는 위협 검사(Haiku)와 Actions 사용 시간을 포함한 총비용 상한이 아니다. PL 교재의 실측(2026-11-26–12-03, 주 USD 45.50, 그중 자동 사건 triage가 78%)을 바탕으로 이 교재는 triage를 사람의 사건으로만 시작한다. 처음 2주 동안 각 실행 로그의 `AI Credits:` 줄을 모아 실제 비용을 확인하고 월 예산과 위 상한을 조정한다.
 

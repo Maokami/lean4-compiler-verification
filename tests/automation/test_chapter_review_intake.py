@@ -110,6 +110,22 @@ class InputKeyTests(Fixture):
                          [p for p in intake.chapter_files('01') if intake.read_text(p) is not None])
 
 
+class InputCoverageTests(Fixture):
+    def test_learner_modules_and_the_checker_are_part_of_the_input(self):
+        (self.root / 'pilot/Chapter03').mkdir(parents=True, exist_ok=True)
+        core = self.root / 'pilot/Chapter03/Core.lean'
+        core.write_text('def a := 1\n')
+        checker = self.root / 'pilot/check_exercise.py'
+        checker.write_text('# v1\n')
+        before = intake.input_key('03')
+        core.write_text('def a := 2\n')
+        self.assertNotEqual(intake.input_key('03'), before)
+        middle = intake.input_key('03')
+        checker.write_text('# v2\n')
+        self.assertNotEqual(intake.input_key('03'), middle)
+        self.assertIn('pilot/check_exercise.py', intake.chapter_files('03'))
+
+
 class SelectionTests(Fixture):
     def test_rotation_is_offset_from_the_local_lane_and_stable_within_a_week(self):
         local = intake.CHAPTERS[intake.rotation_week(NOW) % 6]

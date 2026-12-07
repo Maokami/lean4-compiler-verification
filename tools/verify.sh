@@ -25,6 +25,17 @@ step "Python and Node checks"
 python3 -m unittest discover -s verso/tests
 for script in verso/static/*.js; do node --check "$script"; done
 
+step "gh-aw workflow locks"
+# Recompile every gh-aw Markdown workflow with the pinned compiler and compare the locks.
+if gh aw version >/dev/null 2>&1; then
+    python3 scripts/check_workflow_locks.py
+elif [ -n "${CI:-}" ]; then
+    echo "gh-aw v1.2.2 is required in CI (tools/install_ci_tools.sh)" >&2
+    exit 1
+else
+    echo "Skipped locally: gh-aw is not installed (gh extension install github/gh-aw --pin v1.2.2)."
+fi
+
 step "Korean translations"
 python3 verso/translation.py
 

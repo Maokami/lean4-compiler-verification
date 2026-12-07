@@ -28,7 +28,7 @@
 [검토 대기 목록](https://github.com/Maokami/lean4-compiler-verification/pulls?q=is%3Apr+is%3Aopen+label%3A%22reader+proposal%22)을 엽니다.
 
 1. PR의 원래 의견 링크, 판단 근거, **Files changed**를 확인합니다.
-2. **Textbook verification** 검사가 초록색인지 확인합니다. 봇이 연 PR에는 **Reader feedback checks and decisions**가 PR 커밋을 읽기 전용으로 받아 `sh tools/verify.sh`를 실행하고 같은 이름의 commit status를 남깁니다. 실패하면 merge하지 말고 수정 요청을 남깁니다.
+2. **Textbook verification** 검사가 초록색인지 확인합니다. 봇이 연 PR에는 **Reader feedback checks and decisions**가 PR 커밋을 읽기 전용으로 받아 PR CI와 같은 `sh tools/ci_verify.sh`(전체 검사, 공개판 빌드, 실습 ZIP 빌드, 브라우저 검사)를 실행하고 같은 이름의 commit status를 남깁니다. 두 경로의 검사 범위가 같습니다. 실패하면 merge하지 말고 수정 요청을 남깁니다.
 3. 관리자가 **Merge pull request** 또는 **Squash and merge**로 병합합니다. 교재 변경을 공개 사본에 게시하는 일은 병합 뒤 **Verify textbook**의 deploy job이 합니다.
 4. **거부:** PR 댓글에 이유를 쓰고 **Comment and close pull request**를 누릅니다. 원래 Issue의 봇 댓글에 결정 기록 링크가 갱신됩니다. 원래 독자의 글은 자동으로 닫거나 삭제하지 않습니다.
 5. **다시 논의:** 거부한 PR을 Reopen하거나 원래 Issue에 새 설명을 추가합니다. 새 사람 댓글이나 본문 변경은 다음 자동 검토 대상입니다.

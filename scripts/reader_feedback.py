@@ -51,6 +51,15 @@ def reader_intake_sender(sender):
     return sender.get('login') in READER_INTAKE_LOGINS
 
 
+# Operators test the site intake with titles that start with this tag
+# (docs/reader-intake.ko.md). Such issues never start a paid review.
+SYNTHETIC_TITLE = re.compile(r'^(?:\[Chapter \d\d\] )?\[Synthetic\]')
+
+
+def synthetic(issue):
+    return bool(SYNTHETIC_TITLE.match(issue.get('title') or ''))
+
+
 def event_qualifies(name, event):
     """Select wake-ups, not instructions. Human text is fetched later as data."""
     if name in ('schedule', 'workflow_dispatch'):
@@ -64,7 +73,7 @@ def event_qualifies(name, event):
     if name not in ('issues', 'issue_comment'):
         return False
     issue = event.get('issue', {})
-    if ('pull_request' in issue or issue.get('state') != 'open'
+    if ('pull_request' in issue or issue.get('state') != 'open' or synthetic(issue)
             or not any(label.get('name') == FEEDBACK_LABEL for label in issue.get('labels', []))):
         return False
     if name == 'issues':
@@ -153,7 +162,7 @@ def collect():
     label = FEEDBACK_LABEL.replace(' ', '%20')
     candidates = []
     for issue in pages(f'repos/{REPO}/issues?state=open&labels={label}'):
-        if 'pull_request' not in issue:
+        if 'pull_request' not in issue and not synthetic(issue):
             candidates.append(snapshot('issue', issue, pages(f'repos/{REPO}/issues/{issue["number"]}/comments')))
     proposals = pages(f'repos/{REPO}/pulls?state=all&sort=created&direction=desc')
     return pending(candidates, proposals)

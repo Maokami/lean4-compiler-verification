@@ -27,7 +27,7 @@ PR의 **Conversation**에 새 댓글을 씁니다. 첫 줄을 `/revise`로 시�
 |---|---|---|
 | 접수 | 요청자, 열린 PR, 같은 저장소의 봇 브랜치, 지원하는 PR 종류, 현재 head 확인 | 구체적인 수정 요청 제출 |
 | 수정 | 관련 원고·리뷰를 읽고 같은 PR에 커밋, 수행한 검사와 남은 문제를 댓글 하나로 설명 | 기다림 |
-| 검사 | **Reader feedback checks and decisions**가 최신 head를 빌드(`sh tools/verify.sh`)해 commit status **Textbook verification**을 기록 | 최신 커밋의 초록색 확인 |
+| 검사 | **Reader feedback checks and decisions**가 최신 head를 PR CI와 같은 `sh tools/ci_verify.sh`로 검증해 commit status **Textbook verification**을 기록 | 최신 커밋의 초록색 확인 |
 | 승인 | 자동 병합 없음 | 원고를 검토하고 **Merge pull request**. 번역 초안이면 먼저 **Ready for review** |
 | 게시 | 병합 후 **Verify textbook**의 deploy job이 공개 사본에 게시 | #8 사실 댓글의 공개 사본 행 또는 해당 문단 확인 |
 | 거부 | 원래 의견과 결정 이력 보존 | 이유를 댓글로 쓰고 PR을 Close |

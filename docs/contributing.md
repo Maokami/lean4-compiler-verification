@@ -30,14 +30,16 @@ python3 verso/translation.py --chapter 3  # 3장의 지문 헤더 두 줄과 관
 저장소 루트에서 elan, Python 3, Node 22.13 이상으로 실행한다.
 
 ```sh
-sh tools/verify.sh                    # 전체. CI의 Textbook verification 단계와 같다
+sh tools/verify.sh                    # 저장소 검사 전체
 sh tools/verify.sh --automation-only  # 자동화만 바꾼 경우: Lean 빌드 없이 Python·Node 검사
+# CI의 Textbook verification(PR과 봇 PR 공통): 위 검사 + 공개판·실습 ZIP 빌드 + 브라우저 검사
+sh tools/install_ci_tools.sh "$HOME/ci-tools" && CI_TOOLS="$HOME/ci-tools" sh tools/ci_verify.sh "$(mktemp -d)/site"
 python3 .github/check_template_drift.py --strict
 ```
 
 `tools/verify.sh`는 다음을 차례로 실행한다.
 
-1. 템플릿 드리프트, `verso/tests` 단위 테스트, `verso/static/*.js` 문법, `verso/translation.py`
+1. 템플릿 드리프트, `verso/tests` 단위 테스트, `verso/static/*.js` 문법, gh-aw lock 재컴파일 비교(gh-aw v1.2.2가 있을 때, CI에서는 필수), `verso/translation.py`
 2. `pilot/`의 `lake build`, `tests/lean/check_pilot.py`(`First.lean`·`Start.lean` 출력과 `tests/fixtures/lean` 비교, `sorry`·`axiom` 금지, 정리의 공리 의존성)
 3. `tests/lean/check_submissions.py`: 장마다 올바른 제출과 틀린 제출을 `pilot/check_exercise.py`에 넣어 판정과 메시지를 확인한다. 한 장만 보려면 `python3 tests/lean/check_chapter06_release.py`
 4. `verso`의 `lake build`, `python3 verso/check_learner.py`

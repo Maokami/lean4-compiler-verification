@@ -33,37 +33,20 @@ jobs:
           path: pilot/.lake
           key: pilot-lake-${{ runner.os }}-${{ hashFiles('pilot/lean-toolchain', 'pilot/lake-manifest.json') }}-${{ github.sha }}
           restore-keys: pilot-lake-${{ runner.os }}-${{ hashFiles('pilot/lean-toolchain', 'pilot/lake-manifest.json') }}-
-      - name: Install browser and workflow test dependencies
-        run: npm install --prefix "$RUNNER_TEMP/pilot-browser" --no-save --no-audit --no-fund --ignore-scripts playwright@1.65.2 yaml@2.8.2 @actions/expressions@0.3.62
-      - name: Test Pages workflow conditions
-        run: |
-          cp tests/test_pages_workflow.mjs "$RUNNER_TEMP/pilot-browser/"
-          node --test "$RUNNER_TEMP/pilot-browser/test_pages_workflow.mjs"
-      - run: sh tools/verify.sh
-      - name: Build and verify the public directory
+      - name: Install verification tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh tools/install_ci_tools.sh "$RUNNER_TEMP/ci-tools"
+      # The same script verifies bot pull requests (reader-feedback-followup.yml).
+      - name: Verify and build the public directory
         id: site
         env:
+          CI_TOOLS: ${{ runner.temp }}/ci-tools
           TOYJAX_PUBLIC: '1'
           READER_INTAKE_ENDPOINT: ${{ vars.READER_INTAKE_ENDPOINT }}
           READER_INTAKE_SITEKEY: ${{ vars.READER_INTAKE_SITEKEY }}
         run: |
-          python3 tools/release_site.py build site
-          python3 -m zipfile -e site/practice.zip "$RUNNER_TEMP/public-practice"
-          (cd "$RUNNER_TEMP/public-practice/pilot" && lake build)
-          export NODE_PATH="$RUNNER_TEMP/pilot-browser/node_modules"
-          node tests/test_release_browser.cjs site
-          node tests/test_feedback_browser.cjs site
-          # After an English-only merge the general browser tests and the waiting-page round
-          # trip must pass as well: a real one-sentence edit of chapter 3 or chapter 1, and a
-          # terminology policy change that makes every chapter wait.
-          for edit in "--chapter 3" "--chapter 1" "--terminology"; do
-            out="$RUNNER_TEMP/english-only-$(echo "$edit" | tr -dc 'a-z0-9')"
-            python3 tests/english_only_site.py "$out" $edit
-            node tests/test_release_browser.cjs "$out"
-            node tests/test_feedback_browser.cjs "$out"
-            node tests/test_stale_browser.cjs "$out"
-          done
-          python3 tools/release_site.py verify site
+          sh tools/ci_verify.sh site
           sha256sum site/release.json | cut -d' ' -f1 | sed 's/^/manifest=/' >> "$GITHUB_OUTPUT"
       - id: gate
         env:

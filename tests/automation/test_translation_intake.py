@@ -167,12 +167,16 @@ class QueueTests(IntakeFixture):
         self.contents[f'contents/{KOREAN.format(2)}?ref={self.closed[0]["head"]["sha"]}'] = 'import VersoManual\n'
         self.assertEqual(intake.select()[0][0], 2)
 
-    def test_lookup_failures_leave_the_chapter_available(self):
+    def test_lookup_failures_hold_translation_proposals(self):
+        # The owner may have closed this very revision; an unknown history must not
+        # pay for proposing it again (review of PR #10).
         self.add_closed(75)
         for route in ('pulls?state=closed', 'issues/75/events', 'pulls/75/files', 'contents/'):
             with self.subTest(route=route):
                 self.fail_route = route
-                self.assertEqual(intake.select()[0][0], 2)
+                self.assertIsNone(intake.select()[0])
+        self.fail_route = None
+        self.assertEqual(intake.select()[0][0], 3)
 
     def test_page_limit_is_reported_and_verified_decisions_are_kept(self):
         for number in range(1000, 2000):
@@ -181,8 +185,9 @@ class QueueTests(IntakeFixture):
         with TemporaryDirectory() as directory:
             summary = Path(directory) / 'summary'
             with patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(summary)):
-                self.assertEqual(intake.select()[0][0], 2)
+                self.assertIsNone(intake.select()[0])
             self.assertIn('page limit', summary.read_text())
+            self.assertIn('held', summary.read_text())
         self.assertEqual(len([c for c in self.calls if c.startswith('pulls?state=closed')]), intake.MAX_CLOSED_PR_PAGES)
 
     def test_proposal_that_changed_glossary_is_judged_at_its_base_terminology(self):
@@ -205,7 +210,7 @@ class QueueTests(IntakeFixture):
         self.assertEqual(intake.select()[0][0], 2)
         del pr['base']['sha']
         self.stamps[2] = at_base
-        self.assertEqual(intake.select()[0][0], 2, 'an unreadable base never blocks the queue')
+        self.assertIsNone(intake.select()[0], 'an unreadable decision holds proposals until it can be read')
 
 
 class OpenProposalTests(IntakeFixture):
