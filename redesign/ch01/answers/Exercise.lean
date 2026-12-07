@@ -24,22 +24,29 @@ theorem ex1_check : view (transpose D) = ex1 := rfl
 
 /-! ## 문항 2　가짜 전치를 가르는 입력 (C01-PROBE)
 
-(2a) 1×1 행렬은 전치해도 그대로다. 대칭이므로 가짜 변환이 들키지 않는다.
-(2b) 1×2 행렬은 전치하면 2×1이므로 모양이 다르다.
+(2a) 1×1 행렬은 전치해도 그대로다. 대칭이므로 가짜 변환이 들키지 않는다. 두 값이 모두 `((1, 1), [[5]])`다.
+(2b) 1×2 행렬 `[0, 1]`은 전치하면 2×1 `[0], [1]`이다. `once`는 모양 (2, 1), `twice`는 (1, 2)로 모양이 다르다.
 (2c) 정사각이고 `m₃[0,1]=1`, `m₃[1,0]=3`이어서 전치하면 좌표 (0,1)의 원소가 3으로 달라진다.
-(once m₃)[0,1]=m₃[1,0]=3이고 (twice m₃)[0,1]=m₃[0,1]=1이다.
-`decide`는 두 변이 계산으로 서로 다른 값이 되는지 직접 확인한다.
+`once m₃`의 (0,1)은 `m₃[1,0]=3`이고 `twice m₃`의 (0,1)은 `m₃[0,1]=1`이다. 모양은 둘 다 (2, 2)다.
+`rfl`은 양변이 계산으로 같은 값이 되는지 확인한다. 쌍의 두 성분이 `p`에 적은 값과 같으면 닫힌다.
 -/
 
 def m₁ : Matrix := ⟨1, 1, fun _ _ => 5⟩
 def m₂ : Matrix := ⟨1, 2, fun _ j => Int.ofNat j.val⟩
 def m₃ : Matrix := ⟨2, 2, fun i j => Int.ofNat (3 * i.val + j.val)⟩
 
-theorem probe_same : once m₁ = twice m₁ := by decide
+def p₁ : ((Nat × Nat) × List (List Int)) × ((Nat × Nat) × List (List Int)) :=
+  (((1, 1), [[5]]), ((1, 1), [[5]]))
+def p₂ : ((Nat × Nat) × List (List Int)) × ((Nat × Nat) × List (List Int)) :=
+  (((2, 1), [[0], [1]]), ((1, 2), [[0, 1]]))
+def p₃ : ((Nat × Nat) × List (List Int)) × ((Nat × Nat) × List (List Int)) :=
+  (((2, 2), [[0, 3], [1, 4]]), ((2, 2), [[0, 1], [3, 4]]))
 
-theorem probe_shape : (once m₂).1 ≠ (twice m₂).1 := by decide
+theorem probe₁ : (once m₁, twice m₁) = p₁ := rfl
 
-theorem probe_entry : (once m₃).1 = (twice m₃).1 ∧ (once m₃).2 ≠ (twice m₃).2 := by decide
+theorem probe₂ : (once m₂, twice m₂) = p₂ := rfl
+
+theorem probe₃ : (once m₃, twice m₃) = p₃ := rfl
 
 /-! ## 문항 3　세 번 전치 (C01-GOAL)
 

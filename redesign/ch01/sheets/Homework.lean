@@ -56,24 +56,34 @@ theorem value_trans_scale (ρ : Env) (a : Int) (e : SExpr) :
 
 /-! ## 과제 4　손계산을 Lean으로 확인하기
 
-`2·A`를 종이로 계산한다. `A`의 모든 원소를 두 배 하면 행이 `[−4, −2, 0]`, `[2, 4, 6]`이다.
-그다음 `τ(2·A)`의 행을 쓴다. 두 값을 `view`로 확인한다.
+`2·A`를 종이로 계산한다. `A`의 모든 원소를 두 배 한 행렬의 모양과 행을 `hw4a`에 적는다.
+그다음 그 행렬을 전치한 `τ(2·A)`의 모양과 행을 `hw4b`에 적는다. 형식은 `view`의 출력과 같다(문항 1 참고).
+Lean은 `rfl`로 계산이 맞는지 확인한다.
 -/
 
-theorem two_times_A : view (scaleMatrix 2 A) = ((2, 3), [[-4, -2, 0], [2, 4, 6]]) := sorry
+def hw4a : (Nat × Nat) × List (List Int) := sorry
+def hw4b : (Nat × Nat) × List (List Int) := sorry
 
-theorem transpose_two_times_A :
-    view (transpose (scaleMatrix 2 A)) = ((3, 2), [[-4, 2], [-2, 4], [0, 6]]) := sorry
+theorem two_times_A : view (scaleMatrix 2 A) = hw4a := sorry
+
+theorem transpose_two_times_A : view (transpose (scaleMatrix 2 A)) = hw4b := sorry
 
 /-! ## 과제 5　`0·e`는 상수가 아니다
 
-`0·e`는 영행렬이지만 모양은 `e`의 값을 따른다. `0·x`를 모양 `1×1`인 영행렬 리터럴 `zeroLit`으로 바꾸는 변환이
-옳지 않음을 보인다. 환경 `ρA`에서 두 식의 값은 모양이 다르다.
+`0·e`는 영행렬이지만 모양은 `e`의 값을 따른다. `0·x`를 모양 1×1인 영행렬 리터럴 `zeroLit`으로 바꾸는 변환이
+옳지 않음을 보인다. 환경 `ρA`에서 두 식의 값의 모양을 종이에서 먼저 구해 `hw5a`, `hw5b`에 적고 `rfl`로 확인한다.
+`shape`는 모양 `(행의 수, 열의 수)`를 돌려준다.
+
+(종이) 두 모양이 다르면 두 값은 같은 행렬이 아니다. 그러므로 `ρA`에서 `0·x`와 `zeroLit`의 값이 달라, 이 변환은 모든 환경에서 옳지 않다.
 -/
 
 def zeroLit : SExpr := .lit ⟨1, 1, fun _ _ => 0⟩
 
-theorem zero_not_constant :
-    ¬ (∀ ρ : Env, svalue ρ (.scale 0 (.var "x")) = svalue ρ zeroLit) := sorry
+def hw5a : Nat × Nat := sorry
+def hw5b : Nat × Nat := sorry
+
+theorem zero_shape : shape (svalue ρA (.scale 0 (.var "x"))) = hw5a := sorry
+
+theorem lit_shape : shape (svalue ρA zeroLit) = hw5b := sorry
 
 end Redesign01
