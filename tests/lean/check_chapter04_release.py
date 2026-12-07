@@ -7,7 +7,10 @@ from tempfile import TemporaryDirectory
 
 from check_chapter01_release import check_submission
 
-from workspace import copy_workspace
+from workspace import ROOT, copy_workspace
+
+sys.path.insert(0, str(ROOT / "verso"))
+from book_lean import chapter_path, solutions, starter_header  # noqa: E402
 EXAMPLES = """import Chapter04.Complete
 
 open Chapter01 (sample column)
@@ -29,26 +32,20 @@ def bothFail : Expr := .add leftFailure wrappedFailure
 
 
 def check_chapter04_submissions(copy):
-    answers = copy.parent / "book/answers"
-    with TemporaryDirectory(dir=copy.parent) as storage:
-        stored = Path(storage) / "answers"
-        answers.rename(stored)
-        try:
-            subprocess.run(["lake", "build", "Chapter04"], cwd=copy, check=True)
-            subprocess.run(["lake", "env", "lean", "--stdin"],
-                           input=EXAMPLES, text=True, cwd=copy, check=True)
-            run_chapter04_cases(copy)
-            check_submission(copy, "C04-WORKSHOP", "exercises/04/C04-WORKSHOP.lean",
-                             "unsolved goals", "simplify (Tag.fee")
-        finally:
-            stored.rename(answers)
+    subprocess.run(["lake", "build", "Chapter04"], cwd=copy, check=True)
+    subprocess.run(["lake", "env", "lean", "--stdin"],
+                   input=EXAMPLES, text=True, cwd=copy, check=True)
+    run_chapter04_cases(copy)
+    check_submission(copy, "C04-WORKSHOP", "exercises/04/C04-WORKSHOP.lean",
+                     "unsolved goals", "simplify (Tag.fee")
     # Both implementations prove tagRule. Only one preserves the positive-fee node.
-    solution = (answers / "04/C04-WORKSHOP.lean").read_text()
+    starter = copy / "exercises/04/C04-WORKSHOP.lean"
+    solution = starter_header(starter) + "\n\n" + solutions(chapter_path(4).read_text())["C04-WORKSHOP"]
     flattened = solution.replace("| t => t", "| t => .price (cost t)")
     draft = copy / "My04Workshop.lean"
     draft.write_text(flattened + "\nexample : simplify (.fee 2 (.price 3)) = .price 5 := rfl\n")
     check_submission(copy, "C04-WORKSHOP", draft.name, "preserve plain price tags")
-    print("Chapter 4 learner checks completed without the answers directory.")
+    print("Chapter 4 learner checks completed in a copy of pilot/ without the book.")
 
 
 def run_chapter04_cases(copy):
@@ -91,15 +88,7 @@ def run_chapter04_cases(copy):
 
 def main():
     with TemporaryDirectory() as directory:
-        scratch = Path(directory)
-        copy = copy_workspace(scratch)
-        check_chapter04_submissions(copy)
-        candidate = scratch / "candidate"
-        subprocess.run([sys.executable, "../tools/build_book.py", "--chapter", "04", "--out", candidate],
-                       cwd=copy, check=True)
-        assert {path.name for path in candidate.iterdir()} == {f"{kind}04-{lang}.html"
-                for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
-        print("Chapter 4: built six reading pages.")
+        check_chapter04_submissions(copy_workspace(Path(directory)))
 
 
 if __name__ == "__main__":

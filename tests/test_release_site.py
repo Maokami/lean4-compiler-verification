@@ -1,112 +1,65 @@
+"""Checks of tools/release_site.py, the gate between a build and the public mirror.
+
+InventoryTest uses a small stand-in site and needs no Lean. PublicEditionTest
+mutates a copy of a real public build; tools/verify.sh builds one and passes it
+in TOYJAX_TEST_SITE. Without that variable those tests are skipped.
+"""
 import json
 import os
 import re
+import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
-from xml.etree import ElementTree
 
-from render_pages import render_pages
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
+from public_site import ROOT, seal, write_site
 import release_site as release
 
+COMMIT = "c" * 40
+SITE_URL = "https://maokami.github.io/lean4-compiler-verification-public/"
+BUILT = os.environ.get("TOYJAX_TEST_SITE")
 
-class ReleaseTest(unittest.TestCase):
+
+class InventoryTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.site = Path(temp.name) / "book"
-        self.render_site()
+        self.site = write_site(Path(temp.name) / "site", COMMIT)
+        patcher = patch.object(release, "check_structure")
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
-    def render_site(self):
-        self.site.mkdir()
-        # Full builds exercise the same renderer with the Lean audit enabled.
-        render_pages(self.site, release.public_feedback)
-        release.finish(self.site)
+    def verify(self):
+        release.verify(self.site, COMMIT)
 
-    def test_routes_and_manifest(self):
-        release.verify(self.site)
-        self.assertIn("index-en.html", (self.site / "index.html").read_text())
-        self.assertIn(
-            "pilot/exercises/01/C01-CALC.lean",
-            (self.site / "practice-ko.html").read_text(),
-        )
+    def test_stand_in_passes(self):
+        self.verify()
 
-    def test_quoted_lean_string_displays_literal_markup(self):
-        book = release.build_book
-        snippets, theorems = book.sources("01")
-        literal = '#eval "<em>Lean</em> &amp;"'
-        snippets["firstTerms"] = literal
-        with patch.object(book, "sources", return_value=(snippets, theorems)), patch.object(book, "audit"):
-            book.render_chapter(self.site, "01", *book.CHAPTERS["01"])
-        for lang in release.LANGS:
-            page = (self.site / f"chapter01-{lang}.html").read_text()
-            code = re.search(r"<code>#eval [^\n]*?</code>", page)[0]
-            self.assertEqual("".join(ElementTree.fromstring(code).itertext()), literal)
+    def test_unlisted_files(self):
+        for name in (".env", "chapter-01/.draft", "notes.txt", "chapter-01/extra.html",
+                     "static/extra.js", "pilot/answers.lean", "ko/chapter-01/draft/index.html"):
+            with self.subTest(name=name):
+                path = self.site / name
+                created = not path.parent.exists()
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("x")
+                seal(self.site, COMMIT)
+                with self.assertRaisesRegex(ValueError, "inventory"):
+                    self.verify()
+                path.unlink()
+                if created:
+                    path.parent.rmdir()
+        seal(self.site, COMMIT)
+        self.verify()
 
-    def test_practice_download(self):
-        bundle = self.site / "practice.zip"
-        with zipfile.ZipFile(bundle) as archive:
-            self.assertEqual(archive.namelist(), release.PRACTICE)
-            for name in release.PRACTICE:
-                self.assertEqual(archive.getinfo(name).external_attr >> 16, 0o100644, name)
-                self.assertEqual(archive.read(name), (ROOT / name).read_bytes())
-        for lang in release.LANGS:
-            self.assertIn("practice.zip", release.Page(self.site / f"practice-{lang}.html").links)
-        with zipfile.ZipFile(bundle, "a") as archive:
-            archive.writestr("book/answers/private.lean", b"hidden")
-        (self.site / "release.json").write_text(json.dumps(release.manifest(self.site)))
-        with self.assertRaisesRegex(ValueError, "practice archive"):
-            release.verify(self.site)
-
-    def test_readme_starts_on_pages(self):
-        base = "https://maokami.github.io/lean4-compiler-verification-public/"
-        readme = (ROOT / "README.md").read_text()
-        for name in ("index-ko.html", "index-en.html", "chapter01-ko.html",
-                     "chapter01-en.html", "practice.zip"):
-            with self.subTest(route=name):
-                self.assertIn(f"({base}{name})", readme)
-                self.assertTrue((self.site / name).is_file())
-
-    def test_reading_pages_link_the_matching_translation(self):
-        for name in release.PAGES:
-            page, language = name.split("-")
-            other = "ko" if language == "en.html" else "en"
-            with self.subTest(page=name):
-                self.assertIn(f"{page}-{other}.html", release.Page(self.site / name).links)
-
-    def test_unlisted_file(self):
-        (self.site / ".env").touch()
-        with self.assertRaisesRegex(ValueError, "inventory"):
-            release.verify(self.site)
-
-    def test_one_language_fragment(self):
-        path = self.site / "hints01-en.html"
-        path.write_text(path.read_text().replace('id="hint-C01-CALC"', 'id="lost"'))
-        with self.assertRaisesRegex(ValueError, "hint-C01-CALC"):
-            release.verify(self.site)
-
-    def test_digest(self):
-        with (self.site / "index.html").open("a") as stream:
-            stream.write(" ")
-        with self.assertRaisesRegex(ValueError, "manifest"):
-            release.verify(self.site)
-
-    def test_missing_practice_link(self):
-        path = self.site / "practice-en.html"
-        path.write_text(
-            path.read_text().replace(
-                'href="pilot/exercises/01/C01-CALC.lean"', 'href="index.html"'
-            )
-        )
-        with self.assertRaisesRegex(ValueError, "incomplete practice files"):
-            release.verify(self.site)
+    def test_missing_practice_file(self):
+        (self.site / release.PRACTICE[0]).unlink()
+        seal(self.site, COMMIT)
+        with self.assertRaisesRegex(ValueError, "inventory mismatch"):
+            self.verify()
 
     def test_invalid_entries(self):
         entry = self.site / "unexpected"
@@ -117,104 +70,173 @@ class ReleaseTest(unittest.TestCase):
         ]:
             create()
             with self.assertRaisesRegex(ValueError, "inventory"):
-                release.verify(self.site)
+                self.verify()
             remove()
-
-    def test_build_preserves_existing_site(self):
-        with self.assertRaisesRegex(ValueError, "fresh directory"):
-            release.build(self.site)
-        release.verify(self.site)
-
-    def test_linked_practice_input(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            (root / "linked").symlink_to(ROOT / "pilot/lean-toolchain")
-            with (
-                patch.object(release, "ROOT", root),
-                patch.object(release, "PRACTICE", ["linked"]),
-            ):
-                with self.assertRaisesRegex(ValueError, "linked practice input"):
-                    release.finish(self.site)
-
-    def test_public_reader_routes(self):
-        preview = self.site.parent / "private-preview"
-        preview.mkdir()
-        render_pages(preview)
-        private_issues = (
-            "https://github.com/Maokami/lean4-compiler-verification/issues"
-        )
-        for lang in ("ko", "en"):
-            for number in range(1, 7):
-                name = f"chapter{number:02}-{lang}.html"
-                with self.subTest(page=name):
-                    private_path = preview / name
-                    private = release.Page(private_path)
-                    _, panel = release.feedback_panel(name, lang)
-                    self.assertIn(panel, private_path.read_text())
-                    self.assertEqual(
-                        sum(url.startswith(private_issues) for url in private.links), 2
-                    )
-                    public = release.Page(self.site / name)
-                    self.assertFalse(
-                        any(url.startswith(private_issues) for url in public.links)
-                    )
-                    self.assertIn("feedback-form", public.ids)
-            with self.subTest(setup=lang):
-                text = (self.site / f"chapter01-{lang}.html").read_text()
-                setup = text.split("<h2>", 1)[1].split("cd pilot", 1)[0]
-                self.assertIn(f'href="practice-{lang}.html"', setup)
-                self.assertNotIn(
-                    "repository folder" if lang == "en" else "저장소 폴더", setup
-                )
-                practice = release.Page(self.site / f"practice-{lang}.html")
-                self.assertIn("pilot/Chapter01/First.lean", practice.links)
+        self.verify()
 
     def test_symlink_at_allowed_name(self):
-        path = self.site / "index-en.html"
-        copy = self.site.parent / "index-en.html"
+        path = self.site / "chapter-01/index.html"
+        copy = self.site.parent / "index-copy.html"
         path.rename(copy)
         path.symlink_to(copy)
-        with self.assertRaisesRegex(ValueError, "inventory.*index-en"):
-            release.verify(self.site)
+        with self.assertRaisesRegex(ValueError, "inventory.*chapter-01/index.html"):
+            self.verify()
 
-    def test_starter_inventory_disagrees_with_chapter(self):
-        path = self.site / "chapter01-en.html"
-        # The allowlist and practice index still contain a starter the chapter no longer offers.
-        path.write_text(path.read_text().replace('id="C01-CALC"', 'id="retired"'))
-        (self.site / "release.json").write_text(json.dumps(release.manifest(self.site)))
-        with self.assertRaisesRegex(
-            ValueError, "incomplete practice files for chapter01-en"
-        ):
-            release.verify(self.site)
+    def test_changed_file(self):
+        with (self.site / "chapter-01/index.html").open("a") as stream:
+            stream.write(" ")
+        with self.assertRaisesRegex(ValueError, "manifest mismatch: chapter-01/index.html"):
+            self.verify()
 
-    def test_unapproved_external_link(self):
-        path = self.site / "chapter01-en.html"
-        path.write_text(
-            path.read_text().replace(
-                "https://lean-lang.org/install/", "https://example.org/"
-            )
-        )
-        with self.assertRaisesRegex(ValueError, "broken link.*example.org"):
-            release.verify(self.site)
+    def test_file_missing_from_manifest(self):
+        manifest = json.loads((self.site / "release.json").read_text())
+        del manifest["sha256"]["ko/index.html"]
+        (self.site / "release.json").write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "inventory mismatch.*ko/index.html"):
+            self.verify()
 
     def test_wrong_source_commit_with_unchanged_files(self):
-        path = self.site / "release.json"
-        metadata = json.loads(path.read_text())
-        head = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
-        ).strip()
-        self.assertEqual(metadata["source_commit"], head)
-        metadata["source_commit"] = "0" * 40
-        path.write_text(json.dumps(metadata))
-        with self.assertRaisesRegex(ValueError, "manifest mismatch"):
-            release.verify(self.site)
+        with self.assertRaisesRegex(ValueError, "manifest mismatch: source_commit"):
+            release.verify(self.site, "0" * 40)
 
-    def test_configured_public_feedback_destination(self):
-        destination = "https://example.org/feedback"
-        with patch.object(release, "PUBLIC_FEEDBACK_URL", destination):
-            self.site = self.site.parent / "configured"
-            self.render_site()
-            release.verify(self.site)
-            for lang in ("ko", "en"):
-                page = release.Page(self.site / f"chapter01-{lang}.html")
-                self.assertEqual(page.links.count(destination), 1)
+    def test_verify_defaults_to_the_checkout_commit(self):
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        self.assertEqual(release.source_commit(), head)
+        seal(self.site, head)
+        release.verify(self.site)
+
+    def test_wrong_lean_version(self):
+        manifest = json.loads((self.site / "release.json").read_text())
+        manifest["lean_version"] = "leanprover/lean4:v4.0.0"
+        (self.site / "release.json").write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "lean_version"):
+            self.verify()
+
+    def test_build_refuses_an_existing_directory(self):
+        before = (self.site / "release.json").read_bytes()
+        with self.assertRaisesRegex(ValueError, "fresh directory"):
+            release.build(self.site)
+        self.assertEqual((self.site / "release.json").read_bytes(), before)
+        self.verify()
+
+
+class ReaderEntryTest(unittest.TestCase):
+    """README and the pilot guide send readers to pages that every build contains."""
+    ROUTES = {"index.html", "ko/index.html", "practice/index.html", "ko/practice/index.html",
+              "practice.zip", "glossary/index.html",
+              *(f"{edition}chapter-{n:02}/index.html" for edition in ("", "ko/") for n in range(1, 7))}
+
+    def links(self, path):
+        return re.findall(re.escape(SITE_URL) + r'([^)\s"<>]*)', (ROOT / path).read_text())
+
+    def test_readme_starts_on_the_site(self):
+        links = self.links("README.md")
+        for route in ("", "ko/", "chapter-01/index.html", "ko/chapter-01/index.html",
+                      "practice/index.html", "ko/practice/index.html", "practice.zip"):
+            with self.subTest(route=route):
+                self.assertIn(route, links)
+
+    def test_pilot_guide_links_every_chapter_in_both_editions(self):
+        links = self.links("pilot/README.md")
+        for n in range(1, 7):
+            for edition in ("", "ko/"):
+                self.assertIn(f"{edition}chapter-{n:02}/index.html", links)
+
+    def test_reader_links_resolve_to_built_routes(self):
+        for path in ("README.md", "pilot/README.md", "docs/contributing.md"):
+            for link in self.links(path):
+                target = link.split("#", 1)[0]
+                target = target + "index.html" if target.endswith("/") or not target else target
+                with self.subTest(path=path, link=link):
+                    self.assertIn(target, self.ROUTES)
+
+    def test_old_routes_are_gone(self):
+        old = re.compile(r"(?:chapter|hints|solutions)\d\d-(?:ko|en)\.html|(?:index|practice)-(?:ko|en)\.html")
+        for path in ("README.md", "pilot/README.md", "docs/contributing.md"):
+            text = (ROOT / path).read_text()
+            for match in old.finditer(text):
+                # A retired URL may only be named in the sentence that says it is retired.
+                line = text[text.rfind("\n", 0, match.start()) + 1:text.find("\n", match.end())]
+                with self.subTest(path=path, url=match[0]):
+                    self.assertTrue("더 이상" in line or "no longer" in line, line)
+
+
+@unittest.skipUnless(BUILT, "set TOYJAX_TEST_SITE to a public build (tools/verify.sh does)")
+class PublicEditionTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.site = Path(temp.name) / "site"
+        shutil.copytree(BUILT, self.site, symlinks=True)
+        self.commit = json.loads((self.site / "release.json").read_text())["source_commit"]
+
+    def edit(self, name, old, new, *, reseal=True):
+        path = self.site / name
+        text = path.read_text()
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new))
+        if reseal:
+            seal(self.site, self.commit)
+
+    def verify(self):
+        release.verify(self.site, self.commit)
+
+    def test_public_build_passes(self):
+        self.verify()
+
+    def test_public_feedback_keeps_a_local_draft(self):
+        for name in ("chapter-01/index.html", "ko/chapter-01/index.html"):
+            text = (self.site / name).read_text()
+            self.assertIn('data-destination="copy"', text)
+            self.assertNotIn("lean4-compiler-verification/issues", text)
+        self.edit("chapter-02/index.html", 'data-destination="copy"', 'data-destination="issue"')
+        with self.assertRaisesRegex(ValueError, "copy-only"):
+            self.verify()
+
+    def test_private_repository_link(self):
+        self.edit("ko/chapter-03/index.html", "</main>",
+                  '<a href="https://github.com/Maokami/lean4-compiler-verification/issues">x</a></main>')
+        with self.assertRaisesRegex(ValueError, "private repository"):
+            self.verify()
+
+    def test_unapproved_external_link(self):
+        self.edit("chapter-01/index.html", "https://lean-lang.org/install/", "https://example.org/install/")
+        with self.assertRaisesRegex(ValueError, "unapproved external link.*example.org"):
+            self.verify()
+
+    def test_solution_anchor_in_one_edition(self):
+        self.edit("ko/chapter-01/index.html", 'id="sol-C01-CALC"', 'id="lost"')
+        with self.assertRaisesRegex(ValueError, "ko/chapter-01.*C01-CALC"):
+            self.verify()
+
+    def test_missing_practice_link(self):
+        self.edit("practice/index.html", 'href="pilot/exercises/01/C01-CALC.lean"', 'href="index.html"')
+        with self.assertRaisesRegex(ValueError, "structure"):
+            self.verify()
+
+    def test_starter_inventory_disagrees_with_chapter(self):
+        # The practice list still publishes a starter that the chapter no longer offers.
+        self.edit("chapter-01/index.html", '<h3 id="C01-CALC">', '<h3 id="retired">')
+        with self.assertRaisesRegex(ValueError, "incomplete practice files for chapter-01"):
+            self.verify()
+
+    def test_practice_archive_with_extra_member(self):
+        with zipfile.ZipFile(self.site / "practice.zip", "a") as archive:
+            archive.writestr("verso/ToyJaxBook/Ch01.lean", b"hidden")
+        seal(self.site, self.commit)
+        with self.assertRaisesRegex(ValueError, "practice.zip"):
+            self.verify()
+
+    def test_broken_internal_link(self):
+        self.edit("chapter-04/index.html", 'href="chapter-05/index.html"', 'href="chapter-05/missing.html"')
+        with self.assertRaisesRegex(ValueError, "missing.html"):
+            self.verify()
+
+    def test_reader_entry_routes_exist(self):
+        for route in ReaderEntryTest.ROUTES:
+            with self.subTest(route=route):
+                self.assertTrue((self.site / route).is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

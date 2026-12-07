@@ -1,7 +1,6 @@
 """Check Project A from a fresh copy, including an independent learner solution."""
 from pathlib import Path
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 
 from check_chapter01_release import check_submission
@@ -85,30 +84,15 @@ def run_cases(copy):
 
 
 def check_chapter06_submissions(copy):
-    answers = copy.parent / "book/answers"
-    with TemporaryDirectory(dir=copy.parent) as storage:
-        stored = Path(storage) / "answers"
-        answers.rename(stored)
-        try:
-            subprocess.run(["lake", "build", "Chapter06"], cwd=copy, check=True)
-            run_cases(copy)
-            check_submission(copy, "C06-WORKSHOP", "exercises/06/C06-WORKSHOP.lean",
-                             "unsolved goals", "setup ++ (compile")
-        finally:
-            stored.rename(answers)
+    subprocess.run(["lake", "build", "Chapter06"], cwd=copy, check=True)
+    run_cases(copy)
+    check_submission(copy, "C06-WORKSHOP", "exercises/06/C06-WORKSHOP.lean",
+                     "unsolved goals", "setup ++ (compile")
 
 
 def main():
     with TemporaryDirectory() as directory:
-        scratch = Path(directory)
-        copy = copy_workspace(scratch)
-        check_chapter06_submissions(copy)
-        candidate = scratch / "candidate"
-        subprocess.run([sys.executable, "../tools/build_book.py", "--chapter", "06", "--out", candidate],
-                       cwd=copy, check=True)
-        assert {p.name for p in candidate.iterdir()} == {f"{kind}06-{lang}.html"
-                for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
-        print("Chapter 6: built six reading pages.")
+        check_chapter06_submissions(copy_workspace(Path(directory)))
 
 
 if __name__ == "__main__":

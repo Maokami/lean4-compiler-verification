@@ -97,6 +97,8 @@
   document.body.append(dialog);
   const form = dialog.querySelector('form');
   const {section: select, subject, message, draft: preview, consent} = form.elements;
+  // Keep leading indentation so a pasted Lean line stays a code line; drop only blank edges.
+  const messageText = () => message.value.replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd();
   const quoteBox = dialog.querySelector('blockquote');
   const status = dialog.querySelector('.status');
   const submit = dialog.querySelector('.primary');
@@ -128,7 +130,7 @@
       `Chapter ${chapter} · ${chapterTitle} (${edition})`,
       `Section: ${select.selectedOptions[0]?.textContent || ''}`,
       passageURL(passage || select.value), quote, '',
-      '## 수정 제안과 근거', '', message.value.trim(), '',
+      '## 수정 제안과 근거', '', messageText(), '',
       '## 확인한 커밋', '', `book-source-commit: ${revision}`, `Edition: ${edition}`,
     ].filter((line, i, lines) => line !== '' || lines[i - 1] !== '').join('\n');
     return {title: `[Chapter ${chapter}] ${subject.value.trim()}`, body};
@@ -149,7 +151,7 @@
     subject.disabled = message.disabled = select.disabled = Boolean(attempt || busy || done);
     consent.disabled = busy || done;
     submit.textContent = attempt ? t('Check this submission again', '이 접수 다시 확인') : t('Submit feedback', '의견 보내기');
-    const oversized = message.value.trim().length > 4000 || quoted.length > 1500;
+    const oversized = messageText().length > 4000 || quoted.length > 1500;
     submit.disabled = busy || done || !consent.checked || !challengeToken || empty || oversized;
     if (handoff) handoff.disabled = empty || busy;
     if (oversized) {
@@ -225,7 +227,7 @@
     }
     attempt ??= {
       id: crypto.randomUUID(), mode: 'correction', edition, chapter, revision,
-      anchor: passage || select.value, quote: quoted, title: subject.value.trim(), text: message.value.trim(), consent: true,
+      anchor: passage || select.value, quote: quoted, title: subject.value.trim(), text: messageText(), consent: true,
     };
     // Without a stored copy of the attempt, an unknown result could not be checked again safely.
     if (!storeDraft()) {

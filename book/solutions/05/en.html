@@ -1,8 +1,0 @@
-<h3 id="C05-PROBE">C05-PROBE</h3>
-<p>The first run supplies a single column. In the second run, the right operand x has become 3×2 after transposing, and the left operand y is 3×1. In the third, x starts at 1×3 and becomes the same column as y. Double each entry of [[2], [1], [0]] to get the sum.</p>
-{{C05_PROBE}}
-<h3 id="C05-TRANSFER">C05-TRANSFER</h3>
-<p>After preparation, the stack holds <code>column</code>, the transpose of x, then <code>sample</code>. The sum is the 3×1 matrix [[1], [1], [1]], so the suffix transposes it and leaves [[1, 1, 1]] above <code>sample</code>. When starting from an empty stack with a 1×3 input, the prefix succeeds and passes a single value to the final <code>add</code>. With a 2×3 input, the prefix's addition fails first with <code>shapeMismatch (3, 2) (3, 1)</code>. That is the error the caller sees when it runs the whole sequence.</p>
-{{C05_TRANSFER}}
-<h3 id="C05-WORKSHOP">C05-WORKSHOP · Batch a ticket counter</h3>
-{{C05_WORKSHOP}}

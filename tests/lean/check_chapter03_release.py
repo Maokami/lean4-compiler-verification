@@ -2,7 +2,6 @@
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 
 from check_chapter01_release import check_submission
@@ -11,18 +10,11 @@ from workspace import copy_workspace
 
 
 def check_chapter03_submissions(copy):
-    answers = copy.parent / "book/answers"
-    with TemporaryDirectory(dir=copy.parent) as storage:
-        stored = Path(storage) / "answers"
-        answers.rename(stored)
-        try:
-            subprocess.run(["lake", "build", "Chapter01", "Chapter03"], cwd=copy, check=True)
-            run_chapter03_cases(copy)
-            check_submission(copy, "C03-WORKSHOP", "exercises/03/C03-WORKSHOP.lean",
-                             "unsolved goals", "mirror (mirror m)")
-        finally:
-            stored.rename(answers)
-    print("Chapter 3 learner checks completed without the answers directory.")
+    subprocess.run(["lake", "build", "Chapter01", "Chapter03"], cwd=copy, check=True)
+    run_chapter03_cases(copy)
+    check_submission(copy, "C03-WORKSHOP", "exercises/03/C03-WORKSHOP.lean",
+                     "unsolved goals", "mirror (mirror m)")
+    print("Chapter 3 learner checks completed in a copy of pilot/ without the book.")
 
 
 def probe_submission():
@@ -122,15 +114,7 @@ theorem eval_wrap"""
 
 def main():
     with TemporaryDirectory() as directory:
-        scratch = Path(directory)
-        copy = copy_workspace(scratch)
-        check_chapter03_submissions(copy)
-        candidate = scratch / "candidate"
-        subprocess.run([sys.executable, "../tools/build_book.py", "--chapter", "03", "--out", candidate],
-                       cwd=copy, check=True)
-        assert {path.name for path in candidate.iterdir()} == {f"{kind}03-{lang}.html"
-                for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
-        print("Chapter 3: built six reading pages.")
+        check_chapter03_submissions(copy_workspace(Path(directory)))
 
 
 if __name__ == "__main__":

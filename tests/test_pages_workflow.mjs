@@ -35,6 +35,29 @@ function runs(item, context) {
     return item.if === undefined || evaluate(item.if, context) === 'true';
 }
 
+test('the verification job keeps its check name and pinned actions', () => {
+    // reader-feedback-followup.yml and scripts/ read the result under this exact name.
+    assert.equal(jobs.verify.name, 'Textbook verification');
+    const runs = jobs.verify.steps.map(step => step.run || '');
+    assert.ok(runs.includes('sh tools/verify.sh'));
+    const site = jobs.verify.steps.find(step => step.id === 'site');
+    assert.equal(site.env.TOYJAX_PUBLIC, '1');
+    assert.equal(site.env.READER_INTAKE_ENDPOINT, '${{ vars.READER_INTAKE_ENDPOINT }}');
+    assert.equal(site.env.READER_INTAKE_SITEKEY, '${{ vars.READER_INTAKE_SITEKEY }}');
+    for (const command of ['python3 tools/release_site.py build site', 'node tests/test_release_browser.cjs site',
+                           'node tests/test_feedback_browser.cjs site', 'python3 tools/release_site.py verify site']) {
+        assert.ok(site.run.includes(command), command);
+    }
+    const lean = jobs.verify.steps.find(step => step.uses?.startsWith('leanprover/lean-action@'));
+    assert.equal(lean.with['lake-package-directory'], 'verso');
+    const audit = parse(readFileSync('.github/workflows/pages-audit.yml', 'utf8'));
+    for (const config of [...Object.values(jobs), ...Object.values(audit.jobs)]) {
+        for (const step of config.steps.filter(step => step.uses)) {
+            assert.match(step.uses, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/, step.uses);
+        }
+    }
+});
+
 test('only a gated main push can upload or enter the Pages deployment job', t => {
     const upload = onlyAction('actions/upload-artifact', 'verify');
     const deploy = jobs.deploy.steps.find(step => step.id === 'publish');

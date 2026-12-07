@@ -1,14 +1,13 @@
 """Verify the second Lean chapter in a fresh working copy."""
-from html import unescape
 from pathlib import Path
+import re
 import shutil
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 
 from check_chapter01_release import check_submission
 
-from workspace import copy_workspace
+from workspace import ROOT, copy_workspace
 EXAMPLES = """import Chapter02.Core
 
 open Chapter01 (Matrix sample)
@@ -34,30 +33,24 @@ def badRight : Expr := .add (.lit sample) (.lit (emptyRows 2))
 
 
 def check_chapter02_submissions(copy):
-    answers = copy.parent / "book/answers"
-    with TemporaryDirectory(dir=copy.parent) as storage:
-        stored = Path(storage) / "answers"
-        answers.rename(stored)
-        try:
-            subprocess.run(["lake", "build", "Chapter02"], cwd=copy, check=True)
-            subprocess.run(["lake", "env", "lean", "--stdin"],
-                           input=EXAMPLES, text=True, cwd=copy, check=True)
-            run_chapter02_cases(copy)
-            check_parcel_attempt(copy)
-            check_submission(copy, "C02-WORKSHOP", "exercises/02/C02-WORKSHOP.lean",
-                             "unsolved goals", "route (Except.ok")
-        finally:
-            stored.rename(answers)
-    print("Chapter 2 learner checks completed without the answers directory.")
+    subprocess.run(["lake", "build", "Chapter02"], cwd=copy, check=True)
+    subprocess.run(["lake", "env", "lean", "--stdin"],
+                   input=EXAMPLES, text=True, cwd=copy, check=True)
+    run_chapter02_cases(copy)
+    check_parcel_attempt(copy)
+    check_submission(copy, "C02-WORKSHOP", "exercises/02/C02-WORKSHOP.lean",
+                     "unsolved goals", "route (Except.ok")
+    print("Chapter 2 learner checks completed in a copy of pilot/ without the book.")
 
 
 def check_parcel_attempt(copy):
     starter = (copy / "exercises/02/C02-WORKSHOP.lean").read_text()
     draft = copy / "My02Workshop.lean"
-    for lang in ("ko", "en"):
-        manuscript = (copy.parent / f"book/chapters/02/{lang}.html").read_text()
-        workshop = manuscript.split('id="C02-WORKSHOP"', 1)[1]
-        attempt = unescape(workshop.split("<pre><code>", 1)[1].split("</code></pre>", 1)[0])
+    for manuscript in ("verso/ToyJaxBook/Ch02.lean", "verso/ToyJaxBook/Translations/Ch02.lean"):
+        # The first plain code block of the workshop section is the three-line attempt.
+        source = (ROOT / manuscript).read_text()
+        workshop = source.split('tag := "C02-WORKSHOP"', 1)[1]
+        attempt = re.search(r"^```\n(.*?)^```$", workshop, re.M | re.S)[1].rstrip("\n")
         partial = starter.replace("  done", attempt)
         draft.write_text(partial)
         check_submission(copy, "C02-WORKSHOP", draft.name, "Tactic `rfl` failed",
@@ -132,15 +125,7 @@ def traceB : List Observation :=
 
 def main():
     with TemporaryDirectory() as directory:
-        scratch = Path(directory)
-        copy = copy_workspace(scratch)
-        check_chapter02_submissions(copy)
-        candidate = scratch / "candidate"
-        subprocess.run([sys.executable, "../tools/build_book.py", "--chapter", "02", "--out", candidate],
-                       cwd=copy, check=True)
-        assert {path.name for path in candidate.iterdir()} == {f"{kind}02-{lang}.html"
-                for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
-        print("Chapter 2: built six reading pages.")
+        check_chapter02_submissions(copy_workspace(Path(directory)))
 
 
 if __name__ == "__main__":
