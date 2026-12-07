@@ -1,11 +1,16 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
+from xml.etree import ElementTree
+
+from render_pages import render_pages
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -22,15 +27,7 @@ class ReleaseTest(unittest.TestCase):
     def render_site(self):
         self.site.mkdir()
         # Full builds exercise the same renderer with the Lean audit enabled.
-        with patch.object(release.build_book, "audit"):
-            for number, (sources, ids) in release.build_book.CHAPTERS.items():
-                release.build_book.render_chapter(
-                    self.site,
-                    number,
-                    sources,
-                    ids,
-                    render_feedback=release.public_feedback,
-                )
+        render_pages(self.site, release.public_feedback)
         release.finish(self.site)
 
     def test_routes_and_manifest(self):
@@ -40,6 +37,49 @@ class ReleaseTest(unittest.TestCase):
             "pilot/exercises/01/C01-CALC.lean",
             (self.site / "practice-ko.html").read_text(),
         )
+
+    def test_quoted_lean_string_displays_literal_markup(self):
+        book = release.build_book
+        snippets, theorems = book.sources("01")
+        literal = '#eval "<em>Lean</em> &amp;"'
+        snippets["firstTerms"] = literal
+        with patch.object(book, "sources", return_value=(snippets, theorems)), patch.object(book, "audit"):
+            book.render_chapter(self.site, "01", *book.CHAPTERS["01"])
+        for lang in release.LANGS:
+            page = (self.site / f"chapter01-{lang}.html").read_text()
+            code = re.search(r"<code>#eval [^\n]*?</code>", page)[0]
+            self.assertEqual("".join(ElementTree.fromstring(code).itertext()), literal)
+
+    def test_practice_download(self):
+        bundle = self.site / "practice.zip"
+        with zipfile.ZipFile(bundle) as archive:
+            self.assertEqual(archive.namelist(), release.PRACTICE)
+            for name in release.PRACTICE:
+                self.assertEqual(archive.getinfo(name).external_attr >> 16, 0o100644, name)
+                self.assertEqual(archive.read(name), (ROOT / name).read_bytes())
+        for lang in release.LANGS:
+            self.assertIn("practice.zip", release.Page(self.site / f"practice-{lang}.html").links)
+        with zipfile.ZipFile(bundle, "a") as archive:
+            archive.writestr("book/answers/private.lean", b"hidden")
+        (self.site / "release.json").write_text(json.dumps(release.manifest(self.site)))
+        with self.assertRaisesRegex(ValueError, "practice archive"):
+            release.verify(self.site)
+
+    def test_readme_starts_on_pages(self):
+        base = "https://maokami.github.io/lean4-compiler-verification-public/"
+        readme = (ROOT / "README.md").read_text()
+        for name in ("index-ko.html", "index-en.html", "chapter01-ko.html",
+                     "chapter01-en.html", "practice.zip"):
+            with self.subTest(route=name):
+                self.assertIn(f"({base}{name})", readme)
+                self.assertTrue((self.site / name).is_file())
+
+    def test_reading_pages_link_the_matching_translation(self):
+        for name in release.PAGES:
+            page, language = name.split("-")
+            other = "ko" if language == "en.html" else "en"
+            with self.subTest(page=name):
+                self.assertIn(f"{page}-{other}.html", release.Page(self.site / name).links)
 
     def test_unlisted_file(self):
         (self.site / ".env").touch()
@@ -97,6 +137,9 @@ class ReleaseTest(unittest.TestCase):
                     release.finish(self.site)
 
     def test_public_reader_routes(self):
+        preview = self.site.parent / "private-preview"
+        preview.mkdir()
+        render_pages(preview)
         private_issues = (
             "https://github.com/Maokami/lean4-compiler-verification/issues"
         )
@@ -104,7 +147,7 @@ class ReleaseTest(unittest.TestCase):
             for number in range(1, 7):
                 name = f"chapter{number:02}-{lang}.html"
                 with self.subTest(page=name):
-                    private_path = ROOT / "pilot/render" / name
+                    private_path = preview / name
                     private = release.Page(private_path)
                     _, panel = release.feedback_panel(name, lang)
                     self.assertIn(panel, private_path.read_text())

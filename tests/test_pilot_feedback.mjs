@@ -3,12 +3,16 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { join } from 'node:path';
+import freshPreview from './preview.cjs';
 
-const scriptPath = fileURLToPath(new URL('../pilot/feedback.js', import.meta.url));
+const preview = freshPreview();
+
+const scriptPath = fileURLToPath(new URL('../tools/feedback.js', import.meta.url));
 const correction = 'https://github.com/Maokami/lean4-compiler-verification/issues/new?template=correction.md';
 
 function renderedPage(filename) {
-    return readFileSync(new URL(`../pilot/render/${filename}`, import.meta.url), 'utf8');
+    return readFileSync(join(preview, filename), 'utf8');
 }
 
 function openChapter(lang, clipboard) {
@@ -23,7 +27,7 @@ function openChapter(lang, clipboard) {
         revision: { value: ' e5937134 ' },
     };
     const form = {
-        dataset: { source: `pilot/render/chapter01-${lang}.html` },
+        dataset: { source: `book/chapters/01/${lang}.html` },
         elements: { namedItem: (name) => fields[name] },
         hidden: true,
         addEventListener: (type, listener) => listeners.set(type, listener),
@@ -80,7 +84,7 @@ for (const lang of ['ko', 'en']) {
         assert.equal(page.draft.hidden, false);
         assert.equal(page.status.textContent, 'copied');
         const expected = [
-            '## 본문 위치', '', `pilot/render/chapter01-${lang}.html`, 'C01-PROBE', '',
+            '## 본문 위치', '', `book/chapters/01/${lang}.html`, 'C01-PROBE', '',
             '## 수정 제안과 근거', '', '    #check Nat  \n\n전치 & shapes  \n', '',
             '## 확인한 커밋', '', 'e5937134',
         ].join('\n');
@@ -113,7 +117,7 @@ test('missing clipboard leaves a manually copyable body and allows optional fiel
     await page.submit();
     assert.equal(page.status.textContent, 'manual');
     assert.equal(page.draft.hidden, false);
-    assert.match(page.body.value, /chapter01-en\.html\n\n## 수정 제안과 근거/);
+    assert.match(page.body.value, /book\/chapters\/01\/en\.html\n\n## 수정 제안과 근거/);
     assert.match(page.body.value, /## 확인한 커밋\n\n—$/);
 });
 

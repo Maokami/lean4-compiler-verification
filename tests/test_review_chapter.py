@@ -34,16 +34,16 @@ class ChapterReviewTest(unittest.TestCase):
             paths = {p for p, _, _ in chapter_sources(chapter)}
             self.assertIn(f"pilot/Chapter{chapter}/Core.lean", paths)
             for language in ("ko", "en"):
-                self.assertIn(f"pilot/book/{chapter}/{language}.html", paths)
-                self.assertIn(f"pilot/hints/{chapter}/{language}.html", paths)
-                self.assertIn(f"pilot/solutions/{chapter}/{language}.html", paths)
-            expected = {str(p) for folder in ("checks", "exercises", "answers")
-                        for p in Path("pilot", folder, chapter).glob("*.lean")}
+                self.assertIn(f"book/chapters/{chapter}/{language}.html", paths)
+                self.assertIn(f"book/hints/{chapter}/{language}.html", paths)
+                self.assertIn(f"book/solutions/{chapter}/{language}.html", paths)
+            expected = {str(p) for folder in ("pilot/checks", "pilot/exercises", "book/answers")
+                        for p in Path(folder, chapter).glob("*.lean")}
             self.assertEqual({p for p in paths if p.split("/")[1] in ("checks", "exercises", "answers")}, expected)
             self.assertFalse(any("17" in path for path in paths))
 
     def test_citations(self):
-        lines = [("pilot/book/01/en.html", 8, "<p>text</p>"), ("pilot/book/01/ko.html", 9, "<p>원고</p>")]
+        lines = [("book/chapters/01/en.html", 8, "<p>text</p>"), ("book/chapters/01/ko.html", 9, "<p>원고</p>")]
         valid = {"evidence": 1, "corroboration": 2, "before": "text",
                  "proposal": "원고", "verification": "compare the two titles"}
         for changes in ({"evidence": 0}, {"evidence": 3}, {"corroboration": 1},
@@ -58,7 +58,7 @@ class ChapterReviewTest(unittest.TestCase):
                              {"path": lines[0][0], "line": 8, "quote": "<p>text</p>"})
 
     def test_matching_lines_in_different_files_are_not_a_discrepancy(self):
-        lines = [("pilot/book/01/en.html", 8, "<p>copy A B</p>"), ("pilot/book/01/ko.html", 9, "<p>copy A B</p>")]
+        lines = [("book/chapters/01/en.html", 8, "<p>copy A B</p>"), ("book/chapters/01/ko.html", 9, "<p>copy A B</p>")]
         item = {"evidence": 1, "corroboration": 2, "before": "A", "proposal": "B",
                 "verification": "compare the paths"}
         with (patch("tools.review_chapter.urlopen", return_value=completion([item])),
@@ -71,11 +71,11 @@ class ChapterReviewTest(unittest.TestCase):
             corpus = chapter_sources(chapter)
             for check in Path("pilot/checks", chapter).glob("*.lean"):
                 packet = exercise_packet(corpus, check.stem)
-                expected = {f"pilot/{folder}/{chapter}/{check.name}"
-                            for folder in ("checks", "exercises", "answers")}
+                expected = {f"{folder}/{chapter}/{check.name}"
+                            for folder in ("pilot/checks", "pilot/exercises", "book/answers")}
                 for language in ("ko", "en"):
-                    for folder in ("book", "hints", "solutions"):
-                        expected.add(f"pilot/{folder}/{chapter}/{language}.html")
+                    for folder in ("chapters", "hints", "solutions"):
+                        expected.add(f"book/{folder}/{chapter}/{language}.html")
                 self.assertEqual({p for p, _, _ in packet}, expected)
                 for path, number, text in packet:
                     self.assertEqual(Path(path).read_text().splitlines()[number - 1], text)
@@ -86,18 +86,18 @@ class ChapterReviewTest(unittest.TestCase):
             packet = exercise_packet(chapter_sources(chapter), exercise)
             _, _, _, allowed = interface_prompt(packet)
             for lang in ("ko", "en"):
-                path = f"pilot/solutions/{chapter}/{lang}.html"
+                path = f"book/solutions/{chapter}/{lang}.html"
                 cited = [packet[i - 1][2] for i in allowed if packet[i - 1][0] == path]
                 self.assertEqual(len(cited), 1, path)
                 self.assertTrue("<p>" in cited[0] or exercise.replace("-", "_") in cited[0])
-        en = ("pilot/solutions/01/en.html", 2, "{{C01_MISSING}}")
-        ko = ("pilot/solutions/01/ko.html", 2, "{{C01_WORKSHOP}}")
+        en = ("book/solutions/01/en.html", 2, "{{C01_MISSING}}")
+        ko = ("book/solutions/01/ko.html", 2, "{{C01_WORKSHOP}}")
         self.assertEqual(list(edit_options([en, ko])), [
             (1, 2, "C01_MISSING", "C01_WORKSHOP"), (2, 1, "C01_WORKSHOP", "C01_MISSING")])
 
     def test_tactic_comparison_at_each_paragraph_word_break(self):
         def layouts(lang, name):
-            path = Path(f"pilot/solutions/02/{lang}.html")
+            path = Path(f"book/solutions/02/{lang}.html")
             paragraph = next(line for line in path.read_text().splitlines() if "&lt;;&gt;" in line)
             paragraph = paragraph.replace("&lt;;&gt;", name)
             for offset in [0, *(m.start() + 1 for m in re.finditer(" ", paragraph))]:
@@ -114,7 +114,7 @@ class ChapterReviewTest(unittest.TestCase):
 
     def test_literal_offsets_exclude_only_layout_whitespace(self):
         def rows(lang, raw):
-            return [(f"pilot/book/02/{lang}.html", number, line) for number, line in
+            return [(f"book/chapters/02/{lang}.html", number, line) for number, line in
                     enumerate(f"<p><code>{raw}</code></p>".splitlines(), 59)]
 
         ko = rows("ko", "intro x")
@@ -131,8 +131,8 @@ class ChapterReviewTest(unittest.TestCase):
                     self.assertEqual(witness.column, ko[0][2].index("intro x"))
 
     def test_reflowed_and_blank_inline_code_agree(self):
-        en = "pilot/book/01/en.html"
-        ko = "pilot/book/01/ko.html"
+        en = "book/chapters/01/en.html"
+        ko = "book/chapters/01/ko.html"
         lines = [(en, 1, "<p><code>run"), (en, 2, " state</code><code> </code></p>"),
                  (ko, 1, "<p><code>run state</code></p>")]
         self.assertEqual(list(edit_options(lines)), [])
@@ -189,7 +189,7 @@ class ChapterReviewTest(unittest.TestCase):
 
     def test_verification_cli_boundaries(self):
         starter = "pilot/exercises/05/C05-PROBE.lean"
-        book = "pilot/book/05/en.html"
+        book = "book/chapters/05/en.html"
         number, quote = next((n, text) for path, n, text in chapter_sources("05")
                              if path == book and "cp -n exercises/05/C05-PROBE.lean" in text)
         args = ["--verify-copy", book, str(number), quote, starter]
@@ -212,8 +212,8 @@ class ChapterReviewTest(unittest.TestCase):
             with self.subTest(en=en, ko=ko):
                 lines = exercise_packet(chapter_sources("05"), "C05-PROBE")
                 lines = [(p, n, t.replace(correct, {"en": en, "ko": ko}[Path(p).stem]))
-                         if "/book/" in p else (p, n, t) for p, n, t in lines]
-                expected = [(f"pilot/book/05/{lang}.html", actual) for lang, actual in (("en", en), ("ko", ko))
+                         if "/chapters/" in p else (p, n, t) for p, n, t in lines]
+                expected = [(f"book/chapters/05/{lang}.html", actual) for lang, actual in (("en", en), ("ko", ko))
                             if actual != correct]
                 edits = starter_path_edits(lines)
                 self.assertEqual([(lines[i-1][0], before) for i, _, before, _ in edits], expected)
@@ -276,8 +276,8 @@ class ChapterReviewTest(unittest.TestCase):
         packet = exercise_packet(chapter_sources("05"), "C05-PROBE")
         starter, answer = (
             next(i for i, (path, _, text) in enumerate(packet, 1)
-                 if path == f"pilot/{folder}/05/C05-PROBE.lean" and text.startswith("def shortPrediction : Observation"))
-            for folder in ("exercises", "answers"))
+                 if path == f"{folder}/05/C05-PROBE.lean" and text.startswith("def shortPrediction : Observation"))
+            for folder in ("pilot/exercises", "book/answers"))
         item = {"evidence": starter, "corroboration": answer, "before": "shortPrediction", "proposal": "Observation",
                 "verification": "Run python3 check_exercise.py C05-PROBE MyC05Probe.lean."}
         with (patch("tools.review_chapter.urlopen", return_value=completion([item])),
@@ -324,7 +324,7 @@ class ChapterReviewTest(unittest.TestCase):
 
     def test_proof_and_translation_options(self):
         starter = ("pilot/exercises/03/C03-WRAP.lean", 1, "theorem wraap : P := by")
-        answer = ("pilot/answers/03/C03-WRAP.lean", 1, "theorem wrap : P := by")
+        answer = ("book/answers/03/C03-WRAP.lean", 1, "theorem wrap : P := by")
         check = ("pilot/checks/03/C03-WRAP.lean", 1, "example : P := wrap")
         self.assertEqual(list(edit_options([starter, answer, check])), [(1, 2, "wraap", "wrap")])
         self.assertEqual(list(edit_options([starter, answer])), [])
@@ -336,8 +336,8 @@ class ChapterReviewTest(unittest.TestCase):
                 checker_lines = [(check[0], n, line) for n, line in enumerate(checker_text.splitlines(), 1)]
                 self.assertEqual(list(edit_options([starter, answer, *checker_lines])),
                                  [(1, 2, "wraap", "wrap")] if supported else [])
-        en = ("pilot/book/01/en.html", 1, "<p>Result: 2×3</p>")
-        ko = ("pilot/book/01/ko.html", 1, "<p>결과: 3×2</p>")
+        en = ("book/chapters/01/en.html", 1, "<p>Result: 2×3</p>")
+        ko = ("book/chapters/01/ko.html", 1, "<p>결과: 3×2</p>")
         self.assertEqual(list(edit_options([en, ko])), [(1, 2, "2×3", "3×2"), (2, 1, "3×2", "2×3")])
         self.assertEqual(list(edit_options([en, ko, (ko[0], 2, "<p>추가 문단</p>")])), [])
         self.assertEqual(list(edit_options([en, (ko[0], 1, "<li>결과: 3×2</li>")])), [])

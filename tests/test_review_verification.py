@@ -32,7 +32,7 @@ class ReviewVerificationTest(unittest.TestCase):
         self.stub = Path(temp.name) / "model"
         self.stub.mkdir()
         (self.stub / "sitecustomize.py").write_text(STUB)
-        self.book = self.root / "pilot/book/05/en.html"
+        self.book = self.root / "book/chapters/05/en.html"
         self.original = self.book.read_text()
         self.source = "exercises/05/C05-PROBE.lean"
         self.starter = self.root / "pilot/exercises/03/C03-WRAP.lean"
@@ -49,8 +49,8 @@ class ReviewVerificationTest(unittest.TestCase):
         return subprocess.run(["sh", "-c", finding["verification"]], cwd=self.root, check=False).returncode
 
     def test_solution_tactic_citations_follow_the_paragraph(self):
-        en = self.root / "pilot/solutions/02/en.html"
-        ko = self.root / "pilot/solutions/02/ko.html"
+        en = self.root / "book/solutions/02/en.html"
+        ko = self.root / "book/solutions/02/ko.html"
         original, witness = en.read_text(), ko.read_text()
         token = "&lt;;&gt;"
         for before_code, after_open, ko_break in (("", "", ""), ("\n", "", ""),
@@ -83,8 +83,8 @@ class ReviewVerificationTest(unittest.TestCase):
                 self.assertEqual(self.verify(finding), 1)
 
     def test_edit_changes_code_at_its_cited_position(self):
-        en = self.root / "pilot/solutions/02/en.html"
-        ko = self.root / "pilot/solutions/02/ko.html"
+        en = self.root / "book/solutions/02/en.html"
+        ko = self.root / "book/solutions/02/ko.html"
         manuscript = en.read_text().replace(
             "<p>Once route", "<p>TYPO_TACTIC is a placeholder.</p><p>Once route").replace(
             "<code>&lt;;&gt;</code>", "<code>TYPO_TACTIC</code>")
@@ -97,8 +97,8 @@ class ReviewVerificationTest(unittest.TestCase):
         self.assertEqual(self.verify(finding), 0)
 
     def test_nbsp_in_lean_tactic_is_cited_and_repaired_verbatim(self):
-        en = self.root / "pilot/book/02/en.html"
-        ko = self.root / "pilot/book/02/ko.html"
+        en = self.root / "book/chapters/02/en.html"
+        ko = self.root / "book/chapters/02/ko.html"
         original, witness = en.read_text(), ko.read_text()
         code = "<code>intro x</code>"
         for broken in ("\u00a0intro x", "intro\u00a0x", "intro x\u00a0", "\u00a0"):
@@ -126,8 +126,8 @@ class ReviewVerificationTest(unittest.TestCase):
                     self.assertEqual(self.verify(finding), 1)
 
     def test_multiline_code_uses_the_verbatim_range(self):
-        en = self.root / "pilot/solutions/02/en.html"
-        ko = self.root / "pilot/solutions/02/ko.html"
+        en = self.root / "book/solutions/02/en.html"
+        ko = self.root / "book/solutions/02/ko.html"
         wrong, right = "bad  tactic\n  \nargument", "good\n  tactic"
         source = en.read_text().replace("&lt;;&gt;", wrong)
         witness = ko.read_text().replace("&lt;;&gt;", right)
@@ -145,7 +145,7 @@ class ReviewVerificationTest(unittest.TestCase):
         self.assertEqual(self.verify(finding), 1)
 
     def test_interface_includes_the_continuation_of_a_clean_solution(self):
-        en = self.root / "pilot/solutions/02/en.html"
+        en = self.root / "book/solutions/02/en.html"
         en.write_text(en.read_text().replace(" <code>&lt;;&gt;", "\n<code>&lt;;&gt;"))
         self.assertEqual(self.run_cli("C02-WORKSHOP")["status"], "no_findings")
         source = (self.root / "model-input.txt").read_text()
@@ -153,8 +153,8 @@ class ReviewVerificationTest(unittest.TestCase):
 
     def test_key_tracks_only_the_selected_solution_section(self):
         # Use the working manuscript as well when running the tests before committing a merge.
-        shutil.copytree("pilot/solutions/05", self.root / "pilot/solutions/05", dirs_exist_ok=True)
-        solution = self.root / "pilot/solutions/05/ko.html"
+        shutil.copytree("book/solutions/05", self.root / "book/solutions/05", dirs_exist_ok=True)
+        solution = self.root / "book/solutions/05/ko.html"
         original = solution.read_text()
 
         def key():

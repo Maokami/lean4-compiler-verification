@@ -22,12 +22,12 @@ The four lines show a value, the type of a numerical expression, the type of an 
 
 | 장 | 한국어 | English | 시작 파일 / Starter | 독립 전이 과제 / Workshop |
 |---|---|---|---|---|
-| 1 | [값, 타입, 증명](render/chapter01-ko.html) | [Values, types and proofs](render/chapter01-en.html) | [Chapter01/Start.lean](Chapter01/Start.lean) | [시계 / Clock](exercises/01/C01-WORKSHOP.lean) |
-| 2 | [생성자, 함수, 오류](render/chapter02-ko.html) | [Constructors, functions and errors](render/chapter02-en.html) | [Chapter02/Start.lean](Chapter02/Start.lean) | [소포 / Parcels](exercises/02/C02-WORKSHOP.lean) |
-| 3 | [구조적 귀납](render/chapter03-ko.html) | [Structural induction](render/chapter03-en.html) | [Chapter03/Start.lean](Chapter03/Start.lean) | [모빌 / Mobiles](exercises/03/C03-WORKSHOP.lean) |
-| 4 | [의미를 보존하는 재작성](render/chapter04-ko.html) | [Rewriting under a semantic invariant](render/chapter04-en.html) | [Chapter04/Start.lean](Chapter04/Start.lean) | [가격표 / Price tags](exercises/04/C04-WORKSHOP.lean) |
-| 5 | [Except로 실행 이어가기](render/chapter05-ko.html) | [Sequencing with Except](render/chapter05-en.html) | [Chapter05/Start.lean](Chapter05/Start.lean) | [좌석 / Seats](exercises/05/C05-WORKSHOP.lean) |
-| 6 | [정확성 정리 합성](render/chapter06-ko.html) | [Composing correctness theorems](render/chapter06-en.html) | [Chapter06/Start.lean](Chapter06/Start.lean) | [실패한 컴파일 입력 / Failing source](exercises/06/C06-WORKSHOP.lean) |
+| 1 | [값, 타입, 증명](https://maokami.github.io/lean4-compiler-verification-public/chapter01-ko.html) | [Values, types and proofs](https://maokami.github.io/lean4-compiler-verification-public/chapter01-en.html) | [Chapter01/Start.lean](Chapter01/Start.lean) | [시계 / Clock](exercises/01/C01-WORKSHOP.lean) |
+| 2 | [생성자, 함수, 오류](https://maokami.github.io/lean4-compiler-verification-public/chapter02-ko.html) | [Constructors, functions and errors](https://maokami.github.io/lean4-compiler-verification-public/chapter02-en.html) | [Chapter02/Start.lean](Chapter02/Start.lean) | [소포 / Parcels](exercises/02/C02-WORKSHOP.lean) |
+| 3 | [구조적 귀납](https://maokami.github.io/lean4-compiler-verification-public/chapter03-ko.html) | [Structural induction](https://maokami.github.io/lean4-compiler-verification-public/chapter03-en.html) | [Chapter03/Start.lean](Chapter03/Start.lean) | [모빌 / Mobiles](exercises/03/C03-WORKSHOP.lean) |
+| 4 | [의미를 보존하는 재작성](https://maokami.github.io/lean4-compiler-verification-public/chapter04-ko.html) | [Rewriting under a semantic invariant](https://maokami.github.io/lean4-compiler-verification-public/chapter04-en.html) | [Chapter04/Start.lean](Chapter04/Start.lean) | [가격표 / Price tags](exercises/04/C04-WORKSHOP.lean) |
+| 5 | [Except로 실행 이어가기](https://maokami.github.io/lean4-compiler-verification-public/chapter05-ko.html) | [Sequencing with Except](https://maokami.github.io/lean4-compiler-verification-public/chapter05-en.html) | [Chapter05/Start.lean](Chapter05/Start.lean) | [좌석 / Seats](exercises/05/C05-WORKSHOP.lean) |
+| 6 | [정확성 정리 합성](https://maokami.github.io/lean4-compiler-verification-public/chapter06-ko.html) | [Composing correctness theorems](https://maokami.github.io/lean4-compiler-verification-public/chapter06-en.html) | [Chapter06/Start.lean](Chapter06/Start.lean) | [실패한 컴파일 입력 / Failing source](exercises/06/C06-WORKSHOP.lean) |
 
 각 장에서 먼저 한국어 또는 English 본문의 예제를 실행한다. 과제 번호 바로 아래의 명령은 편집할 새 사본과 검사 명령을 짝지어 둔다. <code>done</code>에서 보고한 목표를 읽고 사본을 고친 다음 같은 검사에서 <code>PASS</code>를 확인한다. 힌트와 풀이는 필요할 때 본문의 해당 링크로 따로 연다.
 
@@ -41,12 +41,4 @@ cp -n "exercises/$n/C$n-WORKSHOP.lean" "My${n}Workshop.lean"
 python3 check_exercise.py "C$n-WORKSHOP" "My${n}Workshop.lean"
 ```
 
-## 교재 의견 · Textbook feedback
-
-ZIP을 풀거나 checkout한 뒤 각 장의 학생 본문을 브라우저에서 연다. **교재 의견**에서 초안을 작성하고 복사한 다음, 기존 저장소 접근 권한이 있는 GitHub 계정으로 비공개 교정 양식을 열어 등록한다. GitHub에 이슈 번호가 표시되면 접수된 것이다.
-
-After extracting the ZIP or checking out the repository, open a student chapter in your browser. Use **Textbook feedback** to write and copy a draft, then file it in the private GitHub correction form with an account that already has repository access. GitHub displays an issue number once it is filed.
-
-## 검증 · Verification
-
-From `pilot/`, run `python3 check_chapter06_release.py` for Chapter 6 (substitute 01–05 for earlier chapters), or `sh verify.sh` for the cumulative build, proofs, exercise checks and bilingual render comparison. Run `python3 build_book.py --out site` with a fresh output directory to build the reading pages and their linked hint and solution pages.
+명세와 증명을 먼저 공부하려는 독자는 접근 권한이 있으면 [명세와 증명의 기초편](https://github.com/Maokami/lean4-dependent-types)을 참고할 수 있다. Readers with access can use this private companion for optional preparation.

@@ -1,4 +1,4 @@
-"""Build and audit the pilot chapters, then promote both languages to a fresh directory."""
+"""Build and audit the textbook chapters, then promote both languages to a fresh directory."""
 import argparse
 from html import escape
 from pathlib import Path
@@ -7,13 +7,17 @@ import subprocess
 import sys
 import tempfile
 
+REPO = Path(__file__).resolve().parents[1]
+ROOT = REPO / "pilot"
+BOOK = REPO / "book"
+FIXTURES = REPO / "tests/fixtures/lean"
+sys.path.insert(0, str(ROOT))
 from check_exercise import exercise_ids
 from feedback import FEEDBACK_STYLE, feedback_panel
 
-ROOT = Path(__file__).resolve().parent
 DECL = re.compile(r"^(?:inductive|structure|abbrev|def|theorem) (\w+)\b", re.M)
 QUOTE = re.compile(r"{{(\w+)}}")
-CHAPTERS = {number: (ROOT / "book" / number, exercise_ids(number))
+CHAPTERS = {number: (BOOK / "chapters" / number, exercise_ids(number))
             for number in ("01", "02", "03", "04", "05", "06")}
 
 
@@ -35,15 +39,15 @@ def check_release_files(chapters, *, cumulative):
     for chapter in chapters:
         if chapter == "01":
             first = subprocess.check_output(["lean", "Chapter01/First.lean"], cwd=ROOT)
-            if first != (ROOT / "tests/chapter01-first.txt").read_bytes():
+            if first != (FIXTURES / "chapter01-first.txt").read_bytes():
                 raise ValueError("unexpected first-session values or types")
         start = f"Chapter{chapter}/Start.lean"
         actual = subprocess.check_output(["lake", "env", "lean", start], cwd=ROOT)
-        expected = (ROOT / "tests" / f"chapter{chapter}-start.txt").read_bytes()
+        expected = (FIXTURES / f"chapter{chapter}-start.txt").read_bytes()
         if actual != expected:
             raise ValueError(f"unexpected counterexample output from {start}:\n{actual.decode()}")
         for exercise in chapters[chapter][1]:
-            answer = ROOT / f"answers/{chapter}/{exercise}.lean"
+            answer = BOOK / f"answers/{chapter}/{exercise}.lean"
             checked_source(answer)
             subprocess.run([sys.executable, "check_exercise.py", exercise, answer], cwd=ROOT, check=True)
 
@@ -85,6 +89,8 @@ def audit(chapter, theorems):
 
 
 def write_page(path, lang, title, body, *, styles=""):
+    other, label = ("en", "English") if lang == "ko" else ("ko", "한국어")
+    translation = path.name.removesuffix(f"-{lang}.html") + f"-{other}.html"
     page = f"""<!doctype html>
 <html lang="{lang}"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -95,7 +101,7 @@ font-family: system-ui,sans-serif; color: #17293c }}
 pre {{ padding: 1rem; background: #eff3f5; overflow: auto; line-height: 1.5 }}
 details {{ border-left: .2rem solid #598280; padding-left: 1rem }}
 summary {{ cursor: pointer }} h2 {{ margin-top: 2.2rem }}
-{styles}</style><main>{body}</main></html>
+{styles}</style><main><nav><a hreflang="{other}" href="{translation}">{label}</a></nav>{body}</main></html>
 """
     path.write_text(page)
 
@@ -111,12 +117,12 @@ def render_chapter(stage, chapter, manuscripts, ids, *, render_feedback=feedback
             snippets[name] = shared[name]
     references = []
     code_blocks = []
-    answers = {exercise.replace("-", "_"): (ROOT / "answers" / chapter / f"{exercise}.lean").read_text().rstrip()
+    answers = {exercise.replace("-", "_"): (BOOK / "answers" / chapter / f"{exercise}.lean").read_text().rstrip()
                for exercise in ids}
     for lang in ("ko", "en"):
         body = (manuscripts / f"{lang}.html").read_text()
-        hints = (ROOT / "hints" / chapter / f"{lang}.html").read_text()
-        solutions = (ROOT / "solutions" / chapter / f"{lang}.html").read_text()
+        hints = (BOOK / "hints" / chapter / f"{lang}.html").read_text()
+        solutions = (BOOK / "solutions" / chapter / f"{lang}.html").read_text()
         found = re.findall(r' id="([^"]+)"', body)
         if sorted(found) != ids or re.findall(r' id="hint-([^"]+)"', hints) != found:
             raise ValueError(f"incorrect exercise IDs or hints in {lang}")

@@ -12,7 +12,7 @@ from check_chapter04_release import check_chapter04_submissions
 from check_chapter05_release import check_chapter05_submissions
 from check_chapter06_release import check_chapter06_submissions
 
-ROOT = Path(__file__).resolve().parent
+from workspace import copy_workspace
 
 
 def contents(directory):
@@ -34,17 +34,16 @@ def check_mutation(path, mutated, reason, *, proof=True, chapter=None):
                 raise RuntimeError(f"unexpected result for {command}\n{run.stdout}")
         assert before == contents(candidate)
         assert not fresh.exists()
-        print(f"Blocked {path.relative_to(copy)}: {', '.join(reason)}; candidate preserved.")
+        print(f"Blocked {path.relative_to(copy.parent)}: {', '.join(reason)}; candidate preserved.")
     finally:
         path.write_text(original)
 
 
 with TemporaryDirectory() as tmp:
-    copy = Path(tmp) / "pilot"
-    shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns(".lake", "site", "render", "My*.lean"))
+    copy = copy_workspace(Path(tmp))
     candidate = Path(tmp) / "candidate"
     fresh = Path(tmp) / "fresh"
-    build = [sys.executable, "build_book.py", "--out"]
+    build = [sys.executable, "../tools/build_book.py", "--out"]
     (copy / "MyExercise.lean").write_text("axiom readerDraft : False\n")
     check_chapter01_submissions(copy)
     check_chapter02_submissions(copy)
@@ -54,19 +53,21 @@ with TemporaryDirectory() as tmp:
     check_chapter06_submissions(copy)
     subprocess.run([*build, candidate], cwd=copy, check=True)
     before = contents(candidate)
-    assert before == contents(ROOT / "render")
+    subprocess.run([*build, fresh], cwd=copy, check=True)
+    assert before == contents(fresh)
+    shutil.rmtree(fresh)
     repeat = subprocess.run([*build, candidate], cwd=copy, text=True, capture_output=True)
     assert repeat.returncode != 0 and "choose a fresh output directory" in repeat.stderr
     assert contents(candidate) == before and not fresh.exists()
 
-    calc = copy / "answers/01/C01-CALC.lean"
+    calc = copy.parent / "book/answers/01/C01-CALC.lean"
     check_mutation(calc, calc.read_text().replace("[[2, 1, 0]]", "[[0, 1, 2]]"),
                    ["The prediction in closedResult is incorrect."], proof=False)
     first_run = copy / "Chapter01/Start.lean"
     check_mutation(first_run, first_run.read_text().replace("#eval view sample", "#eval view column"),
                    ["unexpected counterexample output from Chapter01/Start.lean"], proof=False)
 
-    trace = copy / "answers/02/C02-TRACE.lean"
+    trace = copy.parent / "book/answers/02/C02-TRACE.lean"
     check_mutation(trace, trace.read_text().replace("(.var \"x\") (.var \"y\")",
                                                    "(.var \"y\") (.var \"x\")"),
                    ["practiceTree: check"], proof=False)
@@ -84,14 +85,14 @@ with TemporaryDirectory() as tmp:
         "right.entry (Fin.cast hr i) (Fin.cast hc j)", "left.entry i j"),
         ["unexpected counterexample output from Chapter02/Start.lean"], proof=False)
 
-    page = copy / "book/02/en.html"
+    page = copy.parent / "book/chapters/02/en.html"
     check_mutation(page, page.read_text().replace("{{eval}}", ""),
                    ["incomplete or inconsistent chapter references"], proof=False)
 
-    wrap = copy / "answers/03/C03-WRAP.lean"
+    wrap = copy.parent / "book/answers/03/C03-WRAP.lean"
     check_mutation(wrap, wrap.read_text().replace("rw [ihLeft, ihRight]", "rw [ihRight]"),
                    ["C03-WRAP FAIL", "unsolved goals"], proof=False)
-    probe = copy / "answers/03/C03-PROBE.lean"
+    probe = copy.parent / "book/answers/03/C03-PROBE.lean"
     check_mutation(probe, probe.read_text().replace(".shapeMismatch (3, 2) (2, 2)",
                                                   ".shapeMismatch (2, 2) (3, 2)"),
                    ["C03-PROBE FAIL", "badShapePrediction: check"], proof=False)
@@ -103,7 +104,7 @@ with TemporaryDirectory() as tmp:
     check_mutation(start, start.read_text().replace("#eval compareCandidates column",
                                                    "#eval compareCandidates (transpose sample)"),
                    ["unexpected counterexample output from Chapter03/Start.lean"], proof=False)
-    page = copy / "book/03/en.html"
+    page = copy.parent / "book/chapters/03/en.html"
     check_mutation(page, page.read_text().replace("{{eval_rebuild}}", ""),
                    ["incomplete or inconsistent chapter references"], proof=False)
 
@@ -119,7 +120,7 @@ with TemporaryDirectory() as tmp:
     check_mutation(complete, identity, ["walk cancelPair probe.trans =", "walk cancelPair nested ="])
     check_mutation(complete, source.replace("| child => .trans child", "| child => child"),
                    ["Chapter04/Complete.lean", "Tactic `rfl` failed"])
-    literal = copy / "answers/04/C04-LITERAL.lean"
+    literal = copy.parent / "book/answers/04/C04-LITERAL.lean"
     check_mutation(literal, literal.read_text().replace("  | .lit m => .lit (transpose m)\n", ""),
                    ["C04-LITERAL FAIL", "produce a literal node"], proof=False)
     start = copy / "Chapter04/Start.lean"
@@ -132,10 +133,10 @@ with TemporaryDirectory() as tmp:
     check_mutation(vm, vm.read_text().replace("right :: left :: rest", "right :: left :: _")
                    .replace("return sum :: rest", "return [sum]"),
                    ["unexpected counterexample output from Chapter05/Start.lean"], proof=False, chapter="05")
-    transfer = copy / "answers/05/C05-TRANSFER.lean"
+    transfer = copy.parent / "book/answers/05/C05-TRANSFER.lean"
     check_mutation(transfer, transfer.read_text().replace(", .transpose", ""),
                    ["C05-TRANSFER FAIL", "prepare: check"], proof=False)
-    page = copy / "book/05/en.html"
+    page = copy.parent / "book/chapters/05/en.html"
     check_mutation(page, page.read_text().replace("{{run_append}}", ""),
                    ["incomplete or inconsistent chapter references"], proof=False)
     check_mutation(page, page.read_text().replace('href="hints05-en.html#hint-C05-TRANSFER"', 'href="#missing"'),
@@ -151,6 +152,6 @@ with TemporaryDirectory() as tmp:
     compiler = copy / "Chapter06/Core.lean"
     check_mutation(compiler, compiler.read_text().replace("compile l ++ compile r", "compile r ++ compile l"),
                    ["Chapter06/Core.lean", "failed"], chapter="06")
-    page = copy / "book/06/en.html"
+    page = copy.parent / "book/chapters/06/en.html"
     check_mutation(page, page.read_text().replace("{{optimized_correct}}", ""),
                    ["incomplete or inconsistent chapter references"], proof=False, chapter="06")
