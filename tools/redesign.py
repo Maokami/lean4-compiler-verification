@@ -131,6 +131,9 @@ def render_body(source, code):
     # math is processed outside <pre> blocks only
     pieces = re.split(r"(<pre>.*?</pre>)", body, flags=re.S)
     for i in range(0, len(pieces), 2):
+        for formula in re.findall(r"\$([^$]+)\$", pieces[i]):
+            if re.search(r"&(?:lt|gt|amp|#\d+);", formula):
+                raise RedesignError(f"write < > & directly inside $…$ (they are escaped once when rendering): {formula}")
         pieces[i] = re.sub(r"\$([^$]+)\$", lambda m: math(m[1]), pieces[i])
     return "".join(pieces)
 

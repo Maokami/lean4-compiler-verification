@@ -33,6 +33,11 @@ class RenderTest(unittest.TestCase):
         self.assertIn("증명은 Redesign03/Companion.lean", body)
         self.assertNotIn("long proof", body)
 
+    def test_entity_inside_math_is_rejected(self):
+        with self.assertRaises(redesign.RedesignError):
+            redesign.render_body("<p>$0≤j&lt;r$</p>", {})
+        self.assertIn("0≤j&lt;r", redesign.render_body("<p>$0≤j<r$</p>", {}))
+
     def test_unknown_quote_is_rejected(self):
         with self.assertRaises(redesign.RedesignError):
             redesign.render_body("<p>{{missing}}</p>", {"present": "x"})
