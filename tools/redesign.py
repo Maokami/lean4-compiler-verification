@@ -1,12 +1,20 @@
-"""Render and verify the pilot rewrite of chapter 3 kept under redesign/.
+"""Render and verify the redesigned chapters kept under redesign/.
 
-The pilot is separate from the public book: its Lean package, manuscript and exercise sheets live in
-redesign/, and nothing here is listed in tools/practice-files.txt or served by tools/release_site.py.
+The redesign is separate from the public book: its Lean package, manuscripts and exercise sheets live
+in redesign/, and nothing here is listed in tools/practice-files.txt or served by tools/release_site.py.
 
-    python3 tools/redesign.py render --out DIR   # build pages (fresh directory)
-    python3 tools/redesign.py verify             # lake build, numbers, quotes, sheets
+Each chapter is a directory redesign/chNN/ with chapter.json (title, Lean module, numbered statements),
+ko.html (manuscript), numbers.py (independent recomputation of the stated values), sheets/ and
+answers/. A chapter without chapter.json is not built. redesign/contracts/ChNN.lean states the Lean
+declarations other chapters rely on; verify compiles it for every chapter that is present.
+
+    python3 tools/redesign.py verify [--chapter N ...]            # lake build, numbers, quotes, sheets, contracts
+    python3 tools/redesign.py render --out DIR [--chapter N ...]  # build pages (fresh directory)
+    python3 tools/redesign.py pack --out DIR [--chapter N ...]    # embedded fonts + PDF + mobile width
 """
 import argparse
+import importlib.util
+import json
 import re
 import shutil
 import subprocess
@@ -15,17 +23,23 @@ import tempfile
 from html import escape
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from redesign_calc import RedesignError  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[1]
 ROOT = REPO / "redesign"
-CH03 = ROOT / "ch03"
-MODULES = ("Core", "Examples", "Companion")
+CONTRACTS = ROOT / "contracts"
 CORE_AXIOMS = {"propext", "Quot.sound"}
 # The same set pilot/check_exercise.py accepts from learners.
 SHEET_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
-NUMBERED = ["정의 3.1", "정의 3.2", "보조정리 3.3", "정리 3.4", "정의 3.5", "정리 3.6", "정의 3.7", "정리 3.8"]
-SHEETS = ("Exercise", "Homework")
-QUOTE = re.compile(r"{{(\w+)(?:\|(stmt))?}}")
+AUDIT = {"core": CORE_AXIOMS, "sheet": SHEET_AXIOMS}
+# {{key}} quotes a `-- book:key` snippet of the chapter's modules; {{decl:PATH#name}} quotes a whole
+# top-level declaration from a Lean file of the repository (for definitions owned by pilot/ or by
+# another chapter); `|stmt` keeps only the statement of a `:= by` proof.
+QUOTE = re.compile(r"{{(?:decl:([\w./-]+\.lean)#)?([\w.']+)(?:\|(stmt))?}}")
 MARKER = re.compile(r"^-- book:(\w+)\n(.*?)^-- book:end$", re.M | re.S)
+REFERENCE = re.compile(r"(정의|정리|보조정리|따름정리) ([1-9])\.(\d+)")
+UNFINISHED = re.compile(r"\b(sorry|sorryAx|admit|axiom)\b")
 
 CSS = """
 :root { --serif-math: "RedesignSym", "STIX Two Math", "Latin Modern Math", "Cambria Math", "DejaVu Serif", serif }
@@ -71,21 +85,99 @@ h1 { font-size: 18pt } h2 { font-size: 13.5pt; margin-top: 1.6rem }
 """
 
 
-class RedesignError(Exception):
-    pass
+class Chapter:
+    """One redesigned chapter, described by redesign/chNN/chapter.json."""
+
+    def __init__(self, directory):
+        config = json.loads((directory / "chapter.json").read_text())
+        self.dir = directory
+        self.number = int(config["number"])
+        if directory.name != f"ch{self.number:02d}":
+            raise RedesignError(f"{directory.name}/chapter.json says chapter {self.number}")
+        self.title = config["title"]
+        self.module = config["module"]
+        self.namespace = config.get("namespace", self.module)
+        self.modules = config["modules"]
+        self.audit = config.get("audit", {name: "core" for name in self.modules})
+        self.numbered = config["numbered"]
+        self.sections = int(config["sections"])
+        self.sheets = config.get("sheets", [])
+        self.label = config.get("label", "개편판")
+        self.banner = config.get("banner", "개편판 원고다. 공개 사이트와 실습 ZIP에 들어가지 않는다.")
+        for label in self.numbered:
+            if not re.fullmatch(rf"(정의|정리|보조정리|따름정리) {self.number}\.\d+", label):
+                raise RedesignError(f"chapter {self.number}: numbered label {label!r} does not belong to it")
+
+    @property
+    def tag(self):
+        return f"ch{self.number:02d}"
+
+    @property
+    def companion(self):
+        return f"{self.module}/Companion.lean"
+
+    def source(self):
+        return (self.dir / "ko.html").read_text()
+
+    def numbers(self, source):
+        path = self.dir / "numbers.py"
+        spec = importlib.util.spec_from_file_location(f"redesign_numbers_{self.tag}", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.numbers(source)
 
 
-def snippets():
+def chapters(numbers=None):
     found = {}
-    for module in MODULES:
-        source = (ROOT / "Redesign03" / f"{module}.lean").read_text()
-        if re.search(r"\b(sorry|sorryAx|admit|axiom)\b", re.sub(r"/-.*?-/", "", source, flags=re.S)):
-            raise RedesignError(f"unfinished proof or axiom in {module}.lean")
+    for directory in sorted(ROOT.glob("ch[0-9][0-9]")):
+        if (directory / "chapter.json").exists():
+            chapter = Chapter(directory)
+            found[chapter.number] = chapter
+    if numbers:
+        missing = sorted(set(numbers) - set(found))
+        if missing:
+            raise RedesignError(f"no chapter.json for chapter(s) {missing}")
+        return [found[n] for n in sorted(set(numbers))]
+    return [found[n] for n in sorted(found)]
+
+
+def chapter(number):
+    return chapters([number])[0]
+
+
+def snippets(ch):
+    found = {}
+    for module in ch.modules:
+        source = (ROOT / ch.module / f"{module}.lean").read_text()
+        if UNFINISHED.search(re.sub(r"/-.*?-/", "", source, flags=re.S)):
+            raise RedesignError(f"unfinished proof or axiom in {ch.module}/{module}.lean")
         for key, code in MARKER.findall(source):
             if key in found:
                 raise RedesignError(f"duplicate snippet {key}")
             found[key] = code.strip("\n")
     return found
+
+
+DECLARATION = r"^(?:@\[[^\]]*\]\s*)?(?:private |protected |noncomputable )*(?:def|theorem|lemma|inductive|structure|abbrev|instance|class) {}(?![\w.'])"
+
+
+def declaration(path, name):
+    """The source of a top-level declaration: its first line and every following blank or indented line."""
+    file = (REPO / path).resolve()
+    if REPO not in file.parents or not file.exists():
+        raise RedesignError(f"decl quote outside the repository or missing file: {path}")
+    lines = file.read_text().split("\n")
+    pattern = re.compile(DECLARATION.format(re.escape(name)))
+    starts = [i for i, line in enumerate(lines) if pattern.match(line)]
+    if len(starts) != 1:
+        raise RedesignError(f"{path}: expected one top-level declaration {name}, found {len(starts)}")
+    end = starts[0] + 1
+    while end < len(lines) and (not lines[end].strip() or lines[end][0].isspace()):
+        end += 1
+    text = "\n".join(lines[starts[0]:end]).rstrip()
+    if UNFINISHED.search(text):
+        raise RedesignError(f"{path}#{name} is unfinished")
+    return text
 
 
 def _rule(match):
@@ -106,19 +198,20 @@ def math(text):
     return f'<span class="m">{text}</span>'
 
 
-def render_body(source, code):
+def render_body(source, code, companion="Redesign03/Companion.lean"):
     """Expand quotations, rule macros and inline math in a manuscript fragment."""
-    unknown = sorted({m[0] for m in QUOTE.findall(source)} - set(code))
+    unknown = sorted({m[1] for m in QUOTE.findall(source) if not m[0]} - set(code))
     if unknown:
         raise RedesignError(f"quotations without a Lean snippet: {unknown}")
 
     def quote(match):
-        text = code[match[1]]
-        if match[2]:
+        path, key, statement = match[1], match[2], match[3]
+        text = declaration(path, key) if path else code[key]
+        if statement:
             cut = text.find(":= by")
             if cut < 0:
-                raise RedesignError(f"{match[1]}: statement quotation needs a ':= by' proof to elide")
-            text = text[:cut + len(":= by")] + "\n  -- 증명은 Redesign03/Companion.lean"
+                raise RedesignError(f"{key}: statement quotation needs a ':= by' proof to elide")
+            text = text[:cut + len(":= by")] + f"\n  -- 증명은 {path or companion}"
         return "<pre><code>" + escape(text) + "</code></pre>"
 
     body = QUOTE.sub(quote, source)
@@ -142,9 +235,8 @@ def wrap_tables(body):
     return re.sub(r"(<table>.*?</table>)", r'<div class="tw">\1</div>', body, flags=re.S)
 
 
-def page(title, body, *, banner=True, extra_nav=""):
-    note = ('<p class="banner">개편 시범판 원고다. 공개된 <code>book/chapters/03</code>(구조적 귀납)과는 다른 원고이며 '
-            '공개 사이트와 실습 ZIP에 들어가지 않는다.</p>') if banner else ""
+def page(title, body, *, banner="", extra_nav=""):
+    note = f'<p class="banner">{banner}</p>' if banner else ""
     return (f'<!doctype html>\n<html lang="ko"><meta charset="utf-8">\n'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f"<title>{escape(title)}</title>\n<style>{CSS}</style>\n<main>{note}{extra_nav}\n{wrap_tables(body)}\n</main></html>\n")
@@ -191,210 +283,94 @@ def sheet_body(lean):
     return "\n".join(out)
 
 
-def sheet_page(kind, name, lean):
+def sheet_page(ch, kind, name, lean):
     label = {"sheets": "시트", "answers": "풀이"}[kind]
     other = "answers" if kind == "sheets" else "sheets"
     other_label = {"sheets": "시트", "answers": "풀이"}[other]
-    nav = (f'<nav><a href="../redesign-chapter03-ko.html">제3장 본문</a> · '
+    nav = (f'<nav><a href="../ko.html">제{ch.number}장 본문</a> · '
            f'<a href="../{other}/{name}.html">{name} {other_label}</a></nav>')
-    return page(f"제3장 {name} {label} (개편 시범판)", sheet_body(lean), extra_nav=nav)
+    return page(f"제{ch.number}장 {name} {label} ({ch.label})", sheet_body(lean), banner=ch.banner, extra_nav=nav)
 
 
-def check_numbering(source):
+def check_numbering(source, ch):
     positions = []
-    for label in NUMBERED:
+    for label in ch.numbered:
         found = [m.start() for m in re.finditer(rf"<strong>{re.escape(label)} ", source)]
         if len(found) != 1:
             raise RedesignError(f"{label} must appear exactly once as a bold heading, found {len(found)}")
         positions.append(found[0])
     if positions != sorted(positions):
         raise RedesignError("numbered statements are out of order")
-    for number in range(1, 10):
-        if len(re.findall(rf"<h2>3\.{number} ", source)) != 1:
-            raise RedesignError(f"section 3.{number} heading missing or duplicated")
+    for number in range(1, ch.sections + 1):
+        if len(re.findall(rf"<h2>{ch.number}\.{number} ", source)) != 1:
+            raise RedesignError(f"section {ch.number}.{number} heading missing or duplicated")
 
 
 def check_unused_snippets(source, code):
-    unused = sorted(set(code) - {m[0] for m in QUOTE.findall(source)})
+    unused = sorted(set(code) - {m[1] for m in QUOTE.findall(source) if not m[0]})
     if unused:
         raise RedesignError(f"Lean snippets never quoted by the manuscript: {unused}")
 
 
-def render(out, *, embed=None):
-    source = (CH03 / "ko.html").read_text()
-    code = snippets()
-    check_numbering(source)
-    check_unused_snippets(source, code)
-    body = render_body(source, code)
-    body = re.sub(r'href="sheets/(\w+)\.lean"', r'href="sheets/\1.html"', body)
+def check_references(present):
+    """Every '정리 N.k' a chapter cites must be a numbered statement of chapter N when N is present.
+
+    Returns the citations of absent chapters, which the integration has to resolve later.
+    """
+    labels = {ch.number: set(ch.numbered) for ch in present}
+    unresolved = {}
+    for ch in present:
+        for kind, number, index in REFERENCE.findall(ch.source()):
+            label = f"{kind} {number}.{index}"
+            target = int(number)
+            if target in labels:
+                if label not in labels[target]:
+                    raise RedesignError(f"chapter {ch.number} cites {label}, which chapter {target} does not number")
+            else:
+                unresolved.setdefault(label, set()).add(ch.number)
+    return unresolved
+
+
+def nav(ch, present):
+    numbers = [c.number for c in present]
+    index = numbers.index(ch.number)
+    links = ['<a href="../index.html">목차</a>']
+    if index > 0:
+        links.append(f'<a href="../ch{numbers[index - 1]:02d}/ko.html">← 제{numbers[index - 1]}장</a>')
+    if index + 1 < len(numbers):
+        links.append(f'<a href="../ch{numbers[index + 1]:02d}/ko.html">제{numbers[index + 1]}장 →</a>')
+    return "<nav>" + " · ".join(links) + "</nav>"
+
+
+def render(out, *, embed=None, numbers=None):
+    present = chapters(numbers)
+    if not present:
+        raise RedesignError("no chapter has a chapter.json")
     if out.exists():
         raise RedesignError(f"choose a fresh output directory: {out}")
-    out.mkdir(parents=True)
-    pages = {out / "redesign-chapter03-ko.html": page("제3장 · 최적화와 의미 동치 (개편 시범판)", body)}
-    for kind in ("sheets", "answers"):
-        (out / kind).mkdir()
-        for name in SHEETS:
-            lean = (CH03 / kind / f"{name}.lean").read_text()
-            pages[out / kind / f"{name}.html"] = sheet_page(kind, name, lean)
+    pages = {}
+    rows = []
+    for ch in present:
+        source = ch.source()
+        code = snippets(ch)
+        check_numbering(source, ch)
+        check_unused_snippets(source, code)
+        body = render_body(source, code, ch.companion)
+        body = re.sub(r'href="sheets/(\w+)\.lean"', r'href="sheets/\1.html"', body)
+        title = f"제{ch.number}장 · {ch.title} ({ch.label})"
+        pages[out / ch.tag / "ko.html"] = page(title, body, banner=ch.banner, extra_nav=nav(ch, present))
+        for kind in ("sheets", "answers"):
+            for name in ch.sheets:
+                lean = (ch.dir / kind / f"{name}.lean").read_text()
+                pages[out / ch.tag / kind / f"{name}.html"] = sheet_page(ch, kind, name, lean)
+        sheets = " · ".join(f'<a href="{ch.tag}/sheets/{name}.html">{name}</a>' for name in ch.sheets)
+        rows.append(f'<li><a href="{ch.tag}/ko.html">제{ch.number}장 · {escape(ch.title)}</a>'
+                    + (f" — {sheets}" if sheets else "") + "</li>")
+    pages[out / "index.html"] = page("Toy JAX 개편판 목차", "<h1>Toy JAX 개편판</h1>\n<ul>\n" + "\n".join(rows) + "\n</ul>")
     for path, html in pages.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(embed(html) if embed else html)
     return out
-
-
-# ---------------------------------------------------------------- numbers: independent recomputation
-
-class Mat:
-    def __init__(self, rows, cols, entry):
-        self.rows, self.cols = rows, cols
-        self.data = [[entry(i, j) for j in range(cols)] for i in range(rows)]
-
-    def t(self):
-        return Mat(self.cols, self.rows, lambda i, j: self.data[j][i])
-
-    def shape(self):
-        return (self.rows, self.cols)
-
-    def rows_text(self):
-        return ", ".join("[" + ", ".join(str(v).replace("-", "−") for v in row) + "]" for row in self.data)
-
-
-def compact(m):
-    return "[" + ",".join("[" + ",".join(str(v).replace("-", "−") for v in row) + "]" for row in m.data) + "]"
-
-
-def add(a, b):
-    if a.rows != b.rows or a.cols != b.cols:
-        return ("error", (a.shape(), b.shape()))
-    return ("ok", Mat(a.rows, a.cols, lambda i, j: a.data[i][j] + b.data[i][j]))
-
-
-def ev(rho, e):
-    tag = e[0]
-    if tag == "lit":
-        return ("ok", e[1])
-    if tag == "var":
-        return ("ok", rho[e[1]])
-    if tag == "T":
-        r = ev(rho, e[1])
-        return ("ok", r[1].t()) if r[0] == "ok" else r
-    left = ev(rho, e[1])
-    if left[0] == "error":
-        return left
-    right = ev(rho, e[2])
-    return right if right[0] == "error" else add(left[1], right[1])
-
-
-def walk(f, e):
-    if e[0] in ("lit", "var"):
-        return e
-    if e[0] == "T":
-        return f(walk(f, e[1]))
-    return ("+", walk(f, e[1]), walk(f, e[2]))
-
-
-def cancel(c):
-    return c[1] if c[0] == "T" else ("T", c)
-
-
-def show(e):
-    return {"lit": lambda: "⟨B⟩", "var": lambda: e[1], "T": lambda: f"T({show(e[1])})",
-            "+": lambda: f"{show(e[1])}+{show(e[2])}"}[e[0]]()
-
-
-def fmt_shape(p):
-    return f"{p[0]}×{p[1]}"
-
-
-def numbers(source):
-    """Recompute every number the prose states and require the literal text in the manuscript."""
-    A = Mat(2, 3, lambda i, j: 3 * i + j - 2)
-    B = Mat(2, 3, lambda i, j: 1)
-    D = Mat(3, 1, lambda i, j: 2 - i)
-    rho_a = {"x": A, "y": D}
-    rho_d = {"x": D, "y": D}
-    x, y, lit_b = ("var", "x"), ("var", "y"), ("lit", B)
-    total = ("+", x, lit_b)
-    big_e = ("T", ("T", total))
-    claims = []
-
-    def need(text, why):
-        claims.append((text, why))
-
-    S = ev(rho_a, total)[1]
-    need(A.rows_text(), "A")
-    need(B.rows_text(), "B")
-    need(", ".join(f"[{v}]" for v in [2, 1, 0]), "D")
-    need(S.rows_text(), "S = A + B")
-    need(S.t().rows_text(), "τ(S)")
-    assert ev(rho_a, big_e)[1].rows_text() == S.rows_text(), "E must return S on ρ_A"
-    assert ev(rho_a, ("T", total))[1].shape() == (3, 2)
-    status, err = ev(rho_d, total)
-    assert status == "error" and err == ((3, 1), (2, 3)), err
-    for r in (("T", total), big_e):
-        assert ev(rho_d, r) == ("error", err)
-    need(f"mismatch}}({fmt_shape(err[0])},\\,{fmt_shape(err[1])})", "first error of E on ρ_D")
-    swap = ("+", lit_b, x)
-    assert ev(rho_a, swap)[1].rows_text() == S.rows_text()
-    swapped = ev(rho_d, swap)
-    assert swapped == ("error", ((2, 3), (3, 1)))
-    need(f"mismatch}}({fmt_shape(swapped[1][0])},\\,{fmt_shape(swapped[1][1])})", "swapped operands")
-    # opt table
-    expected = {("T", x): "T(x)", ("T", ("T", x)): "x", ("T", ("T", ("T", x))): "T(x)", big_e: "x+⟨B⟩"}
-    for expr, text in expected.items():
-        assert show(walk(cancel, expr)) == text, (show(expr), show(walk(cancel, expr)))
-        # opt must preserve meaning on both environments
-        for rho in (rho_a, rho_d):
-            before, after = ev(rho, expr), ev(rho, walk(cancel, expr))
-            assert before[0] == after[0]
-            assert (before[1].rows_text() == after[1].rows_text()) if before[0] == "ok" else before == after
-    # section 3.7
-    zero03, zero00 = Mat(0, 3, lambda i, j: 0), Mat(0, 0, lambda i, j: 0)
-    always = ev(rho_a, ("+", lit_b, ("lit", D)))
-    assert always == ("error", ((2, 3), (3, 1)))
-    dist_left = ("+", ("T", x), ("T", y))
-    dist_right = ("T", ("+", x, y))
-    left, right = ev(rho_a, dist_left), ev(rho_a, dist_right)
-    assert left == ("error", ((3, 2), (1, 3))) and right == ("error", ((2, 3), (3, 1)))
-    need("mismatch}(3×2,\\,1×3)", "§3.7 (3) left")
-    need("mismatch}(2×3,\\,3×1)", "§3.7 (3) right")
-    ok_rho = {"x": A, "y": B}
-    lv, rv = ev(ok_rho, dist_left), ev(ok_rho, dist_right)
-    assert lv[0] == rv[0] == "ok" and lv[1].rows_text() == rv[1].rows_text()
-    need(compact(lv[1]), "§3.7 (3) sum of the transposes")
-    need(compact(A.t()), "τ(A)")
-    assert add(zero03, zero03)[0] == "ok" and add(zero03, zero00) == ("error", ((0, 3), (0, 0)))
-    need("mismatch}(0×3,\\,0×0)", "§3.7 (4)")
-    # Section 3.7 (3) for every pair of shapes with each axis in 0..3: 256 pairs
-    def swap(p):
-        return (p[1], p[0])
-    outcomes = {"success": 0, "same error": 0, "different error": 0}
-    shapes = [(r, c) for r in range(4) for c in range(4)]
-    for p in shapes:
-        for q in shapes:
-            X, Y = Mat(*p, lambda i, j: i + 2 * j + 1), Mat(*q, lambda i, j: 3 * i - j)
-            rho = {"x": X, "y": Y}
-            lft, rgt = ev(rho, dist_left), ev(rho, dist_right)
-            if lft[0] == rgt[0] == "ok":
-                assert p == q and lft[1].shape() == rgt[1].shape() and lft[1].data == rgt[1].data
-                outcomes["success"] += 1
-            else:
-                assert lft[0] == rgt[0] == "error" and p != q
-                assert lft[1] == (swap(p), swap(q)) and rgt[1] == (p, q)
-                outcomes["same error" if lft == rgt else "different error"] += 1
-                assert (lft == rgt) == (p[0] == p[1] and q[0] == q[1])
-    assert outcomes == {"success": 16, "same error": 12, "different error": 228}, outcomes
-    need("mismatch}(2×2,\\,3×3)", "§3.7 (3) squares")
-    # badDrop trial
-    sym = Mat(2, 2, lambda i, j: i + j)
-    asym = Mat(2, 2, lambda i, j: 2 * i + j)
-    assert sym.t().data == sym.data and asym.t().data != asym.data
-    need(compact(sym), "symmetric matrix")
-    need(compact(asym), "asymmetric matrix")
-    need(compact(asym.t()), "τ(asymmetric)")
-    missing = [f"{why}: {text!r}" for text, why in claims if text not in source]
-    if missing:
-        raise RedesignError("manuscript does not state recomputed values:\n  " + "\n  ".join(missing))
-    return len(claims)
 
 
 # ---------------------------------------------------------------- Lean runs
@@ -451,14 +427,14 @@ def fills(starter, answer):
     return found
 
 
-def axioms_of(source, names, allowed=SHEET_AXIOMS, imports=""):
+def axioms_of(source, names, allowed=SHEET_AXIOMS, imports="", namespace="Redesign03"):
     with tempfile.TemporaryDirectory() as work:
         path = Path(work) / "Axioms.lean"
-        path.write_text(imports + source + "\n" + "\n".join(f"#print axioms Redesign03.{n}" for n in names) + "\n")
+        path.write_text(imports + source + "\n" + "\n".join(f"#print axioms {namespace}.{n}" for n in names) + "\n")
         result = lean(["env", "lean", str(path)])
     reports = {}
     for name in names:
-        matches = [line for line in result.stdout.splitlines() if f"'Redesign03.{name}'" in line]
+        matches = [line for line in result.stdout.splitlines() if f"'{namespace}.{name}'" in line]
         if len(matches) != 1:
             raise RedesignError(f"missing axiom report for {name}")
         reports[name] = matches[0]
@@ -473,9 +449,9 @@ def theorem_names(source):
     return re.findall(r"^theorem ([\w.]+)", strip_comments(source), re.M)
 
 
-def check_sheet(name, *, starter=None, answer=None):
-    starter_text = starter if starter is not None else (CH03 / "sheets" / f"{name}.lean").read_text()
-    answer_text = answer if answer is not None else (CH03 / "answers" / f"{name}.lean").read_text()
+def check_sheet(ch, name, *, starter=None, answer=None):
+    starter_text = starter if starter is not None else (ch.dir / "sheets" / f"{name}.lean").read_text()
+    answer_text = answer if answer is not None else (ch.dir / "answers" / f"{name}.lean").read_text()
     with tempfile.TemporaryDirectory() as work:
         paths = {}
         for label, text in (("starter", starter_text), ("answer", answer_text)):
@@ -491,48 +467,72 @@ def check_sheet(name, *, starter=None, answer=None):
         if done.returncode or done.stdout.strip():
             raise RedesignError(f"{name} answer must compile without messages:\n{done.stdout}")
     replaced = fills(starter_text, answer_text)
-    reports = axioms_of(answer_text, theorem_names(answer_text))
+    reports = axioms_of(answer_text, theorem_names(answer_text), namespace=ch.namespace)
     return len(replaced), slots, reports
 
 
-def audit_modules():
+def audit_modules(ch):
     """Every theorem of the chapter modules, with the axioms it depends on."""
     audited = {}
-    for module, allowed in (("Core", CORE_AXIOMS), ("Companion", CORE_AXIOMS), ("Examples", SHEET_AXIOMS)):
-        names = theorem_names((ROOT / "Redesign03" / f"{module}.lean").read_text())
+    for module, kind in ch.audit.items():
+        names = theorem_names((ROOT / ch.module / f"{module}.lean").read_text())
         names = [n for n in names if not n.startswith("_")]
-        header = f"import Redesign03.{module}\n"
-        audited[module] = axioms_of("", names, allowed, header)
+        header = f"import {ch.module}.{module}\n"
+        audited[module] = axioms_of("", names, AUDIT[kind], header, ch.namespace)
     return audited
 
 
-def verify_inputs():
-    """Lean build, quotations, numbering and recomputed numbers; returns (snippets, number of values)."""
-    lean(["build"])
-    source = (CH03 / "ko.html").read_text()
-    code = snippets()
-    check_numbering(source)
+def check_contract(ch):
+    """Compile redesign/contracts/ChNN*.lean: the declarations other chapters import from this one."""
+    paths = sorted(CONTRACTS.glob(f"Ch{ch.number:02d}*.lean"))
+    if not paths:
+        return None
+    checks = 0
+    for path in paths:
+        result = lean(["env", "lean", str(path)], check=False)
+        if result.returncode or "error" in result.stdout:
+            raise RedesignError(f"chapter {ch.number} breaks its contract {path.relative_to(REPO)}:\n{result.stdout}")
+        checks += len(re.findall(r"^(?:example|#check)\b", path.read_text(), re.M))
+    return checks
+
+
+def verify_inputs(ch):
+    """Quotations, numbering and recomputed numbers; returns (snippets, number of values)."""
+    source = ch.source()
+    code = snippets(ch)
+    check_numbering(source, ch)
     check_unused_snippets(source, code)
-    return code, numbers(source)
+    return code, ch.numbers(source)
 
 
-def verify():
-    code, stated = verify_inputs()
+def verify(numbers=None):
+    present = chapters(numbers)
+    if not present:
+        raise RedesignError("no chapter has a chapter.json")
+    lean(["build", *(ch.module for ch in present)])
     with tempfile.TemporaryDirectory() as work:
-        out = render(Path(work) / "pages")
-        text = (out / "redesign-chapter03-ko.html").read_text()
-        for leftover in ("{{", "[[rule", "$"):
-            if leftover in text:
-                raise RedesignError(f"rendered page still contains {leftover!r}")
-    print(f"manuscript: {len(code)} Lean snippets quoted, {stated} recomputed values found, numbering ok")
-    audited = audit_modules()
-    print("modules: " + ", ".join(f"{module} {len(reports)} theorems" for module, reports in audited.items()))
-    for name in SHEETS:
-        replaced, slots, reports = check_sheet(name)
-        print(f"{name}: {slots} sorry slots in the starter, {replaced} filled in the answer, "
-              f"{len(reports)} theorems audited")
+        out = render(Path(work) / "pages", numbers=numbers)
+        for ch in present:
+            text = (out / ch.tag / "ko.html").read_text()
+            for leftover in ("{{", "[[rule", "$"):
+                if leftover in text:
+                    raise RedesignError(f"chapter {ch.number}: rendered page still contains {leftover!r}")
+    for ch in present:
+        code, stated = verify_inputs(ch)
+        print(f"chapter {ch.number} manuscript: {len(code)} Lean snippets quoted, {stated} recomputed values found, numbering ok")
+        audited = audit_modules(ch)
+        print(f"chapter {ch.number} modules: " + ", ".join(f"{module} {len(reports)} theorems" for module, reports in audited.items()))
+        for name in ch.sheets:
+            replaced, slots, reports = check_sheet(ch, name)
+            print(f"chapter {ch.number} {name}: {slots} sorry slots in the starter, {replaced} filled in the answer, "
+                  f"{len(reports)} theorems audited")
+        checked = check_contract(ch)
+        print(f"chapter {ch.number} contract: " + ("none" if checked is None else f"{checked} checks compiled"))
+    unresolved = check_references(present)
+    for label, citing in sorted(unresolved.items()):
+        print(f"citation of an absent chapter: {label} (cited by chapter {', '.join(map(str, sorted(citing)))})")
+    print("cross-references: every citation of a present chapter resolves")
     return 0
-
 
 
 # ---------------------------------------------------------------- review pack: embedded fonts, PDF, mobile width
@@ -634,10 +634,11 @@ def pdf_pages(html_path, pdf_path):
     return int(re.search(r"Pages:\s+(\d+)", info)[1]), text
 
 
-def pack(out):
+def pack(out, numbers=None):
     """Reading copies for review: HTML with embedded fonts, PDF per page, and a measurement report."""
-    verify_inputs()
-    render(out / "html", embed=font_embedder())
+    for ch in chapters(numbers):
+        verify_inputs(ch)
+    render(out / "html", embed=font_embedder(), numbers=numbers)
     lines = []
     for html in sorted((out / "html").rglob("*.html")):
         relative = html.relative_to(out / "html")
@@ -646,7 +647,7 @@ def pack(out):
         pages, text = pdf_pages(html, pdf)
         scroll, client = mobile_overflow(html)
         hangul = sum("가" <= ch <= "힣" for ch in text)
-        replacement = text.count("\ufffd")
+        replacement = text.count("�")
         flag = "ok" if scroll <= client else "WIDER THAN THE FRAME"
         lines.append(f"{relative}: {pages} pages in PDF (A4), {hangul} Hangul characters extracted, "
                      f"{replacement} replacement characters, 390px frame scrollWidth {scroll} vs {client} {flag}")
@@ -659,18 +660,21 @@ def pack(out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("verify")
+    v = sub.add_parser("verify")
+    v.add_argument("--chapter", type=int, action="append")
     r = sub.add_parser("render")
     r.add_argument("--out", required=True, type=Path)
+    r.add_argument("--chapter", type=int, action="append")
     k = sub.add_parser("pack", help="HTML with embedded fonts + PDF + mobile-width report (needs fontTools, Chrome)")
     k.add_argument("--out", required=True, type=Path)
+    k.add_argument("--chapter", type=int, action="append")
     args = parser.parse_args()
     try:
         if args.command == "verify":
-            raise SystemExit(verify())
+            raise SystemExit(verify(args.chapter))
         if args.command == "pack":
-            print("\n".join(pack(args.out)))
+            print("\n".join(pack(args.out, args.chapter)))
         else:
-            print(render(args.out))
+            print(render(args.out, numbers=args.chapter))
     except (OSError, RedesignError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"{error}\n")

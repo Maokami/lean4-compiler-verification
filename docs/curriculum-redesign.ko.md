@@ -133,7 +133,7 @@
 
 **절과 분량(약 12쪽).** §1.1 행렬과 모양, §1.2 전치를 손으로 따라가기(가짜 전치를 가르는 세 입력), §1.3 식과 환경(식을 트리로 적는 깊은 임베딩을 고르는 이유: 3장에서 식의 구문을 고쳐 써야 한다), §1.4 식의 값, §1.5 두 번 전치의 증명, §1.6 Lean에서 행렬과 첫 증명, §1.7 더하려면 모양이 맞아야 한다, §1.8 Lean 구성 요소 요약. 설치와 첫 실행은 책 앞의 실습 안내 한 곳에 둔다.
 
-**Lean에서 처음 쓰는 것.** `structure`, `Fin`, `def`, 익명 생성자 `⟨…⟩`, `fun`, `#eval`, `#check`, `theorem`과 `by`, `rfl`, 구조체에 대한 `cases`.
+**Lean에서 처음 쓰는 것.** `structure`, `Fin`, `def`, 익명 생성자 `⟨…⟩`, `fun`, `#eval`, `#check`, `theorem`과 `by`, `rfl`, 구조체에 대한 `cases`, 데이터 타입을 정의하는 `inductive`(세 생성자의 `Redesign01.Expr`), 패턴 매칭으로 정의하는 구조적 재귀(`value`), `abbrev`(`Env`), `rw`.
 
 **Exercise와 Homework.** Exercise: 열 $D$의 전치 손계산(`C01-CALC`), 가짜 전치를 가르는 입력 찾기(`C01-PROBE`), 정리 1.3으로 세 번 전치를 한 번으로 줄이기(`C01-GOAL`). Homework: $a·e$를 허용하고 평가 등식 하나를 쓴다. 모양은 보존하고 각 원소에 정수 $a$를 곱한다. $T(a·e)$와 $a·T(e)$의 값이 모든 환경에서 같은 이유를 좌표 하나로 증명한다.
 
@@ -161,7 +161,7 @@ $$
 
 **절과 분량(약 16쪽).** §2.1 덧셈과 모양 검사의 손계산, §2.2 결과와 오류, §2.3 평가 규칙 여덟 개와 풀어 읽기, §2.4 $E$의 두 손 유도, §2.5 Lean의 귀납 술어와 계산 함수, §2.6 규칙과 계산의 대응(정리 2.2와 결정성·전체성), §2.7 1장의 식은 그대로인가(정리 2.3), §2.8 함정과 한계, §2.9 Lean 구성 요소 요약. §2.5에서는 규칙과 생성자가 1:1로 대응함을 보이고, 계산 함수도 함께 두는 이유를 밝힌다. 이 언어에는 반복이 없어 `eval`이 전함수이지만, 규칙은 어떤 전제를 요구하지 않는지까지 결론과 함께 드러낸다. §2.8의 함정은 `results`처럼 부분식을 따로 평가한 표를 첫 오류 뒤의 실행 흔적으로 읽는 일이고, 한계는 오른쪽부터 평가하는 규칙도 똑같이 결정적이라는 점이다. 어느 쪽을 택할지는 컴파일러의 약속이 정하며, 5장의 `rightFirst`가 그 차이를 드러낸다.
 
-**Lean에서 처음 쓰는 것.** `inductive`(데이터 타입과 귀납 술어), `deriving`, 패턴 매칭으로 정의하는 구조적 재귀, `abbrev`, `Except`와 `do`·`←`·`return`, 의존 `if h :`와 `Fin.cast`, `induction … with`(식과 유도에 대한 귀납), 유도에 대한 `cases`, `rw`, `simp only`, `exact`, `#guard`.
+**Lean에서 처음 쓰는 것.** 규칙을 담는 귀납 술어(`inductive Evaluates`), `deriving`, `Except`와 `do`·`←`·`return`, 의존 `if h :`와 `Fin.cast`, `induction … with`(식에 대한 귀납과 유도에 대한 규칙 귀납), 유도에 대한 `cases`, `simp only`, `exact`, `intro`, `∀`, `#guard`. 데이터 타입의 `inductive`, 패턴 매칭 재귀, `abbrev`, `rw`는 1장에서 이미 배운다.
 
 **Exercise와 Homework.** Exercise: 행만 또는 열만 다른 두 입력으로 두 축 검사가 필요한 이유 보이기(`C02-PROBE`), `practiceTree`의 실패 전파를 유도 트리로 그리기(`C02-TRACE`), 오른쪽부터 평가하는 규칙 집합에서 $E$와 $⟨B⟩+x$의 결과 구하기. Homework: $a·e$의 성공·오류 규칙과 `eval` 등식을 적고 정리 2.2의 양방향에서 필요한 새 가지를 채운다. $x=D$일 때 $0·(x+⟨B⟩)$를 무조건 영행렬로 돌려주는 계산은 어느 규칙과 어긋나는가?
 
@@ -228,8 +228,8 @@ $E$의 원래 코드는 다섯 명령, 최적화한 코드는 세 명령이다. 
 
 | 장 | 처음 가르치는 구성 요소 | 그 기능이 처음 필요한 증명이나 정의 |
 |---|---|---|
-| 1 | `structure`, `Fin`, `def`, `⟨…⟩`, `fun`, `#eval`, `#check`, `theorem`·`by`, `rfl`, 구조체에 대한 `cases` | 정의 1.1의 행렬, 정리 1.3의 `transpose_twice` |
-| 2 | `inductive`(타입과 술어), `deriving`, 패턴 매칭 재귀, `abbrev`, `Except`·`do`, 의존 `if`·`Fin.cast`, `induction … with`, 유도에 대한 `cases`, `rw`, `simp only`, `exact`, `intro`, `∀`, `#guard` | 정의 2.1의 규칙과 `eval`, 정리 2.2의 두 방향 |
+| 1 | `structure`, `Fin`, `def`, `⟨…⟩`, `fun`, `#eval`, `#check`, `theorem`·`by`, `rfl`, 구조체에 대한 `cases`, 데이터 타입의 `inductive`, 패턴 매칭 구조적 재귀, `abbrev`, `rw` | 정의 1.1의 행렬과 식 `Redesign01.Expr`·환경 `Env`, 정의 1.2의 `value`, 정리 1.3의 `transpose_twice`와 `value_trans_trans` |
+| 2 | 규칙을 담는 귀납 술어, `deriving`, `Except`·`do`, 의존 `if`·`Fin.cast`, `induction … with`(식 귀납과 규칙 귀납), 유도에 대한 `cases`, `simp only`, `exact`, `intro`, `∀`, `#guard` | 정의 2.1의 `Evaluates`와 `eval`, 정리 2.2의 두 방향, 정리 2.3의 `eval_embed` |
 | 3 | `instance`와 `HasEquiv`의 `≈`, `change`, `Except.map`, 계산된 값에 대한 `cases`, `Prop` 값 재귀 정의와 `∧`·`True`·`False`, `⟨_, _⟩`·`.1`·`.2`, `∨`·`∃`와 `.inl`·`.inr`, `nomatch`, `decide`, `unfold`, `fail_if_success`, `#print axioms`. 동반 파일에서는 `constructor`, `obtain`, `rintro`, `rcases`를 주석과 함께 쓴다. | 정의 3.1, 보조정리 3.3, 정리 3.6의 전치 가지, 정리 3.8, 역전 보조정리 |
 | 4 | `List`와 `[]`·`::`·`++`, 겹치는 패턴, `>>=`, `Except.mapError`, `induction … generalizing`, `List.cons_append` | 정의 4.1–4.2, 정리 4.3 |
 | 5 | `calc`, `List.append_assoc`, `<;>`, 진술 안의 `match` | 정리 5.2·5.3 |
