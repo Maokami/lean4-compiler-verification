@@ -449,9 +449,18 @@ def theorem_names(source):
     return re.findall(r"^theorem ([\w.]+)", strip_comments(source), re.M)
 
 
+def build_imports(*texts):
+    """Build every chapter library a Lean file imports, so that a single chapter verifies on a fresh checkout."""
+    libraries = sorted({m[1] for text in texts for m in re.finditer(r"^import (Redesign\d\d)\b", text, re.M)})
+    if libraries:
+        lean(["build", *libraries])
+    return libraries
+
+
 def check_sheet(ch, name, *, starter=None, answer=None):
     starter_text = starter if starter is not None else (ch.dir / "sheets" / f"{name}.lean").read_text()
     answer_text = answer if answer is not None else (ch.dir / "answers" / f"{name}.lean").read_text()
+    build_imports(starter_text, answer_text)
     with tempfile.TemporaryDirectory() as work:
         paths = {}
         for label, text in (("starter", starter_text), ("answer", answer_text)):
@@ -489,6 +498,7 @@ def check_contract(ch):
         return None
     checks = 0
     for path in paths:
+        build_imports(path.read_text())
         result = lean(["env", "lean", str(path)], check=False)
         if result.returncode or "error" in result.stdout:
             raise RedesignError(f"chapter {ch.number} breaks its contract {path.relative_to(REPO)}:\n{result.stdout}")
