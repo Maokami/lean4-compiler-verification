@@ -51,13 +51,15 @@ python3 tools/release_site.py build "$work/site"
 python3 verso/check_site.py "$work/site"
 # After an English-only merge the Korean chapter waits for its translation; the
 # general checks must accept that site too, or no translation proposal could follow.
-# Chapter 3 (a middle chapter) and chapter 1 (whose Korean page other checks start from).
+# Chapter 3 (a middle chapter), chapter 1 (whose Korean page other checks start from) and a
+# terminology policy change that makes every chapter wait, the last current one included.
 python3 tests/english_only_site.py "$work/english-only-site"
 python3 tests/english_only_site.py "$work/english-only-site-1" --chapter 1
+python3 tests/english_only_site.py "$work/english-only-site-all" --terminology
 
 step "Unit tests (with the public build)"
 TOYJAX_TEST_SITE="$work/site" python3 -m unittest discover -s tests
-for edited in english-only-site english-only-site-1; do
+for edited in english-only-site english-only-site-1 english-only-site-all; do
     TOYJAX_TEST_SITE="$work/$edited" python3 -m unittest discover -s tests -p test_release_site.py
 done
 

@@ -53,13 +53,15 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/pilot-browser/node_modules"
           node tests/test_release_browser.cjs site
           node tests/test_feedback_browser.cjs site
-          # After an English-only merge (a real one-sentence edit of chapter 3) the general
-          # browser tests and the waiting-page round trip must pass as well.
-          for chapter in 3 1; do
-            python3 tests/english_only_site.py "$RUNNER_TEMP/english-only-$chapter" --chapter "$chapter"
-            node tests/test_release_browser.cjs "$RUNNER_TEMP/english-only-$chapter"
-            node tests/test_feedback_browser.cjs "$RUNNER_TEMP/english-only-$chapter"
-            node tests/test_stale_browser.cjs "$RUNNER_TEMP/english-only-$chapter"
+          # After an English-only merge the general browser tests and the waiting-page round
+          # trip must pass as well: a real one-sentence edit of chapter 3 or chapter 1, and a
+          # terminology policy change that makes every chapter wait.
+          for edit in "--chapter 3" "--chapter 1" "--terminology"; do
+            out="$RUNNER_TEMP/english-only-$(echo "$edit" | tr -dc 'a-z0-9')"
+            python3 tests/english_only_site.py "$out" $edit
+            node tests/test_release_browser.cjs "$out"
+            node tests/test_feedback_browser.cjs "$out"
+            node tests/test_stale_browser.cjs "$out"
           done
           python3 tools/release_site.py verify site
           sha256sum site/release.json | cut -d' ' -f1 | sed 's/^/manifest=/' >> "$GITHUB_OUTPUT"
