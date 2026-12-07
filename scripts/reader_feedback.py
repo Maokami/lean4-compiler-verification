@@ -60,6 +60,21 @@ def synthetic(issue):
     return bool(SYNTHETIC_TITLE.match(issue.get('title') or ''))
 
 
+# A reader question sent from the site's "Ask a question" button. The intake Worker
+# files it as an Issue with the feedback label and a "Kind: question" line; it asks for
+# an answer from a maintainer, not for a correction, so it never starts a paid review.
+QUESTION_KIND = re.compile(r'^Kind: question$', re.M)
+
+
+def reader_question(issue):
+    return (issue.get('user', {}).get('login') in READER_INTAKE_LOGINS
+            and bool(QUESTION_KIND.search(issue.get('body') or '')))
+
+
+def automatic_exclusion(issue):
+    return synthetic(issue) or reader_question(issue)
+
+
 def event_qualifies(name, event):
     """Select wake-ups, not instructions. Human text is fetched later as data."""
     if name in ('schedule', 'workflow_dispatch'):
@@ -73,7 +88,7 @@ def event_qualifies(name, event):
     if name not in ('issues', 'issue_comment'):
         return False
     issue = event.get('issue', {})
-    if ('pull_request' in issue or issue.get('state') != 'open' or synthetic(issue)
+    if ('pull_request' in issue or issue.get('state') != 'open' or automatic_exclusion(issue)
             or not any(label.get('name') == FEEDBACK_LABEL for label in issue.get('labels', []))):
         return False
     if name == 'issues':
@@ -162,7 +177,7 @@ def collect():
     label = FEEDBACK_LABEL.replace(' ', '%20')
     candidates = []
     for issue in pages(f'repos/{REPO}/issues?state=open&labels={label}'):
-        if 'pull_request' not in issue and not synthetic(issue):
+        if 'pull_request' not in issue and not automatic_exclusion(issue):
             candidates.append(snapshot('issue', issue, pages(f'repos/{REPO}/issues/{issue["number"]}/comments')))
     proposals = pages(f'repos/{REPO}/pulls?state=all&sort=created&direction=desc')
     return pending(candidates, proposals)

@@ -394,3 +394,16 @@ class SyntheticIntakeTests(unittest.TestCase):
                 self.assertEqual(f.event_qualifies('issues', event), expected)
         self.assertTrue(f.synthetic({'title': '[Chapter 01] [Synthetic] x'}))
         self.assertFalse(f.synthetic({'title': 'Synthetic data question'}))
+
+    def test_reader_questions_from_the_site_never_start_a_review(self):
+        app = {'login': next(iter(f.READER_INTAKE_LOGINS)), 'type': 'Bot'}
+        body = '## 본문 위치\n\nx\n\n## 질문\n\nWhy?\n\nChapter: 03\nKind: {}\n<!-- marker -->'
+        for kind, author, expected in (('question', app, False), ('correction', app, True),
+                                       ('question', {'login': 'reader', 'type': 'User'}, True)):
+            issue = {'title': '[Chapter 03] Why?', 'state': 'open', 'user': author, 'body': body.format(kind),
+                     'labels': [{'name': f.FEEDBACK_LABEL}]}
+            event = {'action': 'opened', 'sender': app, 'issue': issue}
+            with self.subTest(kind=kind, author=author['login']):
+                self.assertEqual(not f.automatic_exclusion(issue), expected)
+                if author is app:
+                    self.assertEqual(f.event_qualifies('issues', event), expected)
