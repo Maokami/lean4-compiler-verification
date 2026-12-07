@@ -89,7 +89,7 @@ class FeedbackTest(unittest.TestCase):
         self.assertIn('질문과 의견', panel)
 
     def test_intake_settings_are_exposed(self):
-        intake = {'endpoint': 'https://lean4-compiler-reader-intake.acct.workers.dev/submit', 'sitekey': '0x4AAAAAAAabc'}
+        intake = {'endpoint': 'https://pl-reader-intake.acct.workers.dev/submit', 'sitekey': '0x4AAAAAAAabc'}
         data = self.attributes(build_site.feedback_panel(1, False, COMMIT, 'copy', intake=intake))
         self.assertEqual(data['data-intake-endpoint'], intake['endpoint'])
         self.assertEqual(data['data-intake-sitekey'], intake['sitekey'])
@@ -99,13 +99,13 @@ class FeedbackTest(unittest.TestCase):
             build_site.feedback_panel(1, False, COMMIT, 'mail')
 
     def test_intake_environment(self):
-        endpoint = 'https://lean4-compiler-reader-intake.acct-1.workers.dev/submit'
+        endpoint = 'https://pl-reader-intake.acct-1.workers.dev/submit'
         self.assertIsNone(build_site.intake_settings({}))
         self.assertIsNone(build_site.intake_settings({'READER_INTAKE_ENDPOINT': endpoint}))
         self.assertEqual(build_site.intake_settings(
             {'READER_INTAKE_ENDPOINT': endpoint, 'READER_INTAKE_SITEKEY': '0x4AAAAAAAabc'}),
             {'endpoint': endpoint, 'sitekey': '0x4AAAAAAAabc'})
-        for bad in ({'READER_INTAKE_ENDPOINT': 'https://pl-reader-intake.acct.workers.dev/submit',
+        for bad in ({'READER_INTAKE_ENDPOINT': 'https://lean4-compiler-reader-intake.acct.workers.dev/submit',
                      'READER_INTAKE_SITEKEY': '0x4AAAAAAAabc'},
                     {'READER_INTAKE_ENDPOINT': endpoint, 'READER_INTAKE_SITEKEY': 'short'}):
             with self.assertRaises(ValueError):

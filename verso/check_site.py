@@ -103,7 +103,7 @@ def check_intake(panel, slug):
     endpoint, sitekey = panel.get('data-intake-endpoint'), panel.get('data-intake-sitekey')
     assert (endpoint is None) == (sitekey is None), (slug, 'intake attributes')
     if endpoint is not None:
-        assert re.fullmatch(r'https://lean4-compiler-reader-intake\.[a-z0-9-]+\.workers\.dev/submit', endpoint), slug
+        assert re.fullmatch(r'https://pl-reader-intake\.[a-z0-9-]+\.workers\.dev/submit', endpoint), slug
         assert re.fullmatch(r'[A-Za-z0-9_-]{10,100}', sitekey), slug
 
 

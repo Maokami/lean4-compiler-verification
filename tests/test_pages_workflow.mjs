@@ -38,15 +38,17 @@ function runs(item, context) {
 test('the verification job keeps its check name and pinned actions', () => {
     // reader-feedback-followup.yml and scripts/ read the result under this exact name.
     assert.equal(jobs.verify.name, 'Textbook verification');
-    const runs = jobs.verify.steps.map(step => step.run || '');
-    assert.ok(runs.includes('sh tools/verify.sh'));
     const site = jobs.verify.steps.find(step => step.id === 'site');
+    // tools/ci_verify.sh holds the checks, so bot pull requests run the same ones.
+    assert.ok(site.run.includes('sh tools/ci_verify.sh site'));
     assert.equal(site.env.TOYJAX_PUBLIC, '1');
     assert.equal(site.env.READER_INTAKE_ENDPOINT, '${{ vars.READER_INTAKE_ENDPOINT }}');
     assert.equal(site.env.READER_INTAKE_SITEKEY, '${{ vars.READER_INTAKE_SITEKEY }}');
-    for (const command of ['python3 tools/release_site.py build site', 'node tests/test_release_browser.cjs site',
-                           'node tests/test_feedback_browser.cjs site', 'python3 tools/release_site.py verify site']) {
-        assert.ok(site.run.includes(command), command);
+    const script = readFileSync('tools/ci_verify.sh', 'utf8');
+    for (const command of ['sh tools/verify.sh', 'python3 tools/release_site.py build "$site"',
+                           'node tests/test_release_browser.cjs "$site"', 'node tests/test_feedback_browser.cjs "$site"',
+                           'node tests/test_stale_browser.cjs', 'python3 tools/release_site.py verify "$site"']) {
+        assert.ok(script.includes(command), command);
     }
     const lean = jobs.verify.steps.find(step => step.uses?.startsWith('leanprover/lean-action@'));
     assert.equal(lean.with['lake-package-directory'], 'verso');

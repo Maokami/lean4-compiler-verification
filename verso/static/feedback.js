@@ -232,7 +232,8 @@
       return;
     }
     attempt ??= {
-      id: crypto.randomUUID(), mode, edition, chapter, revision,
+      // The shared PL intake Worker picks this book's repository and Issue layout by name.
+      book: 'lean4-compiler-verification', id: crypto.randomUUID(), mode, edition, chapter, revision,
       anchor: passage || select.value, quote: quoted, title: subject.value.trim(), text: messageText(), consent: true,
     };
     // Without a stored copy of the attempt, an unknown result could not be checked again safely.

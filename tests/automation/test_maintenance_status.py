@@ -1,0 +1,317 @@
+import hashlib
+import json
+import re
+import os
+import subprocess
+import sys
+import unittest
+from contextlib import redirect_stdout
+from datetime import datetime, timedelta, timezone
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from urllib.error import URLError
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / 'scripts'))
+import automation_reconcile as reconcile  # noqa: E402
+import maintenance_status as status  # noqa: E402
+
+SUNDAY = datetime(2026, 12, 6, tzinfo=timezone.utc)
+
+
+def runs_api(runs, review='success'):
+    """Workflow run lists (newest first, 100 a page), plus jobs whose review/agent job ended with `review`."""
+    def api(path):
+        if '/jobs' in path:
+            return {'jobs': [{'name': 'review', 'conclusion': review}, {'name': 'agent', 'conclusion': review}]}
+        found = re.search(r'[?&]page=(\d+)', path)
+        page = int(found[1]) if found else 1
+        listed = [r for r in runs if 'event=schedule' not in path or r['event'] == 'schedule']
+        size = 1 if 'per_page=1&' in path + '&' else 100
+        return {'workflow_runs': listed[(page - 1) * size:page * size]}
+    return api
+
+
+def run(run_id, created, *, title='Chapter maintenance · auto', event='schedule', status_='completed',
+        conclusion='success', actor='Maokami'):
+    return {'id': run_id, 'created_at': created.isoformat().replace('+00:00', 'Z'), 'display_title': title,
+            'event': event, 'status': status_, 'conclusion': conclusion, 'actor': {'login': actor}}
+
+
+class StatusFactsTests(unittest.TestCase):
+    def test_events_that_refresh(self):
+        self.assertTrue(status.qualifies('schedule', {}))
+        self.assertTrue(status.qualifies('pull_request_target', {}))
+        self.assertFalse(status.qualifies('issue_comment', {'issue': {'number': status.DASHBOARD}}))
+        self.assertTrue(status.qualifies('issues', {'issue': {'number': 2}}))
+        own = {'workflow_run': {'name': 'Chapter maintenance', 'head_repository': {'full_name': status.REPO}}}
+        self.assertTrue(status.qualifies('workflow_run', own))
+        fork = {'workflow_run': {'name': 'Verify textbook', 'head_repository': {'full_name': 'someone/fork'}}}
+        self.assertFalse(status.qualifies('workflow_run', fork))
+        self.assertFalse(status.qualifies('workflow_run', {'workflow_run': {'name': 'Other', 'head_repository': {
+            'full_name': status.REPO}}}))
+
+    def test_verification_combines_bot_status_and_check_run(self):
+        status_ok = [{'context': 'Textbook verification', 'state': 'success'}]
+        check_fail = [{'name': 'Textbook verification', 'status': 'completed', 'conclusion': 'failure'}]
+        other = [{'name': 'verify', 'status': 'completed', 'conclusion': 'success'}]
+        self.assertEqual(status.textbook_result([], other), '결과 없음')
+        self.assertEqual(status.textbook_result(status_ok, other), '통과')
+        self.assertEqual(status.textbook_result(status_ok, check_fail), '실패')
+        self.assertEqual(status.textbook_result([{'context': 'Textbook verification', 'state': 'pending'}], []), '진행 중')
+
+    def test_weekly_state_uses_the_rotation_week_and_tuesday_deadline(self):
+        runs = [run(3, SUNDAY + timedelta(days=1, hours=1)),
+                run(2, SUNDAY - timedelta(days=6), title='Chapter maintenance · 03', event='workflow_dispatch'),
+                run(1, SUNDAY - timedelta(days=6))]
+        with patch.object(status, 'api', side_effect=runs_api(runs)):
+            week = status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=1, hours=2))
+        self.assertEqual((week['week_start'], week['ran'], week['overdue'], week['installed']),
+                         ('2026-12-06', True, False, True))
+        self.assertEqual(week['last_schedule']['id'], 3)
+        for runs_this_week, moment, ran, overdue in (
+                ([], SUNDAY + timedelta(days=1, hours=23), False, False),
+                # The last slot is Tuesday 07:53 UTC; the deadline waits until 12:00.
+                ([], SUNDAY + timedelta(days=2), False, False),
+                ([], SUNDAY + timedelta(days=2, hours=12), False, True),
+                ([run(4, SUNDAY + timedelta(days=1), conclusion='failure')], SUNDAY + timedelta(days=3), False, True),
+                # A running rotation run is pending: neither reviewed nor overdue.
+                ([run(5, SUNDAY + timedelta(days=2), status_='in_progress', conclusion=None)], SUNDAY + timedelta(days=3), False, False),
+                ([run(6, SUNDAY + timedelta(days=1), title='Chapter maintenance · 02', event='workflow_dispatch')],
+                 SUNDAY + timedelta(days=3), False, True)):
+            with self.subTest(runs=runs_this_week, moment=moment), patch.object(
+                    status, 'api', side_effect=runs_api(runs_this_week + runs[1:])):
+                week = status.weekly_runs('maintenance.yml', moment)
+                self.assertEqual((week['ran'], week['overdue']), (ran, overdue))
+
+    def test_missing_workflow_is_reported_not_raised(self):
+        missing = subprocess.CalledProcessError(1, ['gh'], stderr='gh: Not Found (HTTP 404)')
+        with patch.object(status, 'api', side_effect=missing):
+            week = status.weekly_runs('chapter-review.lock.yml', SUNDAY)
+        self.assertEqual((week['installed'], week['overdue']), (False, False))
+        with patch.object(status, 'api', side_effect=subprocess.CalledProcessError(1, ['gh'], stderr='HTTP 500')):
+            with self.assertRaises(subprocess.CalledProcessError):
+                status.weekly_runs('chapter-review.lock.yml', SUNDAY)
+
+    def test_public_release_comparison(self):
+        self.assertEqual(status.public_release('a' * 40, lambda url: {'source_commit': 'a' * 40})['state'], 'current')
+        self.assertEqual(status.public_release('a' * 40, lambda url: {'source_commit': 'b' * 40}),
+                         {'state': 'behind', 'served': 'b' * 40})
+
+        def offline(url):
+            raise URLError('offline')
+        self.assertEqual(status.public_release('a' * 40, offline)['state'], 'unavailable')
+        self.assertEqual(status.PUBLIC_RELEASE_URL,
+                         'https://maokami.github.io/lean4-compiler-verification-public/release.json')
+
+    def test_translation_fallback_reads_headers_when_translation_py_fails(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'verso/ToyJaxBook/Translations').mkdir(parents=True)
+            (root / 'verso/translation.py').write_text('raise ImportError("broken")\n')
+            english = 'English\n'
+            (root / 'verso/ToyJaxBook/Ch01.lean').write_text(english)
+            (root / 'verso/ToyJaxBook/Ch02.lean').write_text('Changed\n')
+            (root / 'verso/ToyJaxBook/Ch03.lean').write_text(english)
+            stamp = hashlib.sha256(english.encode()).hexdigest()
+            header = f'-- English SHA-256: {stamp}\n-- Terminology SHA-256: {"0" * 64}\n'
+            for chapter in ('01', '02'):
+                (root / f'verso/ToyJaxBook/Translations/Ch{chapter}.lean').write_text(header + '한국어\n')
+            (root / 'verso/ToyJaxBook/Translations/Ch03.lean').write_text('한국어\n')
+            with patch.object(status, 'ROOT', root), patch.dict(sys.modules, {'translation': None}):
+                states, source = status.translation_states()
+        self.assertEqual(source, 'header')
+        self.assertEqual(states, {'01': 'english-current', '02': 'stale', '03': 'unknown',
+                                  '04': 'missing', '05': 'missing', '06': 'missing'})
+
+    def test_translation_states_use_translation_py_when_available(self):
+        states, source = status.translation_states()
+        self.assertEqual(source, 'translation.py')
+        self.assertEqual(set(states), set(status.CHAPTERS))
+        self.assertTrue(set(states.values()) <= {'current', 'stale', 'missing'})
+
+    def test_cell_neutralizes_reader_markup(self):
+        self.assertEqual(status.cell('[x](y) @user `c` |<b>'), '&#91;x&#93;(y) &#64;user &#96;c&#96; &#124;&lt;b&gt;')
+
+
+def data(**changes):
+    week = {'week_start': '2026-12-06', 'installed': True, 'ran': False, 'reconciled': False, 'runs': [],
+            'last_schedule': None, 'overdue': True}
+    value = {'issues': [{'number': 2, 'title': '교정 [링크](x)', 'labels': ['textbook feedback']}],
+             'prs': [{'number': 9, 'title': 'PR', 'draft': True, 'sha': 'f' * 40, 'verification': '통과'}],
+             'translations': {c: 'current' for c in status.CHAPTERS}, 'translation_source': 'translation.py',
+             'chapter_review': {'name': 'chapter-review-input-' + 'a' * 64, 'created_at': '2026-12-07T02:40:00Z',
+                                'run': 11, 'agent': 'success'},
+             'local_review': None, 'weekly': {w: dict(week) for w, _ in status.WEEKLY},
+             'weekly_enabled': {'maintenance.yml': True}, 'main': 'c' * 40,
+             'release': {'state': 'behind', 'served': 'd' * 40}, 'recent_merged': []}
+    value.update(changes)
+    return value
+
+
+class RenderAndWriteTests(unittest.TestCase):
+    def test_render_flags_missing_week_and_mirror_lag(self):
+        body = status.render(data(), SUNDAY + timedelta(days=2))
+        self.assertTrue(body.startswith(status.MARKER))
+        self.assertIn('**누락**', body)
+        self.assertIn('공개 사본 `ddddddd`', body)
+        self.assertIn('&#91;링크&#93;(x)', body)
+        self.assertIn('Textbook verification 통과', body)
+        self.assertIn('`aaaaaaaaaaaa`', body)
+        self.assertIn('/issues/2', body)
+        self.assertNotIn('/issues/8)', body)
+        off = data(weekly_enabled={'maintenance.yml': False})
+        self.assertIn('예약 꺼짐', status.render(off, SUNDAY))
+
+    def run_main(self, board, comments, snapshot):
+        calls = []
+
+        def api(path, payload=None, method=None):
+            calls.append((path, payload, method))
+            if path.endswith(f'/issues/{status.DASHBOARD}'):
+                return board
+            return {}
+        with patch.object(status, 'api', side_effect=api), patch.object(status, 'pages', return_value=comments), \
+                patch.object(status, 'snapshot', return_value=snapshot), \
+                patch.dict(os.environ, {'GITHUB_EVENT_NAME': 'schedule'}, clear=True), redirect_stdout(StringIO()):
+            status.main()
+        return calls[1:]
+
+    def test_writes_only_on_change_and_only_to_the_identified_dashboard(self):
+        board = {'title': status.DASHBOARD_TITLE, 'state': 'open'}
+        snapshot = data()
+        writes = self.run_main(board, [], snapshot)
+        self.assertEqual(writes[0][0], f'repos/{status.REPO}/issues/{status.DASHBOARD}/comments')
+        body = writes[0][1]['body']
+        existing = [{'id': 5, 'user': {'login': 'github-actions[bot]'}, 'body': body}]
+        self.assertEqual(self.run_main(board, existing, snapshot), [])
+        changed = self.run_main(board, existing, data(main='e' * 40))
+        self.assertEqual((changed[0][0], changed[0][2]), (f'repos/{status.REPO}/issues/comments/5', 'PATCH'))
+        # A human comment that copies the marker is never edited.
+        forged = [{'id': 6, 'user': {'login': 'reader'}, 'body': body}]
+        self.assertEqual(self.run_main(board, forged, data(main='e' * 40))[0][2], None)
+        self.assertEqual(self.run_main(board | {'state': 'closed'}, [], snapshot), [])
+        with self.assertRaisesRegex(ValueError, 'identity'):
+            self.run_main(board | {'title': '[Maintenance] 다른 Issue'}, [], snapshot)
+
+    def test_snapshot_digest_ignores_the_check_time(self):
+        first = status.render(data(), SUNDAY)
+        second = status.render(data(), SUNDAY + timedelta(hours=3))
+        marker = [line for line in first.splitlines() if 'snapshot' in line]
+        self.assertEqual(marker, [line for line in second.splitlines() if 'snapshot' in line])
+        self.assertNotEqual(first, second)
+
+
+class ReconcileTests(unittest.TestCase):
+    ENV = {'TOY_JAX_WEEKLY': 'true', 'HAS_KEY': 'true'}
+
+    def week(self, **changes):
+        value = {'week_start': '2026-12-06', 'installed': True, 'ran': False, 'reconciled': False, 'overdue': True}
+        value.update(changes)
+        return lambda workflow, now: value
+
+    def test_dispatches_only_an_overdue_unreconciled_enabled_week(self):
+        now = SUNDAY + timedelta(days=2, hours=13)
+        result = list(reconcile.decisions(now, self.ENV, self.week()))
+        self.assertEqual([(w, k, d) for w, k, d, _ in result], [
+            ('maintenance.yml', 'weekly-maintenance-2026-12-06', True),
+            ('chapter-review.lock.yml', 'weekly-chapter-review-2026-12-06', True)])
+        for changes in ({'ran': True}, {'reconciled': True}, {'overdue': False}, {'installed': False}):
+            with self.subTest(changes=changes):
+                self.assertFalse(any(d for _, _, d, _ in reconcile.decisions(now, self.ENV, self.week(**changes))))
+        for env, dispatched in (({'HAS_KEY': 'true'}, ['chapter-review.lock.yml']),
+                                ({'TOY_JAX_WEEKLY': 'true', 'HAS_KEY': 'false'}, ['maintenance.yml']),
+                                ({'TOY_JAX_WEEKLY': 'true', 'HAS_KEY': 'true', 'TEXTBOOK_AI_MODE': 'manual'},
+                                 ['maintenance.yml'])):
+            with self.subTest(env=env):
+                self.assertEqual([w for w, _, d, _ in reconcile.decisions(now, env, self.week()) if d], dispatched)
+
+    def test_a_run_that_held_before_the_model_is_not_this_weeks_review(self):
+        runs = [run(8, SUNDAY + timedelta(days=1, hours=3), title='Continuous chapter review · auto')]
+        with patch.object(status, 'api', side_effect=runs_api(runs, review='skipped')):
+            week = status.weekly_runs('chapter-review.lock.yml', SUNDAY + timedelta(days=2, hours=13))
+        self.assertEqual((week['ran'], week['overdue']), (False, True))
+        with patch.object(status, 'api', side_effect=runs_api(runs)):
+            week = status.weekly_runs('chapter-review.lock.yml', SUNDAY + timedelta(days=2, hours=13))
+        self.assertEqual((week['ran'], week['overdue']), (True, False))
+
+    def test_an_ineffective_reconcile_dispatch_is_retried_after_a_day_twice_a_week(self):
+        first = run(7, SUNDAY + timedelta(days=2, hours=12, minutes=5), event='workflow_dispatch', conclusion='success',
+                    actor='github-actions[bot]')
+        with patch.object(status, 'api', side_effect=runs_api([first], review='skipped')):
+            self.assertTrue(status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=3))['reconciled'])
+            self.assertFalse(status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=3, hours=13))['reconciled'])
+        second = run(9, SUNDAY + timedelta(days=3, hours=13), event='workflow_dispatch', conclusion='success',
+                     actor='github-actions[bot]')
+        with patch.object(status, 'api', side_effect=runs_api([second, first], review='skipped')):
+            self.assertTrue(status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=6))['reconciled'])
+
+    def test_reconcile_dispatches_beyond_the_first_page_still_count(self):
+        # Review: two ineffective reconcile requests, then 50 more runs pushed them off the
+        # single 50-run page and a third request was chosen.
+        dispatches = [run(20 + i, SUNDAY + timedelta(days=2, hours=12 + 25 * i), event='workflow_dispatch',
+                          actor='github-actions[bot]') for i in range(2)]
+        pushes = [run(100 + i, SUNDAY + timedelta(days=4, minutes=i), title='Chapter maintenance · push', event='push')
+                  for i in range(150)]
+        history = sorted(pushes + dispatches, key=lambda r: r['created_at'], reverse=True)
+        with patch.object(status, 'api', side_effect=runs_api(history, review='skipped')):
+            week = status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=5))
+        self.assertEqual((week['dispatches'], week['reconciled']), (2, True))
+        result = list(reconcile.decisions(SUNDAY + timedelta(days=5), {'TOY_JAX_WEEKLY': 'true'},
+                                          lambda workflow, now: week))
+        self.assertFalse(any(d for _, _, d, _ in result))
+
+    def test_a_queued_rotation_run_is_pending_not_reviewed(self):
+        queued = run(31, SUNDAY + timedelta(days=1), status_='queued', conclusion=None)
+        with patch.object(status, 'api', side_effect=runs_api([queued])):
+            week = status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=3))
+        self.assertEqual((week['ran'], week['pending'], week['overdue']), (False, True, False))
+        result = list(reconcile.decisions(SUNDAY + timedelta(days=3), {'TOY_JAX_WEEKLY': 'true'},
+                                          lambda workflow, now: week))
+        self.assertIn('queued or running', result[0][3])
+
+    def test_reconciler_dispatch_counts_as_this_weeks_key(self):
+        runs = [run(7, SUNDAY + timedelta(days=2, minutes=5), event='workflow_dispatch', conclusion='failure',
+                    actor='github-actions[bot]')]
+        with patch.object(status, 'api', side_effect=runs_api(runs)):
+            week = status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=3))
+        self.assertEqual((week['ran'], week['reconciled']), (False, True))
+
+    def run_main(self, env):
+        calls = []
+        with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append((a, k))), \
+                patch.object(reconcile, 'weekly_runs', self.week()), \
+                patch.object(reconcile, 'datetime', wraps=datetime) as clock, \
+                patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()) as out:
+            clock.now.return_value = SUNDAY + timedelta(days=2, hours=1)
+            reconcile.main()
+        return calls, [json.loads(line) for line in out.getvalue().splitlines()]
+
+    def test_dry_run_never_dispatches_and_real_run_dispatches_auto_on_main(self):
+        calls, report = self.run_main(self.ENV | {'RECONCILE_DRY_RUN': 'true'})
+        self.assertEqual(calls, [])
+        self.assertTrue(all(item['dry_run'] and item['dispatch'] for item in report))
+        calls, _ = self.run_main(self.ENV | {'RECONCILE_DRY_RUN': 'false'})
+        self.assertEqual([c[0] for c in calls], [
+            (f'repos/{status.REPO}/actions/workflows/maintenance.yml/dispatches', {'ref': 'main', 'inputs': {'chapter': 'auto'}}),
+            (f'repos/{status.REPO}/actions/workflows/chapter-review.lock.yml/dispatches', {'ref': 'main', 'inputs': {'chapter': 'auto'}})])
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_refresh_has_no_secrets_and_reconcile_is_isolated(self):
+        text = (REPO_ROOT / '.github/workflows/maintenance-status.yml').read_text()
+        refresh, reconcile_job = text.split('\n  refresh:\n')[1].split('\n  reconcile:\n')
+        self.assertNotIn('secrets.', refresh)
+        self.assertNotIn('actions: write', refresh)
+        self.assertIn('actions: write', reconcile_job)
+        self.assertIn("vars.RECONCILE_DRY_RUN == 'true' || inputs.dry_run == true", reconcile_job)
+        self.assertIn('permissions: {}', text)
+        for name in ('Chapter maintenance', 'Continuous chapter review', 'Verify textbook'):
+            self.assertIn(name, text)
+        # Run names that mark rotation runs match the suffix the status reads.
+        for path in ('.github/workflows/maintenance.yml', '.github/workflows/chapter-review.md'):
+            run_name = next(l for l in (REPO_ROOT / path).read_text().splitlines() if l.startswith('run-name:'))
+            self.assertIn("'auto'", run_name)
+            self.assertIn(' · ', run_name)

@@ -1,18 +1,128 @@
 # 교재 유지보수
 
-## 교재 유지보수 AI
+이 문서는 교재 저장소의 자동화 전체를 한곳에 모은다. 각 기능의 자세한 운영은 링크한 문서에 있다. 워크플로는 `main`에 병합된 뒤에만 활성이다. 새 워크플로 파일의 **Run workflow**(workflow_dispatch)도 파일이 기본 브랜치에 있어야 나타난다.
 
-한 번에 한 장의 실습 하나를 검토한다. 선택된 실습의 한영 학생 본문·힌트·풀이 페이지와 공통 Lean 시작 파일·정답·검사에서 근거를 고른다. 복사 경로가 실습 파일과 다르거나, 대응하는 문단의 코드·행렬 모양 표기 또는 검사기가 요구하는 선언 이름이 다르면 두 원문과 교체 후보를 모델에 제시한다. 이 비교에서 차이가 없으면 각 언어의 과제 설명과 Lean 선언을 발췌해 검토한다. 월요일 01:17 UTC에 예약을 활성화하면 6주에 걸쳐 여섯 장을 방문하고, 같은 장을 다시 방문할 때 다음 실습을 고른다. 실습이 가장 많은 장을 다섯 번 방문하는 30주 동안 각 장의 `WORKSHOP`을 포함해 전체 19개 실습을 모두 검토 대상으로 선택한다. GitHub run ID로 조회한 최초 생성 시각이 장과 실습을 결정하므로 재실행도 같은 자료를 검토한다.
+## 자동화 지도
 
-runner는 공개 Qwen3-4B GGUF와 llama.cpp b7760을 받아 SHA-256을 확인하고 loopback에서 추론한다. 모델 서비스로 원고를 전송하지 않는다. 새 입력이나 실패 재시도마다 약 2.52 GB 다운로드와 private runner 시간이 든다. 동일 입력의 보관 결과가 있으면 다운로드와 추론을 건너뛴다.
+| 워크플로 | 시작 | 하는 일과 출력 | 한도 |
+|---|---|---|---|
+| **Verify textbook** (`book.yml`) | push, PR, 수동 | 필수 검사 이름 `Textbook verification`인 검증 job과 공개 사본 게시 | – |
+| **Chapter maintenance** (`maintenance.yml`) | 월 01:17·월 13:47·화 06:23 UTC, 수동(`chapter=auto` 기본) | 로컬 Qwen3-4B로 실습 하나를 검토하고 `review.json` artifact(90일)를 남긴다. 아래 절 | API 비용 없음 · 최대 70분 |
+| **Continuous chapter review** (`chapter-review.md`) | 월 02:37·월 15:07·화 07:53 UTC, `main`의 장·실습 push, 수동 | Claude가 한 장을 검토해 finding이 있으면 `[Chapter review]` Issue 하나. [장 검토 AI](chapter-review.ko.md) | sonnet USD 0.50/24턴/20분/50 AIC · 하루 자동 1회 |
+| **Continuous reader feedback** (`reader-feedback.md`) | `textbook feedback` Issue·사람 댓글, 매일 예약, 수동 | 수정 PR `[Reader feedback]` 하나. [독자 의견 유지보수](feedback-maintenance.ko.md) | sonnet USD 0.70/35턴/20분/70 AIC · 하루 자동 1회 |
+| **Reader feedback checks and decisions** (`reader-feedback-followup.yml`) | 봇 PR 사건 | 봇 PR head를 PR CI와 같은 `sh tools/ci_verify.sh`(전체 검사, 공개판, 실습 ZIP 빌드, 브라우저 검사)로 검증해 commit status `Textbook verification` 기록, 원 Issue 알림 | AI 없음 |
+| **Continuous Korean translation** (`korean-translation.md`) | 영어 장·용어 push, 매일 예약, 수동 | 한 장의 draft PR `[Korean translation]`. [한국어판 갱신](korean-translation.ko.md) | sonnet USD 0.70/45턴/30분/70 AIC · 하루 자동 1회 |
+| **Continuous PR revision** (`pr-revision.md`) | 소유자의 `/revise` 댓글, 현재 head의 Request changes | 같은 PR에 커밋 하나와 댓글 하나. [PR 보완 요청](pr-revisions.ko.md) | sonnet USD 0.70/40턴/25분/70 AIC · 요청마다 |
+| **Continuous issue and PR triage** (`maintenance-triage.md`) | 사람의 Issue·댓글·PR 사건, 수동 | #8 본문 교체. [Issue·PR 정리 현황](maintenance-triage.ko.md) | sonnet USD 0.20/16턴/10분/20 AIC · 하루 자동 2회 |
+| **Queue maintenance after PR changes** (`maintenance-dispatch.yml`) | 사람의 PR 열기·닫기·상태 변경 | triage dispatch | AI 없음 |
+| **Verify maintenance dashboard publication** (`maintenance-publication.yml`) | AI 워크플로 완료 | triage가 실제로 #8을 갱신했는지 확인, 실패 시 복구 안내 | AI 없음 |
+| **Refresh repository status** (`maintenance-status.yml`) | Issue·PR 사건, 워크플로 완료, 6시간마다, 수동 | #8의 사실 댓글 갱신, 주간 검토 누락 보정 | AI 없음 |
+| **Check published textbook revision** (`pages-audit.yml`) | 매일 04:17 UTC, 수동 | 공개 사본과 `main` 대조 | AI 없음 |
 
-## 최초 설정
+AI 워크플로는 모두 GitHub Agentic Workflows(gh-aw) v1.2.2의 Markdown 원본(`.github/workflows/*.md`)과 컴파일된 `.lock.yml`이다. 신뢰된 기본 브랜치 Python 수집 단계 → 읽기 전용 Claude → Haiku 위협 검사 → 허용 경로·크기를 검사하는 쓰기 단계로 나뉜다. AI는 병합, 닫기, 라벨 변경, 승인을 할 수 없다. 키가 없으면 모든 AI 워크플로가 모델 호출 전에 멈추고 수동 경로를 요약에 남긴다. [자동 검토가 멈췄을 때](review-recovery.ko.md)
 
-저장소에서 Actions를 활성화하고 `ubuntu-24.04` runner가 GitHub Releases와 Hugging Face에서 파일을 받을 수 있도록 한다. 워크플로에는 `contents: read`와 run·artifact 조회용 `actions: read` 권한이 필요하다. 첫 예약 실행 전에는 아래 수동 실행으로 5장의 `C05-PROBE`와 `C05-TRANSFER`를 각각 검사해 총시간과 결과를 확인한다.
+`.md`를 고치면 lock을 다시 만든다. lock 일치는 `python3 scripts/check_workflow_locks.py`가 검사한다.
 
-## 현재 운영 절차
+```sh
+gh extension install github/gh-aw --pin v1.2.2
+gh aw compile --no-check-update
+python3 scripts/check_workflow_locks.py
+```
 
-1. **Chapter maintenance**에서 장을 선택한다. 실습 ID를 비워 두면 해당 장의 첫 실습을 고른다. 예를 들어 `gh workflow run maintenance.yml --ref main -f chapter=05 -f exercise=C05-TRANSFER`는 5장의 후속 명령 실습을 검토한다. 승차권 워크숍은 같은 명령에서 `exercise=C05-WORKSHOP`을 지정한다.
-2. run 요약의 `no_findings`는 선택된 자료에서 모델이 제안을 내지 않았다는 뜻이다. `needs_human_review`면 artifact의 `review.json`에서 SHA·실습·두 인용·교체 전후 문구·검증 방법을 확인한다. 검사기는 각 언어의 `cp -n 원본 대상` 줄에서 원본 인자를 선택된 실습 파일과 대조한다. `./exercises/…`와 `exercises/…`는 동등하다. 교정 후에는 명령 이름과 대상 등 원본 인자 바깥의 문구도 원래 줄과 일치해야 한다. 한영 경로가 모두 틀리면 두 위치를 각각 보고하며, 이 경우 교체 근거는 실제 파일 경로다(`basis: starter_path_check`). 확인한 오류를 모델이 누락하면 실행이 실패한다. 각 후보의 `verification`은 저장소 루트에서 수정 후 실행하는 셸 명령이다. 종료 코드 0은 인용한 근거와 수정된 행이 일치한다는 뜻이다. 시작 선언 이름을 고치는 경우 검사 파일의 코드에 새 이름이 독립된 식별자로 나타나는지 다시 검사한다. 줄 주석, 중첩 블록 주석, 문자열 안의 이름은 근거에서 제외한다. `model_note`는 모델의 설명이며 실제 적용·검증 기록으로 쓰지 않는다. 의미상의 타당성은 사람이 두 문맥을 읽고 판단한다. 공백, 중복 줄, 인용에서 확인할 수 없는 교체 문구, 잘린 추론은 실패로 끝나 재시도할 수 있다.
-3. 같은 입력을 다시 실행해 기존 artifact 수와 건너뜀을 확인한다. 키는 실제 전달한 자료(파일·줄 포함), 검토 코드, workflow에 의존한다. 서로 다른 키는 대기 슬롯을 공유하지 않는다. 보존 기간은 최대 90일이다.
-4. repository Actions variable `TOY_JAX_WEEKLY=true`가 예약 검토를 켜며, 삭제하거나 `false`로 설정하면 중단한다. `gh run list -w maintenance.yml -e schedule`에서 실제 예약 job의 artifact 또는 중복 건너뜀을 별도로 확인한다.
+## 로컬 Qwen 장 검토 (Chapter maintenance)
+
+한 번에 한 장의 실습 하나를 검토한다. 근거는 Verso 원고에서 고른다. 선택한 실습의 영어·한국어 실습 절(문제 문장, 단계별 힌트, `cp -n`·검사 명령)과 장 끝 풀이 절(```` ```lean -keep ```` 블록), 그리고 `pilot/exercises/NN/ID.lean` 시작 파일과 `pilot/checks/NN/ID.lean` 검사 파일이다. 숨은 설정 블록(```` ```lean -show ````)과 다른 실습의 절은 넣지 않는다.
+
+결정적 검사가 먼저 돈다.
+
+- 두 원고의 `cp -n 원본 대상` 줄에서 원본 인자가 실제 시작 파일 경로(`pilot/` 기준)와 같은지 본다. `./exercises/…`와 `exercises/…`는 같다. 틀리면 모델이 그 수정을 빠뜨릴 수 없다(`basis: starter_path_check`).
+- 시작 파일과 풀이 블록의 `def`/`theorem` 이름이 다르고 검사 파일이 풀이 쪽 이름을 실제 식별자로 쓰면 이름 수정 후보를 만든다. 줄 주석, 중첩 블록 주석, 문자열 안의 이름은 근거에서 뺀다.
+- 정렬된 영·한 블록에서 인라인 코드와 행렬 모양(`2×3`)이 하나씩만 다르면, 또는 코드 블록의 한 줄만 다르면 교체 후보를 만든다. 한글이 든 자리표시자(`Copy-Item 원본 사본`)는 번역이므로 후보가 아니다.
+
+후보가 없으면 각 언어의 실습 문장·힌트·명령·풀이와 Lean 선언을 발췌해 모델이 직접 검토한다. 출력 `review.json`의 `status`는 `no_findings` 또는 `needs_human_review`이고, finding마다 SHA·실습·두 인용·교체 전후 문구·`verification` 셸 명령이 있다. `verification`은 저장소 루트에서 수정 후 실행하며 종료 코드 0이면 인용한 근거와 수정된 줄이 맞는다는 뜻이다. `model_note`는 모델의 설명일 뿐 적용·검증 기록이 아니다. 의미상의 타당성은 사람이 두 문맥을 읽고 판단한다.
+
+runner는 llama.cpp b7760과 공개 Qwen3-4B GGUF를 받아 SHA-256을 확인하고 loopback에서 추론한다. 원고를 모델 서비스로 보내지 않는다. 새 입력마다 약 2.52 GB 다운로드와 private runner 시간이 든다.
+
+### 회전과 예약 누락 대비
+
+- 회전 주는 일요일 00:00 UTC에 시작한다. 주 번호가 장(6주에 여섯 장)과 실습(같은 장을 다시 방문할 때 다음 실습)을 정한다. 실습이 가장 많은 장을 다섯 번 방문하는 30주 안에 19개 실습을 모두 고른다.
+- 예약은 같은 주에 세 슬롯(월 01:17, 월 13:47, 화 06:23 UTC)이다. 예약 실행은 지연되거나 누락될 수 있다. 같은 주의 모든 슬롯은 같은 실습을 고르고, 그 주에 그 실습의 보관 결과가 이미 있거나 같은 입력 키의 결과가 있으면 다운로드부터 건너뛴다. 같은 입력은 concurrency 그룹 `textbook-<키>`로 직렬화한다.
+- 수동 실행의 `chapter` 기본값은 `auto`이고 예약과 같은 회전을 따른다. 실행의 최초 생성 시각이 주를 정하므로 재실행도 같은 자료를 검토한다. 지난주를 다시 돌리려면 `rotation_date`에 그 주의 날짜를 준다.
+- 화요일 12:00 UTC까지 그 주에 실제로 검토한 회전 실행이 없으면 **Refresh repository status**의 보정기가 `chapter=auto`로 dispatch한다(검토 없이 끝난 요청은 24시간 뒤 재요청, 주 2회까지). #8 사실 댓글에 이번 주 실행 여부와 누락이 표시된다. [예약 실행 확인](review-recovery.ko.md#예약-실행-확인)
+- 장의 영어 원고가 아직 없으면 모델을 받지 않고 요약에 이유만 남긴다.
+
+### 수동 실행 예
+
+```sh
+gh workflow run maintenance.yml --ref main                       # 이번 주 회전(chapter=auto)
+gh workflow run maintenance.yml --ref main -f rotation_date=2026-12-07
+gh workflow run maintenance.yml --ref main -f chapter=05 -f exercise=C05-TRANSFER
+python3 tools/review_chapter.py --scheduled-at 2026-12-07 --selection   # 그 주에 고를 실습
+```
+
+run 요약의 `no_findings`는 선택한 자료에서 모델이 제안을 내지 않았다는 뜻이다. `needs_human_review`면 artifact의 `review.json`을 연다. 공백, 중복 줄, 인용에서 확인할 수 없는 교체 문구, 잘린 추론은 실패로 끝나 다음 슬롯이나 수동 실행에서 다시 시도된다. repository variable `TOY_JAX_WEEKLY=true`가 예약 검토와 그 보정을 켠다. 삭제하거나 `false`로 두면 둘 다 멈춘다.
+
+## 최초 설정 (소유자 작업)
+
+자동화는 아래 항목을 만들거나 바꾸지 않는다. 모두 소유자가 GitHub 설정에서 한다. 2026-12-07 기준 상태를 함께 적는다.
+
+| 항목 | 이름 | 용도 | 상태와 없을 때 |
+|---|---|---|---|
+| Secret | `ANTHROPIC_API_KEY` | 모든 gh-aw Claude 실행 | **등록됨(2026-12-07).** 비우면 AI 워크플로가 모델 호출 전에 멈추고 수동 경로를 요약에 남긴다 |
+| Variable | `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS` | gh-aw 일일 크레딧 관문(1 AIC = USD 0.01). 모든 lock이 `vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS \|\| '5000'`으로 참조 | **300 설정됨.** 비우면 5000(USD 50)이 적용되므로 비우지 않는다 |
+| Variable | `TEXTBOOK_AI_MODE` | `auto`(기본)/`manual` 긴급 정지 | 미설정 = `auto` |
+| Variable | `TOY_JAX_WEEKLY` | 로컬 Qwen 예약 검토와 그 보정 | `true` 설정됨 |
+| Variable | `RECONCILE_DRY_RUN` | 보정기 미리보기 | 미설정 = 예약 보정은 실제 dispatch |
+| Variable + Secret | `TEXTBOOK_APP_CLIENT_ID`, `TEXTBOOK_APP_PRIVATE_KEY` | PL 교재와 함께 쓰는 App `maokami-pl-textbook`. 아래 절 | client ID 변수는 설정됨. private key는 소유자가 등록한다. 둘 중 하나라도 없으면 기본 Actions 토큰을 쓰고, 봇 PR 검증은 후속 워크플로의 commit status로 대신한다 |
+| Variable | `READER_INTAKE_ENDPOINT`, `READER_INTAKE_SITEKEY` | PL과 함께 쓰는 사이트 접수 Worker([사이트 독자 접수](reader-intake.ko.md)) | 미설정 = 접수 버튼 없이 초안 복사만. Worker가 이 교재를 받게 된 뒤 PL과 같은 값으로 설정한다 |
+| Secret | `COPILOT_GITHUB_TOKEN` | lock이 참조하지만 Claude 엔진에는 필요 없음 | 등록하지 않는다 |
+| Label | `textbook feedback`, `reader proposal`, `chapter review`, `translation: retry` | 수집과 결정 기록의 키 | 생성됨 |
+| Issue | #8 `[Maintenance] 교재 운영 현황` | 상태판. 번호와 제목이 코드에 고정됨(`scripts/automation_common.py`) | 생성됨. 제목을 바꾸면 상태판 쓰기가 실패한다 |
+| Branch protection | `main`의 필수 검사 `Textbook verification` | 병합 관문 | **`Textbook verification`이 `main`에서 한 번 성공한 뒤** 소유자가 Settings → Branches에서 지정한다. 그 전에는 필수 검사가 아니다 |
+| 결제 | private 저장소의 Actions 분, Claude API 월 예산 | | 아래 예산 절 |
+
+### GitHub App 설정 (선택)
+
+교재마다 App을 만들지 않고 PL 교재의 `maokami-pl-textbook`(Contents·Pull requests·Actions 읽기·쓰기, Webhook 없음)을 함께 쓴다. App이 만든 PR은 일반 PR CI를 시작하고, App이 push한 병합은 다음 워크플로를 시작한다. 모든 토큰 발급은 `owner: ${{ github.repository_owner }}`, `repositories: ${{ github.event.repository.name }}`로 이 저장소 하나에만 쓸 수 있게 좁힌다(`maintenance-dispatch.yml`, gh-aw safe outputs). 코드의 slug는 `scripts/automation_common.py`의 `APP_SLUG`와 `korean-translation.md`의 `bots:`이고, plain YAML job은 발급된 slug를 `python3 scripts/automation_common.py --check-app-slug`로 대조한다.
+
+1. GitHub **Settings → Applications → maokami-pl-textbook → Configure → Repository access**에 이 저장소를 추가한다(installation과 client ID는 그대로).
+2. 변수 `TEXTBOOK_APP_CLIENT_ID`는 PL과 같은 값으로 설정돼 있다.
+3. 개인 계정에는 계정 수준 Actions 비밀값이 없으므로 private key는 저장소마다 등록한다. PL에 등록한 PEM 파일이 있으면 `gh secret set TEXTBOOK_APP_PRIVATE_KEY -R Maokami/lean4-compiler-verification < key.pem` 한 줄이다. 파일이 없으면 App 설정 **Private keys → Generate a private key**로 새 키를 받아 같은 명령으로 등록하고 파일을 지운다. 새 키를 만들어도 PL에 등록된 기존 키는 계속 유효하다.
+
+1단계 전에 2–3단계 값이 모두 있으면 토큰 발급이 실패하므로, 저장소 추가를 먼저 한다.
+
+App 변수나 키가 비어 있으면 gh-aw의 `github-app … ignore-if-missing: true`와 각 job의 조건으로 기본 토큰을 쓴다. 이때 Actions가 PR을 만들려면 Settings → Actions → General의 “Allow GitHub Actions to create and approve pull requests”가 필요하다(현재 꺼짐). App을 쓰면 꺼 둔 채로 둘 수 있다.
+
+## 예산
+
+소유자가 정한 하루 300 AIC(USD 3)를 자동 실행의 저장소 합계 상한으로 둔다. 장부나 artifact 없이, 소스에 고정한 실행당 상한과 하루 자동 실행 횟수의 곱으로 맞춘다.
+
+1. **한 줄 대기열.** 다섯 유료 워크플로는 workflow `concurrency` 그룹 `textbook-ai` 하나를 공유하고 `cancel-in-progress: false`, `queue: max`로 줄을 세운다. 모델은 저장소 전체에서 한 번에 하나만 돈다. 기다리는 실행은 취소되지 않는다.
+2. **실행당 상한.** agent `max-ai-credits`와 위협 검사 `safe-outputs.threat-detection.max-ai-credits`(10, gh-aw 기본 400 대신 소스에 고정)의 합. 주 세션 `--max-budget-usd`, `max-turns`, `timeout-minutes`가 같은 실행을 한 번 더 묶는다.
+3. **하루 자동 실행 횟수** (`scripts/review_capacity.py`의 `DAILY_AUTOMATIC_RUN_LIMITS`, 00:00 UTC 갱신). Claude 단계가 실제로 시작된 자동 시도만 센다. 할 일이 없거나 앞 단계에서 멈춘 시도는 세지 않는다.
+4. **agent job 안의 관문.** 수집 단계(pre_activation)의 검사와 별도로 agent job의 첫 단계가 `review_capacity.py <워크플로> --gate`로 같은 횟수 상한을 다시 확인한 뒤에야 Claude 단계로 간다. GitHub에서 실패한 job만 다시 실행하면 앞 job의 출력은 재사용되지만 agent job은 처음부터 다시 돌므로, 이 관문도 다시 돈다. 그래서 자동 실행을 재실행해 상한을 넘을 수 없다. 두 검사는 자동 시도마다(첫 시도와 재실행 모두) 실행이 만들어진 시각도 확인한다. 어제 00:00 UTC보다 먼저 만들어진 실행은 모델을 부르지 않고 멈춘다. 공용 대기열에서 하루 넘게 기다린 실행이나 봇이 다시 실행한 오래된 실행이 여기에 해당하며, 그 일은 다음 자동 실행이나 수동 실행이 맡는다. 횟수를 셀 때는 그보다 하루 앞(그저께 00:00 UTC)부터 만들어진 실행을 읽는다. 그래서 허용된 시도의 모델 단계는 자정을 넘겨 시작해도 이후의 모든 검사가 센다.
+5. gh-aw의 워크플로별 일일 관문 `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS`(300)는 그대로 둔다. 워크플로마다 따로 세므로 저장소 합계는 아래 표가 보장한다.
+
+| 워크플로 | 실행당 상한 (agent + 위협 검사) | 하루 자동 실행 | 하루 최대 |
+|---|---|---|---|
+| 장 검토 (`chapter-review`) | 50 + 10 = 60 | 1 | 60 |
+| 독자 의견 (`reader-feedback`) | 70 + 10 = 80 | 1 | 80 |
+| 한국어 번역 (`korean-translation`) | 70 + 10 = 80 | 1 | 80 |
+| Issue·PR 정리 (`maintenance-triage`) | 20 + 10 = 30 | 2 | 60 |
+| PR 보완 (`pr-revision`) | 70 + 10 = 80 | 0 (소유자 `/revise`만) | 0 |
+| **합계** | | | **280 ≤ 300** |
+
+예약 슬롯이 하루 상한보다 많은 워크플로(장 검토 월 2회, 독자 의견·번역 하루 2회)에서 두 번째 슬롯은 앞 슬롯이 모델을 부르지 않고 끝났을 때를 위한 예비다. 표의 상한이나 횟수를 바꾸면 `tests/automation/test_review_capacity.py`가 합계가 300 이하인지 확인한다.
+
+사람이 **Run workflow**로 시작한 실행, 사람이 다시 실행한 시도, 소유자의 `/revise`는 횟수 상한에서 빠지는 소유자의 명시적 지출이며 위 합계 밖이다. 한 번에 각각 위 실행당 상한까지 쓴다. `TEXTBOOK_AI_MODE=manual`이면 관문은 사람의 실행도 멈춘다.
+
+주 세션 한도는 위협 검사(Haiku)와 Actions 사용 시간을 포함한 총비용 상한이 아니다. PL 교재의 실측(2026-11-26–12-03, 주 USD 45.50, 그중 자동 사건 triage가 78%)을 바탕으로 이 교재는 triage를 사람의 사건으로만 시작한다. 처음 2주 동안 각 실행 로그의 `AI Credits:` 줄을 모아 실제 비용을 확인하고 월 예산과 위 상한을 조정한다.
+
+private 저장소이므로 GitHub 호스팅 러너 시간이 계정의 월 포함 분에서 차감된다. gh-aw 실행 하나는 job 다섯 개가 각각 분 단위로 올림 계산되고, 모델을 부르지 않고 끝나는 실행도 pre_activation과 conclusion에 몇 분이 든다. 로컬 Qwen lane은 새 입력마다 최대 70분이다. 상태판 갱신은 6시간마다로 줄였다. [Billing](https://github.com/settings/billing)에서 사용량을 확인한다.
+
+## 병합 뒤에만 확인할 수 있는 것
+
+- 새 워크플로의 Run workflow 버튼과 dispatch(파일이 `main`에 있어야 한다)
+- 각 AI 워크플로의 끝에서 끝까지 실행. `ANTHROPIC_API_KEY` 등록 전에는 수동 경로 요약만 확인할 수 있다. 독자 의견은 `smoke_test` dispatch로 PR 생성과 `Textbook verification` 상태까지 먼저 확인한다
+- 예약 슬롯의 실제 실행과 보정기의 dispatch
+- `Textbook verification`의 `main` 성공 뒤 필수 검사 지정

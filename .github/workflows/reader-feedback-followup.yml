@@ -1,0 +1,157 @@
+name: Reader feedback checks and decisions
+run-name: ${{ github.event.pull_request.title || 'Reader feedback checks and decisions' }}
+on:
+  # Pull requests opened with GITHUB_TOKEN do not start pull_request CI. This
+  # workflow verifies bot proposals from trusted default-branch code instead and
+  # records the `Textbook verification` commit status on the PR head.
+  workflow_run:
+    workflows: [Continuous reader feedback, Continuous Korean translation, Continuous PR revision, Verify textbook]
+    types: [completed]
+  pull_request_target:
+    types: [opened, labeled, closed, reopened, synchronize]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      published_sha:
+        description: Revision of the latest successful public-book deployment
+        type: string
+      retry_failed:
+        description: Retry failed verification
+        type: boolean
+        default: true
+permissions: {}
+concurrency:
+  group: reader-feedback-followup-${{ github.event.pull_request.number || github.event.workflow_run.id || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: >-
+      (github.event_name != 'pull_request_target' ||
+        contains(github.event.pull_request.labels.*.name, 'reader proposal') ||
+        (endsWith(github.event.pull_request.user.login, '[bot]') && startsWith(github.event.pull_request.title, '[Korean translation]'))) &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.name != 'Verify textbook' ||
+        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')) &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.head_repository.full_name == github.repository &&
+          (github.event.workflow_run.head_branch == 'main' || github.event.workflow_run.name == 'Continuous PR revision')))
+    runs-on: ubuntu-latest
+    permissions:
+      deployments: read
+      actions: read
+      contents: read
+      pull-requests: write
+      issues: write
+      statuses: write
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      has_prs: ${{ steps.plan.outputs.has_prs }}
+      wake_queue: ${{ steps.plan.outputs.wake_queue }}
+    steps:
+      # Never check out a PR head in the privileged planning/notification job.
+      # feedback_actions.py trusts only PRs authored by github-actions[bot] or the
+      # textbook App whose slug is the single constant in automation_common.py.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/feedback_actions.py
+  resume_queue:
+    needs: plan
+    if: needs.plan.outputs.wake_queue == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      # Only a verified closed bot proposal reaches this isolated dispatch job.
+      # workflow_dispatch can trigger a workflow using GITHUB_TOKEN; the
+      # receiving workflow's intake still checks current content and open PRs.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/reader-feedback.lock.yml/dispatches" \
+            --method POST -f ref=main
+  book:
+    needs: plan
+    if: needs.plan.outputs.has_prs == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # Read-only build of untrusted PR content: no secrets, no write token.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      # Same toolchain as book.yml's Textbook verification: Node for the browser tests,
+      # lean-action for elan and the cached verso/.lake.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee
+        with:
+          lake-package-directory: verso
+          auto-config: 'false'
+          build: 'false'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pilot/.lake
+          key: pilot-lake-${{ runner.os }}-${{ hashFiles('pilot/lean-toolchain', 'pilot/lake-manifest.json') }}-${{ matrix.sha }}
+          restore-keys: pilot-lake-${{ runner.os }}-${{ hashFiles('pilot/lean-toolchain', 'pilot/lake-manifest.json') }}-
+      - name: Install verification tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh tools/install_ci_tools.sh "$RUNNER_TEMP/ci-tools"
+      # The same checks as book.yml's Textbook verification, including the public
+      # directory, the extracted practice ZIP and the browser tests.
+      - name: Textbook verification
+        env:
+          CI_TOOLS: ${{ runner.temp }}/ci-tools
+          TOYJAX_PUBLIC: '1'
+          READER_INTAKE_ENDPOINT: ${{ vars.READER_INTAKE_ENDPOINT }}
+          READER_INTAKE_SITEKEY: ${{ vars.READER_INTAKE_SITEKEY }}
+        run: sh tools/ci_verify.sh "$RUNNER_TEMP/site"
+      # This file is consumed as data by an isolated write-only status job.
+      - name: Record result
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        run: printf '%s' "$RESULT" > "$RUNNER_TEMP/book-result.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          retention-days: 1
+          name: reader-result-${{ matrix.number }}
+          path: ${{ runner.temp }}/book-result.txt
+  status:
+    needs: [plan, book]
+    if: always() && needs.plan.outputs.has_prs == 'true'
+    strategy:
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      statuses: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: reader-result-${{ matrix.number }}
+          path: result
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ matrix.sha }}
+        run: |
+          state=failure
+          if [ -f result/book-result.txt ] && [ "$(cat result/book-result.txt)" = success ]; then state=success; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --method POST \
+            -f state="$state" -f context='Textbook verification' \
+            -f description='sh tools/verify.sh at the proposed revision' \
+            -f target_url="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
