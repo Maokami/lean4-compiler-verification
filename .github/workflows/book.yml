@@ -1,5 +1,11 @@
 name: Verify textbook
-on: [push, pull_request, workflow_dispatch]
+# Branch pushes are verified through their pull request; verifying the same
+# commit for push and pull_request doubled private Actions minutes.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
