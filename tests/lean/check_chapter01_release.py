@@ -20,16 +20,9 @@ def check_submission(copy, exercise, path, *expected, success=False, hidden_text
 
 
 def check_chapter01_submissions(copy):
-    answers = copy.parent / "book/answers"
-    with TemporaryDirectory(dir=copy.parent) as storage:
-        stored = Path(storage) / "answers"
-        answers.rename(stored)
-        try:
-            subprocess.run(["lake", "build", "Chapter01"], cwd=copy, check=True)
-            run_chapter01_cases(copy)
-        finally:
-            stored.rename(answers)
-    print("Chapter 1 learner checks completed without the answers directory.")
+    subprocess.run(["lake", "build", "Chapter01"], cwd=copy, check=True)
+    run_chapter01_cases(copy)
+    print("Chapter 1 learner checks completed in a copy of pilot/ without the book.")
 
 
 def run_chapter01_cases(copy):
@@ -89,15 +82,7 @@ def squarePrediction : (Nat × Nat) × List (List Int) := ((2, 2), [[0, 10], [1,
 
 def main():
     with TemporaryDirectory() as directory:
-        scratch = Path(directory)
-        copy = copy_workspace(scratch)
-        check_chapter01_submissions(copy)
-        candidate = scratch / "candidate"
-        subprocess.run([sys.executable, "../tools/build_book.py", "--chapter", "01", "--out", candidate],
-                       cwd=copy, check=True)
-        assert {path.name for path in candidate.iterdir()} == {f"{kind}01-{lang}.html"
-                for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
-        print("Chapter 1: built six reading pages.")
+        check_chapter01_submissions(copy_workspace(Path(directory)))
 
 
 if __name__ == "__main__":

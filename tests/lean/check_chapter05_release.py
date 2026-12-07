@@ -2,7 +2,6 @@
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 
 from check_chapter01_release import check_submission
@@ -29,20 +28,13 @@ def rightFails : List Instr := [.load "y", .load "x", .add]
 
 
 def check_chapter05_submissions(copy):
-    answers = copy.parent / "book/answers"
-    with TemporaryDirectory(dir=copy.parent) as storage:
-        stored = Path(storage) / "answers"
-        answers.rename(stored)
-        try:
-            subprocess.run(["lake", "build", "Chapter05"], cwd=copy, check=True)
-            subprocess.run(["lake", "env", "lean", "--stdin"],
-                           input=EXAMPLES, text=True, cwd=copy, check=True)
-            run_chapter05_cases(copy)
-            check_submission(copy, "C05-WORKSHOP", "exercises/05/C05-WORKSHOP.lean",
-                             "unsolved goals", "book (xs ++ ys)")
-        finally:
-            stored.rename(answers)
-    print("Chapter 5 learner checks completed without the answers directory.")
+    subprocess.run(["lake", "build", "Chapter05"], cwd=copy, check=True)
+    subprocess.run(["lake", "env", "lean", "--stdin"],
+                   input=EXAMPLES, text=True, cwd=copy, check=True)
+    run_chapter05_cases(copy)
+    check_submission(copy, "C05-WORKSHOP", "exercises/05/C05-WORKSHOP.lean",
+                     "unsolved goals", "book (xs ++ ys)")
+    print("Chapter 5 learner checks completed in a copy of pilot/ without the book.")
 
 
 def run_chapter05_cases(copy):
@@ -129,15 +121,7 @@ theorem batch (xs ys : List Nat) (s : Nat) :
 
 def main():
     with TemporaryDirectory() as directory:
-        scratch = Path(directory)
-        copy = copy_workspace(scratch)
-        check_chapter05_submissions(copy)
-        candidate = scratch / "candidate"
-        subprocess.run([sys.executable, "../tools/build_book.py", "--chapter", "05", "--out", candidate],
-                       cwd=copy, check=True)
-        assert {path.name for path in candidate.iterdir()} == {f"{kind}05-{lang}.html"
-                for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
-        print("Chapter 5: built six reading pages.")
+        check_chapter05_submissions(copy_workspace(Path(directory)))
 
 
 if __name__ == "__main__":

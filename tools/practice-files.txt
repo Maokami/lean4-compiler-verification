@@ -1,3 +1,4 @@
+LICENSE
 pilot/Chapter01.lean
 pilot/Chapter01/Addition.lean
 pilot/Chapter01/Core.lean

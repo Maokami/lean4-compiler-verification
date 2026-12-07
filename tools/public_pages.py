@@ -8,9 +8,10 @@ import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import quote
 from urllib.request import urlopen
 
-from release_site import PUBLIC, verify
+from release_site import check_names, verify
 
 REPOSITORY = "Maokami/lean4-compiler-verification-public"
 REMOTE = f"git@github.com:{REPOSITORY}.git"
@@ -36,7 +37,8 @@ def publish(site: Path, remote: str, expected_digest: str) -> None:
     sha = metadata["source_commit"]
     hashes = {**metadata["sha256"], "release.json": expected_digest}
     env = separate_git_environment()
-    names = sorted(PUBLIC | {"release.json"})
+    # verify() matched release.json to the directory, so it lists every published file.
+    names = sorted(hashes)
     with tempfile.TemporaryDirectory() as work:
         # An empty object database has no references or alternates to the source repo.
         subprocess.run(["git", "init", "-q", "--bare", work], env=env, check=True)
@@ -85,7 +87,7 @@ def publish(site: Path, remote: str, expected_digest: str) -> None:
 
 def smoke(base: str, sha: str, expected_digest: str) -> None:
     def get(path: str) -> bytes:
-        with urlopen(f"{base.rstrip('/')}/{path}?sha={sha}", timeout=15) as response:
+        with urlopen(f"{base.rstrip('/')}/{quote(path)}?sha={sha}", timeout=15) as response:
             return response.read()
 
     raw = get("release.json")
@@ -97,16 +99,20 @@ def smoke(base: str, sha: str, expected_digest: str) -> None:
             f"expected source_commit {sha}, served {release['source_commit']}"
         )
     hashes = release["sha256"]
-    if set(hashes) != PUBLIC:
-        raise ValueError("hosted file inventory differs from public allowlist")
+    try:
+        check_names({*hashes, "release.json"})
+    except ValueError as error:
+        raise ValueError(f"hosted file inventory differs from public allowlist: {error}") from None
+    # Readers follow directory links such as chapter-01/, which Pages serves as index.html.
+    routes = {name.removesuffix("index.html"): name for name in hashes if name.endswith("index.html")}
 
-    def check_file(name: str) -> None:
-        if hashlib.sha256(get(name)).hexdigest() != hashes[name or "index.html"]:
-            raise ValueError(f"hosted file differs from manifest: {name or '/'}")
+    def check_file(route: str) -> None:
+        if hashlib.sha256(get(route)).hexdigest() != hashes[routes.get(route, route)]:
+            raise ValueError(f"hosted file differs from manifest: {route or '/'}")
 
-    # Branch Pages may process files. Check its root route and the actual public bytes.
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(check_file, ["", *sorted(PUBLIC)]))
+    # Branch Pages may process files. Check the directory routes and the actual public bytes.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(check_file, sorted({*routes, *hashes})))
     print(f"Verified {sha} at {base}")
 
 

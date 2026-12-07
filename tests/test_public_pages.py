@@ -12,10 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
-from render_pages import render_pages
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
+from public_site import ROOT, seal, write_site
 import public_pages as pages
 import release_site as release
 
@@ -39,31 +36,28 @@ class PublicPagesTest(unittest.TestCase):
             ["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True
         )
         self.site = self.root / pages.PROJECT
-        self.site.mkdir()
-        render_pages(self.site, release.public_feedback)
-        release.finish(self.site)
         self.source = self.root / "private"
         self.source.mkdir()
         git(self.source, "init", "-q", "-b", "main")
         git(self.source, "config", "user.name", "Test author")
         git(self.source, "config", "user.email", "test@example.invalid")
-        (self.source / "pilot").mkdir()
-        (self.source / "pilot/lean-toolchain").write_bytes(
-            (ROOT / "pilot/lean-toolchain").read_bytes()
-        )
         (self.source / "private-notes").write_text("Private source marker")
         git(self.source, "add", ".")
         git(self.source, "commit", "-qm", "Private source A")
         self.sha = git(self.source, "rev-parse", "HEAD")
-        patcher = patch.object(release, "ROOT", self.source)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.seal()
+        for patcher in (
+            patch.object(release, "ROOT", self.source),
+            # The stand-in has the published layout but no book pages to check.
+            patch.object(release, "check_structure"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        write_site(self.site, self.sha)
+        self.names = sorted(p.relative_to(self.site).as_posix()
+                            for p in self.site.rglob("*") if p.is_file())
 
     def seal(self):
-        (self.site / "release.json").write_text(
-            json.dumps(release.manifest(self.site), indent=2) + "\n"
-        )
+        seal(self.site, git(self.source, "rev-parse", "HEAD"))
 
     def digest(self):
         return hashlib.sha256((self.site / "release.json").read_bytes()).hexdigest()
@@ -73,8 +67,9 @@ class PublicPagesTest(unittest.TestCase):
         first = git(self.remote, "rev-parse", "main")
         self.assertEqual(git(self.remote, "rev-list", "--parents", "main"), first)
         names = git(self.remote, "ls-tree", "-r", "--name-only", "main").splitlines()
-        self.assertEqual(len(names), 109)
-        self.assertEqual(set(names), release.PUBLIC | {"release.json"})
+        self.assertEqual(names, self.names)
+        self.assertIn("chapter-01/index.html", names)
+        self.assertIn("pilot/Chapter01/First.lean", names)
         for private_object in [
             self.sha,
             git(self.source, "rev-parse", "HEAD:private-notes"),
@@ -168,11 +163,11 @@ class PublicPagesTest(unittest.TestCase):
     def test_file_changed_after_directory_check_is_not_pushed(self):
         def change_after_verify(site):
             release.verify(site)
-            (site / "chapter01-en.html").write_bytes(b"unverified content")
+            (site / "chapter-01/index.html").write_bytes(b"unverified content")
 
         with (
             patch.object(pages, "verify", side_effect=change_after_verify),
-            self.assertRaisesRegex(ValueError, "artifact changed.*chapter01-en"),
+            self.assertRaisesRegex(ValueError, "artifact changed.*chapter-01/index.html"),
         ):
             pages.publish(self.site, str(self.remote), self.digest())
         self.assertEqual(git(self.remote, "for-each-ref"), "")
@@ -191,7 +186,7 @@ class PublicPagesTest(unittest.TestCase):
             names = git(
                 self.remote, "ls-tree", "-r", "--name-only", "main"
             ).splitlines()
-            self.assertEqual(set(names), release.PUBLIC | {"release.json"})
+            self.assertEqual(names, self.names)
             self.assertEqual(index.read_bytes(), saved_index)
 
     def test_served_project_path_sha_and_bilingual_bytes(self):
@@ -215,7 +210,7 @@ class PublicPagesTest(unittest.TestCase):
 
         def serve_wrong_root(handler):
             if urlsplit(handler.path).path == project_path:
-                handler.path = f"/{pages.PROJECT}/chapter01-en.html"
+                handler.path = f"/{pages.PROJECT}/chapter-01/index.html"
             http.server.SimpleHTTPRequestHandler.do_GET(handler)
 
         with (
@@ -228,13 +223,18 @@ class PublicPagesTest(unittest.TestCase):
         manifest = self.site / "release.json"
         saved = manifest.read_bytes()
         wrong = json.loads(saved)
-        del wrong["sha256"]["chapter01-en.html"]
+        del wrong["sha256"]["pilot/Chapter01/First.lean"]
+        manifest.write_text(json.dumps(wrong))
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            pages.smoke(base, self.sha, self.digest())
+        wrong = json.loads(saved)
+        wrong["sha256"][".env"] = wrong["sha256"]["index.html"]
         manifest.write_text(json.dumps(wrong))
         with self.assertRaisesRegex(ValueError, "inventory"):
             pages.smoke(base, self.sha, self.digest())
         manifest.write_bytes(saved)
-        (self.site / "hints01-ko.html").write_bytes(b"stale response")
-        with self.assertRaisesRegex(ValueError, "hints01-ko.html"):
+        (self.site / "ko/chapter-01/index.html").write_bytes(b"stale response")
+        with self.assertRaisesRegex(ValueError, "ko/chapter-01/"):
             pages.smoke(base, self.sha, self.digest())
         drift = self.root / "unapproved"
         subprocess.run(["git", "clone", "-q", self.remote, drift], check=True)

@@ -1,0 +1,365 @@
+"""Build the bilingual textbook site into a fresh directory.
+
+The English edition comes from ``lake exe textbook``. This script then rewrites
+its navigation, adds passage addresses, renders the current Korean chapters into
+``ko/``, adds the practice files and pages, adds the correction-draft panel to
+every chapter page, writes ``release.json`` and checks the result with
+``check_site.py``.
+
+Environment: ``TOYJAX_PUBLIC=1`` is the same as ``--public``. When both
+``READER_INTAKE_ENDPOINT`` and ``READER_INTAKE_SITEKEY`` are set, chapter pages
+also offer submission through the reader intake Worker (docs/reader-intake.ko.md).
+
+Everything is staged in a temporary directory next to the
+destination and renamed into place only after the checks pass.
+"""
+import argparse
+import hashlib
+from html import escape
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import zipfile
+
+from editions import chapter_link, course_nav, titles, units, update_pages
+from korean_site import edition_link, korean_shell, publish
+
+ROOT = Path(__file__).resolve().parent
+REPO = ROOT.parent
+PRACTICE_LIST = REPO / 'tools' / 'practice-files.txt'
+ISSUE_FORM = 'https://github.com/Maokami/lean4-compiler-verification/issues/new?template=correction.md'
+ISSUE_LIST = 'https://github.com/Maokami/lean4-compiler-verification/issues'
+SITE_URL = 'https://maokami.github.io/lean4-compiler-verification-public/'
+# Readers of the public copy cannot open the private repository, so they keep a local draft.
+DESTINATIONS = ('issue', 'copy')
+# The reader intake Worker (docs/reader-intake.ko.md). Both values come from the environment.
+INTAKE_ENDPOINT = re.compile(r'https://lean4-compiler-reader-intake\.[a-z0-9-]+\.workers\.dev/submit')
+INTAKE_SITEKEY = re.compile(r'[A-Za-z0-9_-]{10,100}')
+
+
+def source_commit():
+    try:
+        commit = subprocess.check_output(
+            ['git', 'rev-parse', '--verify', 'HEAD^{commit}'],
+            cwd=ROOT, stderr=subprocess.DEVNULL, text=True,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        commit = ''
+    if re.fullmatch(r'[0-9a-f]{40}', commit):
+        return commit
+    print('Warning: book source commit unavailable; recording unknown', file=sys.stderr)
+    return 'unknown'
+
+
+def practice_files():
+    return [line for line in PRACTICE_LIST.read_text().splitlines() if line.strip()]
+
+
+def copy_practice(site, names, source=REPO):
+    for name in names:
+        path = source / name
+        if path.is_symlink() or path.resolve() != path.absolute():
+            raise ValueError(f'linked practice input: {name}')
+        (site / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, site / name)
+
+
+def practice_archive(site, names):
+    """Use stable member metadata so rebuilding the same files yields identical bytes."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        for name in names:
+            member = zipfile.ZipInfo(name)
+            member.create_system = 3  # Keep the ZIP identical on Windows and Unix.
+            member.external_attr = 0o100644 << 16
+            archive.writestr(member, (site / name).read_bytes())
+    return buffer.getvalue()
+
+
+def practice_groups(names):
+    """Group practice files by chapter; files used by every chapter come first."""
+    groups = {0: []}
+    for name in names:
+        found = re.search(r'(?:Chapter|/)(\d\d)(?:/|\.lean$)', name)
+        groups.setdefault(int(found[1]) if found else 0, []).append(name)
+    return dict(sorted(groups.items()))
+
+
+def practice_body(names, ko, chapter_names):
+    """The main content of the practice page in one edition."""
+    if ko:
+        intro = ('<p>ZIP을 빈 폴더에 풀면 아래의 모든 파일이 준비된다. 각 장의 명령은 압축을 푼 폴더에서 실행한다. '
+                 '<code>pilot/</code>은 모든 장이 함께 쓰는 Lean 프로젝트다.</p>')
+        download, common, heading = '실습 전체 다운로드 (ZIP)', '공통 파일', '{n}장 · {name}'
+    else:
+        intro = ('<p>Extract the ZIP into an empty folder to get all the files listed below. Run the commands '
+                 'in each chapter from that folder. <code>pilot/</code> is the Lean project shared by every chapter.</p>')
+        download, common, heading = 'Download all practice files (ZIP)', 'Shared files', 'Chapter {n} · {name}'
+    parts = [intro, f'<p class="practice-download"><a href="practice.zip">{download}</a></p>']
+    for n, files in practice_groups(names).items():
+        if not files:
+            continue
+        if n:
+            target = ('ko/' if ko else '') + chapter_link(n)
+            title = f'<a href="{target}">{escape(heading.format(n=n, name=chapter_names[n]))}</a>'
+        else:
+            title = common
+        items = ''.join(f'<li><a href="{escape(name)}"><code>{escape(name)}</code></a></li>' for name in files)
+        parts.append(f'<section class="practice-files"><h2 id="practice-{n:02}">{title}</h2><ul>{items}</ul></section>')
+    return ''.join(parts)
+
+
+def practice_page(shell, body, ko, korean_rows=None):
+    """Reuse the frame of the English home page, one directory deeper, for the practice page."""
+    title = '실습 파일' if ko else 'Practice files'
+    page = re.sub(r'<title>[^<]*</title>', f'<title>{title}</title>', shell, count=1)
+    page = page.replace('<base href="./"', '<base href="./../"', 1)
+    start = page.index('<main>')
+    end = page.index('</main>', start) + len('</main>')
+    main = (f'<main><div class="content-wrapper"><section><h1 id="practice">{title}</h1>'
+            f'{body}</section></div></main>')
+    page = page[:start] + main + page[end:]
+    nav = course_nav(list(units()), titles(), None, True, 'practice', korean_rows=korean_rows)
+    page = re.sub(r'<div class="course-toc">.*?</div>', lambda _: nav, page, count=1, flags=re.S)
+    if ko:
+        page = korean_shell(page, './../', '../../')
+        return edition_link(page, 'practice/index.html', 'English', 'en')
+    return edition_link(page, 'ko/practice/index.html', '한국어', 'ko')
+
+
+def write_practice(site, names, korean):
+    copy_practice(site, names)
+    (site / 'practice.zip').write_bytes(practice_archive(site, names))
+    shell = (site / 'index.html').read_text()
+    english_names = titles()
+    pages = {
+        site / 'practice' / 'index.html': practice_page(shell, practice_body(names, False, english_names), False),
+        site / 'ko' / 'practice' / 'index.html': practice_page(
+            shell, practice_body(names, True, korean['names']), True, korean['rows']),
+    }
+    for path, page in pages.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(page)
+
+
+def intake_settings(environ=os.environ):
+    """Read READER_INTAKE_ENDPOINT and READER_INTAKE_SITEKEY; intake is off unless both are set."""
+    endpoint = environ.get('READER_INTAKE_ENDPOINT', '').strip()
+    sitekey = environ.get('READER_INTAKE_SITEKEY', '').strip()
+    if not endpoint or not sitekey:
+        return None
+    if not INTAKE_ENDPOINT.fullmatch(endpoint):
+        raise ValueError('READER_INTAKE_ENDPOINT must be https://lean4-compiler-reader-intake.<account>.workers.dev/submit')
+    if not INTAKE_SITEKEY.fullmatch(sitekey):
+        raise ValueError('READER_INTAKE_SITEKEY is not a Turnstile site key')
+    return {'endpoint': endpoint, 'sitekey': sitekey}
+
+
+def reader_location(page, commit):
+    """The anchors a reader can choose on a chapter page, for the intake Worker's location check."""
+    start = page.index('<section>', page.index('<main>'))
+    end = page.index('</main>', start)
+    body = page[start:end]
+    anchors = re.findall(r'<h[1-3]\b[^>]*\bid="([^"]+)"', body)
+    anchors += re.findall(r'<(?:p|pre)\b[^>]*\bid="([^"]+)" data-passage', body)
+    return {'revision': commit, 'anchors': anchors}
+
+
+def feedback_panel(number, ko, commit, destination, site_url=SITE_URL, issue_form=ISSUE_FORM, intake=None):
+    """The chapter's "Questions and feedback" panel, laid out as in the PL textbook.
+
+    It offers a question, a correction and a passage picker. static/feedback.js reads the
+    data attributes and writes the draft; there is no discussion thread in this book.
+    """
+    if destination not in DESTINATIONS:
+        raise ValueError(f'unknown feedback destination {destination}')
+    t = (lambda en, kr: kr) if ko else (lambda en, kr: en)
+    if intake:
+        help_text = t('You can send a question or a correction to the textbook maintainers without a GitHub account, or copy the draft.',
+                      'GitHub 계정 없이 질문이나 정정 제안을 교재 관리자에게 보내거나 초안을 복사할 수 있다.')
+        fallback = ''
+    elif destination == 'issue':
+        help_text = t('Readers with access to the source repository can open the GitHub issue form from the draft. ',
+                      '원본 저장소 접근 권한이 있는 독자는 초안에서 GitHub 이슈 양식을 열 수 있다. ')
+        help_text += (f'<a href="{ISSUE_LIST}" target="_blank" rel="noopener noreferrer">'
+                      f'{t("Private issue list", "비공개 이슈 목록")}</a>')
+        fallback = (f' <a href="{escape(issue_form)}" target="_blank" rel="noopener noreferrer">'
+                    f'{t("Open the GitHub correction form", "GitHub 교정 양식 열기")}</a>')
+    else:
+        help_text = t('The draft stays on this device. Copy it and keep it for later.',
+                      '초안은 이 기기에만 남는다. 복사해서 보관한다.')
+        fallback = ''
+    attrs = {
+        'class': 'reader-feedback study', 'lang': 'ko' if ko else 'en', 'aria-labelledby': 'study-together',
+        'data-chapter': f'{number:02}', 'data-edition': 'ko' if ko else 'en', 'data-revision': commit,
+        'data-site-url': site_url, 'data-destination': destination,
+        'data-issue-url': issue_form if destination == 'issue' else '',
+    }
+    if intake:
+        attrs.update({'data-intake-endpoint': intake['endpoint'], 'data-intake-sitekey': intake['sitekey']})
+    attributes = ' '.join(f'{key}="{escape(value)}"' for key, value in attrs.items())
+    return (f'<aside {attributes}>'
+            f'<h2 id="study-together" tabindex="-1">{t("Questions and feedback", "질문과 의견")}</h2>'
+            f'<div class="study-actions feedback-actions" hidden>'
+            f'<button type="button" data-compose="question">{t("Ask a question", "질문하기")}</button>'
+            f'<button type="button" data-compose="correction">{t("Suggest a correction", "정정 제안")}</button>'
+            f'<button type="button" class="passage-picker">{t("Choose a passage", "문단 선택")}</button></div>'
+            f'<p class="feedback-script-off">{t("Turn on JavaScript to write a draft here.", "초안을 쓰려면 JavaScript를 켠다.")}{fallback}</p>'
+            f'<p class="feedback-help">{t("Choose a passage or select its text to quote it in the draft. ", "문단을 고르거나 문장을 선택하면 초안에 인용된다. ")}{help_text}</p>'
+            '</aside><link rel="stylesheet" href="static/feedback.css"><script defer src="static/feedback.js"></script>')
+
+
+def fold_solutions(page, number):
+    """Fold the chapter's closing Solutions section, as the PL textbook folds its appendices."""
+    start = page.find(f'<section><h2 id="ch{number:02}-solutions">')
+    if start < 0:
+        raise ValueError(f'chapter {number} has no Solutions section')
+    heading_end = page.index('</h2>', start) + len('</h2>')
+    depth, i = 0, start
+    for tag in re.finditer(r'<(/?)section\b[^>]*>', page[start:]):
+        depth += -1 if tag[1] else 1
+        if depth == 0:
+            i = start + tag.end()
+            break
+    else:
+        raise ValueError(f'chapter {number}: unclosed Solutions section')
+    heading = page[len('<section>') + start:heading_end]
+    body = page[heading_end:i - len('</section>')]
+    return (page[:start] + '<section><details class="chapter-appendix" data-kind="solutions">'
+            f'<summary>{heading}</summary>{body}</details></section>' + page[i:])
+
+
+def add_feedback(page, panel):
+    """Place the panel after the last previous/next navigation of the chapter."""
+    i = page.index('</nav>', page.rindex('<nav class="prev-next-buttons">')) + len('</nav>')
+    return page[:i] + panel + page[i:]
+
+
+def finish_chapters(site, commit, destination, site_url, available, intake=None):
+    for n in titles():
+        for ko in (False, True):
+            if ko and n not in available:
+                continue
+            path = site / ('ko' if ko else '') / chapter_link(n)
+            page = fold_solutions(path.read_text(), n)
+            (path.parent / 'reader-location.json').write_text(json.dumps(reader_location(page, commit)) + '\n')
+            panel = feedback_panel(n, ko, commit, destination, site_url, intake=intake)
+            path.write_text(add_feedback(page, panel))
+
+
+# Repository license files published at the site root, next to the footer that names them.
+LICENSE_FILES = ('LICENSE', 'LICENSE-CC-BY-4.0.txt')
+CONTRIBUTION = {
+    'en': ('By submitting a contribution (a pull request, a correction issue, or a message from the site\'s'
+           ' feedback panel), you agree that it may be used under this repository\'s terms: CC BY 4.0 for'
+           ' textbook content and Apache-2.0 for code.'),
+    'ko': ('기여(PR, 정정 Issue, 사이트 의견 창 제출)를 제출하면 저장소 조건(본문 CC BY 4.0,'
+           ' 코드 Apache-2.0)으로 쓰이는 데 동의한 것으로 봅니다.'),
+}
+# The footer of the PL textbook: the two licenses, third-party notices and the contribution terms.
+LICENSE_NOTICE = {
+    'en': ('<p>Text and figures: <a href="{root}LICENSE-CC-BY-4.0.txt">CC BY 4.0</a> · '
+           'Code: <a href="{root}LICENSE">Apache-2.0</a> · Third-party material keeps its own license '
+           '(<a href="{root}licenses/index.html">third-party notices</a>). ' + CONTRIBUTION['en'] +
+           ' <a href="{root}licenses/index.html">License details</a></p>'),
+    'ko': ('<p>본문·그림: <a href="{root}LICENSE-CC-BY-4.0.txt">CC BY 4.0</a> · '
+           '코드: <a href="{root}LICENSE">Apache-2.0</a> · 제3자 자료는 원래 라이선스를 따릅니다'
+           '(<a href="{root}licenses/index.html">제3자 고지</a>). ' + CONTRIBUTION['ko'] +
+           ' <a href="{root}licenses/index.html">라이선스 안내</a></p>'),
+}
+
+
+def add_license_notice(site):
+    """Copy the license files and name them at the foot of every page."""
+    for name in LICENSE_FILES:
+        shutil.copyfile(REPO / name, site / name)
+    for page in site.rglob('*.html'):
+        html = page.read_text(encoding='utf-8')
+        lang = 'ko' if 'lang="ko"' in html[:400] else 'en'
+        # Pages with a <base> resolve links from the site root; the Korean waiting pages do not.
+        root = '' if '<base href=' in html else '../' * (len(page.relative_to(site).parts) - 1)
+        footer = f'<footer class="license-notice" lang="{lang}">{LICENSE_NOTICE[lang].format(root=root)}</footer>'
+        if '</main>' in html:
+            html = html.replace('</main>', footer + '</main>', 1)
+        else:
+            html = html.replace('</html>', footer + '</html>', 1)
+        page.write_text(html, encoding='utf-8')
+
+
+def stamp_pages(site, commit):
+    meta = f'<meta name="book-source-commit" content="{commit}">'
+    for page in site.rglob('*.html'):
+        html = page.read_text(encoding='utf-8')
+        if '</head>' in html:
+            html = html.replace('</head>', f'{meta}</head>', 1)
+        else:
+            # Korean waiting pages omit the head tags.
+            html = html.replace('<title>', f'{meta}<title>', 1)
+        page.write_text(html, encoding='utf-8')
+
+
+def manifest(site, commit):
+    files = sorted(p.relative_to(site).as_posix() for p in site.rglob('*') if p.is_file())
+    return {
+        'source_commit': commit,
+        'lean_version': (ROOT / 'lean-toolchain').read_text().strip(),
+        'sha256': {name: hashlib.sha256((site / name).read_bytes()).hexdigest()
+                   for name in files if name != 'release.json'},
+    }
+
+
+def render_english(work):
+    subprocess.run(['lake', 'build'], cwd=ROOT, check=True)
+    subprocess.run(['lake', 'exe', 'textbook', '--output', str(work / 'english')], cwd=ROOT, check=True)
+    stage = work / 'english' / 'html-multi'
+    for page in [stage / 'index.html', *stage.glob('*/index.html')]:
+        # Let readers zoom on phones.
+        page.write_text(page.read_text().replace(', minimum-scale=1, maximum-scale=1', ''))
+    return stage
+
+
+def build(out, destination='issue', site_url=SITE_URL, intake=None):
+    out = out.absolute()
+    if out.exists() or out.is_symlink():
+        raise ValueError(f'choose a fresh directory: {out}')
+    if not out.parent.is_dir():
+        raise ValueError(f'parent directory does not exist: {out.parent}')
+    commit = source_commit()
+    names = practice_files()
+    with TemporaryDirectory(dir=out.parent, prefix=f'.{out.name}-') as temp:
+        work = Path(temp)
+        stage = render_english(work)
+        update_pages(stage)
+        korean = publish(stage, work)
+        write_practice(stage, names, korean)
+        finish_chapters(stage, commit, destination, site_url, korean['available'], intake)
+        add_license_notice(stage)
+        stamp_pages(stage, commit)
+        (stage / 'release.json').write_text(json.dumps(manifest(stage, commit), indent=2) + '\n')
+        import check_site
+        check_site.check(stage, names)
+        stage.rename(out)
+    print(f'Site written to {out}')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--out', required=True, type=Path, help='fresh output directory')
+    parser.add_argument('--public', action='store_true', default=os.environ.get('TOYJAX_PUBLIC') == '1',
+                        help='build the public copy: feedback stays a local draft (also TOYJAX_PUBLIC=1)')
+    parser.add_argument('--site-url', default=SITE_URL, help='canonical site root used in passage links')
+    args = parser.parse_args()
+    try:
+        build(args.out, 'copy' if args.public else 'issue', args.site_url, intake_settings())
+    except (OSError, ValueError, AssertionError, subprocess.CalledProcessError) as error:
+        parser.exit(1, f'{type(error).__name__}: {error}\n')
+
+
+if __name__ == '__main__':
+    main()

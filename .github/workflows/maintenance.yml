@@ -1,29 +1,46 @@
 name: Chapter maintenance
+# The run name records the selection mode so that the status board and the
+# reconciler can find this week's rotation run without reading logs.
+run-name: "Chapter maintenance · ${{ github.event_name == 'schedule' && 'auto' || inputs.chapter }}"
 on:
   workflow_dispatch:
     inputs:
       chapter:
-        description: Chapter to review
+        description: Chapter to review (auto follows the weekly rotation)
         type: choice
-        options: ['01', '02', '03', '04', '05', '06']
-        default: '01'
+        options: ['auto', '01', '02', '03', '04', '05', '06']
+        default: 'auto'
       exercise:
-        description: Optional exercise ID in the selected chapter
+        description: Optional exercise ID in an explicitly selected chapter
         type: string
         required: false
+      rotation_date:
+        description: With auto, a YYYY-MM-DD date in the week to replay (default now)
+        type: string
+        required: false
+  # GitHub may delay or drop scheduled events. The later slots in the same
+  # rotation week retry a missed or failed run; the weekly dedup below skips them
+  # once the week's exercise has a retained review.
   schedule:
     - cron: '17 1 * * 1'
+    - cron: '47 13 * * 1'
+    - cron: '23 6 * * 2'
 permissions:
   contents: read
   actions: read
 jobs:
   select:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.TOY_JAX_WEEKLY == 'true')
+    # Scheduled reviews run only on main behind TOY_JAX_WEEKLY. A maintainer may
+    # dispatch any ref to try a branch; retained-review dedup counts main runs only.
+    if: github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && vars.TOY_JAX_WEEKLY == 'true')
     runs-on: ubuntu-24.04
     outputs:
       key: ${{ steps.select.outputs.key }}
       chapter: ${{ steps.select.outputs.chapter }}
       exercise: ${{ steps.select.outputs.exercise }}
+      mode: ${{ steps.select.outputs.mode }}
+      week_start: ${{ steps.select.outputs.week_start }}
+      manuscript: ${{ steps.select.outputs.manuscript }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -32,18 +49,35 @@ jobs:
         env:
           CHAPTER: ${{ inputs.chapter }}
           EXERCISE: ${{ inputs.exercise }}
+          ROTATION_DATE: ${{ inputs.rotation_date }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
-            args=(--scheduled-at "$created")
+          if [[ "$GITHUB_EVENT_NAME" == schedule || "$CHAPTER" == auto ]]; then
+            if [[ -n "$ROTATION_DATE" ]]; then
+              at="$ROTATION_DATE"
+            else
+              # The original creation time keeps re-runs of this run on the same week.
+              at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+            fi
+            args=(--scheduled-at "$at")
+            if [[ -n "$EXERCISE" ]]; then args+=(--exercise "$EXERCISE"); fi
           else
+            if [[ -n "$ROTATION_DATE" ]]; then
+              echo '::error::rotation_date applies only to chapter=auto.'
+              exit 1
+            fi
             args=(--chapter "$CHAPTER")
             if [[ -n "$EXERCISE" ]]; then args+=(--exercise "$EXERCISE"); fi
           fi
           python3 tools/review_chapter.py "${args[@]}" --selection >> "$GITHUB_OUTPUT"
+          {
+            echo "Selection"
+            echo
+            grep -E '^(chapter|exercise|mode|week_start|manuscript)=' "$GITHUB_OUTPUT" | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
   review:
     needs: select
+    if: needs.select.outputs.manuscript == 'present'
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     concurrency:
@@ -57,11 +91,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           KEY: ${{ needs.select.outputs.key }}
+          MODE: ${{ needs.select.outputs.mode }}
+          PREFIX: review-${{ needs.select.outputs.chapter }}-${{ needs.select.outputs.exercise }}-
+          WEEK_START: ${{ needs.select.outputs.week_start }}
         run: |
           existing=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="$KEY" --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | length')
-          echo "existing=$existing" >> "$GITHUB_OUTPUT"
-          echo "Review input $KEY · $existing matching retained artifact(s)" >> "$GITHUB_STEP_SUMMARY"
-      - if: steps.retained.outputs.existing == '0'
+          weekly=0
+          if [[ "$MODE" == rotation ]]; then
+            # One retained review of the rotation exercise per week, even if the
+            # manuscript changed after an earlier slot reviewed it.
+            weekly=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+              --jq "[.artifacts[] | select(.expired == false and .workflow_run.head_branch == \"main\" and (.name | startswith(env.PREFIX)) and .created_at >= env.WEEK_START)] | length" \
+              | awk '{ total += $1 } END { print total + 0 }')
+          fi
+          if [[ "$existing" != 0 || "$weekly" != 0 ]]; then skip=true; else skip=false; fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+          {
+            echo "Review input $KEY · $existing matching retained artifact(s)"
+            if [[ "$MODE" == rotation ]]; then
+              echo "Rotation week from $WEEK_START · $weekly retained review(s) of this exercise"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.retained.outputs.skip == 'false'
         env:
           CHAPTER: ${{ needs.select.outputs.chapter }}
           EXERCISE: ${{ needs.select.outputs.exercise }}
@@ -84,7 +135,7 @@ jobs:
             echo "Download and startup $((ready - started)) s · inference $((SECONDS - ready)) s"
             awk '/^VmHWM:/ {print "Peak model server RSS " $2 " KiB"}' "/proc/$server/status"
           } >> "$GITHUB_STEP_SUMMARY"
-      - if: steps.retained.outputs.existing == '0'
+      - if: steps.retained.outputs.skip == 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ needs.select.outputs.key }}
@@ -92,4 +143,12 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - if: failure()
-        run: echo 'Review failed · check the failed step before retrying.' >> "$GITHUB_STEP_SUMMARY"
+        run: echo 'Review failed · check the failed step before retrying. A later slot in this week retries automatically.' >> "$GITHUB_STEP_SUMMARY"
+  missing:
+    needs: select
+    if: needs.select.outputs.manuscript == 'missing'
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          CHAPTER: ${{ needs.select.outputs.chapter }}
+        run: echo "Chapter $CHAPTER has no English Verso manuscript yet · review skipped without downloading the model." >> "$GITHUB_STEP_SUMMARY"

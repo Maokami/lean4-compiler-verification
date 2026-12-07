@@ -20,6 +20,9 @@ def complete(request, **kwargs):
     return io.BytesIO(json.dumps({"choices": [{"finish_reason": "stop", "message": message}]}).encode())
 urllib.request.urlopen = complete
 """
+# The working tree, including manuscripts that are not committed yet.
+COPIED = ("tools/review_chapter.py", "verso/book_lean.py", "verso/ToyJaxBook",
+          "pilot/exercises", "pilot/checks", ".github/workflows/maintenance.yml")
 
 
 class ReviewVerificationTest(unittest.TestCase):
@@ -27,16 +30,27 @@ class ReviewVerificationTest(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "book"
-        subprocess.run(["git", "clone", "-q", "--no-hardlinks", ".", self.root], check=True)
-        shutil.copy("tools/review_chapter.py", self.root / "tools/review_chapter.py")
+        for path in COPIED:
+            source, dest = Path(path), self.root / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if source.is_dir():
+                shutil.copytree(source, dest)
+            else:
+                shutil.copy(source, dest)
+        git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid"]
+        subprocess.run([*git, "init", "-q"], cwd=self.root, check=True)
+        subprocess.run([*git, "add", "-A"], cwd=self.root, check=True)
+        subprocess.run([*git, "commit", "-qm", "fixture"], cwd=self.root, check=True)
         self.stub = Path(temp.name) / "model"
         self.stub.mkdir()
         (self.stub / "sitecustomize.py").write_text(STUB)
-        self.book = self.root / "book/chapters/05/en.html"
-        self.original = self.book.read_text()
-        self.source = "exercises/05/C05-PROBE.lean"
-        self.starter = self.root / "pilot/exercises/03/C03-WRAP.lean"
-        self.checker = self.root / "pilot/checks/03/C03-WRAP.lean"
+        self.en = self.root / "verso/ToyJaxBook/Ch01.lean"
+        self.ko = self.root / "verso/ToyJaxBook/Translations/Ch01.lean"
+        self.original = self.en.read_text()
+        self.witness = self.ko.read_text()
+        self.source = "exercises/01/C01-CALC.lean"
+        self.starter = self.root / "pilot/exercises/01/C01-GOAL.lean"
+        self.checker = self.root / "pilot/checks/01/C01-GOAL.lean"
 
     def run_cli(self, exercise):
         result = subprocess.run(
@@ -45,173 +59,147 @@ class ReviewVerificationTest(unittest.TestCase):
             text=True, capture_output=True, check=True)
         return json.loads(result.stdout)
 
+    def key(self, exercise):
+        return subprocess.check_output(
+            [sys.executable, "tools/review_chapter.py", "--chapter", exercise[1:3], "--exercise", exercise, "--key"],
+            cwd=self.root, text=True).strip()
+
     def verify(self, finding):
         return subprocess.run(["sh", "-c", finding["verification"]], cwd=self.root, check=False).returncode
 
-    def test_solution_tactic_citations_follow_the_paragraph(self):
-        en = self.root / "book/solutions/02/en.html"
-        ko = self.root / "book/solutions/02/ko.html"
-        original, witness = en.read_text(), ko.read_text()
-        token = "&lt;;&gt;"
-        for before_code, after_open, ko_break in (("", "", ""), ("\n", "", ""),
-                                                  ("", "\n", "\n"), ("\n", "\n", "\n")):
-            with self.subTest(before_code=before_code, after_open=after_open, ko_break=ko_break):
-                en_text = original.replace("<code>" + token,
-                                           before_code + "<code>" + after_open + "TYPO_TACTIC")
-                ko_text = witness.replace("<code>", ko_break + "<code>")
-                en.write_text(en_text)
-                ko.write_text(ko_text)
-                report = self.run_cli("C02-WORKSHOP")
-                source = (self.root / "model-input.txt").read_text()
-                self.assertIn("TYPO_TACTIC", source)
-                self.assertIn(token, source)
-                option = json.loads(source)["options"][0]
-                context = option["target"].get("context", option["target"]["text"])
-                self.assertIn("Once route computes", context)
-                self.assertIn("every resulting goal", context)
-                finding, = report["findings"]
-                self.assertEqual((finding["before"], finding["proposal"]), ("TYPO_TACTIC", token))
-                for key, path, text, literal in (("evidence", en, en_text, "TYPO_TACTIC"),
-                                                 ("corroboration", ko, ko_text, token)):
-                    number, quote = next((i, line) for i, line in enumerate(text.splitlines(), 1) if literal in line)
-                    self.assertEqual(finding[key], {"path": str(path.relative_to(self.root)),
-                                                     "line": number, "quote": quote})
-                self.assertEqual(self.verify(finding), 1)
-                en.write_text(en_text.replace("TYPO_TACTIC", token))
-                self.assertEqual(self.verify(finding), 0)
-                ko.write_text(ko_text.replace(token, "CHANGED"))
-                self.assertEqual(self.verify(finding), 1)
+    def test_inline_code_citation_and_repair(self):
+        code = "`transpose_twice m`"
+        self.assertEqual(self.original.count("with " + code), 1)
+        en_text = self.original.replace("with " + code, "with `TYPO_TACTIC m`")
+        self.en.write_text(en_text)
+        report = self.run_cli("C01-GOAL")
+        self.assertEqual(report["status"], "needs_human_review")
+        option = json.loads((self.root / "model-input.txt").read_text())["options"][0]
+        self.assertIn("Rewrite the inner two transpositions", option["target"]["text"])
+        finding, = report["findings"]
+        self.assertEqual((finding["before"], finding["proposal"]), ("TYPO_TACTIC m", "transpose_twice m"))
+        for field, path, text, literal in (("evidence", self.en, en_text, "TYPO_TACTIC m"),
+                                           ("corroboration", self.ko, self.witness, code)):
+            number, quote = next((i, line) for i, line in enumerate(text.splitlines(), 1) if literal in line)
+            self.assertEqual(finding[field], {"path": str(path.relative_to(self.root)),
+                                              "line": number, "quote": quote})
+        self.assertEqual(self.verify(finding), 1)
+        self.en.write_text(self.original)
+        self.assertEqual(self.verify(finding), 0)
+        self.ko.write_text(self.witness.replace(code, "`CHANGED`"))
+        self.assertEqual(self.verify(finding), 1)
 
     def test_edit_changes_code_at_its_cited_position(self):
-        en = self.root / "book/solutions/02/en.html"
-        ko = self.root / "book/solutions/02/ko.html"
-        manuscript = en.read_text().replace(
-            "<p>Once route", "<p>TYPO_TACTIC is a placeholder.</p><p>Once route").replace(
-            "<code>&lt;;&gt;</code>", "<code>TYPO_TACTIC</code>")
-        en.write_text(manuscript)
-        ko.write_text(ko.read_text().replace("<p>route가", "<p>편집 표시.</p>\n<p>route가"))
-        finding, = self.run_cli("C02-WORKSHOP")["findings"]
-        en.write_text(manuscript.replace("TYPO_TACTIC", "&lt;;&gt;", 1))
+        # The typo also appears as plain text earlier on the line; only the cited code changes.
+        line = "Rewrite the inner two transpositions with `transpose_twice m`."
+        typo = "TYPO is a placeholder. Rewrite the inner two transpositions with `TYPO`."
+        self.assertIn(line, self.original)
+        self.en.write_text(self.original.replace(line, typo))
+        finding, = self.run_cli("C01-GOAL")["findings"]
+        self.assertEqual((finding["before"], finding["proposal"]), ("TYPO", "transpose_twice m"))
+        self.en.write_text(self.original.replace(line, typo.replace("TYPO", "transpose_twice m", 1)))
         self.assertEqual(self.verify(finding), 1)
-        en.write_text(manuscript.replace("<code>TYPO_TACTIC", "<code>&lt;;&gt;"))
+        self.en.write_text(self.original.replace(line, typo.replace("`TYPO`", "`transpose_twice m`")))
         self.assertEqual(self.verify(finding), 0)
-
-    def test_nbsp_in_lean_tactic_is_cited_and_repaired_verbatim(self):
-        en = self.root / "book/chapters/02/en.html"
-        ko = self.root / "book/chapters/02/ko.html"
-        original, witness = en.read_text(), ko.read_text()
-        code = "<code>intro x</code>"
-        for broken in ("\u00a0intro x", "intro\u00a0x", "intro x\u00a0", "\u00a0"):
-            # Also put the token on its own line, after collapsible indentation.
-            for opening, closing in (("", ""), ("\n \t", "\n")):
-                with self.subTest(broken=ascii(broken), opening=opening):
-                    en_text = original.replace(code, f"<code>{opening}{broken}{closing}</code>")
-                    ko_text = witness.replace(code, f"<code>{opening}intro x{closing}</code>")
-                    en.write_text(en_text)
-                    ko.write_text(ko_text)
-                    report = self.run_cli("C02-WORKSHOP")
-                    self.assertEqual(report["status"], "needs_human_review")
-                    finding, = report["findings"]
-                    self.assertEqual((finding["before"], finding["proposal"]), (broken, "intro x"))
-                    for field, path, literal in (("evidence", en, broken), ("corroboration", ko, "intro x")):
-                        lines = path.read_text().splitlines()
-                        number = 60 if opening else 59
-                        self.assertIn(literal, lines[number - 1])
-                        self.assertEqual(finding[field], {"path": str(path.relative_to(self.root)),
-                                                          "line": number, "quote": lines[number - 1]})
-                    self.assertEqual(self.verify(finding), 1)
-                    en.write_text(en_text.replace(broken, "intro x"))
-                    self.assertEqual(self.verify(finding), 0)
-                    ko.write_text(ko_text.replace("intro x", "intro y"))
-                    self.assertEqual(self.verify(finding), 1)
 
     def test_multiline_code_uses_the_verbatim_range(self):
-        en = self.root / "book/solutions/02/en.html"
-        ko = self.root / "book/solutions/02/ko.html"
-        wrong, right = "bad  tactic\n  \nargument", "good\n  tactic"
-        source = en.read_text().replace("&lt;;&gt;", wrong)
-        witness = ko.read_text().replace("&lt;;&gt;", right)
-        en.write_text(source)
-        ko.write_text(witness)
-        finding, = self.run_cli("C02-WORKSHOP")["findings"]
+        wrong, right = "bad\n  tactic", "good tactic"
+        source = self.original.replace("`transpose_twice m`.", f"`{wrong}`.")
+        witness = self.witness.replace("`transpose_twice m`으로", f"`{right}`으로")
+        self.en.write_text(source)
+        self.ko.write_text(witness)
+        finding, = self.run_cli("C01-GOAL")["findings"]
         self.assertEqual((finding["before"], finding["proposal"]), (wrong, right))
-        for field, text in (("evidence", source), ("corroboration", witness)):
-            citation = finding[field]
-            self.assertEqual(citation["quote"], "\n".join(text.splitlines()[citation["line"] - 1:citation["end_line"]]))
+        citation = finding["evidence"]
+        self.assertEqual(citation["quote"], "\n".join(source.splitlines()[citation["line"] - 1:citation["end_line"]]))
         self.assertEqual(self.verify(finding), 1)
-        en.write_text(source.replace(wrong, right))
+        self.en.write_text(source.replace(wrong, right))
         self.assertEqual(self.verify(finding), 0)
-        ko.write_text(witness.replace(right, "good\n  different"))
+        self.ko.write_text(witness.replace(right, "good different"))
         self.assertEqual(self.verify(finding), 1)
 
-    def test_interface_includes_the_continuation_of_a_clean_solution(self):
-        en = self.root / "book/solutions/02/en.html"
-        en.write_text(en.read_text().replace(" <code>&lt;;&gt;", "\n<code>&lt;;&gt;"))
-        self.assertEqual(self.run_cli("C02-WORKSHOP")["status"], "no_findings")
+    def test_command_line_differences_are_cited_verbatim(self):
+        command = "python3 check_chapter01.py C01-CALC MyC01Calc.lean"
+        self.assertEqual(self.witness.count(command), 1)
+        self.ko.write_text(self.witness.replace(command, "python3 check_chapter01.py C01-CALX MyC01Calc.lean"))
+        finding, = self.run_cli("C01-CALC")["findings"]
+        self.assertEqual({finding["evidence"]["path"], finding["corroboration"]["path"]},
+                         {"verso/ToyJaxBook/Ch01.lean", "verso/ToyJaxBook/Translations/Ch01.lean"})
+        self.assertEqual(self.verify(finding), 1)
+        fixed = (self.root / finding["evidence"]["path"]).read_text().replace(finding["before"], finding["proposal"])
+        (self.root / finding["evidence"]["path"]).write_text(fixed)
+        self.assertEqual(self.verify(finding), 0)
+
+    def test_interface_review_reads_hints_commands_and_solution(self):
+        self.assertEqual(self.run_cli("C01-WORKSHOP")["status"], "no_findings")
         source = (self.root / "model-input.txt").read_text()
-        self.assertIn("applies the next tactic", source)
+        for text in ("Hint 2 · Compute both sides", "힌트 1", "cp -n exercises/01/C01-WORKSHOP.lean",
+                     "python3 check_exercise.py C01-WORKSHOP", "theorem clockWrap : advance 23 2 = 1",
+                     "pilot/checks/01/C01-WORKSHOP.lean", "Both sides reduce to the numeral 1"):
+            self.assertIn(text, source)
+        for text in ("C01-TRANSFER", "end Chapter01", "%%%"):
+            self.assertNotIn(text, source)
 
-    def test_key_tracks_only_the_selected_solution_section(self):
-        # Use the working manuscript as well when running the tests before committing a merge.
-        shutil.copytree("book/solutions/05", self.root / "book/solutions/05", dirs_exist_ok=True)
-        solution = self.root / "book/solutions/05/ko.html"
-        original = solution.read_text()
-
-        def key():
-            return subprocess.check_output(
-                [sys.executable, "tools/review_chapter.py", "--chapter", "05", "--exercise", "C05-PROBE", "--key"],
-                cwd=self.root, text=True).strip()
-
-        baseline = key()
-        for section, changed in (("C05_PROBE", True), ("C05_TRANSFER", False)):
-            marker = "{{" + section + "}}"
-            self.assertEqual(original.count(marker), 1)
-            solution.write_text(original.replace(marker, "{{BROKEN}}"))
-            self.assertEqual(key() != baseline, changed, section)
+    def test_key_tracks_only_the_selected_sections(self):
+        baseline = self.key("C01-CALC")
+        for old, new, changed in (
+                ("The 1×3 result has the single row", "The 1×3 result has one row", True),   # sol-C01-CALC
+                ("Hint 1 · Start with the axes", "Hint 1 · Start with the shape", True),     # C01-CALC hint
+                ("After removing the inner pair", "After removing that pair", False),        # sol-C01-TRANSFER
+                ("A clock counts modulo 24.", "A clock counts modulo twenty-four.", False)):  # C01-WORKSHOP
+            with self.subTest(old=old):
+                self.assertEqual(self.original.count(old), 1)
+                self.en.write_text(self.original.replace(old, new))
+                self.assertEqual(self.key("C01-CALC") != baseline, changed)
+        self.en.write_text(self.original)
+        check = self.root / "pilot/checks/01/C01-CALC.lean"
+        check.write_text(check.read_text() + "\n#print axioms column\n")
+        self.assertNotEqual(self.key("C01-CALC"), baseline)
 
     def test_copy_source_collides_with_command(self):
         broken = self.original.replace("cp -n " + self.source, "cp -n cp")
-        self.book.write_text(broken)
-        finding, = self.run_cli("C05-PROBE")["findings"]
+        self.en.write_text(broken)
+        finding, = self.run_cli("C01-CALC")["findings"]
         before = self.verify(finding)
-        self.book.write_text(self.original)
+        self.en.write_text(self.original)
         corrected = self.verify(finding)
-        self.book.write_text(broken.replace("cp -n cp", self.source + " -n cp"))
+        self.en.write_text(broken.replace("cp -n cp", self.source + " -n cp"))
         self.assertEqual((before, corrected, self.verify(finding)), (1, 0, 1))
         for original_line, exit_code in (
-                ("cp -n ./" + self.source + " MyC05Probe.lean", 0),
-                ("cp -n " + self.source + "/ MyC05Probe.lean", 1),
+                ("cp -n ./" + self.source + " MyC01Calc.lean", 0),
+                ("cp -n " + self.source + "/ MyC01Calc.lean", 1),
                 ("cp -n " + self.source + " Wrong.lean", 1),
                 ("cp -n cp " + self.source, 1)):
             with self.subTest(line=original_line):
-                self.book.write_text(broken.replace("cp -n cp MyC05Probe.lean", original_line))
+                self.en.write_text(broken.replace("cp -n cp MyC01Calc.lean", original_line))
                 self.assertEqual(self.verify(finding), exit_code)
 
     def test_relative_copy_source(self):
         for source in (self.source, "./" + self.source):
             with self.subTest(source=source):
-                self.book.write_text(self.original.replace("cp -n " + self.source, "cp -n " + source))
+                self.en.write_text(self.original.replace("cp -n " + self.source, "cp -n " + source))
+                self.ko.write_text(self.witness.replace("cp -n " + self.source, "cp -n " + source))
                 self.assertTrue((self.root / "pilot" / source).samefile(self.root / "pilot" / self.source))
-                report = self.run_cli("C05-PROBE")
+                report = self.run_cli("C01-CALC")
                 self.assertEqual((report["status"], report["findings"]), ("no_findings", []))
 
     def test_checker_reference_at_review_and_after_edit(self):
         original = self.starter.read_text()
-        typo = original.replace("theorem eval_wrap", "theorem eval_warp")
+        typo = original.replace("theorem transpose_three", "theorem transpose_thre")
         self.starter.write_text(typo)
-        finding, = self.run_cli("C03-WRAP")["findings"]
-        self.assertEqual(finding["proposal"], "eval_wrap")
+        finding, = self.run_cli("C01-GOAL")["findings"]
+        self.assertEqual(finding["proposal"], "transpose_three")
         self.assertEqual(self.verify(finding), 1)
         self.starter.write_text(original)
         self.assertEqual(self.verify(finding), 0)
-        for inactive in ("-- eval_wrap\nexample : True := True.intro",
-                         '/- /- nested -/\n#print axioms eval_wrap\n-/\n#check "eval_wrap"',
-                         '#check r#"a "quoted" eval_wrap"#',
-                         '#check "a \\"quote\\" eval_wrap"',
-                         '#check eval_wrap_extra'):
+        for inactive in ("-- transpose_three\nexample : True := True.intro",
+                         '/- /- nested -/\n#print axioms transpose_three\n-/\n#check "transpose_three"',
+                         '#check r#"a "quoted" transpose_three"#',
+                         '#check "a \\"quote\\" transpose_three"',
+                         '#check transpose_three_extra'):
             with self.subTest(inactive=inactive):
                 self.checker.write_text(inactive + "\n")
                 self.starter.write_text(typo)
-                report = self.run_cli("C03-WRAP")
+                report = self.run_cli("C01-GOAL")
                 self.starter.write_text(original)
                 self.assertEqual((report["status"], self.verify(finding)), ("no_findings", 1))

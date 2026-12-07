@@ -1,252 +1,242 @@
-"""Assemble and audit the files that can be served from the textbook URL."""
+"""Build and audit the public reader edition served from the textbook URL.
+
+    build OUT    run verso/build_site.py --public into a fresh OUT, then verify it
+    verify SITE  re-check a built directory before it is published
+
+The verification reads only the directory, the practice file list and this
+checkout's commit. It requires the exact file inventory, the release.json
+hashes, the public feedback mode, approved external links only, and the site
+structure checked by verso/check_site.py (both editions, exercises, internal
+links and anchors).
+"""
 
 import argparse
 import hashlib
-import io
 import json
-import shutil
+import os
+import re
+import stat
 import subprocess
+import sys
 import tempfile
-import zipfile
-from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-import build_book
-from feedback import feedback_panel
+VERSO = ROOT / "verso"
+sys.path.insert(0, str(VERSO))
+import check_site  # noqa: E402
 
-PUBLIC_FEEDBACK_URL: str | None = None
-CHAPTERS = ("01", "02", "03", "04", "05", "06")
-LANGS = ("ko", "en")
-PRACTICE = (ROOT / "tools/practice-files.txt").read_text().splitlines()
-PAGES = {
-    f"{kind}{number}-{lang}.html"
-    for number in CHAPTERS
-    for lang in LANGS
-    for kind in ("chapter", "solutions", "hints")
+PRACTICE = [n for n in (ROOT / "tools/practice-files.txt").read_text().splitlines() if n.strip()]
+CHAPTERS = [f"{n:02}" for n in check_site.CHAPTERS]
+# Top-level entries of the site: the book pages and the assets that Verso writes.
+TOP_FILES = {
+    "index.html", "practice.zip", "release.json", "LICENSE", "LICENSE-CC-BY-4.0.txt",
+    "book.css", "verso-vars.css", "toc-resize.js", "xref.json", "-verso-docs.json",
 }
-INDEXES = {
-    "index.html",
-    *(f"{kind}-{lang}.html" for kind in ("index", "practice") for lang in LANGS),
+TOP_DIRS = {
+    *(f"chapter-{n}" for n in CHAPTERS),
+    "ko", "glossary", "licenses", "practice", "pilot", "static",
+    "find", "search", "-verso-data", "-verso-search",
 }
-PUBLIC = PAGES | INDEXES | set(PRACTICE) | {"practice.zip"}
-DIRECTORIES = {str(parent) for name in PUBLIC for parent in Path(name).parents} - {"."}
-EXTERNAL = {
-    "https://lean-lang.org/install/",
-    "https://lean-lang.org/install/manual/",
+# Files of the directories that this repository generates, beyond Verso's assets.
+CHAPTER_FILES = {"index.html", "reader-location.json"}
+# Exact files of the other generated directories. An editorial file copied into
+# one of them must not reach the public mirror.
+KNOWN_FILES = {
+    "ko/index.html", "ko/search-passages.json", "ko/terms.json", "ko/practice/index.html",
+    "glossary/index.html", "licenses/index.html", "practice/index.html",
+    "find/index.html", "search/index.html",
 }
+# Verso's generated assets, by the names it writes.
+VERSO_ASSETS = re.compile(
+    r"-verso-data/(?:popper\.min\.js(?:\.map)?|tippy-bundle\.umd\.min\.js(?:\.map)?|tippy-border\.css"
+    r"|katex/(?:katex\.css|katex\.js|math\.js|fonts/KaTeX_[A-Za-z0-9_-]+\.(?:ttf|woff2?)))"
+    r"|-verso-search/(?:searchIndex(?:_[0-9]+(?:\.[0-9a-f]+)?)?\.js|search-(?:box|config|highlight|init|page)\.(?:js|css)"
+    r"|domain-(?:display\.css|mappers\.(?:d\.ts|js))|elasticlunr\.min\.js|fuzzysort\.(?:d\.ts|min\.js)"
+    r"|jsconfig\.json|licenses\.md|README\.txt|unicode-input(?:-component)?\.min\.js)"
+)
+# Public pages may link outside the site only to these locations.
+EXTERNAL = ("https://lean-lang.org/",)
+# The license page credits Lean, Verso and the libraries in the generated site.
+LICENSE_PAGE_EXTERNAL = (
+    "https://lean-lang.org", "https://github.com/leanprover/", "https://www.apache.org/licenses/",
+    "https://katex.org/", "https://popper.js.org/", "https://atomiks.github.io/tippyjs/",
+    "http://elasticlunr.com/", "https://github.com/farzher/fuzzysort", "https://www.w3.org/WAI/ARIA/apg/",
+)
+# The source repository is private. Public files must not point readers to it.
+PRIVATE_REPOSITORY = re.compile(r"github\.com/Maokami/lean4-compiler-verification(?![-\w])")
 
 
-class Page(HTMLParser):
-    def __init__(self, path):
-        super().__init__()
-        self.ids = set()
-        self.links = []
-        self.feed(path.read_text())
+class Links(HTMLParser):
+    def __init__(self, text):
+        super().__init__(convert_charrefs=True)
+        self.urls = []
+        self.panels = []
+        self.feed(text)
         self.close()
 
     def handle_starttag(self, tag, attrs):
-        for key, value in attrs:
-            if key == "id":
-                self.ids.add(value)
-            if key in ("href", "src"):
-                self.links.append(value)
+        a = dict(attrs)
+        self.urls += [a[key] for key in ("href", "src", "action") if a.get(key)]
+        if tag == "aside" and "reader-feedback" in (a.get("class") or ""):
+            self.panels.append(a)
 
 
-def manifest(site):
+def source_commit():
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+
+
+def lean_version():
+    return (VERSO / "lean-toolchain").read_text().strip()
+
+
+def manifest(site, commit):
+    names = sorted(p.relative_to(site).as_posix() for p in site.rglob("*") if p.is_file())
     return {
-        "source_commit": subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
-        ).strip(),
-        "lean_version": (ROOT / "pilot/lean-toolchain").read_text().strip(),
+        "source_commit": commit,
+        "lean_version": lean_version(),
         "sha256": {
             name: hashlib.sha256((site / name).read_bytes()).hexdigest()
-            for name in sorted(PUBLIC)
+            for name in names if name != "release.json"
         },
     }
 
 
-def practice_archive(site):
-    """Use stable member metadata so rebuilding the same files yields identical bytes."""
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
-        for name in PRACTICE:
-            member = zipfile.ZipInfo(name)
-            member.create_system = 3  # Keep the ZIP identical on Windows and Unix.
-            member.external_attr = 0o100644 << 16
-            archive.writestr(member, (site / name).read_bytes())
-    return buffer.getvalue()
+def check_names(names):
+    """Require the allowed layout: no hidden or unknown entries, every practice file once."""
+    names = set(names)
+    for name in sorted(names):
+        parts = name.split("/")
+        top = parts[0]
+        allowed = all(part and not part.startswith(".") for part in parts) and (
+            (len(parts) == 1 and top in TOP_FILES)
+            or (len(parts) > 1 and top in TOP_DIRS)
+        )
+        if top == "pilot":
+            allowed = allowed and name in PRACTICE
+        elif top == "static":
+            allowed = allowed and len(parts) == 2 and parts[1] in check_site.STATIC
+        elif top.startswith("chapter-") or (top == "ko" and len(parts) > 1 and parts[1].startswith("chapter-")):
+            chapter = parts[1] if top == "ko" else top
+            allowed = (allowed and parts[-1] in CHAPTER_FILES and len(parts) == (2 if top != "ko" else 3)
+                       and chapter in {f"chapter-{n}" for n in CHAPTERS})
+        elif top in ("-verso-data", "-verso-search"):
+            allowed = allowed and VERSO_ASSETS.fullmatch(name) is not None
+        elif len(parts) > 1:
+            allowed = allowed and name in KNOWN_FILES
+        if not allowed:
+            raise ValueError(f"unexpected inventory entry: {name}")
+    missing = sorted(set(PRACTICE) - names)
+    if missing:
+        raise ValueError(f"inventory mismatch: missing {missing[:5]}")
 
 
-def verify(site):
-    files = set()
-    for path in site.rglob("*"):
+def inventory(site):
+    """Regular files under the site, refusing links, devices and hidden entries."""
+    files, directories = set(), set()
+    for path in sorted(site.rglob("*")):
         name = path.relative_to(site).as_posix()
-        if path.is_symlink() or (path.is_dir() and name not in DIRECTORIES):
-            raise ValueError(f"unexpected inventory entry: {name}")
-        if path.is_file():
+        mode = path.lstat().st_mode
+        if stat.S_ISREG(mode):
             files.add(name)
-        elif not path.is_dir():
+        elif stat.S_ISDIR(mode):
+            directories.add(name)
+        else:
             raise ValueError(f"unexpected inventory entry: {name}")
-    if files != PUBLIC | {"release.json"}:
-        raise ValueError(
-            f"inventory mismatch: {sorted(files ^ (PUBLIC | {'release.json'}))}"
-        )
-    if (site / "practice.zip").read_bytes() != practice_archive(site):
-        raise ValueError("practice archive differs from allowlisted files")
-    pages = {name: Page(site / name) for name in PAGES | INDEXES}
-    for lang in LANGS:
-        for number in CHAPTERS:
-            chapter = f"chapter{number}-{lang}.html"
-            exercises = {
-                anchor
-                for anchor in pages[chapter].ids
-                if anchor.startswith(f"C{number}-")
-            }
-            starters = {
-                f"pilot/exercises/{number}/{exercise}.lean" for exercise in exercises
-            }
-            listed = {
-                path
-                for path in PRACTICE
-                if path.startswith(f"pilot/exercises/{number}/")
-            }
-            if starters != listed or not starters.issubset(
-                pages[f"practice-{lang}.html"].links
-            ):
-                raise ValueError(f"incomplete practice files for {chapter}")
-    for name, page in pages.items():
-        for link in page.links:
-            if link in EXTERNAL or (
-                PUBLIC_FEEDBACK_URL and link == PUBLIC_FEEDBACK_URL
-            ):
-                continue
-            target, _, anchor = link.partition("#")
-            target = target or name
-            if target not in PUBLIC or (
-                anchor and (target not in pages or anchor not in pages[target].ids)
-            ):
-                raise ValueError(f"broken link in {name}: {link}")
-    if json.loads((site / "release.json").read_text()) != manifest(site):
-        raise ValueError("release manifest mismatch")
+    check_names(files)
+    # Every directory holds an allowed file, so no empty or stray directory is published.
+    used = {parent.as_posix() for name in files for parent in Path(name).parents} - {"."}
+    for name in sorted(directories - used):
+        raise ValueError(f"unexpected inventory entry: {name}")
+    return files
 
 
-def link(name, label):
-    return f'<a href="{escape(name)}">{escape(label)}</a>'
+def check_manifest(site, files, commit):
+    release = json.loads((site / "release.json").read_text())
+    if set(release) != {"source_commit", "lean_version", "sha256"}:
+        raise ValueError("release manifest mismatch: fields")
+    if set(release["sha256"]) != files - {"release.json"}:
+        listed = set(release["sha256"]) ^ (files - {"release.json"})
+        raise ValueError(f"inventory mismatch with release.json: {sorted(listed)[:5]}")
+    for name, digest in release["sha256"].items():
+        if hashlib.sha256((site / name).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"release manifest mismatch: {name}")
+    if release["lean_version"] != lean_version():
+        raise ValueError("release manifest mismatch: lean_version")
+    if release["source_commit"] != commit:
+        raise ValueError(f"release manifest mismatch: source_commit {release['source_commit']} is not {commit}")
 
 
-def index(site, name, lang, title, links, instructions=""):
-    items = "".join(f"<li>{entry}</li>" for entry in links)
-    (site / name).write_text(
-        f'<!doctype html><html lang="{lang}"><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{title}</title><main><h1>{title}</h1>{instructions}<ul>{items}</ul></main></html>"
-    )
+def check_public(site, files):
+    """The public edition keeps drafts local and links only to approved external pages."""
+    for name in sorted(files):
+        if not name.endswith((".html", ".js", ".json", ".css", ".txt")):
+            continue
+        text = (site / name).read_text(encoding="utf-8", errors="replace")
+        if PRIVATE_REPOSITORY.search(text):
+            raise ValueError(f"private repository link in {name}")
+        if not name.endswith(".html"):
+            continue
+        page = Links(text)
+        for url in page.urls:
+            allowed = EXTERNAL + (LICENSE_PAGE_EXTERNAL if name == "licenses/index.html" else ())
+            if re.match(r"(?:[a-z][a-z0-9+.-]*:)?//", url, re.I) and not url.startswith(allowed):
+                raise ValueError(f"unapproved external link in {name}: {url}")
+        for panel in page.panels:
+            if panel.get("data-destination") != "copy" or panel.get("data-issue-url"):
+                raise ValueError(f"feedback in {name} is not the public copy-only draft")
 
 
-def public_feedback(filename, lang):
-    return feedback_panel(filename, lang, public=True, destination=PUBLIC_FEEDBACK_URL)
+def check_starters(site):
+    """Each chapter offers exactly the starter files that the practice list publishes."""
+    for n in CHAPTERS:
+        text = (site / f"chapter-{n}/index.html").read_text()
+        offered = {f"pilot/exercises/{n}/{e}.lean" for e in re.findall(rf'<h3 id="(C{n}-[A-Z]+)">', text)}
+        listed = {p for p in PRACTICE if p.startswith(f"pilot/exercises/{n}/")}
+        if not offered or offered != listed:
+            raise ValueError(f"incomplete practice files for chapter-{n}: {sorted(offered ^ listed)}")
 
 
-def first_session(page, lang, practice_link):
-    repository, setup = {
-        "ko": (
-            "저장소 폴더에서 실행한다.",
-            f"{practice_link} 페이지에서 ZIP을 내려받아 빈 폴더에 풀고 그 폴더에서 실행한다.",
-        ),
-        "en": (
-            "Run these commands from the repository folder.",
-            f"Open {practice_link} and extract the practice ZIP into an empty folder. Run these commands from that folder.",
-        ),
-    }[lang]
-    return page.replace(repository, setup, 1)
+def check_structure(site, files):
+    check_public(site, files)
+    check_starters(site)
+    try:
+        check_site.check(site, PRACTICE)
+    except (AssertionError, KeyError, ValueError, OSError) as error:
+        raise ValueError(f"site structure check failed: {error!r}") from error
 
 
-def finish(site):
-    for name in PRACTICE:
-        source = ROOT / name
-        if source.resolve() != source:
-            raise ValueError(f"linked practice input: {name}")
-        (site / name).parent.mkdir(exist_ok=True, parents=True)
-        shutil.copyfile(source, site / name)
-    (site / "practice.zip").write_bytes(practice_archive(site))
-    index(
-        site,
-        "index.html",
-        "ko",
-        "Lean 4와 컴파일러 검증 · Lean 4 and Compiler Verification",
-        [link("index-ko.html", "한국어"), link("index-en.html", "English")],
-    )
-    for lang, title, introduction, contents, practice, instruction in (
-        (
-            "ko",
-            "Lean 4와 컴파일러 검증",
-            "실습 프로젝트 Toy JAX의 텐서 언어와 컴파일러를 만들고 Lean 4로 정확성을 증명합니다.",
-            "목차",
-            "실습 파일",
-            "ZIP을 빈 폴더에 풀면 아래의 모든 파일이 준비됩니다.",
-        ),
-        (
-            "en",
-            "Lean 4 and Compiler Verification",
-            "Build the Toy JAX tensor language and its compiler, then prove the compiler correct in Lean 4.",
-            "Contents",
-            "Practice files",
-            "Extract the ZIP into an empty folder to get all the files listed below.",
-        ),
-    ):
-        toc = f"index-{lang}.html"
-        practice_page = f"practice-{lang}.html"
-        nav = link(toc, contents) + " · " + link(practice_page, practice)
-        chapters = []
-        for number in CHAPTERS:
-            name = f"chapter{number}-{lang}.html"
-            path = site / name
-            page = path.read_text()
-            if number == "01":
-                page = first_session(page, lang, link(practice_page, practice))
-            chapter_title = page.split("<title>", 1)[1].split("</title>", 1)[0]
-            chapters.append(link(name, chapter_title))
-            path.write_text(page.replace("<main>", f"<main><nav>{nav}</nav>", 1))
-        index(
-            site,
-            toc,
-            lang,
-            title,
-            [
-                *chapters,
-                link(practice_page, practice),
-                link("index.html", "한국어 / English"),
-            ],
-            f"<p>{introduction}</p><h2>{contents}</h2>",
-        )
-        index(
-            site,
-            practice_page,
-            lang,
-            practice,
-            [link("practice.zip", "실습 전체 다운로드 (ZIP)" if lang == "ko" else "Download all practice files (ZIP)"),
-             *(link(name, name) for name in PRACTICE)],
-            f"<nav>{link(toc, contents)}</nav><p>{instruction}</p>",
-        )
-    (site / "release.json").write_text(json.dumps(manifest(site), indent=2) + "\n")
+def verify(site, commit=None):
+    site = Path(site)
+    if site.is_symlink() or not site.is_dir():
+        raise ValueError(f"not a site directory: {site}")
+    files = inventory(site)
+    check_manifest(site, files, commit or source_commit())
+    check_structure(site, files)
 
 
 def build(out):
+    out = Path(out).absolute()
     if out.exists() or out.is_symlink():
         raise ValueError(f"choose a fresh directory: {out}")
-    with tempfile.TemporaryDirectory(dir=out.parent) as temp:
+    with tempfile.TemporaryDirectory(dir=out.parent, prefix=f".{out.name}-release-") as temp:
         site = Path(temp) / "site"
-        build_book.build(site, render_feedback=public_feedback)
-        finish(site)
+        subprocess.run([sys.executable, str(VERSO / "build_site.py"), "--out", str(site), "--public"],
+                       check=True, env={**os.environ, "TOYJAX_PUBLIC": "1"})
         verify(site)
         site.rename(out)
+    print(f"Public edition verified and written to {out}")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("mode", choices=["build", "verify"])
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
-    (build if args.mode == "build" else verify)(args.directory)
+    try:
+        (build if args.mode == "build" else verify)(args.directory)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        parser.exit(1, f"{type(error).__name__}: {error}\n")
+    if args.mode == "verify":
+        print(f"Verified {args.directory}: inventory, release.json, public links and site structure.")
