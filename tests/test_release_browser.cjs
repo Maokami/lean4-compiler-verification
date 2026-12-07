@@ -30,9 +30,17 @@ test('published project routes in both languages', async t => {
             const chapter = `chapter${number}-${lang}.html`;
             await page.click(`a[href="${chapter}"]`);
             assert.equal(await page.locator('html').getAttribute('lang'), lang);
+            const other = lang === 'ko' ? 'en' : 'ko';
+            await page.click(`a[hreflang="${other}"]`);
+            assert.equal(new URL(page.url()).pathname.split('/').pop(), `chapter${number}-${other}.html`);
+            await page.goBack();
             if (number === '01') {
                 const setup = page.locator('p').filter({ has: page.locator('a[href="https://lean-lang.org/install/"]') });
                 await setup.locator(`a[href="practice-${lang}.html"]`).click();
+                const archive = page.locator('a[href="practice.zip"]');
+                const zip = await page.request.get(new URL(await archive.getAttribute('href'), page.url()).href);
+                assert.equal(zip.status(), 200);
+                assert.deepEqual(await zip.body(), readFileSync(resolve(site, 'practice.zip')));
                 const first = page.locator('a[href="pilot/Chapter01/First.lean"]');
                 const file = await page.request.get(new URL(await first.getAttribute('href'), page.url()).href);
                 assert.equal(file.status(), 200);

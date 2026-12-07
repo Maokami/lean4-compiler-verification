@@ -1,6 +1,7 @@
 # Lean 4와 컴파일러 검증 · Lean 4 and Compiler Verification
 
-[한국어 목차](https://maokami.github.io/lean4-compiler-verification-public/index-ko.html) · [English contents](https://maokami.github.io/lean4-compiler-verification-public/index-en.html)  
+[한국어 목차](https://maokami.github.io/lean4-compiler-verification-public/index-ko.html) · [English contents](https://maokami.github.io/lean4-compiler-verification-public/index-en.html)
+
 [1장 시작하기](https://maokami.github.io/lean4-compiler-verification-public/chapter01-ko.html) · [Start Chapter 1](https://maokami.github.io/lean4-compiler-verification-public/chapter01-en.html)
 
 작은 텐서 언어 Toy JAX에서 두 행렬을 더할 때, 최적화와 컴파일을 거친 프로그램도 같은 값이나 같은 오류를 낼까? 여섯 장에 걸쳐 Lean 4로 식의 의미를 정의하고, 최적화 함수를 작성한 뒤, 생성한 명령을 실행해 원래 식과 결과가 같음을 증명한다.

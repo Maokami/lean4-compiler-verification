@@ -5,9 +5,6 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "pilot"))
-from check_exercise import exercise_ids
-
 from workspace import copy_workspace
 
 
@@ -36,9 +33,10 @@ def check_chapter01_submissions(copy):
 
 
 def run_chapter01_cases(copy):
-    for exercise in exercise_ids("01"):
+    for starter in sorted((copy / "exercises/01").glob("*.lean")):
+        exercise = starter.stem
         draft = f"My{exercise.replace('-', '')}.lean"
-        shutil.copyfile(copy / f"exercises/01/{exercise}.lean", copy / draft)
+        shutil.copyfile(starter, copy / draft)
         if exercise == "C01-PROBE":
             check_submission(copy, exercise, draft, "rectangle: use", "square: keep",
                              hidden_text=("[[-1], [0]]", "[[0, 2], [1, 3]]"))

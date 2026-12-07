@@ -113,7 +113,7 @@ test('missing clipboard leaves a manually copyable body and allows optional fiel
     await page.submit();
     assert.equal(page.status.textContent, 'manual');
     assert.equal(page.draft.hidden, false);
-    assert.match(page.body.value, /chapter01-en\.html\n\n## 수정 제안과 근거/);
+    assert.match(page.body.value, /book\/chapters\/01\/en\.html\n\n## 수정 제안과 근거/);
     assert.match(page.body.value, /## 확인한 커밋\n\n—$/);
 });
 

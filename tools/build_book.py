@@ -1,4 +1,4 @@
-"""Build and audit the pilot chapters, then promote both languages to a fresh directory."""
+"""Build and audit the textbook chapters, then promote both languages to a fresh directory."""
 import argparse
 from html import escape
 from pathlib import Path

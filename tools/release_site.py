@@ -72,7 +72,9 @@ def practice_archive(site):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name in PRACTICE:
-            archive.writestr(zipfile.ZipInfo(name), (site / name).read_bytes())
+            member = zipfile.ZipInfo(name)
+            member.create_system = 3  # Keep the ZIP identical on Windows and Unix.
+            archive.writestr(member, (site / name).read_bytes())
     return buffer.getvalue()
 
 

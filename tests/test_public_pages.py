@@ -79,7 +79,7 @@ class PublicPagesTest(unittest.TestCase):
         first = git(self.remote, "rev-parse", "main")
         self.assertEqual(git(self.remote, "rev-list", "--parents", "main"), first)
         names = git(self.remote, "ls-tree", "-r", "--name-only", "main").splitlines()
-        self.assertEqual(len(names), 108)
+        self.assertEqual(len(names), 109)
         self.assertEqual(set(names), release.PUBLIC | {"release.json"})
         for private_object in [
             self.sha,
