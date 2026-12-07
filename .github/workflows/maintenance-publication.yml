@@ -1,0 +1,54 @@
+name: Verify maintenance dashboard publication
+on:
+  workflow_run:
+    workflows: [Continuous issue and PR triage, Continuous chapter review, Continuous reader feedback, Continuous Korean translation, Continuous PR revision]
+    types: [completed]
+    branches: [main]
+permissions: {}
+jobs:
+  verify:
+    if: github.event.workflow_run.name == 'Continuous issue and PR triage' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: read
+    steps:
+      # Read API metadata and the fixed dashboard only; no artifact/code execution.
+      - name: Verify an actual dashboard update after AI execution
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          repo = os.environ['GITHUB_REPOSITORY']
+          run = os.environ['REVIEW_RUN']
+          assert run.isdecimal()
+          def api(path):
+              return json.loads(subprocess.check_output(['gh', 'api', 'repos/' + repo + '/' + path], text=True))
+          jobs = api('actions/runs/' + run + '/jobs?per_page=100')['jobs']
+          if any(j['name'] == 'agent' and j['conclusion'] == 'success' for j in jobs):
+              body = api('issues/8').get('body') or ''
+              audit = re.escape('https://github.com/' + repo + '/actions/runs/' + run + '#maintenance-snapshot-') + r'[a-f0-9]{64}\b'
+              assert re.search(audit, body), 'AI completed without publishing the run-specific snapshot audit link; inspect safe_outputs logs'
+              print('Verified actual dashboard publication for run', run)
+          else:
+              print('No AI execution: no dashboard publication expected')
+          PY
+
+  recovery:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Show manual review and billing paths
+        env:
+          ORIGIN_RUN: ${{ github.event.workflow_run.id }}
+          ORIGIN_NAME: ${{ github.event.workflow_run.name }}
+        run: |
+          {
+            echo "Review the [failed execution of $ORIGIN_NAME](https://github.com/$GITHUB_REPOSITORY/actions/runs/$ORIGIN_RUN)."
+            echo
+            echo "The original input stays in its queue. Use [manual review, service limits and recovery](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/review-recovery.ko.md)."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,3 @@
+.github/workflows/*.lock.yml linguist-generated=true
+# Regenerate locks with gh aw compile after a merge instead of merging generated text.
+*.lock.yml merge=ours

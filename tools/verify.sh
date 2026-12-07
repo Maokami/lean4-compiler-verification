@@ -24,6 +24,7 @@ python3 .github/check_template_drift.py --strict
 step "Python and Node checks"
 python3 -m unittest discover -s verso/tests
 for script in verso/static/*.js; do node --check "$script"; done
+node --test tests/reader-intake.test.mjs
 
 step "Korean translations"
 python3 verso/translation.py

@@ -1,0 +1,47 @@
+name: Queue maintenance after PR changes
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, closed, ready_for_review, converted_to_draft]
+permissions: {}
+jobs:
+  dispatch:
+    # Human PR lifecycle only; automation PR events never wake the paid triage.
+    if: github.event.sender.type == 'User'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      # No PR checkout, artifact download, PR text interpolation, or AI credentials.
+      # Only the trusted constants file from the default branch is read.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: scripts/automation_common.py
+          sparse-checkout-cone-mode: false
+      - id: app_config
+        env:
+          CONFIGURED: ${{ vars.TEXTBOOK_APP_CLIENT_ID != '' && secrets.TEXTBOOK_APP_PRIVATE_KEY != '' }}
+        run: echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
+      - id: app
+        if: steps.app_config.outputs.configured == 'true'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.TEXTBOOK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TEXTBOOK_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-actions: write
+      - name: Verify GitHub App identity
+        if: steps.app.outcome == 'success'
+        env:
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: python3 scripts/automation_common.py --check-app-slug "$APP_SLUG"
+      - env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/maintenance-triage.lock.yml/dispatches" \
+            --method POST -f ref=main
