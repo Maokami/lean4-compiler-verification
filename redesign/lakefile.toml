@@ -2,7 +2,7 @@ name = "redesign"
 version = "0.1.0"
 # Integration adds each merged chapter here; `tools/redesign.py verify` builds the chapters that
 # have a chapter.json, so a checkout holding only some chapters still verifies.
-defaultTargets = ["Redesign03"]
+defaultTargets = ["Redesign01", "Redesign03"]
 
 [[require]]
 name = "pilot"
