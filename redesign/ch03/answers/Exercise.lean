@@ -1,0 +1,164 @@
+import Redesign03
+
+/-!
+# 3장 Exercise: 최적화와 의미 동치 (시범판)
+
+본문의 정의를 바로 써 보는 손계산·반례·짧은 Lean 증명이다. 각 문항의 `sorry`를 채운다.
+풀이는 `redesign/ch03/answers/Exercise.lean`에 있다. 풀기 전에 종이에 먼저 적어 보자.
+
+실행: `redesign/`에서 `lake env lean ch03/sheets/Exercise.lean` (`sorry`가 남아 있으면 경고가 난다).
+-/
+
+namespace Redesign03
+
+open Chapter01 (Matrix sample column transpose view)
+open Chapter02 (Expr Env eval inputs observe Observation)
+
+/-! ## 문항 1　손으로 적용하기
+
+네 번 전치한 `T(T(T(T(x))))`와 `T(x) + T(⟨B⟩)`에 규칙과 `opt`를 손으로 적용한다.
+먼저 종이에서 `opt`의 결과 식을 구하고, Lean이 같은 답을 내는지 확인하라.
+-/
+
+def four : Expr := .trans (.trans (.trans (.trans (.var "x"))))
+def mixed : Expr := .add (.trans (.var "x")) (.trans (.lit B))
+
+/-- (1a) `opt four`는 어떤 식인가? 두 쌍이 모두 사라졌는가? -/
+def ex1aAnswer : Expr := .var "x"
+
+theorem ex1a : opt four = ex1aAnswer := by rfl
+
+/-! **해설 1.** `opt`는 안쪽부터 접는다. `T(x)`에서 `cancelPair x = T(x)`, 그 위에서 `cancelPair (T x) = x`,
+다시 `T(x)`, 마지막에 `x`다. 네 겹은 두 쌍이므로 둘 다 사라지고 `x`가 남는다. 규칙의 열로는 뿌리에서
+`Pair`를 두 번 쓴다. 첫 걸음은 `d = T(T(x))`로 `T(T(T(T x)))`를 `T(T x)`로, 둘째 걸음은 `d = x`다. -/
+
+/-- (1b) `four`에서 `x`까지 가는 규칙의 열을 쓴다. 규칙을 두 번 쓴다. -/
+theorem ex1b : Steps four (.var "x") :=
+  .step (.pair _) (.step (.pair _) (.refl _))
+
+/-- (1c) `mixed`에는 지울 쌍이 없다. 그것을 `NoPair`로 확인하고 `opt mixed = mixed`를 보인다. -/
+theorem ex1c : NoPair mixed :=
+  ⟨⟨True.intro, True.intro⟩, True.intro, True.intro⟩
+
+theorem ex1d : opt mixed = mixed := by rfl
+
+/-! **해설 1c·1d.** `T(x) + T(⟨B⟩)`의 두 전치는 각각 잎 `x`와 `⟨B⟩`에 한 겹씩만 붙어 있다.
+`NoPair`의 전치 절은 "자식이 전치로 시작하지 않는다"인데 두 자식은 변수와 리터럴이다. 따라서 `cancelPair`가
+두 번 모두 `T`를 되붙여 `opt mixed = mixed`이다. `T(x)+T(y)`처럼 전치가 낱개로 흩어진 식은 이 장의 규칙으로 줄지 않는다. -/
+
+/-! ## 문항 2　문맥으로 읽기
+
+`T(T(T(x)))`의 두 유도를 문맥 관점으로 쓴다. 규칙이 어느 쌍을 지우는지에 따라
+구멍이 있는 문맥 `C`와 식 `d`가 달라진다. 첫째 유도는 뿌리에서 쌍을 지우고, 둘째는 `T` 한 겹 안에서 쌍을 지운다.
+-/
+
+def three : Expr := .trans (.trans (.trans (.var "x")))
+
+/-- (2a) 뿌리에서 지우는 유도: `C`와 `d`를 정한다. -/
+def ctxRoot : Ctx := .hole
+def dRoot : Expr := .trans (.var "x")
+
+theorem ex2a : three = plug ctxRoot (.trans (.trans dRoot)) ∧ .trans (.var "x") = plug ctxRoot dRoot :=
+  ⟨rfl, rfl⟩
+
+/-! **해설 2a.** `C = □`, `d = T(x)`이다. `C[T(T(d))] = T(T(T(x)))`이고 `C[d] = T(x)`다. -/
+
+/-- (2b) `T` 한 겹 안에서 지우는 유도. -/
+def ctxInner : Ctx := .trans .hole
+def dInner : Expr := .var "x"
+
+theorem ex2b : three = plug ctxInner (.trans (.trans dInner)) ∧ .trans (.var "x") = plug ctxInner dInner :=
+  ⟨rfl, rfl⟩
+
+/-- (2c) `T(x) + T(y)`는 어떤 식으로도 더 고칠 수 없다. 역전 규칙으로 보인다.
+힌트: `intro v h; cases h`로 `inL`·`inR` 두 경우만 남는다. -/
+theorem ex2c (v : Expr) :
+    ¬ Rewrites (.add (.trans (.var "x")) (.trans (.var "y"))) v := by
+  intro h
+  cases h with
+  | inL _ h' =>
+    cases h' with
+    | inT h'' => exact leaf_stuck _ _ h''
+  | inR _ h' =>
+    cases h' with
+    | inT h'' => exact leaf_stuck _ _ h''
+
+/-! ## 문항 3　결함을 드러내는 입력 고르기
+
+후보 `dupLeft`는 덧셈의 오른쪽 자리에 왼쪽 식을 복제한다. 덧셈 `x + y`에서 이 결함이
+(3a) 값의 원소 차이로, (3b) 오류의 소멸로 드러나는 `y`를 각각 고른다. `x`는 항상 `A`다.
+-/
+
+def dupLeft : Expr → Expr
+  | .add l _ => .add l l
+  | e => e
+
+def probeAdd : Expr := .add (.var "x") (.var "y")
+
+def trial (y : Matrix) : Observation × Observation :=
+  (observe (inputs A y) probeAdd, observe (inputs A y) (dupLeft probeAdd))
+
+def valuesDiffer : Observation × Observation → Bool
+  | (.ok (a, es), .ok (b, fs)) => a == b && es != fs
+  | _ => false
+
+def errorDisappears : Observation × Observation → Bool
+  | (.error _, .ok _) => true
+  | _ => false
+
+/-- (3a) 원래 식과 `dupLeft` 결과가 같은 모양이지만 원소가 다르게 성공하는 `y`. -/
+def sameShapeY : Matrix := B
+
+theorem ex3a : valuesDiffer (trial sameShapeY) = true := by decide
+
+/-- (3b) 원래 식은 오류를 내는데 `dupLeft` 결과는 성공하는 `y`. -/
+def badShapeY : Matrix := D
+
+theorem ex3b : errorDisappears (trial badShapeY) = true := by decide
+
+/-! ## 문항 4　대칭과 비대칭
+
+(4a) 전치를 전부 지우는 `badDrop`을 `x`에 적용한 결과가 `T(x)`와 같아 보이는 정사각행렬 `blindM`과,
+원소에서 갈라지는 정사각행렬 `sharpM`을 고른다.
+(4b) §3.7의 셋째 진술을 다른 입력에서 재현한다. `x = xs`, `y = ys`일 때 `T(x)+T(y)`와 `T(x+y)`가 서로 다른
+모양 쌍으로 실패하도록 `xs`, `ys`를 고른다.
+-/
+
+def blindM : Matrix := ⟨2, 2, fun i j => Int.ofNat (i.val + j.val)⟩
+def sharpM : Matrix := ⟨2, 2, fun i j => Int.ofNat (2 * i.val + j.val)⟩
+
+theorem ex4a_blind :
+    observe (inputs blindM blindM) (badDrop (.var "x")) =
+      observe (inputs blindM blindM) (.trans (.var "x")) := by decide
+
+theorem ex4a_sharp :
+    observe (inputs sharpM sharpM) (badDrop (.var "x")) ≠
+      observe (inputs sharpM sharpM) (.trans (.var "x")) := by decide
+
+def xs : Matrix := B
+def ys : Matrix := D
+
+theorem ex4b :
+    observe (inputs xs ys) distLeft ≠ observe (inputs xs ys) distRight := by decide
+
+/-! ## 풀이 해설
+
+**2a.** `C = □`, `d = T(x)`다. `C[T(T(d))] = T(T(T(x)))`이고 `C[d] = T(x)`다.
+**2b.** `C = T(□)`, `d = x`다. `C[T(T(d))] = T(T(T(x)))`, `C[d] = T(x)`로 같은 식에서 문맥이 다른 두 분해가 같은 결과를 준다.
+**2c.** `cases h`는 `pair`를 이미 배제한다. `T(x)`의 자식 `x`가 전치가 아니라 `T(T(d))` 모양과 맞지 않기 때문이다.
+남는 `inL`·`inR`은 `T(x)`나 `T(y)` 안으로 들어가는데, `inT`가 요구하는 `x ⟶ _`는 잎에서 성립하지 않는다(`leaf_stuck`).
+
+**1a.** `opt`는 안쪽부터 접는다. `cancelPair x = T(x)`, `cancelPair (T x) = x`, 다시 `T(x)`, 마지막에 `x`다.
+네 겹은 두 쌍이므로 둘 다 사라진다. **1b.** 첫 걸음은 `d = T(T(x))`로 네 겹을 두 겹으로, 둘째 걸음은 `d = x`다.
+**1c·1d.** `T(x) + T(⟨B⟩)`의 두 전치는 각각 변수와 리터럴에 한 겹씩만 붙어 있어 `NoPair`이고 `opt`가 `T`를 되붙인다.
+
+**3a.** `y = B`이면 원래 식은 `A + B`(원소 `[[-1,0,1],[2,3,4]]`), `dupLeft`는 `A + A`(`[[-4,-2,0],[2,4,6]]`)다.
+둘 다 2×3 성공이고 원소만 다르다. **3b.** `y = D`이면 원래 식은 `mismatch (2,3) (3,1)`로 실패하지만 `A + A`는 성공한다.
+복제는 오른쪽 식을 평가하지도 않으므로 오른쪽의 오류까지 가린다.
+
+**4a.** 대칭행렬 `[[0,1],[1,2]]`에서는 `badDrop x`와 `T(x)`가 같다. 비대칭 `[[0,1],[2,3]]`에서는 `T(x) = [[0,2],[1,3]]`이어서 원소가 갈라진다.
+모양 2×2만 비교하면 이 결함은 들키지 않는다. **4b.** `xs = B`(2×3), `ys = D`(3×1)이면 `T(x)+T(y)`는 `mismatch (3,2) (1,3)`,
+`T(x+y)`는 `mismatch (2,3) (3,1)`이다. 쌍의 좌우 순서와 크기가 모두 다르다.
+-/
+
+end Redesign03

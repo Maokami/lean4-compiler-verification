@@ -1,0 +1,10 @@
+name = "redesign"
+version = "0.1.0"
+defaultTargets = ["Redesign03"]
+
+[[require]]
+name = "pilot"
+path = "../pilot"
+
+[[lean_lib]]
+name = "Redesign03"
