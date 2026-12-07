@@ -1,6 +1,6 @@
 # 독자 의견에서 교재 개정까지
 
-교재 정정은 원본 저장소 `Maokami/lean4-compiler-verification`의 `textbook feedback` 라벨 Issue로 받습니다. 원본 저장소는 private이므로 저장소 접근 권한이 있는 독자는 Issue 양식(`.github/ISSUE_TEMPLATE/correction.md`)으로 직접 쓰고, 관리자가 `textbook feedback` 라벨을 붙입니다. 양식에는 아직 라벨 지정이 없으므로 라벨이 붙기 전에는 자동 검토 대상이 아닙니다. 공개 사본 사이트의 독자 의견은 사이트 접수 Worker가 접수 전용 GitHub App 이름으로 같은 라벨 Issue를 만듭니다([사이트 접수 운영](reader-intake.ko.md)).
+교재 정정은 원본 저장소 `Maokami/lean4-compiler-verification`의 `textbook feedback` 라벨 Issue로 받습니다. 원본 저장소는 private이므로 저장소 접근 권한이 있는 독자는 Issue 양식(`.github/ISSUE_TEMPLATE/correction.md`)으로 직접 쓰고, 관리자가 `textbook feedback` 라벨을 붙입니다. 양식에는 아직 라벨 지정이 없으므로 라벨이 붙기 전에는 자동 검토 대상이 아닙니다. 공개 사본 사이트의 독자 의견은 PL 교재와 함께 쓰는 사이트 접수 Worker가 접수 앱 `maokami-pl-reader-intake` 이름으로 같은 라벨 Issue를 만듭니다([사이트 독자 접수](reader-intake.ko.md)).
 
 이 기능은 워크플로 PR이 기본 브랜치 `main`에 병합된 뒤에만 동작합니다.
 
@@ -43,7 +43,7 @@
 
 AI가 PR 본문의 연결 표식을 빠뜨려도 변경된 `feedback/reviews/<key>.json`을 데이터로 읽어 원래 의견과 연결하고 중복 검토를 막습니다. 파일명과 키가 같은지, 출처가 이 저장소의 Issue인지 검증하며 PR 코드를 실행하지 않습니다.
 
-전용 GitHub App이 연 PR에는 일반 `pull_request` CI도 시작됩니다. App 설정이 없어 기본 Actions 토큰으로 연 PR은 일반 CI가 시작되지 않으므로 위 후속 검사만 **Textbook verification**을 남깁니다. PR 코드는 비밀이 없는 읽기 전용 빌드 작업에서만 실행하고, 알림과 검사 상태 쓰기는 신뢰된 기본 브랜치의 별도 작업에서 합니다. 같은 커밋의 빌드가 실행 중이면 중복 빌드를 만들지 않고, 실패한 빌드는 새 독자 댓글만으로 반복 재시도하지 않습니다. 수정 커밋을 올리거나 **Reader feedback checks and decisions → Run workflow**로 재시도합니다.
+교재 App이 연 PR에는 일반 `pull_request` CI도 시작됩니다. App 설정이 없어 기본 Actions 토큰으로 연 PR은 일반 CI가 시작되지 않으므로 위 후속 검사만 **Textbook verification**을 남깁니다. PR 코드는 비밀이 없는 읽기 전용 빌드 작업에서만 실행하고, 알림과 검사 상태 쓰기는 신뢰된 기본 브랜치의 별도 작업에서 합니다. 같은 커밋의 빌드가 실행 중이면 중복 빌드를 만들지 않고, 실패한 빌드는 새 독자 댓글만으로 반복 재시도하지 않습니다. 수정 커밋을 올리거나 **Reader feedback checks and decisions → Run workflow**로 재시도합니다.
 
 ## 운영과 확인
 
@@ -73,7 +73,7 @@ PR 생성 권한이 없으면 gh-aw 1.2.2는 `fallback-as-issue: false`에도 �
 
 ## 사이트 접수 Issue
 
-사이트 접수 Worker가 만든 Issue는 접수 전용 App이 작성자이고 본문 끝에 `Chapter`, `Edition`, `Passage`, `Book-Source-Commit`, `Kind` 줄이 있습니다. 자동 검토는 이 Issue의 생성 사건을 받아들이되, 다른 봇의 사건은 무시합니다. 신뢰하는 접수 App 로그인은 `scripts/reader_feedback.py`의 `READER_INTAKE_LOGINS` 한 곳에 둡니다. 기본값은 `maokami-lean4-reader-intake[bot]`이며, 소유자가 접수 App을 실제로 만든 뒤 slug가 다르면 이 상수를 고친 PR을 먼저 병합합니다. 상수가 틀려도 예약 실행은 라벨 Issue를 그대로 수집하므로 검토가 다음 예약까지 늦어질 뿐입니다.
+사이트 접수 Worker가 만든 Issue는 PL 교재와 함께 쓰는 접수 앱 `maokami-pl-reader-intake`가 작성자이고 본문 끝에 `Chapter`, `Edition`, `Passage`, `Book-Source-Commit`, `Kind` 줄이 있습니다([사이트 독자 접수](reader-intake.ko.md)). 자동 검토는 이 Issue의 생성 사건을 받아들이되, 다른 봇의 사건은 무시합니다. 신뢰하는 접수 앱 로그인은 `scripts/reader_feedback.py`의 `READER_INTAKE_LOGINS` 한 곳에 둡니다. 상수가 틀려도 예약 실행은 라벨 Issue를 그대로 수집하므로 검토가 다음 예약까지 늦어질 뿐입니다.
 
 ## PR 보완 요청
 
@@ -81,11 +81,11 @@ PR 생성 권한이 없으면 gh-aw 1.2.2는 `fallback-as-issue: false`에도 �
 
 ## GitHub App 설정
 
-PR 생성에는 이 교재 전용 GitHub App을 쓸 수 있습니다(선택). 설정하지 않으면 기본 Actions 토큰으로 PR을 만들며, 이때는 위 **Allow GitHub Actions to create and approve pull requests** 설정이 필요합니다.
+PR 생성에는 PL 교재와 함께 쓰는 GitHub App `maokami-pl-textbook`을 씁니다(선택). 교재마다 App을 만들지 않습니다. 설정하지 않으면 기본 Actions 토큰으로 PR을 만들며, 이때는 위 **Allow GitHub Actions to create and approve pull requests** 설정이 필요합니다.
 
-1. 관리자 계정에 전용 GitHub App을 만들고 Webhook을 끕니다. 아래 권한을 지정하고 **Only select repositories**로 이 저장소 하나에 설치합니다. 사이트 접수 App과는 별개입니다.
-2. App 설정 URL 끝의 slug를 `scripts/automation_common.py`의 `APP_SLUG`(현재 `maokami-toy-jax-textbook`)와 대조합니다. 다르면 이 상수를 실제 slug로 고친 PR을 먼저 기본 브랜치에 병합합니다. App 토큰을 직접 발급하는 일반 워크플로는 `python3 scripts/automation_common.py --check-app-slug`로 slug를 이 상수와 대조하고, 다르면 중단합니다. gh-aw의 PR 생성 경로에는 이 검사가 없으므로, slug가 틀리면 다른 App이 연 PR을 자동화가 봇 제안으로 인정하지 않아 후속 검증이 붙지 않습니다.
-3. 저장소 **Settings → Secrets and variables → Actions**에서 repository variable `TEXTBOOK_APP_CLIENT_ID`에 Client ID를, repository secret `TEXTBOOK_APP_PRIVATE_KEY`에 PEM 키 전체를 줄바꿈과 함께 등록합니다.
+1. **Settings → Applications → maokami-pl-textbook → Configure → Repository access**에 이 저장소를 추가합니다. 권한은 아래 표와 같고 사이트 접수 앱과는 별개입니다. 토큰은 워크플로마다 이 저장소 하나로 좁혀 발급합니다.
+2. `scripts/automation_common.py`의 `APP_SLUG`는 `maokami-pl-textbook`입니다. App 토큰을 직접 발급하는 일반 워크플로는 `python3 scripts/automation_common.py --check-app-slug`로 slug를 이 상수와 대조하고, 다르면 중단합니다.
+3. repository variable `TEXTBOOK_APP_CLIENT_ID`(PL과 같은 값, 설정됨)와 repository secret `TEXTBOOK_APP_PRIVATE_KEY`(같은 App의 PEM 키)를 둡니다. 자세한 순서는 [교재 유지보수](maintenance.md#github-app-설정-선택)에 있습니다.
 
 | 저장소 권한 | 수준 | 사용처 |
 |---|---|---|

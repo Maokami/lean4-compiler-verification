@@ -38,4 +38,4 @@ Issue·댓글·PR 사건, 지정 워크플로의 완료, 6시간마다 43분 예
 
 ## GitHub App(선택)
 
-`TEXTBOOK_APP_CLIENT_ID`(variable)와 `TEXTBOOK_APP_PRIVATE_KEY`(secret)가 있으면 PR 사건의 triage 요청에 이 교재 전용 App 토큰을 쓰고, 발급된 App의 slug가 `scripts/automation_common.py`의 `APP_SLUG`와 같은지 확인합니다. 없으면 기본 Actions 토큰으로 요청합니다. 설정은 [교재 유지보수](maintenance.md#최초-설정-소유자-작업)에 있습니다.
+`TEXTBOOK_APP_CLIENT_ID`(variable)와 `TEXTBOOK_APP_PRIVATE_KEY`(secret)가 있으면 PR 사건의 triage 요청에 PL 교재와 함께 쓰는 App `maokami-pl-textbook`의 토큰(이 저장소 범위)을 쓰고, 발급된 App의 slug가 `scripts/automation_common.py`의 `APP_SLUG`와 같은지 확인합니다. 없으면 기본 Actions 토큰으로 요청합니다. 설정은 [교재 유지보수](maintenance.md#최초-설정-소유자-작업)에 있습니다.

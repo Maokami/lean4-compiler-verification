@@ -37,7 +37,7 @@ python3 .github/check_template_drift.py --strict
 
 `tools/verify.sh`는 다음을 차례로 실행한다.
 
-1. 템플릿 드리프트, `verso/tests` 단위 테스트, `verso/static/*.js` 문법, `tests/reader-intake.test.mjs`, `verso/translation.py`
+1. 템플릿 드리프트, `verso/tests` 단위 테스트, `verso/static/*.js` 문법, `verso/translation.py`
 2. `pilot/`의 `lake build`, `tests/lean/check_pilot.py`(`First.lean`·`Start.lean` 출력과 `tests/fixtures/lean` 비교, `sorry`·`axiom` 금지, 정리의 공리 의존성)
 3. `tests/lean/check_submissions.py`: 장마다 올바른 제출과 틀린 제출을 `pilot/check_exercise.py`에 넣어 판정과 메시지를 확인한다. 한 장만 보려면 `python3 tests/lean/check_chapter06_release.py`
 4. `verso`의 `lake build`, `python3 verso/check_learner.py`

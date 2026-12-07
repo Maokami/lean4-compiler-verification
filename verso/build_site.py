@@ -39,7 +39,7 @@ SITE_URL = 'https://maokami.github.io/lean4-compiler-verification-public/'
 # Readers of the public copy cannot open the private repository, so they keep a local draft.
 DESTINATIONS = ('issue', 'copy')
 # The reader intake Worker (docs/reader-intake.ko.md). Both values come from the environment.
-INTAKE_ENDPOINT = re.compile(r'https://lean4-compiler-reader-intake\.[a-z0-9-]+\.workers\.dev/submit')
+INTAKE_ENDPOINT = re.compile(r'https://pl-reader-intake\.[a-z0-9-]+\.workers\.dev/submit')
 INTAKE_SITEKEY = re.compile(r'[A-Za-z0-9_-]{10,100}')
 
 
@@ -155,7 +155,7 @@ def intake_settings(environ=os.environ):
     if not endpoint or not sitekey:
         return None
     if not INTAKE_ENDPOINT.fullmatch(endpoint):
-        raise ValueError('READER_INTAKE_ENDPOINT must be https://lean4-compiler-reader-intake.<account>.workers.dev/submit')
+        raise ValueError('READER_INTAKE_ENDPOINT must be the shared https://pl-reader-intake.<account>.workers.dev/submit')
     if not INTAKE_SITEKEY.fullmatch(sitekey):
         raise ValueError('READER_INTAKE_SITEKEY is not a Turnstile site key')
     return {'endpoint': endpoint, 'sitekey': sitekey}

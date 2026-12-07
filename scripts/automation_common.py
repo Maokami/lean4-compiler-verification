@@ -21,7 +21,7 @@ DASHBOARD_TITLE = '[Maintenance] 교재 운영 현황'
 
 # Slug of the dedicated textbook GitHub App. The owner sets this once when the
 # App is created; workflows verify minted tokens against this single constant.
-APP_SLUG = 'maokami-toy-jax-textbook'
+APP_SLUG = 'maokami-pl-textbook'
 AUTOMATION_LOGINS = frozenset({'github-actions[bot]', f'{APP_SLUG}[bot]'})
 
 FEEDBACK_LABEL = 'textbook feedback'

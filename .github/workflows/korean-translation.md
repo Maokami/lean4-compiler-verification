@@ -1,7 +1,7 @@
 ---
 name: Continuous Korean translation
 on:
-  bots: ["github-actions[bot]", "maokami-toy-jax-textbook[bot]"]
+  bots: ["github-actions[bot]", "maokami-pl-textbook[bot]"]
   push:
     branches: [main]
     paths:

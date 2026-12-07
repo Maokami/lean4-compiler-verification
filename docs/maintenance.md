@@ -68,12 +68,13 @@ run 요약의 `no_findings`는 선택한 자료에서 모델이 제안을 내지
 
 | 항목 | 이름 | 용도 | 상태와 없을 때 |
 |---|---|---|---|
-| Secret | `ANTHROPIC_API_KEY` | 모든 gh-aw Claude 실행 | **미등록.** 등록 전에는 AI 워크플로가 모델 호출 전에 멈추고 수동 경로를 요약에 남긴다 |
+| Secret | `ANTHROPIC_API_KEY` | 모든 gh-aw Claude 실행 | **등록됨(2026-12-07).** 비우면 AI 워크플로가 모델 호출 전에 멈추고 수동 경로를 요약에 남긴다 |
 | Variable | `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS` | gh-aw 일일 크레딧 관문(1 AIC = USD 0.01). 모든 lock이 `vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS \|\| '5000'`으로 참조 | **300 설정됨.** 비우면 5000(USD 50)이 적용되므로 비우지 않는다 |
 | Variable | `TEXTBOOK_AI_MODE` | `auto`(기본)/`manual` 긴급 정지 | 미설정 = `auto` |
 | Variable | `TOY_JAX_WEEKLY` | 로컬 Qwen 예약 검토와 그 보정 | `true` 설정됨 |
 | Variable | `RECONCILE_DRY_RUN` | 보정기 미리보기 | 미설정 = 예약 보정은 실제 dispatch |
-| Variable + Secret | `TEXTBOOK_APP_CLIENT_ID`, `TEXTBOOK_APP_PRIVATE_KEY` | 이 교재 전용 GitHub App(선택). 아래 절 | 미설정이면 기본 Actions 토큰을 쓴다. 봇 PR 검증은 후속 워크플로의 commit status로 대신한다 |
+| Variable + Secret | `TEXTBOOK_APP_CLIENT_ID`, `TEXTBOOK_APP_PRIVATE_KEY` | PL 교재와 함께 쓰는 App `maokami-pl-textbook`. 아래 절 | client ID 변수는 설정됨. private key는 소유자가 등록한다. 둘 중 하나라도 없으면 기본 Actions 토큰을 쓰고, 봇 PR 검증은 후속 워크플로의 commit status로 대신한다 |
+| Variable | `READER_INTAKE_ENDPOINT`, `READER_INTAKE_SITEKEY` | PL과 함께 쓰는 사이트 접수 Worker([사이트 독자 접수](reader-intake.ko.md)) | 미설정 = 접수 버튼 없이 초안 복사만. Worker가 이 교재를 받게 된 뒤 PL과 같은 값으로 설정한다 |
 | Secret | `COPILOT_GITHUB_TOKEN` | lock이 참조하지만 Claude 엔진에는 필요 없음 | 등록하지 않는다 |
 | Label | `textbook feedback`, `reader proposal`, `chapter review`, `translation: retry` | 수집과 결정 기록의 키 | 생성됨 |
 | Issue | #8 `[Maintenance] 교재 운영 현황` | 상태판. 번호와 제목이 코드에 고정됨(`scripts/automation_common.py`) | 생성됨. 제목을 바꾸면 상태판 쓰기가 실패한다 |
@@ -82,11 +83,13 @@ run 요약의 `no_findings`는 선택한 자료에서 모델이 제안을 내지
 
 ### GitHub App 설정 (선택)
 
-PL 교재와 같은 구성의 이 교재 전용 App을 쓴다. App이 만든 PR은 일반 PR CI를 시작하고, App이 push한 병합은 다음 워크플로를 시작한다.
+교재마다 App을 만들지 않고 PL 교재의 `maokami-pl-textbook`(Contents·Pull requests·Actions 읽기·쓰기, Webhook 없음)을 함께 쓴다. App이 만든 PR은 일반 PR CI를 시작하고, App이 push한 병합은 다음 워크플로를 시작한다. 모든 토큰 발급은 `owner: ${{ github.repository_owner }}`, `repositories: ${{ github.event.repository.name }}`로 이 저장소 하나에만 쓸 수 있게 좁힌다(`maintenance-dispatch.yml`, gh-aw safe outputs). 코드의 slug는 `scripts/automation_common.py`의 `APP_SLUG`와 `korean-translation.md`의 `bots:`이고, plain YAML job은 발급된 slug를 `python3 scripts/automation_common.py --check-app-slug`로 대조한다.
 
-1. 개인 계정 Settings → Developer settings → GitHub Apps에서 새 App을 만든다. Webhook은 끈다. Repository permissions는 **Contents** 읽기·쓰기(PR 생성), **Pull requests** 읽기·쓰기(PR 생성과 라벨), **Actions** 읽기·쓰기(사람 PR 사건의 triage 요청), Metadata 읽기(자동)이고 그 밖에는 접근 없음이다. **Only select repositories**로 이 저장소 하나에 설치한다.
-2. App 설정 주소 끝의 slug를 `scripts/automation_common.py`의 `APP_SLUG` 한 곳에 적는다. 지금 값 `maokami-toy-jax-textbook`은 자리표시자다. gh-aw frontmatter는 Python 상수를 읽지 못하므로 `korean-translation.md`의 `bots:` 목록도 같은 값으로 바꾸고 `gh aw compile`을 다시 실행한다(테스트가 두 값의 일치를 검사한다). 이 PR을 먼저 `main`에 병합한다. 토큰을 쓰는 plain YAML job은 발급된 slug를 `python3 scripts/automation_common.py --check-app-slug`로 이 상수와 대조하고, 다르면 실패한다.
-3. 기본 브랜치가 실제 App을 신뢰하게 된 뒤 App의 **Client ID**를 repository variable `TEXTBOOK_APP_CLIENT_ID`에, private key(PEM 전체, 줄바꿈 포함)를 repository secret `TEXTBOOK_APP_PRIVATE_KEY`에 등록한다.
+1. GitHub **Settings → Applications → maokami-pl-textbook → Configure → Repository access**에 이 저장소를 추가한다(installation과 client ID는 그대로).
+2. 변수 `TEXTBOOK_APP_CLIENT_ID`는 PL과 같은 값으로 설정돼 있다.
+3. 개인 계정에는 계정 수준 Actions 비밀값이 없으므로 private key는 저장소마다 등록한다. PL에 등록한 PEM 파일이 있으면 `gh secret set TEXTBOOK_APP_PRIVATE_KEY -R Maokami/lean4-compiler-verification < key.pem` 한 줄이다. 파일이 없으면 App 설정 **Private keys → Generate a private key**로 새 키를 받아 같은 명령으로 등록하고 파일을 지운다. 새 키를 만들어도 PL에 등록된 기존 키는 계속 유효하다.
+
+1단계 전에 2–3단계 값이 모두 있으면 토큰 발급이 실패하므로, 저장소 추가를 먼저 한다.
 
 App 변수나 키가 비어 있으면 gh-aw의 `github-app … ignore-if-missing: true`와 각 job의 조건으로 기본 토큰을 쓴다. 이때 Actions가 PR을 만들려면 Settings → Actions → General의 “Allow GitHub Actions to create and approve pull requests”가 필요하다(현재 꺼짐). App을 쓰면 꺼 둔 채로 둘 수 있다.
 

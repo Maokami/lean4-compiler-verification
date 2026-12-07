@@ -23,7 +23,7 @@ assert.ok(existsSync(join(site, 'release.json')), `not a built site: ${site}`);
 const commit = JSON.parse(readFileSync(join(site, 'release.json'), 'utf8')).source_commit;
 const SITE_URL = 'https://maokami.github.io/lean4-compiler-verification-public/';
 const ISSUE_FORM = 'https://github.com/Maokami/lean4-compiler-verification/issues/new?template=correction.md';
-const ENDPOINT = 'https://lean4-compiler-reader-intake.example.workers.dev/submit';
+const ENDPOINT = 'https://pl-reader-intake.example.workers.dev/submit';
 const SITEKEY = 'test-sitekey-0123';
 const TURNSTILE = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
@@ -212,8 +212,8 @@ test('intake: a submission with an unknown result is rechecked with the same ID'
     assert.deepEqual({ ...first, token: undefined, retry: undefined }, { ...second, token: undefined, retry: undefined });
     assert.deepEqual([first.token, first.retry, second.token, second.retry], ['token-1', false, 'token-2', true]);
     assert.deepEqual(
-        [first.mode, first.edition, first.chapter, first.revision, first.anchor, first.title, first.text, first.consent],
-        ['correction', 'en', '01', commit, 'ch01', 'Typo in the example', 'The row is [2, 1, 0].', true]);
+        [first.book, first.mode, first.edition, first.chapter, first.revision, first.anchor, first.title, first.text, first.consent],
+        ['lean4-compiler-verification', 'correction', 'en', '01', commit, 'ch01', 'Typo in the example', 'The row is [2, 1, 0].', true]);
     assert.ok(outside.every(url => url === TURNSTILE || url === ENDPOINT), outside.join('\n'));
     assert.deepEqual(errors.filter(e => !e.includes('503')), []);
 });

@@ -37,7 +37,8 @@ LABEL = PROPOSAL_LABEL
 # Issues-only GitHub App. The owner sets this login to `<that App's slug>[bot]`
 # when the App is created (docs/reader-intake.ko.md). Its issue-opened events wake
 # the review; every other bot sender, including this automation, is ignored.
-READER_INTAKE_LOGINS = frozenset({'maokami-lean4-reader-intake[bot]'})
+# The shared site intake App of the PL textbook (docs/reader-intake.ko.md).
+READER_INTAKE_LOGINS = frozenset({'maokami-pl-reader-intake[bot]'})
 # gh-aw 1.2.2 writes this text into the issue it opens when PR creation fails.
 FALLBACK_MARKER = '<!-- gh-aw-workflow-id: reader-feedback -->'
 
