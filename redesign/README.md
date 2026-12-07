@@ -26,11 +26,11 @@ python3 -m unittest tests.test_redesign
 ## 읽기용 판 만들기
 
 ```sh
-python3 -m pip install --target "$tmp/ft" fonttools brotli     # 한 번만. 글꼴 부분집합을 HTML에 내장한다
+python3 -m pip install --target "$tmp/ft" fonttools brotli pypdf   # 한 번만. 글꼴 부분집합 내장과 PDF 링크 상대화
 PYTHONPATH="$tmp/ft" python3 tools/redesign.py pack --out "$tmp/pack"
 ```
 
-`pack`은 `html/`(한글·기호·코드 글꼴 부분집합을 내장해 한글 글꼴이 없는 헤드리스 브라우저에서도 읽힘), `pdf/`(Chrome 인쇄, A4), `report.txt`(PDF 쪽수, 추출된 한글 수, 대체 문자 수, 390px 폭에서 가로 넘침 여부)를 만든다. 본문과 시트 페이지는 모두 줄을 접어(pre-wrap) 가로 스크롤 없이 끝까지 보이고, 표는 좁은 화면에서 자체 스크롤한다.
+`pack`은 `html/`(한글·기호·코드 글꼴 부분집합을 내장해 한글 글꼴이 없는 헤드리스 브라우저에서도 읽힘), `pdf/`(Chrome 인쇄, A4), `report.txt`(PDF 쪽수, 추출된 한글 수, 대체 문자 수, 상대 경로로 바꾼 링크 수, 390px 폭에서 가로 넘침 여부)를 만든다. Chrome이 인쇄하며 새기는 `file:///…/html/…` 절대 링크는 같은 PDF 묶음 안의 상대 링크(`../ch04/sheets/Exercise.pdf` 등)로 바꾸므로, `pdf/` 디렉터리를 통째로 옮겨도 목차·시트 링크가 열린다. 본문과 시트 페이지는 모두 줄을 접어(pre-wrap) 가로 스크롤 없이 끝까지 보이고, 표는 좁은 화면에서 자체 스크롤한다.
 
 ## 후속 장과의 계약
 

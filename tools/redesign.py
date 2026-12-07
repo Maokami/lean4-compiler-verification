@@ -634,6 +634,51 @@ def pdf_pages(html_path, pdf_path):
     return int(re.search(r"Pages:\s+(\d+)", info)[1]), text
 
 
+def relink_pdf(pdf, html_root, pdf_root):
+    """Rewrite the absolute file:// links Chrome prints into links relative to the PDF itself.
+
+    Chrome resolves every relative href of the page against the page's absolute path, so a printed PDF
+    points at the machine that made it. Each link into the rendered HTML tree becomes a relative link to
+    the PDF made from the same page (fragment kept). Needs pypdf (`python3 -m pip install pypdf`).
+    Returns (rewritten, external) link counts; fails on a file:// link that leaves the HTML tree.
+    """
+    try:
+        from pypdf import PdfReader, PdfWriter
+        from pypdf.generic import NameObject, TextStringObject
+    except ImportError as error:
+        raise RedesignError("relinking the PDF needs pypdf: python3 -m pip install pypdf") from error
+    import os
+    from urllib.parse import unquote, urlsplit
+
+    writer = PdfWriter(clone_from=PdfReader(str(pdf)))
+    rewritten = external = 0
+    for page in writer.pages:
+        for annotation in page.get("/Annots") or []:
+            action = annotation.get_object().get("/A")
+            if not action or action.get("/S") != "/URI":
+                continue
+            uri = str(action["/URI"])
+            parts = urlsplit(uri)
+            if parts.scheme != "file":
+                external += 1
+                continue
+            target = Path(unquote(parts.path)).resolve()
+            if html_root.resolve() not in target.parents:
+                raise RedesignError(f"{pdf.name}: link outside the rendered pages: {uri}")
+            relative = target.relative_to(html_root.resolve())
+            target_pdf = pdf_root / (relative.with_suffix(".pdf") if relative.suffix == ".html" else relative)
+            new = os.path.relpath(target_pdf, pdf.parent) + (f"#{parts.fragment}" if parts.fragment else "")
+            action[NameObject("/URI")] = TextStringObject(new)
+            rewritten += 1
+    with open(pdf, "wb") as handle:
+        writer.write(handle)
+    leftover = [str(a.get_object()["/A"]["/URI"]) for page in writer.pages for a in (page.get("/Annots") or [])
+                if a.get_object().get("/A") and str(a.get_object()["/A"].get("/URI", "")).startswith("file:")]
+    if leftover:
+        raise RedesignError(f"{pdf.name}: absolute file links remain: {leftover[:3]}")
+    return rewritten, external
+
+
 def pack(out, numbers=None):
     """Reading copies for review: HTML with embedded fonts, PDF per page, and a measurement report."""
     for ch in chapters(numbers):
@@ -645,12 +690,14 @@ def pack(out, numbers=None):
         pdf = out / "pdf" / relative.with_suffix(".pdf")
         pdf.parent.mkdir(parents=True, exist_ok=True)
         pages, text = pdf_pages(html, pdf)
+        relinked, external = relink_pdf(pdf, out / "html", out / "pdf")
         scroll, client = mobile_overflow(html)
         hangul = sum("가" <= ch <= "힣" for ch in text)
         replacement = text.count("�")
         flag = "ok" if scroll <= client else "WIDER THAN THE FRAME"
         lines.append(f"{relative}: {pages} pages in PDF (A4), {hangul} Hangul characters extracted, "
-                     f"{replacement} replacement characters, 390px frame scrollWidth {scroll} vs {client} {flag}")
+                     f"{replacement} replacement characters, {relinked} links made relative ({external} external), "
+                     f"390px frame scrollWidth {scroll} vs {client} {flag}")
         if scroll > client or replacement:
             raise RedesignError("render check failed: " + lines[-1])
     (out / "report.txt").write_text("\n".join(lines) + "\n")
