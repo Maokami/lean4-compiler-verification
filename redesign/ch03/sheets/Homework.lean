@@ -1,4 +1,5 @@
 import Redesign03
+import Redesign02.Scale
 
 /-!
 # 3장 Homework: 규칙을 넓히기 (시범판)
@@ -115,30 +116,14 @@ theorem wrap_equiv (e : Expr) : wrapVars e ≈ e := (wrap_steps e).sound
 
 /-! ## 과제 5　스칼라곱 (이어 푸는 독자용)
 
-정수 배율 `a`를 가진 `a·e`를 소스 언어에 더한 확장 언어 `SExpr`다. 이 언어와 평가 `seval`은 1·2장 Homework가 소유하며(1장: 값의 등식, 2장: 성공·오류 규칙과 정리 2.2의 새 가지),
-이 파일은 3장 문항에 필요한 만큼만 요약해 둔다. 이 장이 소유하는 것은 `swalk_value`와 `sopt_normal`의 새 가지, `SNoPair`의 `scale` 절이다.
+정수 배율 `a`를 가진 `a·e`를 소스 언어에 더한 확장 언어 `SExpr`다. 이 언어와 평가 `seval`은 2장 `Redesign02.Scale`이, 행렬 연산 `scaleMatrix`는 1장 `Redesign01`이 소유하며
+이 파일은 그 정의를 import해 쓴다. 이 장이 소유하는 것은 `swalk_value`와 `sopt_normal`의 새 가지, `SNoPair`의 `scale` 절이다.
 (5a) `swalk_value`의 새 가지를 증명한다. (5b) `SNoPair`의 `scale` 절을 완성한다. `T(a·e)`의 `T`와 `e` 사이에
 `scale`이 끼어 있을 때 규칙 `Pair`가 적용되는지를 따져 보자. 절을 정하고 나면 `sopt_normal`의 새 가지를 증명한다. (5c) `x`의 모양이 2×3인 환경에서 `0·(x + ⟨B⟩)`는 2×3 영행렬 `Z23`을 내므로 상수 `⟨Z23⟩`와 값이 같다(`A`와 `B`로 손으로 확인하라). 그러나 `x = D`에서는 같지 않다. 후자를 증명한다.
 -/
 
-inductive SExpr where
-  | lit (m : Matrix)
-  | var (x : String)
-  | trans (e : SExpr)
-  | add (l r : SExpr)
-  | scale (a : Int) (e : SExpr)
-
-def scaleMatrix (a : Int) (m : Matrix) : Matrix := ⟨m.rows, m.cols, fun i j => a * m.entry i j⟩
-
-def seval (ρ : Env) : SExpr → Except Chapter02.EvalError Matrix
-  | .lit m => .ok m
-  | .var x => .ok (ρ x)
-  | .trans e => (seval ρ e).map transpose
-  | .add l r => do
-    let a ← seval ρ l
-    let b ← seval ρ r
-    Chapter02.addMatrices a b
-  | .scale a e => (seval ρ e).map (scaleMatrix a)
+open Redesign01 (scaleMatrix)
+open Redesign02 (SExpr seval)
 
 def SEquiv (u v : SExpr) : Prop := ∀ ρ, seval ρ u = seval ρ v
 

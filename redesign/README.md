@@ -35,5 +35,5 @@ PYTHONPATH="$tmp/ft" python3 tools/redesign.py pack --out "$tmp/pack"
 ## 후속 장과의 계약
 
 - **5장이 쓰는 것.** 정리 5.3은 `Redesign03.opt_equiv : opt e ≈ e`(정리 3.6의 따름)와 `opt`의 정의(정의 3.5)를 쓴다. 구판의 `fold_value` 자리다. 5장 작성자는 이 이름을 그대로 인용한다.
-- **스칼라곱 `SExpr`의 소유.** `scaleMatrix`와 `transpose_scale`은 `Redesign01`, `SExpr`와 `seval`은 `Redesign02.Scale`이 소유한다(`INTEGRATION.md` 3절). 3장 Homework 5는 2장 병합 전까지 임시 요약본을 파일 안에 두고 `swalk_value`·`sopt_normal`의 `scale` 가지와 `SNoPair` 절만 소유한다. 4장 Homework는 `step`의 `scale` 규칙과 정리 4.3의 새 가지를, 5장 Homework는 `G(a·e)`와 정리 5.2·5.3의 새 가지를 소유한다. 1·2장 원고가 쓰이면 3장 시트의 요약본을 그 정의에 맞춰 교체한다.
+- **스칼라곱 `SExpr`의 소유.** `scaleMatrix`와 `transpose_scale`은 `Redesign01`, `SExpr`와 `seval`은 `Redesign02.Scale`이 소유한다(`INTEGRATION.md` 3절). 3장 Homework 5는 이 정의를 import하고 `swalk_value`·`sopt_normal`의 `scale` 가지와 `SNoPair` 절만 소유한다. 4장 Homework는 `step`의 `scale` 규칙과 정리 4.3의 새 가지를, 5장 Homework는 `G(a·e)`와 정리 5.2·5.3의 새 가지를 소유한다.
 - **Lean 기능 등록부.** 3장이 처음 쓰는 것은 본문 §3.9의 표와 `docs/curriculum-redesign.ko.md`의 등록부 3행이 같다. 2장 등록부에는 3장이 설명 없이 쓰는 `intro`와 `∀`를 더했다.
