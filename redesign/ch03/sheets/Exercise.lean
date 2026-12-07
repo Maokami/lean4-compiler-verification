@@ -38,28 +38,48 @@ theorem ex1d : opt mixed = mixed := sorry
 
 /-! ## 문항 2　문맥으로 읽기
 
-`T(T(T(x)))`의 두 유도를 문맥 관점으로 쓴다. 규칙이 어느 쌍을 지우는지에 따라
-구멍이 있는 문맥 `C`와 식 `d`가 달라진다. 첫째 유도는 뿌리에서 쌍을 지우고, 둘째는 `T` 한 겹 안에서 쌍을 지운다.
+§3.2는 규칙 유도를 문맥 `C`와 식 `d`의 쌍으로 읽는다. 본문의 예와 다른 두 식에서 직접 쌍을 구한다.
+(2a) `T(⟨B⟩ + T(T(x)))`에서 지우는 쌍은 덧셈의 오른쪽 피연산자 안에 있고, 그 덧셈 전체가 전치 한 겹 아래에 있다.
+문맥 `ctxN`과 식 `dN`을 정하고 같은 판단의 유도 항도 쓴다.
+(2b) `T(T(y)) + T(T(T(x)))`에는 규칙을 적용할 위치가 셋이다. 위치마다 문맥과 식의 쌍(`ctxL, dL`, `ctxR, dR`, `ctxI, dI`)을 쓰고,
+한 걸음 뒤의 식이 몇 가지인지 센다.
+(2c) `T(x) + T(y)`는 어떤 식으로도 더 고칠 수 없다. 이를 역전 규칙으로 보인다.
 -/
 
-def three : Expr := .trans (.trans (.trans (.var "x")))
+def nested : Expr := .trans (.add (.lit B) (.trans (.trans (.var "x"))))
 
-/-- (2a) 뿌리에서 지우는 유도: `C`와 `d`를 정한다. -/
-def ctxRoot : Ctx := sorry
-def dRoot : Expr := sorry
+def ctxN : Ctx := sorry
+def dN : Expr := sorry
 
-theorem ex2a : three = plug ctxRoot (.trans (.trans dRoot)) ∧ .trans (.var "x") = plug ctxRoot dRoot :=
-  sorry
+theorem ex2a : nested = plug ctxN (.trans (.trans dN)) ∧
+    Expr.trans (.add (.lit B) (.var "x")) = plug ctxN dN := sorry
 
-/-- (2b) `T` 한 겹 안에서 지우는 유도. -/
-def ctxInner : Ctx := sorry
-def dInner : Expr := sorry
+theorem ex2a_rewrites : Rewrites nested (.trans (.add (.lit B) (.var "x"))) := sorry
 
-theorem ex2b : three = plug ctxInner (.trans (.trans dInner)) ∧ .trans (.var "x") = plug ctxInner dInner :=
-  sorry
+def pairs3 : Expr := .add (.trans (.trans (.var "y"))) (.trans (.trans (.trans (.var "x"))))
 
-/-- (2c) `T(x) + T(y)`는 어떤 식으로도 더 고칠 수 없다. 역전 규칙으로 보인다.
-힌트: `intro v h; cases h`로 `inL`·`inR` 두 경우만 남는다. -/
+/-- 왼쪽 피연산자의 쌍. -/
+def ctxL : Ctx := sorry
+def dL : Expr := sorry
+
+/-- 오른쪽 세 겹에서 뿌리의 쌍. -/
+def ctxR : Ctx := sorry
+def dR : Expr := sorry
+
+/-- 오른쪽 세 겹에서 한 겹 안쪽의 쌍. -/
+def ctxI : Ctx := sorry
+def dI : Expr := sorry
+
+theorem ex2b : pairs3 = plug ctxL (.trans (.trans dL)) ∧ pairs3 = plug ctxR (.trans (.trans dR)) ∧
+    pairs3 = plug ctxI (.trans (.trans dI)) := sorry
+
+/-- 오른쪽의 두 위치는 같은 식을 낸다. 한 걸음 뒤의 식은 모두 몇 가지인가? -/
+theorem ex2b_same : plug ctxR dR = plug ctxI dI := sorry
+
+theorem ex2b_differ : plug ctxL dL ≠ plug ctxR dR := sorry
+
+/-- (2c) 힌트: `intro h`로 가정을 받는다(`v`는 이미 정리의 인자다). 첫 `cases h`는 왼쪽 변의 뿌리가 덧셈이어서
+`pair`를 배제하고 `inL`·`inR`만 남긴다. 안쪽에서 한 번 더 `cases`하면 `T(x)`나 `T(y)`의 자식이 변수여서 `pair`가 배제된다. -/
 theorem ex2c (v : Expr) :
     ¬ Rewrites (.add (.trans (.var "x")) (.trans (.var "y"))) v := sorry
 
@@ -91,7 +111,7 @@ def sameShapeY : Matrix := sorry
 
 theorem ex3a : valuesDiffer (trial sameShapeY) = true := sorry
 
-/-- (3b) 원래 식은 오류를 내는데 `dupLeft` 결과는 성공하는 `y`. -/
+/-- (3b) 원래 식은 오류를 내는데 `dupLeft` 결과는 성공하는 `y`. `y` 자체는 평가에 성공한다. 오류는 두 값을 받은 덧셈의 모양 검사에서 나온다. -/
 def badShapeY : Matrix := sorry
 
 theorem ex3b : errorDisappears (trial badShapeY) = true := sorry
@@ -101,7 +121,7 @@ theorem ex3b : errorDisappears (trial badShapeY) = true := sorry
 (4a) 전치를 전부 지우는 `badDrop`을 `x`에 적용한 결과가 `T(x)`와 같아 보이는 정사각행렬 `blindM`과,
 원소에서 갈라지는 정사각행렬 `sharpM`을 고른다.
 (4b) §3.7의 셋째 진술을 다른 입력에서 재현한다. `x = xs`, `y = ys`일 때 `T(x)+T(y)`와 `T(x+y)`가 서로 다른
-모양 쌍으로 실패하도록 `xs`, `ys`를 고른다.
+모양 쌍으로 실패하도록 `xs`, `ys`를 고른다. 두 모양이 모두 정사각형이면 안 된다. 이유를 본문 §3.7에서 찾아 적어 보자.
 -/
 
 def blindM : Matrix := sorry

@@ -229,8 +229,8 @@ $E$의 원래 코드는 다섯 명령, 최적화한 코드는 세 명령이다. 
 | 장 | 처음 가르치는 구성 요소 | 그 기능이 처음 필요한 증명이나 정의 |
 |---|---|---|
 | 1 | `structure`, `Fin`, `def`, `⟨…⟩`, `fun`, `#eval`, `#check`, `theorem`·`by`, `rfl`, 구조체에 대한 `cases` | 정의 1.1의 행렬, 정리 1.3의 `transpose_twice` |
-| 2 | `inductive`(타입과 술어), `deriving`, 패턴 매칭 재귀, `abbrev`, `Except`·`do`, 의존 `if`·`Fin.cast`, `induction … with`, 유도에 대한 `cases`, `rw`, `simp only`, `exact`, `#guard` | 정의 2.1의 규칙과 `eval`, 정리 2.2의 두 방향 |
-| 3 | `instance`와 `HasEquiv`의 `≈`, `change`, `Except.map`, 계산된 값에 대한 `cases`, `Prop` 값 재귀 정의와 `∧`·`True`·`False`, `⟨_, _⟩`·`.1`·`.2`, `nomatch`, `#print axioms` | 정의 3.1, 보조정리 3.3, 정리 3.6의 전치 가지, 정리 3.8 |
+| 2 | `inductive`(타입과 술어), `deriving`, 패턴 매칭 재귀, `abbrev`, `Except`·`do`, 의존 `if`·`Fin.cast`, `induction … with`, 유도에 대한 `cases`, `rw`, `simp only`, `exact`, `intro`, `∀`, `#guard` | 정의 2.1의 규칙과 `eval`, 정리 2.2의 두 방향 |
+| 3 | `instance`와 `HasEquiv`의 `≈`, `change`, `Except.map`, 계산된 값에 대한 `cases`, `Prop` 값 재귀 정의와 `∧`·`True`·`False`, `⟨_, _⟩`·`.1`·`.2`, `∨`·`∃`와 `.inl`·`.inr`, `nomatch`, `decide`, `unfold`, `fail_if_success`, `#print axioms`. 동반 파일에서는 `constructor`, `obtain`, `rintro`, `rcases`를 주석과 함께 쓴다. | 정의 3.1, 보조정리 3.3, 정리 3.6의 전치 가지, 정리 3.8, 역전 보조정리 |
 | 4 | `List`와 `[]`·`::`·`++`, 겹치는 패턴, `>>=`, `Except.mapError`, `induction … generalizing`, `List.cons_append` | 정의 4.1–4.2, 정리 4.3 |
 | 5 | `calc`, `List.append_assoc`, `<;>`, 진술 안의 `match` | 정리 5.2·5.3 |
 

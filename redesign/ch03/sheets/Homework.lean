@@ -115,9 +115,10 @@ theorem wrap_equiv (e : Expr) : wrapVars e ≈ e := (wrap_steps e).sound
 
 /-! ## 과제 5　스칼라곱 (이어 푸는 독자용)
 
-정수 배율 `a`를 가진 `a·e`를 소스 언어에 더한 확장 언어 `SExpr`다. 1·2장 Homework의 정의를 이 파일 안에서 요약해 둔다.
+정수 배율 `a`를 가진 `a·e`를 소스 언어에 더한 확장 언어 `SExpr`다. 이 언어와 평가 `seval`은 1·2장 Homework가 소유하며(1장: 값의 등식, 2장: 성공·오류 규칙과 정리 2.2의 새 가지),
+이 파일은 3장 문항에 필요한 만큼만 요약해 둔다. 이 장이 소유하는 것은 `swalk_value`와 `sopt_normal`의 새 가지, `SNoPair`의 `scale` 절이다.
 (5a) `swalk_value`의 새 가지를 증명한다. (5b) `SNoPair`의 `scale` 절을 완성한다. `T(a·e)`의 `T`와 `e` 사이에
-`scale`이 끼어 있을 때 규칙 `Pair`가 적용되는지를 따져 보자. 절을 정하고 나면 `sopt_normal`의 새 가지를 증명한다. (5c) `x = D`일 때 `0·(x + ⟨B⟩)`가 상수 `⟨Z⟩`와 같다고 할 수 없음을 보인다.
+`scale`이 끼어 있을 때 규칙 `Pair`가 적용되는지를 따져 보자. 절을 정하고 나면 `sopt_normal`의 새 가지를 증명한다. (5c) `x`의 모양이 2×3인 환경에서 `0·(x + ⟨B⟩)`는 2×3 영행렬 `Z23`을 내므로 상수 `⟨Z23⟩`와 값이 같다(`A`와 `B`로 손으로 확인하라). 그러나 `x = D`에서는 같지 않다. 후자를 증명한다.
 -/
 
 inductive SExpr where

@@ -75,31 +75,6 @@ def plug : Ctx → Expr → Expr
   | .addR l c, u => .add l (plug c u)
 -- book:end
 
--- book:rewrites_iff_ctx
-theorem rewrites_iff_ctx {u v : Expr} :
-    Rewrites u v ↔ ∃ (C : Ctx) (d : Expr),
-      u = plug C (.trans (.trans d)) ∧ v = plug C d := by
-  constructor
-  · intro h
-    induction h with
-    | pair d => exact ⟨.hole, d, rfl, rfl⟩
-    | inT _ ih =>
-      obtain ⟨C, d, hu, hv⟩ := ih
-      exact ⟨.trans C, d, by rw [hu]; rfl, by rw [hv]; rfl⟩
-    | inL r _ ih =>
-      obtain ⟨C, d, hu, hv⟩ := ih
-      exact ⟨.addL C r, d, by rw [hu]; rfl, by rw [hv]; rfl⟩
-    | inR l _ ih =>
-      obtain ⟨C, d, hu, hv⟩ := ih
-      exact ⟨.addR l C, d, by rw [hu]; rfl, by rw [hv]; rfl⟩
-  · rintro ⟨C, d, rfl, rfl⟩
-    induction C with
-    | hole => exact .pair d
-    | trans c ih => exact .inT ih
-    | addL c r ih => exact .inL r ih
-    | addR l c ih => exact .inR l ih
--- book:end
-
 -- book:leaf_stuck
 theorem leaf_stuck (x : String) (v : Expr) : ¬ Rewrites (.var x) v :=
   fun h => nomatch h

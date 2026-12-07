@@ -72,16 +72,24 @@ example : Rewrites (.trans (.trans (.trans (.var "x")))) (.trans (.var "x")) := 
 example : Rewrites (.trans (.trans (.trans (.var "x")))) (.trans (.var "x")) := .inT (.pair _)
 -- book:end
 
--- book:three_unique
-theorem three_unique (v : Expr)
-    (h : Rewrites (.trans (.trans (.trans (.var "x")))) v) : v = .trans (.var "x") := by
-  rcases rewrites_trans_inv h with ⟨d, hd, rfl⟩ | ⟨w, rfl, h₁⟩
-  · cases hd; rfl
-  · rcases rewrites_trans_inv h₁ with ⟨d, hd, rfl⟩ | ⟨w₂, rfl, h₂⟩
-    · cases hd; rfl
-    · rcases rewrites_trans_inv h₂ with ⟨d, hd, rfl⟩ | ⟨w₃, rfl, h₃⟩
-      · cases hd
-      · exact (leaf_stuck _ _ h₃).elim
+-- book:two_results
+def twoPairs : Expr := .add (.trans (.trans (.var "x"))) (.trans (.trans (.var "y")))
+
+example : Rewrites twoPairs (.add (.var "x") (.trans (.trans (.var "y")))) := .inL _ (.pair _)
+
+example : Rewrites twoPairs (.add (.trans (.trans (.var "x"))) (.var "y")) := .inR _ (.pair _)
+
+theorem two_results_differ :
+    Expr.add (.var "x") (.trans (.trans (.var "y"))) ≠
+      Expr.add (.trans (.trans (.var "x"))) (.var "y") := by
+  intro h
+  cases h
+
+example : Steps twoPairs (.add (.var "x") (.var "y")) :=
+  .step (.inL _ (.pair _)) (.step (.inR _ (.pair _)) (.refl _))
+
+example : Steps twoPairs (.add (.var "x") (.var "y")) :=
+  .step (.inR _ (.pair _)) (.step (.inL _ (.pair _)) (.refl _))
 -- book:end
 
 -- 같은 판단을 문맥으로 읽기 (rewrites_iff_ctx의 사례)
@@ -141,6 +149,15 @@ theorem walk_badDrop_unsound :
   not_equiv_of_observe (ρ := ρA) (u := walk badDrop (.trans (.var "x"))) (by decide)
 -- book:end
 
+-- book:badDrop_normal
+theorem badDrop_normal (e : Expr) : NoPair (walk badDrop e) := by
+  induction e with
+  | lit m => trivial
+  | var x => trivial
+  | trans c ih => exact ih
+  | add l r ihL ihR => exact ⟨ihL, ihR⟩
+-- book:end
+
 #guard observe ρA (badDrop (.var "x")) == .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]])
 #guard observe ρA (.trans (.var "x")) == .ok ((3, 2), [[-2, 1], [-1, 2], [0, 3]])
 
@@ -172,6 +189,12 @@ theorem not_equiv_dist : ¬ distLeft ≈ distRight :=
 
 #guard observe ρA distLeft == .error (.shapeMismatch (3, 2) (1, 3))
 #guard observe ρA distRight == .error (.shapeMismatch (2, 3) (3, 1))
+
+-- 두 입력이 각자 정사각형이면 두 식의 오류가 같다 (2×2, 3×3)
+def sq2 : Matrix := ⟨2, 2, fun _ _ => 1⟩
+def sq3 : Matrix := ⟨3, 3, fun _ _ => 1⟩
+#guard observe (inputs sq2 sq3) distLeft == .error (.shapeMismatch (2, 2) (3, 3))
+#guard observe (inputs sq2 sq3) distRight == .error (.shapeMismatch (2, 2) (3, 3))
 
 -- 성공하는 입력에서는 값이 같다 (같은 모양의 두 행렬)
 #guard observe (inputs A A) distLeft == observe (inputs A A) distRight

@@ -15,10 +15,23 @@ class RenderTest(unittest.TestCase):
             for leftover in ("{{", "[[rule", "$"):
                 self.assertNotIn(leftover, page)
             self.assertIn("def Equiv", page)
+            self.assertIn("증명은 Redesign03/Companion.lean", page)
+            self.assertIn('class="tw"', page)
             self.assertIn('href="sheets/Exercise.html"', page)
             for kind in ("sheets", "answers"):
                 for name in redesign.SHEETS:
                     self.assertTrue((out / kind / f"{name}.html").exists())
+
+    def test_sheet_pages_wrap_code_and_split_prose(self):
+        lean = "/-! ## 문항 1\n\n설명 `x`\n-/\n\ndef a : Nat := 1\n"
+        body = redesign.sheet_body(lean)
+        self.assertIn("<h2>문항 1</h2>", body)
+        self.assertIn("<pre><code>def a : Nat := 1</code></pre>", body)
+
+    def test_statement_quote_elides_the_proof(self):
+        body = redesign.render_body("{{t|stmt}}", {"t": "theorem t : P := by\n  long proof"})
+        self.assertIn("증명은 Redesign03/Companion.lean", body)
+        self.assertNotIn("long proof", body)
 
     def test_unknown_quote_is_rejected(self):
         with self.assertRaises(redesign.RedesignError):
@@ -35,6 +48,12 @@ class RenderTest(unittest.TestCase):
         redesign.check_numbering(source)
         with self.assertRaises(redesign.RedesignError):
             redesign.check_numbering(source.replace("<strong>정리 3.4 ", "<strong>정리 3.5 "))
+
+
+class SquareShapeTest(unittest.TestCase):
+    def test_numbers_cover_the_256_shape_pairs(self):
+        # 256 shape pairs: 16 successes, 12 equal errors, 228 different errors (checked inside numbers)
+        redesign.numbers((redesign.CH03 / "ko.html").read_text())
 
 
 class SheetTest(unittest.TestCase):
