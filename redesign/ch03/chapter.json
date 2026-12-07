@@ -1,0 +1,12 @@
+{
+  "number": 3,
+  "title": "최적화와 의미 동치",
+  "module": "Redesign03",
+  "modules": ["Core", "Examples", "Companion"],
+  "audit": {"Core": "core", "Companion": "core", "Examples": "sheet"},
+  "numbered": ["정의 3.1", "정의 3.2", "보조정리 3.3", "정리 3.4", "정의 3.5", "정리 3.6", "정의 3.7", "정리 3.8"],
+  "sections": 9,
+  "sheets": ["Exercise", "Homework"],
+  "label": "개편 시범판",
+  "banner": "개편 시범판 원고다. 공개된 <code>book/chapters/03</code>(구조적 귀납)과는 다른 원고이며 공개 사이트와 실습 ZIP에 들어가지 않는다."
+}
