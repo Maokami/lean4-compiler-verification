@@ -1,5 +1,6 @@
 import Redesign05
 import Redesign04.Scale
+import Redesign03.Scale
 
 /-!
 # 5장 Homework 풀이: 번역을 넓히기
@@ -51,40 +52,13 @@ theorem ready_needed :
 
 정수 배율 `a`를 가진 `a·e`를 소스와 기계에 더한 확장이다. 배율 곱 `scaleMatrix`는 1장(`Redesign01.Core`),
 확장 명령 `ScaleInstr`, `stepScale`, `runScale`은 4장(`Redesign04.Scale`)에서 import한다. 정리 4.3의 확장
-`runScale_append`는 4장 Homework의 결과이므로 증명과 함께 앞 장 결과로 둔다. 소스 `SExpr`, `seval`(2장 Homework)과
-순회 `swalk`, `scancel`, 그 보존 `sopt_equiv`(3장 Homework)는 아직 공유 모듈이 없어 문항에 필요한 만큼 요약해 둔다.
+`runScale_append`는 4장 Homework의 결과이므로 증명과 함께 앞 장 결과로 둔다. 소스 `SExpr`, `seval`은 2장(`Redesign02.Scale`)에서,
+순회 `swalk`, `scancel`, `sopt`는 3장(`Redesign03.Scale`)에서 import하고, 그 보존 `sopt_equiv`(3장 Homework의 결과)는 증명과 함께 앞 장 결과로 둔다.
 이 장이 소유하는 것은 번역의 새 절 `G(a·e) = G(e) ++ [scale a]`와 정리 5.2·5.3의 새 가지다.
 -/
 
-inductive SExpr where
-  | lit (m : Matrix)
-  | var (x : String)
-  | trans (e : SExpr)
-  | add (l r : SExpr)
-  | scale (a : Int) (e : SExpr)
-
-def seval (ρ : Env) : SExpr → Except EvalError Matrix
-  | .lit m => .ok m
-  | .var x => .ok (ρ x)
-  | .trans e => (seval ρ e).map transpose
-  | .add l r => do
-    let a ← seval ρ l
-    let b ← seval ρ r
-    addMatrices a b
-  | .scale a e => (seval ρ e).map (scaleMatrix a)
-
-def swalk (f : SExpr → SExpr) : SExpr → SExpr
-  | .lit m => .lit m
-  | .var x => .var x
-  | .trans e => f (swalk f e)
-  | .add l r => .add (swalk f l) (swalk f r)
-  | .scale a e => .scale a (swalk f e)
-
-def scancel : SExpr → SExpr
-  | .trans d => d
-  | c => .trans c
-
-def sopt (e : SExpr) : SExpr := swalk scancel e
+open Redesign02 (SExpr seval)
+open Redesign03 (swalk scancel sopt)
 
 theorem sopt_equiv (ρ : Env) (e : SExpr) : seval ρ (sopt e) = seval ρ e := by
   have law : ∀ c, seval ρ (scancel c) = (seval ρ c).map transpose := by
