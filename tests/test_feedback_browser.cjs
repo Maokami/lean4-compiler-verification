@@ -55,10 +55,10 @@ async function openChapter(t, which, chapter, options = {}, external) {
     return { page, base, ...guard };
 }
 
-async function compose(page, subject, message) {
+async function compose(page, subject, message, kind = 'correction') {
     const panel = page.locator('aside.reader-feedback');
     assert.equal(await panel.locator('.feedback-script-off').count(), 0, 'script fallback is removed');
-    await panel.locator('[data-compose]').click();
+    await panel.locator(`[data-compose="${kind}"]`).click();
     const dialog = page.locator('dialog.feedback-composer');
     await dialog.waitFor();
     const submit = dialog.locator('button.primary');
@@ -93,6 +93,22 @@ for (const [chapter, label, copied] of [
         assert.deepEqual(errors, []);
     });
 }
+
+test('public: a question draft names itself and keeps the passage', async t => {
+    const { page, outside, errors } = await openChapter(t, 'public', 'chapter-02/index.html');
+    const panel = page.locator('aside.reader-feedback');
+    assert.equal(await panel.locator('h2').innerText(), 'Questions and feedback');
+    const { dialog, submit, draft } = await compose(page, 'Why Except here?', 'Which step needs the error case?', 'question');
+    assert.equal(await dialog.locator('h2').innerText(), 'Ask a question');
+    assert.equal(await submit.innerText(), 'Copy draft');
+    const body = await draft();
+    assert.ok(body.includes('## 질문\n\nWhich step needs the error case?'), body);
+    assert.ok(!body.includes('## 수정 제안과 근거'), body);
+    await submit.click();
+    await dialog.locator('.status').filter({ hasText: 'Draft copied.' }).waitFor();
+    assert.deepEqual(outside, []);
+    assert.deepEqual(errors, []);
+});
 
 test('public: a chosen passage is quoted and linked', async t => {
     const { page, outside, errors } = await openChapter(t, 'public', 'chapter-02/index.html');
@@ -200,4 +216,33 @@ test('intake: a submission with an unknown result is rechecked with the same ID'
         ['correction', 'en', '01', commit, 'ch01', 'Typo in the example', 'The row is [2, 1, 0].', true]);
     assert.ok(outside.every(url => url === TURNSTILE || url === ENDPOINT), outside.join('\n'));
     assert.deepEqual(errors.filter(e => !e.includes('503')), []);
+});
+
+test('intake: a question is sent as a question', async t => {
+    const requests = [];
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type',
+        'access-control-allow-methods': 'POST' };
+    const { page, outside, errors } = await openChapter(t, 'intake', 'chapter-01/index.html', {}, async route => {
+        const request = route.request();
+        if (request.url() === TURNSTILE) {
+            return route.fulfill({ contentType: 'text/javascript', body: `
+                window.turnstile = { render(element, options) { setTimeout(() => options.callback('token-1')); return 'w'; },
+                                     reset() {} };` });
+        }
+        if (request.url() !== ENDPOINT) return route.abort();
+        if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+        requests.push(JSON.parse(request.postData()));
+        return route.fulfill({ status: 200, headers: cors, contentType: 'application/json',
+            body: JSON.stringify({ status: 'received', number: 7 }) });
+    });
+    const { dialog, submit } = await compose(page, 'Why transpose twice?', 'What does rfl check here?', 'question');
+    await dialog.locator('input[name="consent"]').check();
+    await page.waitForFunction(() => !document.querySelector('dialog.feedback-composer button.primary').disabled);
+    await submit.click();
+    await dialog.locator('.status').filter({ hasText: 'Feedback received. Submission #7' }).waitFor();
+    assert.equal(requests.length, 1);
+    assert.deepEqual([requests[0].mode, requests[0].title, requests[0].text],
+        ['question', 'Why transpose twice?', 'What does rfl check here?']);
+    assert.ok(outside.every(url => url === TURNSTILE || url === ENDPOINT), outside.join('\n'));
+    assert.deepEqual(errors, []);
 });

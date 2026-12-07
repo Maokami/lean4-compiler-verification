@@ -10,7 +10,7 @@
 | Lean 고정과 Verso 태그 | `verso/lean-toolchain`, `lakefile.toml`(`verso` `v4.35.0`) | Lean 4.36.0, `verso` `v4.36.0` | 맞춤. 학습자 프로젝트가 이미 4.36.0이라 한 버전으로 맞춘다. 4.36은 `lean --run`에서 MD4Lean 네이티브 심볼을 찾지 못해 `lake exe textbook`으로 렌더한다. |
 | 장 안 Lean 코드의 실제 elaboration | `PLBook/Ch33.lean`, `Ko/ChNN.lean`의 ```` ```lean ```` | 모든 정의·예·`#eval`·오류 예를 ```` ```lean ```` 블록으로 둔다 | 맞춤. PL은 증명을 주로 수식으로 쓰고 Lean은 별도 모듈에 둔다. 이 교재는 Lean이 본문이므로 본문 블록 자체를 elaborate한다. 기대 출력은 `leanOutput`으로, 실패 예는 `+error`와 진단 비교로 빌드에서 검사한다(기존 `tests/fixtures/lean`과 `#guard_msgs` 역할). |
 | 별도 실습 저장소와 편집기 | `static/workbook.js`, `pl-semantics-labs` | `pilot/` 학습자 프로젝트 유지 | 맞춤. 독자가 Verso 없이 가볍게 빌드하도록 `pilot/`을 남긴다. `verso/check_learner.py`가 본문 선언과 `pilot/ChapterNN/*.lean` 선언이 같은지, 실습 ID·시작 파일·검사 파일·풀이가 대응하는지 검사한다. 브라우저 편집기는 보류(아래 4절). |
-| 장 끝 4절(연습·풀이·세미나·출처)과 `study.py` 접힘 | `study.py`, `check_study.py` | 본문 흐름 속 실습 절 + 단계별 힌트 disclosure + 장 끝 `풀이` 절 | 맞춤. 실습이 각 절의 개념 직후에 나와야 하는 실습서다. 힌트는 PL `Disclosure` 확장(`:::disclosure`)을 그대로 쓰고, 풀이는 장 끝 번호 없는 절에 모은다. 세미나 절은 제외(정기 세미나 없음). |
+| 장 끝 4절(연습·풀이·세미나·출처)과 `study.py` 접힘 | `study.py`, `check_study.py` | 본문 흐름 속 실습 절 + 단계별 힌트 disclosure + 장 끝 `풀이` 절 | 맞춤. 실습이 각 절의 개념 직후에 나와야 하는 실습서다. 힌트는 PL `Disclosure` 확장(`:::disclosure`)을 그대로 쓰고, 풀이는 장 끝 번호 없는 절에 모아 PL처럼 접힌 `chapter-appendix`로 보인다(링크가 가리키면 `reader.js`가 연다). 세미나 절은 제외(정기 세미나 없음). |
 | 풀이 검사 | PL에는 연습 풀이 자동 검사가 없음 | 풀이 블록은 `-keep`으로 본문 환경을 오염시키지 않고 elaborate, 같은 코드를 시작 파일 머리말과 합쳐 `pilot/check_exercise.py`로 다시 판정 | 이 교재 고유 강화. 기존 `book/answers/*.lean`을 원고 안으로 옮겨 정답이 한 곳에만 있다. |
 | 한국어판: 동기화 번역과 지문 헤더 | `PLBook/Translations/ChNN.lean`, `translation.py` | `ToyJaxBook/Translations/ChNN.lean`, `verso/translation.py` | 그대로. 첫 두 줄 `-- English SHA-256`, `-- Terminology SHA-256`이 현재 영어 원고·용어와 맞을 때만 한국어 장을 게시하고, 맞지 않으면 “번역 갱신 대기” 페이지와 같은 위치의 영어 원문으로 안내한다. |
 | 번역 대응 검사 `check_pair` | `translation.py` | 같음 | 맞춤. 문단·목록·제목 단위 수, 코드·수식·링크 목적지, Verso 구조 줄, 번호, 용어집 금지어·필수어를 비교한다. Lean 블록과 출력은 바이트 단위로 같아야 한다. 한국어 장의 `import ToyJaxBook.ChNN`은 `ToyJaxBook.Translations.ChNN`으로만 바뀔 수 있다(두 판이 같은 이름의 Lean 선언을 각자 elaborate하므로). |
@@ -27,7 +27,7 @@
 
 | PL 구성 | PL 위치 | 판단과 이유 |
 |---|---|---|
-| 문단 선택·인용·정정 작성 창 | `static/composer.js`, `.css` | 맞춤. 기존 `tools/feedback.py`·`feedback.js`(본문 복사 → GitHub 정정 양식)를 composer 방식으로 바꾸되, 원본 저장소가 private이므로 정정 경로는 저장소 접근 권한이 있는 독자용으로 유지한다. 공개 독자 경로는 소유자 결정(5절). |
+| 문단 선택·인용·정정 작성 창 | `static/composer.js`, `.css` | 맞춤. 장 끝 「Questions and feedback/질문과 의견」 영역은 PL `study.py`와 같은 마크업·배치(질문하기·정정 제안·문단 선택)이고, giscus 토론과 Lean 브라우저 실습은 넣지 않는다. 질문도 같은 초안·접수 경로로 보낸다(`mode: question`). 기존 `tools/feedback.py`·`feedback.js`(본문 복사 → GitHub 정정 양식)를 composer 방식으로 바꾸되, 원본 저장소가 private이므로 정정 경로는 저장소 접근 권한이 있는 독자용으로 유지한다. 공개 독자 경로는 소유자 결정(5절). |
 | 장 Q&A·giscus·질문 피드 | `static/study.js`, `study-threads.json` | 제외. 원본 저장소가 private이라 비인증 API로 Issue를 읽을 수 없고 Discussions가 없다. 문단 링크 복사만 가져온다. |
 | Issue 양식 라벨 | `.github/ISSUE_TEMPLATE/correction.md`(`labels: textbook feedback`) | 보류. 템플릿 관리 파일이라 여기서 고치면 `check_template_drift.py --strict`가 실패한다. 공통 템플릿에 라벨을 넣거나 승인된 예외(`template-overrides.json`)로 등록할 때까지 private 양식으로 연 정정은 관리자가 `textbook feedback` 라벨을 붙여야 자동 검토가 시작된다. 제목 접두사 대체 수집은 하지 않는다(라벨 없는 Issue로 유료 검토가 시작되지 않게). 공개 사이트 접수 Worker는 라벨을 붙여 만든다. |
 | 사이트 접수 Worker | 원격 `reader-intake/`(#111) | 맞춤(B). 소유자 결정으로 도입한다. 공개 사본 독자가 GitHub 로그인 없이 원본 private 저장소에 라벨 Issue를 남긴다. Cloudflare 계정·Turnstile 키·Issues 전용 App 생성과 비밀값 등록은 소유자 단계다. |

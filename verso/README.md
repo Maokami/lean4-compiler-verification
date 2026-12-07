@@ -32,7 +32,7 @@ python3 verso/build_site.py --out /tmp/toyjax-site
 | `glossary/index.html` | 영한 용어집(영어판에만) |
 | `practice/index.html`, `ko/practice/index.html`, `practice.zip`, `pilot/…` | 실습 파일 목록, 결정적 ZIP, [`tools/practice-files.txt`](../tools/practice-files.txt)의 파일 |
 | `ko/search-passages.json`, `ko/terms.json` | 한국어 본문 검색 자료, 용어 데이터 |
-| `static/` | `reader.*`(탐색·힌트 인쇄), `feedback.*`(정정 초안·접수), `korean-search.js` |
+| `static/` | `reader.*`(탐색·힌트 인쇄), `feedback.*`(장 끝 「질문과 의견」: 질문·정정 초안과 접수), `korean-search.js` |
 | `release.json` | `source_commit`, `lean_version`, 모든 파일의 SHA-256. 모든 HTML에 `<meta name="book-source-commit">`가 같은 커밋으로 들어간다. |
 
 생성된 사이트만 다시 검사하려면 `python3 verso/check_site.py <디렉터리>`를 실행한다.

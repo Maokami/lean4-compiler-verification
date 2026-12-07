@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "verso"))
 import build_site  # noqa: E402
 
-PANEL = re.compile(r'<aside class="reader-feedback".*?</aside><link rel="stylesheet" href="static/feedback.css">'
+PANEL = re.compile(r'<aside class="reader-feedback[^"]*".*?</aside><link rel="stylesheet" href="static/feedback.css">'
                    r'<script defer src="static/feedback.js"></script>', re.S)
 
 

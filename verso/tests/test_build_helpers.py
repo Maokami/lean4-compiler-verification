@@ -86,7 +86,7 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual(data['data-issue-url'], '')
         self.assertEqual(data['data-edition'], 'ko')
         self.assertNotIn('issues/new', panel)
-        self.assertIn('교재 의견', panel)
+        self.assertIn('질문과 의견', panel)
 
     def test_intake_settings_are_exposed(self):
         intake = {'endpoint': 'https://lean4-compiler-reader-intake.acct.workers.dev/submit', 'sitekey': '0x4AAAAAAAabc'}

@@ -37,8 +37,8 @@ if (location.protocol === 'file:') {
   });
 })();
 
-// Chapter pages: keep the reader's place across editions, open folded hints that a
-// link points into, and print every hint expanded.
+// Chapter pages: keep the reader's place across editions, open folded hints and the
+// folded Solutions section that a link points into, and print them expanded.
 (() => {
   if (!document.querySelector('main [data-passage]')) return;
   const korean = document.documentElement.lang === 'ko';
@@ -54,7 +54,7 @@ if (location.protocol === 'file:') {
   window.addEventListener('hashchange', updateAlternate);
   // hashchange is queued after navigation; a quick click could still carry the old place.
   alternate?.addEventListener('click', updateAlternate);
-  const hints = [...document.querySelectorAll('main details.reading-detail')];
+  const hints = [...document.querySelectorAll('main .chapter-appendix, main details.reading-detail')];
   function reveal(hash) {
     let id;
     try { id = decodeURIComponent(hash.slice(1)); } catch { return; }

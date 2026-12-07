@@ -135,7 +135,7 @@ def localized_home(english, names, rows, available):
                   page, flags=re.S)
     page = page.replace('<h2>차례</h2>', '<section id="book-search" hidden></section>'
                         '<script defer src="static/korean-search.js"></script><h2>차례</h2>', 1)
-    return reader_buttons(page, None, list(CHAPTERS), names, translated=available, ko=True)
+    return reader_buttons(page, None, list(CHAPTERS), names, translated=available)
 
 
 def md4lean_library():
@@ -222,7 +222,7 @@ def publish(site, work):
     for n, (dest, page) in chapters.items():
         nav = course_nav(list(units()), names, n, True, korean_rows=rows)
         page = re.sub(r'<div class="course-toc">.*?</div>', lambda _: nav, page, count=1, flags=re.S)
-        page = reader_buttons(page, n, list(CHAPTERS), names, translated=available, ko=True)
+        page = reader_buttons(page, n, list(CHAPTERS), names, translated=available)
         dest.write_text(page)
         search += search_rows(page, f'{n}장 · {names[n]}', f'ko/{chapter_link(n)}')
     out = site / 'ko'

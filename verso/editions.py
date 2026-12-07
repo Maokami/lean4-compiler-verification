@@ -45,7 +45,7 @@ def reference_link(slug, ko=False):
     return f'{"ko/" if ko and slug == "practice" else ""}{slug}/index.html'
 
 
-def reader_buttons(page, current, order, names, translated=(), ko=False):
+def reader_buttons(page, current, order, names, translated=()):
     """Replace Verso's previous/next buttons with links in chapter order."""
     position = order.index(current) if current is not None else -1
     buttons = []
@@ -53,8 +53,8 @@ def reader_buttons(page, current, order, names, translated=(), ko=False):
         j = position + offset
         if 0 <= j < len(order):
             n = order[j]
-            label = f'{n}장' if ko else f'{n}.'
-            where = f'<span class="where">{label} {html.escape(names[n])}</span>'
+            # Both editions number chapters as the PL textbook does: "1. Title".
+            where = f'<span class="where">{n}. {html.escape(names[n])}</span>'
             arrow = '<span class="arrow">←</span>' if offset < 0 else '<span class="arrow">→</span>'
             body = arrow + where if offset < 0 else where + arrow
             target = ('ko/' if n in translated else '') + chapter_link(n)

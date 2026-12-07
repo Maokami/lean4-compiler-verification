@@ -1,7 +1,8 @@
-// Correction drafts and reader intake for a chapter page.
+// Question and correction drafts and reader intake for a chapter page.
 //
-// The build adds one <aside class="reader-feedback"> per chapter page. Its data
-// attributes configure this script:
+// The build adds one <aside class="reader-feedback study"> ("Questions and feedback")
+// per chapter page. Its [data-compose="question"|"correction"] buttons open the draft,
+// and its data attributes configure this script:
 //   data-chapter          two-digit chapter number
 //   data-edition          "en" or "ko"
 //   data-revision         book-source-commit of the build
@@ -76,12 +77,12 @@
   dialog.lang = korean ? 'ko' : 'en';
   dialog.setAttribute('aria-labelledby', 'feedback-composer-title');
   dialog.innerHTML = `<form method="dialog">
-    <div class="composer-heading"><div><small></small><h2 id="feedback-composer-title">${t('Suggest a correction', '정정 제안')}</h2></div>
+    <div class="composer-heading"><div><small></small><h2 id="feedback-composer-title"></h2></div>
       <button type="button" class="dismiss" aria-label="${t('Close', '닫기')}">×</button></div>
     <label>${t('Section', '절')}<select name="section"></select></label>
     <blockquote hidden></blockquote>
     <label>${t('Title (one line, up to 120 characters)', '제목 (한 줄, 120자 이내)')}<input name="subject" maxlength="120" required></label>
-    <label>${t('Suggested change and reason', '수정 제안과 근거')}<textarea name="message" rows="5" required></textarea></label>
+    <label><span class="message-label"></span><textarea name="message" rows="5" required></textarea></label>
     <details class="draft-preview"><summary>${t('Draft', '초안')}</summary><textarea name="draft" rows="8" readonly></textarea></details>
     <p class="note"></p>
     <label class="intake-consent" ${intake ? '' : 'hidden'}><input type="checkbox" name="consent"> ${t(
@@ -112,9 +113,10 @@
   for (const h of sections) select.add(new Option(nameOf(h), h.id));
 
   // Intake state: `attempt` is the request whose result is not yet settled.
-  let quoted = '', passage = '', focusOrigin, scope = 'chapter', currentSelection;
+  let quoted = '', passage = '', focusOrigin, scope = 'chapter', currentSelection, mode = 'correction';
   let attempt, busy = false, done = false, widget, challengeToken = '', challengeLoader;
-  const draftKey = () => 'toyjax-feedback:' + edition + chapter + ':' + scope;
+  const question = () => mode === 'question';
+  const draftKey = () => 'toyjax-feedback:' + edition + chapter + ':' + mode + ':' + scope;
   function storeDraft() {
     if (done) return true;
     try {
@@ -130,7 +132,7 @@
       `Chapter ${chapter} · ${chapterTitle} (${edition})`,
       `Section: ${select.selectedOptions[0]?.textContent || ''}`,
       passageURL(passage || select.value), quote, '',
-      '## 수정 제안과 근거', '', messageText(), '',
+      question() ? '## 질문' : '## 수정 제안과 근거', '', messageText(), '',
       '## 확인한 커밋', '', `book-source-commit: ${revision}`, `Edition: ${edition}`,
     ].filter((line, i, lines) => line !== '' || lines[i - 1] !== '').join('\n');
     return {title: `[Chapter ${chapter}] ${subject.value.trim()}`, body};
@@ -164,8 +166,12 @@
     quoteBox.textContent = quoted;
     quoteBox.hidden = !quoted;
   }
-  function open(selection) {
+  function open(selection, kind = 'correction') {
     if (dialog.open) return;
+    mode = kind === 'question' ? 'question' : 'correction';
+    dialog.querySelector('h2').textContent = question() ? t('Ask a question', '질문하기') : t('Suggest a correction', '정정 제안');
+    dialog.querySelector('.message-label').textContent = question()
+      ? t('Your question', '질문 내용') : t('Suggested change and reason', '수정 제안과 근거');
     focusOrigin = (selection && document.getElementById(selection.passage)) || document.activeElement;
     currentSelection = selection;
     scope = selection?.passage || 'chapter';
@@ -226,7 +232,7 @@
       return;
     }
     attempt ??= {
-      id: crypto.randomUUID(), mode: 'correction', edition, chapter, revision,
+      id: crypto.randomUUID(), mode, edition, chapter, revision,
       anchor: passage || select.value, quote: quoted, title: subject.value.trim(), text: messageText(), consent: true,
     };
     // Without a stored copy of the attempt, an unknown result could not be checked again safely.
@@ -301,7 +307,9 @@
   for (const b of dialog.querySelectorAll('.cancel, .dismiss')) b.addEventListener('click', () => { if (!busy) dialog.close(); });
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   dialog.addEventListener('close', () => focusOrigin?.focus?.({preventScroll: true}));
-  panel.querySelector('[data-compose]').addEventListener('click', () => open());
+  for (const compose of panel.querySelectorAll('[data-compose]')) {
+    compose.addEventListener('click', () => open(undefined, compose.dataset.compose));
+  }
 
   // Selecting text in a passage, or choosing a passage, offers a link and a draft.
   const menu = document.createElement('div');
@@ -311,9 +319,10 @@
   menu.setAttribute('aria-label', t('Selected passage', '선택한 문단'));
   const button = label => Object.assign(document.createElement('button'), {type: 'button', textContent: label});
   const copyLink = button(t('Copy passage link', '문단 링크 복사'));
+  const ask = button(t('Ask a question', '질문하기'));
   const propose = button(t('Suggest a correction', '정정 제안'));
   const close = button(t('Close', '닫기'));
-  menu.append(copyLink, propose, close);
+  menu.append(copyLink, ask, propose, close);
   const announcer = document.createElement('div');
   announcer.className = 'passage-status';
   announcer.setAttribute('role', 'status');
@@ -349,7 +358,8 @@
   copyLink.addEventListener('click', async () => {
     if (await copyText(passageURL(selected.passage))) { hide(); announce(t('Passage link copied.', '문단 링크를 복사했습니다.')); }
   });
-  propose.addEventListener('click', () => { const chosen = selected; hide(); open(chosen); });
+  propose.addEventListener('click', () => { const chosen = selected; hide(); open(chosen, 'correction'); });
+  ask.addEventListener('click', () => { const chosen = selected; hide(); open(chosen, 'question'); });
   close.addEventListener('click', hide);
   document.addEventListener('selectionchange', () => {
     const selection = getSelection();

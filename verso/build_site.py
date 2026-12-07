@@ -172,13 +172,17 @@ def reader_location(page, commit):
 
 
 def feedback_panel(number, ko, commit, destination, site_url=SITE_URL, issue_form=ISSUE_FORM, intake=None):
-    """The correction-draft panel; static/feedback.js reads its data attributes."""
+    """The chapter's "Questions and feedback" panel, laid out as in the PL textbook.
+
+    It offers a question, a correction and a passage picker. static/feedback.js reads the
+    data attributes and writes the draft; there is no discussion thread in this book.
+    """
     if destination not in DESTINATIONS:
         raise ValueError(f'unknown feedback destination {destination}')
     t = (lambda en, kr: kr) if ko else (lambda en, kr: en)
     if intake:
-        help_text = t('You can send the draft to the textbook maintainers without a GitHub account, or copy it.',
-                      'GitHub 계정 없이 초안을 교재 관리자에게 보내거나 복사할 수 있다.')
+        help_text = t('You can send a question or a correction to the textbook maintainers without a GitHub account, or copy the draft.',
+                      'GitHub 계정 없이 질문이나 정정 제안을 교재 관리자에게 보내거나 초안을 복사할 수 있다.')
         fallback = ''
     elif destination == 'issue':
         help_text = t('Readers with access to the source repository can open the GitHub issue form from the draft. ',
@@ -192,7 +196,7 @@ def feedback_panel(number, ko, commit, destination, site_url=SITE_URL, issue_for
                       '초안은 이 기기에만 남는다. 복사해서 보관한다.')
         fallback = ''
     attrs = {
-        'class': 'reader-feedback', 'lang': 'ko' if ko else 'en', 'aria-labelledby': 'reader-feedback',
+        'class': 'reader-feedback study', 'lang': 'ko' if ko else 'en', 'aria-labelledby': 'study-together',
         'data-chapter': f'{number:02}', 'data-edition': 'ko' if ko else 'en', 'data-revision': commit,
         'data-site-url': site_url, 'data-destination': destination,
         'data-issue-url': issue_form if destination == 'issue' else '',
@@ -201,13 +205,34 @@ def feedback_panel(number, ko, commit, destination, site_url=SITE_URL, issue_for
         attrs.update({'data-intake-endpoint': intake['endpoint'], 'data-intake-sitekey': intake['sitekey']})
     attributes = ' '.join(f'{key}="{escape(value)}"' for key, value in attrs.items())
     return (f'<aside {attributes}>'
-            f'<h2 id="reader-feedback">{t("Textbook feedback", "교재 의견")}</h2>'
-            f'<p>{t("Found something to correct? Choose a passage or select its text, then write a correction draft. The draft records the chapter, edition, passage link, quoted text and the source commit of this build.", "고칠 곳을 찾았다면 문단을 고르거나 문장을 선택해 정정 초안을 쓴다. 초안에는 장, 판, 문단 링크, 인용문과 이 빌드의 원고 커밋이 들어간다.")}</p>'
-            f'<div class="feedback-actions" hidden><button type="button" data-compose>{t("Suggest a correction", "정정 제안")}</button>'
+            f'<h2 id="study-together" tabindex="-1">{t("Questions and feedback", "질문과 의견")}</h2>'
+            f'<div class="study-actions feedback-actions" hidden>'
+            f'<button type="button" data-compose="question">{t("Ask a question", "질문하기")}</button>'
+            f'<button type="button" data-compose="correction">{t("Suggest a correction", "정정 제안")}</button>'
             f'<button type="button" class="passage-picker">{t("Choose a passage", "문단 선택")}</button></div>'
             f'<p class="feedback-script-off">{t("Turn on JavaScript to write a draft here.", "초안을 쓰려면 JavaScript를 켠다.")}{fallback}</p>'
-            f'<p class="feedback-help">{help_text}</p>'
+            f'<p class="feedback-help">{t("Choose a passage or select its text to quote it in the draft. ", "문단을 고르거나 문장을 선택하면 초안에 인용된다. ")}{help_text}</p>'
             '</aside><link rel="stylesheet" href="static/feedback.css"><script defer src="static/feedback.js"></script>')
+
+
+def fold_solutions(page, number):
+    """Fold the chapter's closing Solutions section, as the PL textbook folds its appendices."""
+    start = page.find(f'<section><h2 id="ch{number:02}-solutions">')
+    if start < 0:
+        raise ValueError(f'chapter {number} has no Solutions section')
+    heading_end = page.index('</h2>', start) + len('</h2>')
+    depth, i = 0, start
+    for tag in re.finditer(r'<(/?)section\b[^>]*>', page[start:]):
+        depth += -1 if tag[1] else 1
+        if depth == 0:
+            i = start + tag.end()
+            break
+    else:
+        raise ValueError(f'chapter {number}: unclosed Solutions section')
+    heading = page[len('<section>') + start:heading_end]
+    body = page[heading_end:i - len('</section>')]
+    return (page[:start] + '<section><details class="chapter-appendix" data-kind="solutions">'
+            f'<summary>{heading}</summary>{body}</details></section>' + page[i:])
 
 
 def add_feedback(page, panel):
@@ -222,7 +247,7 @@ def finish_chapters(site, commit, destination, site_url, available, intake=None)
             if ko and n not in available:
                 continue
             path = site / ('ko' if ko else '') / chapter_link(n)
-            page = path.read_text()
+            page = fold_solutions(path.read_text(), n)
             (path.parent / 'reader-location.json').write_text(json.dumps(reader_location(page, commit)) + '\n')
             panel = feedback_panel(n, ko, commit, destination, site_url, intake=intake)
             path.write_text(add_feedback(page, panel))
@@ -230,11 +255,23 @@ def finish_chapters(site, commit, destination, site_url, available, intake=None)
 
 # Repository license files published at the site root, next to the footer that names them.
 LICENSE_FILES = ('LICENSE', 'LICENSE-CC-BY-4.0.txt')
+CONTRIBUTION = {
+    'en': ('By submitting a contribution (a pull request, a correction issue, or a message from the site\'s'
+           ' feedback panel), you agree that it may be used under this repository\'s terms: CC BY 4.0 for'
+           ' textbook content and Apache-2.0 for code.'),
+    'ko': ('기여(PR, 정정 Issue, 사이트 의견 창 제출)를 제출하면 저장소 조건(본문 CC BY 4.0,'
+           ' 코드 Apache-2.0)으로 쓰이는 데 동의한 것으로 봅니다.'),
+}
+# The footer of the PL textbook: the two licenses, third-party notices and the contribution terms.
 LICENSE_NOTICE = {
-    'en': ('Text: <a href="{root}LICENSE-CC-BY-4.0.txt">CC BY 4.0</a> · '
-           'Code: <a href="{root}LICENSE">Apache-2.0</a> · <a href="{root}licenses/index.html">Licenses</a>'),
-    'ko': ('본문: <a href="{root}LICENSE-CC-BY-4.0.txt">CC BY 4.0</a> · '
-           '코드: <a href="{root}LICENSE">Apache-2.0</a> · <a href="{root}licenses/index.html">라이선스</a>'),
+    'en': ('<p>Text and figures: <a href="{root}LICENSE-CC-BY-4.0.txt">CC BY 4.0</a> · '
+           'Code: <a href="{root}LICENSE">Apache-2.0</a> · Third-party material keeps its own license '
+           '(<a href="{root}licenses/index.html">third-party notices</a>). ' + CONTRIBUTION['en'] +
+           ' <a href="{root}licenses/index.html">License details</a></p>'),
+    'ko': ('<p>본문·그림: <a href="{root}LICENSE-CC-BY-4.0.txt">CC BY 4.0</a> · '
+           '코드: <a href="{root}LICENSE">Apache-2.0</a> · 제3자 자료는 원래 라이선스를 따릅니다'
+           '(<a href="{root}licenses/index.html">제3자 고지</a>). ' + CONTRIBUTION['ko'] +
+           ' <a href="{root}licenses/index.html">라이선스 안내</a></p>'),
 }
 
 

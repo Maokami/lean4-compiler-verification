@@ -27,6 +27,16 @@ main .course-toc section h3 {margin-bottom:.1rem}
 #toc .split-toc .title .current {text-decoration:none; font-weight:600}
 .course-toc li:target { outline: 2px solid currentColor; }
 
+/* The closing Solutions section is folded as in the PL textbook (reader.js opens it for a link). */
+.chapter-appendix {margin:0;border-top:1px solid #bdc9c7}
+.chapter-appendix>summary {cursor:pointer;display:flex;align-items:baseline;gap:.75rem;padding:.85rem 0;list-style:none}
+.chapter-appendix>summary::-webkit-details-marker {display:none}
+.chapter-appendix>summary::before {content:"▸";color:#476963}
+.chapter-appendix[open]>summary::before {content:"▾"}
+.chapter-appendix>summary h2 {font-size:1.12rem;line-height:1.45;margin:0;scroll-margin-block-start:5rem}
+.chapter-appendix>summary:focus-visible {outline:2px solid #528278;outline-offset:2px}
+.chapter-appendix[open] {padding-bottom:1rem}
+@media print {.chapter-appendix>summary::before {display:none}}
 /* Hints are folded under each exercise and printed expanded (reader.js opens them). */
 .reading-detail {margin:.6rem 0;padding-inline-start:.8rem;border-inline-start:2px solid #9bb1ab}
 .reading-detail > summary {cursor:pointer;font-weight:600}

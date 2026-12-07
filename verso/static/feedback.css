@@ -1,12 +1,14 @@
 .reader-feedback, .feedback-composer { --ink:#203f47; --tint:#edf5f2; --line:#becdc8; }
-.reader-feedback {margin:3rem 0 1rem;padding:1.1rem 0;border-top:2px solid var(--ink);font:400 1rem/1.5 system-ui,sans-serif;color:var(--ink)}
-.reader-feedback h2 {font-size:1.2rem;margin:0 0 .5rem}
-.reader-feedback p {margin:.4rem 0}
-.feedback-actions:not([hidden]) {display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.6rem 0}
-.feedback-actions button {font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:.45rem;color:var(--ink);background:#fff;padding:.48rem .8rem}
-.feedback-actions [data-compose] {background:#23584c;color:#fff;border-color:#23584c}
-.feedback-actions .passage-picker {border:0;background:none;text-decoration:underline;text-underline-offset:.2em;padding:.35rem 0}
-.reader-feedback .feedback-help {font-size:.9rem;color:#48626a}
+/* "Questions and feedback", laid out as the PL textbook's study panel (composer.css there). */
+.study {margin:3rem 0 1rem;font:400 1rem/1.5 system-ui,sans-serif;border:0;border-top:2px solid var(--ink);border-radius:0;background:transparent;padding:1.25rem 0;color:var(--ink)}
+.study #study-together {font-size:1.25rem;margin:0 0 .65rem;scroll-margin-top:5rem}
+.study p {margin:.4rem 0}
+.study-actions:not([hidden]) {display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin-bottom:.8rem}
+.study-actions [data-compose] {font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:.45rem;color:var(--ink);background:#fff;padding:.48rem .8rem;text-decoration:none}
+.study-actions [data-compose]:hover {background:var(--tint)}
+.study-actions [data-compose=question] {background:#23584c;color:#fff;border-color:#23584c}
+.study-actions [data-compose=correction], .study .passage-picker {font:inherit;cursor:pointer;border:0;padding:.35rem 0;background:transparent;color:var(--ink);text-decoration:underline;text-underline-offset:.2em}
+.study .feedback-help {font-size:.9rem;color:#48626a}
 
 .feedback-composer {color:#172f35;background:#fff;border:1px solid var(--line);border-radius:.9rem;width:min(34rem,calc(100vw - 2rem));max-height:90dvh;overflow:auto;padding:clamp(1rem,4vw,1.6rem);box-sizing:border-box;box-shadow:0 18px 65px #071f2a38;font-family:system-ui,sans-serif}
 .feedback-composer::backdrop {background:#10292f66}

@@ -114,7 +114,7 @@ def check_location(site, path, text, parsed, commit):
     anchors = location['anchors']
     assert len(anchors) == len(set(anchors)), (path, 'duplicate anchors')
     headings = re.findall(r'<h[1-3]\b[^>]*\bid="([^"]+)"', text)
-    expected = set(parsed.passages) | {h for h in headings if h != 'reader-feedback'}
+    expected = set(parsed.passages) | {h for h in headings if h != 'study-together'}
     assert set(anchors) == expected, (path, sorted(set(anchors) ^ expected)[:5])
     assert all(re.fullmatch(r'[^\s<>]{1,240}', anchor) for anchor in anchors), path
 
