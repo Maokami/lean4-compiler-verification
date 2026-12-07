@@ -434,24 +434,24 @@
 
 <h2>3.9 이 장에서 새로 소개한 Lean 구성 요소</h2>
 
-<p>기준 책 6.8절처럼 종류별로 이름과 한 줄 설명만 적는다. 앞의 두 장에서 쓴 구성 요소(<code>inductive</code>, <code>induction … with</code>, <code>cases</code>, <code>rw</code>, <code>simp only</code>, <code>exact</code>, <code>intro</code> 등)는 다시 설명하지 않는다.</p>
+<p>기준 책 6.8절처럼 종류별로 이름과 한 줄 설명만 적는다. 앞의 두 장에서 쓴 구성 요소는 다시 설명하지 않는다. 1장의 데이터 타입 <code>inductive</code>, 패턴 매칭 재귀, <code>abbrev</code>, <code>rw</code>와 2장의 귀납 술어, <code>induction … with</code>, <code>cases</code>, <code>cases h : … with</code>, <code>by_cases</code>, <code>simp only</code>, <code>exact</code>, <code>intro</code>, 논리 기호 <code>∀</code>·<code>↔</code>·<code>∧</code>·<code>∃</code>, 투영 <code>.1</code>·<code>.2</code>, 존재 증거 <code>⟨결과, 유도⟩</code>, <code>▸</code>가 그것이다.</p>
 
 <table>
 <thead><tr><th scope="col">종류</th><th scope="col">이름</th><th scope="col">한 줄 설명</th></tr></thead>
 <tbody>
 <tr><th scope="row">선언</th><td><code>instance : HasEquiv Expr</code></td><td>코어의 <code>HasEquiv</code> 클래스에 <code>Equiv</code>를 연결해 표기 <code>≈</code>를 쓴다.</td></tr>
 <tr><th scope="row">선언</th><td><code>Prop</code> 값 재귀 정의</td><td>패턴 매칭으로 명제를 정의한다(<code>NoPair</code>, <code>notTrans</code>). <code>True</code>, <code>False</code>, <code>∧</code>를 쓴다.</td></tr>
-<tr><th scope="row">선언</th><td>구멍 있는 문맥 <code>Ctx</code>와 <code>plug</code></td><td>귀납 타입 하나와 그 위의 재귀 함수로 문맥에 식을 끼운다.</td></tr>
 <tr><th scope="row">전술</th><td><code>change</code></td><td>목표를 정의상 같은 모양으로 다시 적는다. 정의를 펼치지 않는 <code>rw</code> 앞에 쓴다.</td></tr>
 <tr><th scope="row">전술</th><td><code>cases eval ρ d with</code></td><td>계산된 값의 결과로 경우를 나눈다. 목표 안의 같은 식이 모두 바뀐다.</td></tr>
 <tr><th scope="row">전술</th><td><code>nomatch h</code></td><td>어떤 생성자와도 맞지 않는 가정에서 경우 없이 모순을 이끈다.</td></tr>
 <tr><th scope="row">전술</th><td><code>decide</code>, <code>unfold</code>, <code>fail_if_success</code></td><td>결정 가능한 명제를 계산으로 확인하고, 정의를 펼치고, 실패가 기대인 전술을 고정한다.</td></tr>
 <tr><th scope="row">정의와 정리</th><td><code>Except.map</code></td><td>성공한 값에만 함수를 적용하고 오류는 그대로 둔다. 전치의 평가 등식이다.</td></tr>
-<tr><th scope="row">정의와 정리</th><td><code>⟨_, _⟩</code>, <code>.1</code>, <code>.2</code></td><td><code>∧</code>의 증거를 만들고(<code>⟨True.intro, h⟩</code>) 두 성분을 꺼낸다(<code>h.1</code>, <code>h.2</code>).</td></tr>
-<tr><th scope="row">정의와 정리</th><td><code>∨</code>, <code>∃</code>, <code>.inl</code>, <code>.inr</code></td><td>선언 명제와 존재 명제. <code>rewrites_trans_inv</code>의 진술이 쓴다. <code>.inl</code>, <code>.inr</code>은 <code>∨</code>의 어느 쪽인지 고르고, <code>∃</code>의 증거는 <code>⟨증인, 증거, …⟩</code>로 만든다.</td></tr>
+<tr><th scope="row">정의와 정리</th><td><code>∨</code>, <code>.inl</code>, <code>.inr</code></td><td>선언 명제. <code>rewrites_trans_inv</code>의 진술이 쓴다. <code>.inl</code>, <code>.inr</code>은 <code>∨</code>의 어느 쪽인지 고른다.</td></tr>
 <tr><th scope="row">명령</th><td><code>#print axioms</code></td><td>정리가 기대는 공리를 보여 준다.</td></tr>
 </tbody>
 </table>
+
+<p>앞 장의 도구를 넓혀 쓰는 곳도 있다. 2장의 <code>∧</code> 증거와 투영은 이 장에서 <code>Prop</code> 값 재귀 정의의 증거로 쓰인다(<code>⟨True.intro, h⟩</code>, <code>h.1</code>, <code>h.2</code>). 2장의 존재 증거 <code>⟨결과, 유도⟩</code>는 <code>rewrites_trans_inv</code>에서 증인과 증거를 여럿 담은 <code>⟨증인, 증거, …⟩</code>로 넓어진다. 구멍 있는 문맥 <code>Ctx</code>와 <code>plug</code>는 1장의 데이터 타입과 패턴 매칭 재귀로 만든 이 장의 정의다.</p>
 
 <p>이 표는 본문에 실린 코드가 처음 쓰는 것만 담았다. 동반 파일 <code>Companion.lean</code>은 <code>constructor</code>(<code>↔</code>를 두 방향으로 가름), <code>obtain</code>과 <code>rintro</code>(존재 명제와 곱을 풀고 대입), <code>rcases</code>(<code>∨</code>와 <code>∃</code>를 한 번에 가르고 풂)를 쓰며, 첫 사용마다 줄 끝 주석으로 역할을 적었다. 존재 명제와 선언 명제를 <em>해체</em>하는 도구가 이들이다.</p>
 
