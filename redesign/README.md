@@ -1,6 +1,6 @@
-# 개편 시범판: 3장 「최적화와 의미 동치」
+# 개편판 원고: 다섯 장
 
-공개된 `book/chapters/03`(구조적 귀납)과는 **다른 원고**다. 개편안(`docs/curriculum-redesign.ko.md`)의 시범 장이며, 한국어 판정 전까지 영어판·나머지 장·공개 PR은 만들지 않는다. 이 디렉터리의 파일은 `tools/practice-files.txt`에 없고 `tools/release_site.py`가 배포하지 않는다. `pilot/lakefile.toml`도 바꾸지 않았다.
+공개된 `book/chapters/`와는 **다른 원고**다. 개편안(`docs/curriculum-redesign.ko.md`)의 장들이며, 3장 「최적화와 의미 동치」가 시범 장이다. 장마다 `chNN/chapter.json`이 있어야 빌드·검증 대상이 된다. 파일 소유, 선언 등록부, 통합 순서는 `INTEGRATION.md`에 있다. 영어판과 공개 PR은 만들지 않는다. 이 디렉터리의 파일은 `tools/practice-files.txt`에 없고 `tools/release_site.py`가 배포하지 않는다. `pilot/lakefile.toml`도 바꾸지 않았다.
 
 | 무엇 | 위치 |
 |---|---|
@@ -15,12 +15,13 @@ Lean 패키지는 `../pilot`을 경로 의존성으로 읽는다(`Chapter01`, `C
 ## 읽기와 검산
 
 ```sh
-python3 tools/redesign.py render --out "$(mktemp -d)/pages"   # redesign-chapter03-ko.html과 시트 페이지
-python3 tools/redesign.py verify                              # 아래 전부
+python3 tools/redesign.py render --out "$(mktemp -d)/pages"   # index.html, chNN/ko.html, chNN/{sheets,answers}/
+python3 tools/redesign.py verify                              # 아래 전부, 있는 장 모두
+python3 tools/redesign.py verify --chapter 3                  # 한 장만
 python3 -m unittest tests.test_redesign
 ```
 
-`verify`는 (1) `redesign/`에서 `lake build`, (2) 본문의 모든 `{{조각}}`이 Lean 모듈의 실제 조각으로 풀리고 쓰이지 않는 조각이 없는지, 번호 붙은 정의·정리가 3.1–3.8 순서로 한 번씩 나오는지, (3) 본문의 수치(A, B, D, S, 전치, 오류 쌍, `opt` 표, §3.7 반례)를 Python으로 독립 재계산해 본문 문자열과 대조, (4) 두 시트의 시작 파일이 `sorry` 경고만으로 컴파일되고 풀이가 시작 파일의 `sorry`를 채운 것과 같으며 경고 없이 컴파일되고 `#print axioms`가 허용 집합 안인지 검사한다.
+`verify`는 장마다 (1) `redesign/`에서 그 장의 라이브러리를 `lake build`, (2) 본문의 모든 `{{조각}}`이 Lean 모듈의 실제 조각으로 풀리고 쓰이지 않는 조각이 없는지, `chapter.json`의 번호 붙은 항목이 순서대로 한 번씩 나오는지, (3) `chNN/numbers.py`가 본문의 수치를 Python으로 독립 재계산해 본문 문자열과 대조(3장은 A, B, D, S, 전치, 오류 쌍, `opt` 표, §3.7 반례), (4) 시트의 시작 파일이 `sorry` 경고만으로 컴파일되고 풀이가 시작 파일의 `sorry`를 채운 것과 같으며 경고 없이 컴파일되고 `#print axioms`가 허용 집합 안인지, (5) `contracts/ChNN*.lean`이 컴파일되는지 검사한다. 끝으로 다른 장 번호의 인용이 그 장의 번호와 맞는지 보고, 아직 없는 장의 인용을 나열한다.
 
 ## 읽기용 판 만들기
 
@@ -34,5 +35,5 @@ PYTHONPATH="$tmp/ft" python3 tools/redesign.py pack --out "$tmp/pack"
 ## 후속 장과의 계약
 
 - **5장이 쓰는 것.** 정리 5.3은 `Redesign03.opt_equiv : opt e ≈ e`(정리 3.6의 따름)와 `opt`의 정의(정의 3.5)를 쓴다. 구판의 `fold_value` 자리다. 5장 작성자는 이 이름을 그대로 인용한다.
-- **스칼라곱 `SExpr`의 소유.** `SExpr`, `scaleMatrix`, `seval`의 정의는 1·2장 Homework가 소유한다(1장: 값의 등식, 2장: 성공·오류 규칙과 정리 2.2의 새 가지). 3장 Homework 5는 요약본을 파일 안에 두고 `swalk_value`·`sopt_normal`의 `scale` 가지와 `SNoPair` 절만 소유한다. 4장 Homework는 `step`의 `scale` 규칙과 정리 4.3의 새 가지를, 5장 Homework는 `G(a·e)`와 정리 5.2·5.3의 새 가지를 소유한다. 1·2장 원고가 쓰이면 3장 시트의 요약본을 그 정의에 맞춰 교체한다.
+- **스칼라곱 `SExpr`의 소유.** `scaleMatrix`와 `transpose_scale`은 `Redesign01`, `SExpr`와 `seval`은 `Redesign02.Scale`이 소유한다(`INTEGRATION.md` 3절). 3장 Homework 5는 2장 병합 전까지 임시 요약본을 파일 안에 두고 `swalk_value`·`sopt_normal`의 `scale` 가지와 `SNoPair` 절만 소유한다. 4장 Homework는 `step`의 `scale` 규칙과 정리 4.3의 새 가지를, 5장 Homework는 `G(a·e)`와 정리 5.2·5.3의 새 가지를 소유한다. 1·2장 원고가 쓰이면 3장 시트의 요약본을 그 정의에 맞춰 교체한다.
 - **Lean 기능 등록부.** 3장이 처음 쓰는 것은 본문 §3.9의 표와 `docs/curriculum-redesign.ko.md`의 등록부 3행이 같다. 2장 등록부에는 3장이 설명 없이 쓰는 `intro`와 `∀`를 더했다.
