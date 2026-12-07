@@ -82,30 +82,13 @@ jobs:
         id: head
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIOUS_MAIN: ${{ github.event.before }}
-        shell: bash
         run: |
           latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           if [[ "$latest" == "$GITHUB_SHA" ]]; then
             echo current=true >> "$GITHUB_OUTPUT"
-            marker=.github/rehearsal-112-b-head
-            if [[ -f "$marker" && -n "$PREVIOUS_MAIN" ]]; then
-              pinned=$(<"$marker")
-              # Read the actual parents even in checkout's depth-one clone.
-              parents=$(git cat-file commit "$GITHUB_SHA" | sed -n '1,/^$/s/^parent //p')
-              if [[ "$pinned" =~ ^[0-9a-f]{40}$ && "$parents" == "$PREVIOUS_MAIN"$'\n'"$pinned" ]]; then
-                echo rehearsal_b=true >> "$GITHUB_OUTPUT"
-              fi
-            fi
           else
             echo "Superseded by $latest" >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Stop rehearsal B before the public write
-        id: stop_rehearsal_b
-        if: steps.head.outputs.current == 'true' && steps.head.outputs.rehearsal_b == 'true' && github.run_attempt == '1'
-        run: |
-          echo "Rehearsal B deliberately stopped before publication on the first attempt." >> "$GITHUB_STEP_SUMMARY"
-          exit 1
       - name: Update the public reader repository
         if: steps.head.outputs.current == 'true'
         id: publish
