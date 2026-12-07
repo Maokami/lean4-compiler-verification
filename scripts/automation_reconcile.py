@@ -1,12 +1,13 @@
 """Request a missed weekly review once, from default-branch state only.
 
 GitHub may delay or drop scheduled events. When a weekly review has no rotation
-run by Tuesday 00:00 UTC of its rotation week, dispatch it once with chapter=auto.
+run that actually reviewed by Tuesday 12:00 UTC of its rotation week (after the
+last scheduled slot), dispatch it with chapter=auto.
 The dispatched run follows the same rotation as the schedule, so it reviews the
 exercise or chapter that the missed slot would have reviewed.
 
-Once per week: a dispatch by github-actions[bot] in the same week is the key that
-prevents a second request, whatever its outcome.
+A dispatch by github-actions[bot] that did not lead to a review (for example a
+capacity hold) may be repeated after 24 hours, at most twice a week.
 """
 from datetime import datetime, timezone
 import json
@@ -40,9 +41,9 @@ def decisions(now, env, read_week=None):
         elif week['ran']:
             yield workflow, key, False, 'this week already has a rotation run'
         elif week['reconciled']:
-            yield workflow, key, False, 'already dispatched once this week'
+            yield workflow, key, False, f'already dispatched this week ({week.get("dispatches", 1)}); waiting or at the weekly limit'
         elif not week['overdue']:
-            yield workflow, key, False, 'before the Tuesday 00:00 UTC deadline'
+            yield workflow, key, False, 'before the Tuesday 12:00 UTC deadline'
         else:
             yield workflow, key, True, 'no rotation run by the deadline'
 

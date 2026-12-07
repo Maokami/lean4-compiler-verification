@@ -37,6 +37,8 @@ on:
         GH_TOKEN: ${{ github.token }}
         HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         TEXTBOOK_AI_MODE: ${{ vars.TEXTBOOK_AI_MODE }}
+        # One 24-hour AI credit budget for the repository (owner: 300).
+        DAILY_AI_CREDIT_LIMIT: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS }}
       run: python3 scripts/review_capacity.py pr-revision
 jobs:
   pre-activation:

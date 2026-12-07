@@ -134,6 +134,19 @@ class SelectionTests(Fixture):
         reviewed.add(intake.input_key('02'))
         self.assertEqual(intake.select(['01', '02'], [], read=read)[0], None)
 
+    def test_later_slots_of_a_reviewed_week_stop_instead_of_moving_on(self):
+        # Review of 7 Dec: the three slots used to select 04, then 05, then 06.
+        reviewed = set()
+        read = self.reader(lambda key: key in reviewed)
+        picked = []
+        for slot in range(3):
+            order, _ = intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': 'auto'}, NOW)
+            chapter, key, _ = intake.select(order, [], read=read)
+            picked.append(chapter)
+            if key:
+                reviewed.add(key)
+        self.assertEqual(picked, [intake.rotation_order(NOW)[0], None, None])
+
     def reader(self, done):
         def read(path):
             if '/artifacts?name=' in path:
@@ -185,11 +198,11 @@ class SelectionTests(Fixture):
     def test_dispatch_and_schedule_candidates(self):
         self.assertEqual(intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '05'}, NOW), (['05'], 'explicit'))
         self.assertEqual(intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': 'auto'}, NOW),
-                         (intake.rotation_order(NOW), 'rotation'))
+                         (intake.rotation_order(NOW)[:1], 'rotation'))
         # A delayed or re-run scheduled run keeps its original creation week.
         created = {'created_at': '2026-12-01T02:37:00Z'}
         order, mode = intake.candidates('schedule', {}, {'GITHUB_RUN_ID': '5'}, NOW, read=lambda path: created)
-        self.assertEqual((order, mode), (intake.rotation_order(datetime(2026, 12, 1, tzinfo=timezone.utc)), 'rotation'))
+        self.assertEqual((order, mode), (intake.rotation_order(datetime(2026, 12, 1, tzinfo=timezone.utc))[:1], 'rotation'))
         with self.assertRaises(ValueError):
             intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '07'}, NOW)
 

@@ -30,8 +30,12 @@ SNAPSHOT = '<!-- maintenance-live-snapshot: {} -->'
 WEEKLY = (('maintenance.yml', 'Chapter maintenance (Qwen, 로컬 모델)'),
           ('chapter-review.lock.yml', 'Continuous chapter review (Claude)'))
 AUTO_SUFFIX = ' · auto'
-# The reconciler dispatches a missed weekly run after this point of the rotation week.
-WEEKLY_DEADLINE = timedelta(days=2)  # Tuesday 00:00 UTC
+# The reconciler dispatches a missed weekly run after this point of the rotation week:
+# Tuesday 12:00 UTC, after the last scheduled slot (Tuesday 07:53) and a delay allowance.
+WEEKLY_DEADLINE = timedelta(days=2, hours=12)
+# Reconciler dispatches per rotation week and the wait between them.
+RECONCILE_LIMIT = 2
+RECONCILE_RETRY_AFTER = timedelta(hours=24)
 PRODUCERS = {'Verify textbook', 'Chapter maintenance', 'Continuous chapter review', 'Continuous reader feedback',
              'Continuous Korean translation', 'Continuous issue and PR triage', 'Reader feedback checks and decisions',
              'Check published textbook revision'}
@@ -114,14 +118,30 @@ def weekly_runs(workflow, now):
     this_week = [r for r in runs if timestamp(r['created_at']) >= start
                  and (r.get('display_title') or '').endswith(AUTO_SUFFIX)]
     last_schedule = next((r for r in runs if r['event'] == 'schedule'), None)
-    ran = any(r['status'] != 'completed' or r['conclusion'] == 'success' for r in this_week)
-    reconciled = any(r['event'] == 'workflow_dispatch' and (r.get('actor') or {}).get('login') == 'github-actions[bot]'
-                     for r in this_week)
+    # A run that held before the model (no key, budget, failure hold) is not a review.
+    ran = any(r['status'] != 'completed' or reviewed_run(workflow, r) for r in this_week)
+    dispatches = [r for r in this_week if r['event'] == 'workflow_dispatch'
+                  and (r.get('actor') or {}).get('login') == 'github-actions[bot]']
+    latest = max((timestamp(r['created_at']) for r in dispatches), default=None)
+    # Another request waits a day after an ineffective one, at most RECONCILE_LIMIT a week.
+    reconciled = len(dispatches) >= RECONCILE_LIMIT or (latest is not None and now < latest + RECONCILE_RETRY_AFTER)
     return {'week_start': start.date().isoformat(), 'installed': True, 'ran': ran, 'reconciled': reconciled,
+            'dispatches': len(dispatches),
             'runs': [{'id': r['id'], 'event': r['event'], 'status': r['status'], 'conclusion': r['conclusion']}
                      for r in this_week],
             'last_schedule': last_schedule and {'id': last_schedule['id'], 'created_at': last_schedule['created_at']},
             'overdue': not ran and now >= start + WEEKLY_DEADLINE}
+
+
+def reviewed_run(workflow, run):
+    """Whether a completed rotation run actually reviewed something."""
+    if run['conclusion'] != 'success':
+        return False
+    if workflow == 'chapter-review.lock.yml':
+        return agent_result(run['id']) == 'success'
+    # The local Qwen lane's review job runs (or skips a retained input) after selection.
+    jobs = api(f'repos/{REPO}/actions/runs/{int(run["id"])}/jobs?per_page=100')['jobs']
+    return any(job['name'] == 'review' and job.get('conclusion') == 'success' for job in jobs)
 
 
 def public_release(main_sha, fetch=None):
@@ -206,11 +226,14 @@ def render(data, now):
         elif data['weekly_enabled'].get(workflow, True) is False:
             state = '예약 꺼짐 (`TOY_JAX_WEEKLY`)'
         elif week['ran']:
-            state = '실행됨'
+            state = '검토함'
+        elif week['runs']:
+            # A rotation run was created (perhaps late) but stopped before reviewing.
+            state = '실행됐지만 검토 없음(모델 전 보류 등)' + (' · 보정 대상' if week['overdue'] else '')
         elif week['overdue']:
-            state = '**누락** · 보정 dispatch ' + ('요청됨' if week['reconciled'] else '대기')
+            state = '**누락**(예약 run 미생성) · 보정 dispatch ' + ('요청됨' if week['reconciled'] else '대기')
         else:
-            state = '아직 없음 · 화요일 00:00 UTC까지 대기'
+            state = '아직 없음 · 화요일 12:00 UTC까지 대기'
         last = week['last_schedule']
         when = f'[{korean_time(timestamp(last["created_at"]))}]({link}/actions/runs/{last["id"]})' if last else '없음'
         lines.append(f'| {title} | {week["week_start"]}주 · {state} | {when} |')

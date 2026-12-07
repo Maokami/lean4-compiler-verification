@@ -20,6 +20,15 @@ import maintenance_status as status  # noqa: E402
 SUNDAY = datetime(2026, 12, 6, tzinfo=timezone.utc)
 
 
+def runs_api(runs, review='success'):
+    """Workflow run lists, plus jobs whose review/agent job ended with `review`."""
+    def api(path):
+        if '/jobs' in path:
+            return {'jobs': [{'name': 'review', 'conclusion': review}, {'name': 'agent', 'conclusion': review}]}
+        return {'workflow_runs': runs}
+    return api
+
+
 def run(run_id, created, *, title='Chapter maintenance · auto', event='schedule', status_='completed',
         conclusion='success', actor='Maokami'):
     return {'id': run_id, 'created_at': created.isoformat().replace('+00:00', 'Z'), 'display_title': title,
@@ -52,20 +61,22 @@ class StatusFactsTests(unittest.TestCase):
         runs = [run(3, SUNDAY + timedelta(days=1, hours=1)),
                 run(2, SUNDAY - timedelta(days=6), title='Chapter maintenance · 03', event='workflow_dispatch'),
                 run(1, SUNDAY - timedelta(days=6))]
-        with patch.object(status, 'api', return_value={'workflow_runs': runs}):
+        with patch.object(status, 'api', side_effect=runs_api(runs)):
             week = status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=1, hours=2))
         self.assertEqual((week['week_start'], week['ran'], week['overdue'], week['installed']),
                          ('2026-12-06', True, False, True))
         self.assertEqual(week['last_schedule']['id'], 3)
         for runs_this_week, moment, ran, overdue in (
                 ([], SUNDAY + timedelta(days=1, hours=23), False, False),
-                ([], SUNDAY + timedelta(days=2), False, True),
+                # The last slot is Tuesday 07:53 UTC; the deadline waits until 12:00.
+                ([], SUNDAY + timedelta(days=2), False, False),
+                ([], SUNDAY + timedelta(days=2, hours=12), False, True),
                 ([run(4, SUNDAY + timedelta(days=1), conclusion='failure')], SUNDAY + timedelta(days=3), False, True),
                 ([run(5, SUNDAY + timedelta(days=2), status_='in_progress', conclusion=None)], SUNDAY + timedelta(days=2), True, False),
                 ([run(6, SUNDAY + timedelta(days=1), title='Chapter maintenance · 02', event='workflow_dispatch')],
                  SUNDAY + timedelta(days=3), False, True)):
             with self.subTest(runs=runs_this_week, moment=moment), patch.object(
-                    status, 'api', return_value={'workflow_runs': runs_this_week + runs[1:]}):
+                    status, 'api', side_effect=runs_api(runs_this_week + runs[1:])):
                 week = status.weekly_runs('maintenance.yml', moment)
                 self.assertEqual((week['ran'], week['overdue']), (ran, overdue))
 
@@ -196,7 +207,7 @@ class ReconcileTests(unittest.TestCase):
         return lambda workflow, now: value
 
     def test_dispatches_only_an_overdue_unreconciled_enabled_week(self):
-        now = SUNDAY + timedelta(days=2, hours=1)
+        now = SUNDAY + timedelta(days=2, hours=13)
         result = list(reconcile.decisions(now, self.ENV, self.week()))
         self.assertEqual([(w, k, d) for w, k, d, _ in result], [
             ('maintenance.yml', 'weekly-maintenance-2026-12-06', True),
@@ -211,10 +222,30 @@ class ReconcileTests(unittest.TestCase):
             with self.subTest(env=env):
                 self.assertEqual([w for w, _, d, _ in reconcile.decisions(now, env, self.week()) if d], dispatched)
 
+    def test_a_run_that_held_before_the_model_is_not_this_weeks_review(self):
+        runs = [run(8, SUNDAY + timedelta(days=1, hours=3), title='Continuous chapter review · auto')]
+        with patch.object(status, 'api', side_effect=runs_api(runs, review='skipped')):
+            week = status.weekly_runs('chapter-review.lock.yml', SUNDAY + timedelta(days=2, hours=13))
+        self.assertEqual((week['ran'], week['overdue']), (False, True))
+        with patch.object(status, 'api', side_effect=runs_api(runs)):
+            week = status.weekly_runs('chapter-review.lock.yml', SUNDAY + timedelta(days=2, hours=13))
+        self.assertEqual((week['ran'], week['overdue']), (True, False))
+
+    def test_an_ineffective_reconcile_dispatch_is_retried_after_a_day_twice_a_week(self):
+        first = run(7, SUNDAY + timedelta(days=2, hours=12, minutes=5), event='workflow_dispatch', conclusion='success',
+                    actor='github-actions[bot]')
+        with patch.object(status, 'api', side_effect=runs_api([first], review='skipped')):
+            self.assertTrue(status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=3))['reconciled'])
+            self.assertFalse(status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=3, hours=13))['reconciled'])
+        second = run(9, SUNDAY + timedelta(days=3, hours=13), event='workflow_dispatch', conclusion='success',
+                     actor='github-actions[bot]')
+        with patch.object(status, 'api', side_effect=runs_api([second, first], review='skipped')):
+            self.assertTrue(status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=6))['reconciled'])
+
     def test_reconciler_dispatch_counts_as_this_weeks_key(self):
         runs = [run(7, SUNDAY + timedelta(days=2, minutes=5), event='workflow_dispatch', conclusion='failure',
                     actor='github-actions[bot]')]
-        with patch.object(status, 'api', return_value={'workflow_runs': runs}):
+        with patch.object(status, 'api', side_effect=runs_api(runs)):
             week = status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=3))
         self.assertEqual((week['ran'], week['reconciled']), (False, True))
 

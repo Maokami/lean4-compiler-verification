@@ -39,8 +39,18 @@ def agent(start=MIDNIGHT, conclusion='success'):
 PL_LIMITS = {'korean-translation': 6, 'reader-feedback': 6, 'maintenance-triage': 12}
 
 
-class TriageCapacityTests(unittest.TestCase):
+class WithoutCreditBudget:
+    """The run-count and failure gates are tested on their own; CreditBudgetTests covers the budget."""
     def setUp(self):
+        budget = patch.object(capacity, 'credit_hold', return_value=None)
+        budget.start()
+        self.addCleanup(budget.stop)
+        super().setUp()
+
+
+class TriageCapacityTests(WithoutCreditBudget, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
         limits = patch.dict(capacity.DAILY_AUTOMATIC_RUN_LIMITS, PL_LIMITS)
         limits.start()
         self.addCleanup(limits.stop)
@@ -230,31 +240,17 @@ class TriageCapacityTests(unittest.TestCase):
                 GITHUB_RUN_ATTEMPT='2', GITHUB_TRIGGERING_ACTOR='app[bot]') or '')
             self.assertIsNone(self.hold(GITHUB_RUN_ATTEMPT='2', GITHUB_TRIGGERING_ACTOR='maintainer'))
 
-    def test_completed_check_suites_skip_only_proven_non_agent_runs(self):
-        runs = [historical_run(i) | {'check_suite_node_id': str(i)} for i in range(1, 6)]
+    def test_history_reads_jobs_without_check_suite_queries(self):
+        # Intake jobs hold actions:read but not checks:read, so no GraphQL check-suite lookup.
+        runs = [historical_run(i) | {'check_suite_node_id': str(i)} for i in range(1, 4)]
         def api(path, payload=None):
+            self.assertNotEqual(path, 'graphql')
             if '/workflows/' in path:
                 return {'workflow_runs': runs}
-            if path == 'graphql':
-                self.assertEqual(payload['variables']['ids'], ['1', '2', '3', '4', '5'])
-                suites = [{'id': '1', 'status': 'COMPLETED', 'checkRuns': {'nodes': []}},
-                          {'id': '2', 'status': 'COMPLETED', 'checkRuns': {'nodes': [{'conclusion': 'SKIPPED'}]}},
-                          {'id': '3', 'status': 'IN_PROGRESS'}, None,
-                          {'id': '5', 'status': 'COMPLETED', 'checkRuns': {'nodes': [{'conclusion': 'CANCELLED'}]}}]
-                return {'data': {'nodes': suites}}
-            self.assertIn(int(path.split('/')[5]), [3, 4, 5])
-            return {'jobs': [agent(conclusion='cancelled')]}
-        with patch.object(capacity, 'api', side_effect=api) as read:
+            return {'jobs': [agent()]}
+        with patch.object(capacity, 'api', side_effect=api):
             with patch.dict(capacity.DAILY_AUTOMATIC_RUN_LIMITS, {WORKFLOW: 3}):
                 self.assertIn('limit (3)', self.hold() or '')
-            self.assertEqual(read.call_count, 6)
-
-    def test_partial_check_suite_response_does_not_admit_review(self):
-        run = historical_run(1) | {'check_suite_node_id': 'suite'}
-        with patch.object(capacity, 'api', side_effect=[
-                {'workflow_runs': [run]}, {'workflow_runs': [run]},
-                {'data': {'nodes': [None]}, 'errors': [{'message': 'partial failure'}]}]):
-            self.assertIn('unavailable', self.hold() or '')
 
     def test_guard_writes_false_and_summary_in_the_workflow_entry_point(self):
         runs = [historical_run(i) for i in range(1, 13)]
@@ -273,7 +269,7 @@ class TriageCapacityTests(unittest.TestCase):
             self.assertIn('daily automatic run limit (12)', log.getvalue())
 
 
-class BookLimitTests(unittest.TestCase):
+class BookLimitTests(WithoutCreditBudget, unittest.TestCase):
     def test_configured_caps_and_uncapped_owner_requests(self):
         self.assertEqual(capacity.DAILY_AUTOMATIC_RUN_LIMITS, {
             'chapter-review': 2, 'reader-feedback': 3, 'korean-translation': 3, 'maintenance-triage': 4})
@@ -338,7 +334,7 @@ class BookLimitTests(unittest.TestCase):
             api.assert_not_called()
 
 
-class RecoveryTests(unittest.TestCase):
+class RecoveryTests(WithoutCreditBudget, unittest.TestCase):
     def test_missing_key_and_manual_mode_never_probe_or_buy_capacity(self):
         now = datetime.now(timezone.utc)
         with patch.object(capacity, 'api') as api:
@@ -405,3 +401,68 @@ class RecoveryTests(unittest.TestCase):
             self.assertIn('Open corrections on GitHub', capacity.manual_queue('reader-feedback'))
         self.assertIn('chapter_review_intake.py --queue', capacity.manual_queue('chapter-review'))
         self.assertIn('/issues/8', capacity.manual_queue('maintenance-triage'))
+
+
+class CreditBudgetTests(unittest.TestCase):
+    """One 24-hour AI credit budget for the whole repository (owner: 300)."""
+
+    def history(self, runs_by_workflow, jobs):
+        def api(path):
+            for workflow, runs in runs_by_workflow.items():
+                if f'/workflows/{workflow}.lock.yml/' in path:
+                    return {'workflow_runs': runs}
+            if '/workflows/' in path:
+                return {'workflow_runs': []}
+            run_id = int(path.split('/')[5])
+            return {'jobs': jobs.get(run_id, [])}
+        return api
+
+    def hold(self, workflow, runs_by_workflow, jobs, **env):
+        read = capacity.bounded_history(capacity.CREDIT_HISTORY_REQUEST_LIMIT)
+        with patch.object(capacity, 'api', side_effect=self.history(runs_by_workflow, jobs)):
+            return capacity.credit_hold(workflow, {'GITHUB_RUN_ID': '999', **env}, NOW, read)
+
+    def test_caps_come_from_the_workflow_sources(self):
+        self.assertEqual(capacity.credit_caps(), {'chapter-review': 60, 'reader-feedback': 100,
+                                                  'korean-translation': 100, 'maintenance-triage': 50,
+                                                  'pr-revision': 100})
+
+    def test_runs_of_different_workflows_share_one_budget(self):
+        # Two reader-feedback runs (2 × 110) and one triage run (60) reserve 280 of 300.
+        runs = {'reader-feedback': [historical_run(1), historical_run(2)],
+                'maintenance-triage': [historical_run(3)]}
+        jobs = {1: [agent()], 2: [agent()], 3: [agent()]}
+        self.assertIsNone(self.hold('maintenance-triage', {}, {}))
+        reason = self.hold('korean-translation', runs, jobs)
+        self.assertIn('280 reserved', reason or '')
+        self.assertIn('110 for this run exceeds 300', reason)
+        # A run whose model never started reserves nothing.
+        jobs[3] = [agent(conclusion='skipped', start=None)]
+        self.assertIsNone(self.hold('chapter-review', runs, jobs))
+
+    def test_bot_and_human_dispatches_count_and_running_agents_are_reserved(self):
+        runs = {'chapter-review': [historical_run(1, event='workflow_dispatch', actor='github-actions[bot]'),
+                                   historical_run(2, event='workflow_dispatch', actor='maintainer')
+                                   | {'status': 'in_progress'}]}
+        # Run 2's agent job has started but its model step has not been reported yet.
+        jobs = {1: [agent()], 2: [{'name': 'agent', 'status': 'in_progress', 'conclusion': None, 'steps': []}]}
+        # 2 × (60 + 10) = 140 reserved; this run needs 110, which a limit of 200 cannot cover.
+        reason = self.hold('reader-feedback', runs, jobs, DAILY_AI_CREDIT_LIMIT='200')
+        self.assertIn('140 reserved', reason or '')
+
+    def test_runs_outside_the_window_and_this_run_are_not_counted(self):
+        old = historical_run(1, created=NOW - timedelta(hours=30)) | {'updated_at': (NOW - timedelta(hours=29)).isoformat()}
+        runs = {'reader-feedback': [historical_run(999), historical_run(2), old]}
+        self.assertIsNone(self.hold('reader-feedback', runs, {999: [agent()], 2: [agent()], 1: [agent()]}))
+
+    def test_repository_variable_sets_the_limit(self):
+        runs = {'reader-feedback': [historical_run(1)]}
+        self.assertIn('exceeds 200', self.hold('reader-feedback', runs, {1: [agent()]},
+                                               DAILY_AI_CREDIT_LIMIT='200') or '')
+        self.assertIsNone(self.hold('reader-feedback', runs, {1: [agent()]}, DAILY_AI_CREDIT_LIMIT='500'))
+
+    def test_human_dispatch_is_bound_by_the_budget_too(self):
+        env = ENV | {'GITHUB_ACTOR': 'maintainer', 'DAILY_AI_CREDIT_LIMIT': '100'}
+        runs = {'reader-feedback': [historical_run(1)]}
+        with patch.object(capacity, 'api', side_effect=self.history(runs, {1: [agent()]})):
+            self.assertIn('daily AI credit budget', capacity.hold_reason('pr-revision', env, NOW) or '')

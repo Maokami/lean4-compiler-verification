@@ -521,6 +521,45 @@ class PlanTests(unittest.TestCase):
                 actions.main()
             pages.assert_not_called()
 
+    def test_a_superseded_deploy_does_not_announce_an_unserved_merge(self):
+        # Main commits A then B: A's deploy job sees B, skips its push, and still records a
+        # successful public-book deployment of A. Pages keeps serving the previous commit P.
+        A, B, P, merge = 'a' * 40, 'b' * 40, 'f' * 40, '9' * 40
+        pr = self.bot_pr(state='closed', merged_at='2026-12-07T10:00:00Z', merge_commit_sha=merge)
+        contains = {(merge, A): 'identical', (merge, B): 'behind', (merge, P): 'behind'}
+
+        def run(served):
+            event = {'workflow_run': {'name': 'Verify textbook', 'head_sha': A, 'head_branch': 'main', 'event': 'push'}}
+            def api(path, payload=None):
+                if '/compare/' in path:
+                    base, head = path.rsplit('/compare/', 1)[1].split('...')
+                    return {'status': contains[(base, head)]}
+                raise AssertionError(path)
+            with TemporaryDirectory() as tmp:
+                event_path = Path(tmp, 'event.json')
+                event_path.write_text(json.dumps(event))
+                with patch.dict(os.environ, {'GITHUB_EVENT_PATH': str(event_path), 'GITHUB_EVENT_NAME': 'workflow_run',
+                                             'GITHUB_OUTPUT': str(Path(tmp, 'out'))}), \
+                        patch.object(actions, 'published_head', return_value=A), \
+                        patch.object(actions, 'served_revision', return_value=served), \
+                        patch.object(actions, 'api', side_effect=api), \
+                        patch.object(actions, 'pages', return_value=[pr]), \
+                        patch.object(actions, 'notify') as notify, patch('builtins.print'):
+                    actions.main()
+            return notify
+        self.assertFalse(run(P).called, 'Pages still serves P, which lacks the merge')
+        self.assertFalse(run(None).called, 'an unreadable release.json announces nothing')
+        contains[(merge, B)] = 'ahead'
+        notify = run(B)
+        notify.assert_called_once_with(pr, published=True, revision=B)
+
+    def test_served_revision_reads_the_public_release(self):
+        self.assertEqual(actions.served_revision(lambda url: {'source_commit': 'e' * 40}), 'e' * 40)
+        self.assertIsNone(actions.served_revision(lambda url: {'source_commit': 'unknown'}))
+        def broken(url):
+            raise OSError('offline')
+        self.assertIsNone(actions.served_revision(broken))
+
     def test_published_head_reads_the_public_book_environment(self):
         calls = []
 

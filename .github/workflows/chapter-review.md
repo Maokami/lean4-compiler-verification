@@ -2,6 +2,8 @@
 name: Continuous chapter review
 run-name: "Continuous chapter review · ${{ github.event_name == 'workflow_dispatch' && inputs.chapter || (github.event_name == 'push' && 'push' || 'auto') }}"
 on:
+  # The weekly reconciler dispatches a missed review with the Actions token.
+  bots: ["github-actions[bot]"]
   push:
     branches: [main]
     paths:
@@ -41,6 +43,8 @@ on:
         GH_TOKEN: ${{ github.token }}
         HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         TEXTBOOK_AI_MODE: ${{ vars.TEXTBOOK_AI_MODE }}
+        # One 24-hour AI credit budget for the repository (owner: 300).
+        DAILY_AI_CREDIT_LIMIT: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS }}
       run: python3 scripts/review_capacity.py chapter-review
     - name: Select a chapter and its unreviewed input
       if: steps.capacity.outputs.ready == 'true'

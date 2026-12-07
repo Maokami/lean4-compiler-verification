@@ -6,7 +6,7 @@ import os
 import re
 import subprocess
 
-from automation_common import BASE, FEEDBACK_LABEL, VERIFICATION_CONTEXT
+from automation_common import BASE, FEEDBACK_LABEL, PUBLIC_RELEASE_URL, VERIFICATION_CONTEXT
 from reader_feedback import (REPO, api, automation_author, blocked_proposals, body_sources, iter_pages, pages,
                              proposal_records, snapshot, trusted_proposal)
 
@@ -152,6 +152,26 @@ def published_head():
         if statuses and statuses[0]['state'] == 'success':
             return deployment['sha']
     return None
+
+
+def served_revision(fetch=None):
+    """The source commit that the public mirror serves now, or None.
+
+    A deploy job that finds a newer main commit skips its push but still ends with
+    a successful environment deployment, so readers are told only about commits
+    that the served release.json contains.
+    """
+    from urllib.request import Request, urlopen
+
+    def default(url):
+        request = Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': 'textbook-followup'})
+        with urlopen(request, timeout=15) as response:
+            return json.load(response)
+    try:
+        commit = (fetch or default)(PUBLIC_RELEASE_URL).get('source_commit')
+    except (OSError, ValueError, AttributeError):
+        return None
+    return commit if isinstance(commit, str) and re.fullmatch('[0-9a-f]{40}', commit) else None
 
 
 def close_published_issue(pr, number, records):
@@ -306,6 +326,12 @@ def main():
         if not re.fullmatch('[0-9a-f]{40}', revision) or revision != published_head():
             raise ValueError('Requested revision is not the current successful public deployment')
         is_publish = True
+    served = None
+    if is_publish:
+        served = served_revision()
+        if served is None:
+            print('The public release.json is unavailable; no publication notice.')
+            return
     if event_name == 'pull_request_target':
         proposals = [api(f'repos/{REPO}/pulls/{event["number"]}')]
     else:
@@ -320,10 +346,11 @@ def main():
             if translation or not pr.get('merged_at') or (event_name == 'workflow_run' and (
                     run.get('head_branch') != BASE or run.get('event') not in ('push', 'workflow_dispatch'))):
                 continue
-            comparison = api(f'repos/{REPO}/compare/{pr["merge_commit_sha"]}...{revision}')
-            if comparison['status'] not in ('ahead', 'identical'):
+            # Both the deployed revision and the served one must contain the merge.
+            if any(api(f'repos/{REPO}/compare/{pr["merge_commit_sha"]}...{target}')['status']
+                   not in ('ahead', 'identical') for target in dict.fromkeys((revision, served))):
                 continue
-            notify(pr, published=True, revision=revision)
+            notify(pr, published=True, revision=served)
             continue
         if not translation:
             notify(pr)

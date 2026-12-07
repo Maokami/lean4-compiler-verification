@@ -1,5 +1,6 @@
 """Choose automated or manual review before starting a metered agent."""
 import os
+import re
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -22,19 +23,6 @@ DAILY_HISTORY_LOOKBACK = timedelta(days=1)
 CLAUDE_EXECUTION_STEP = 'Execute Claude Code CLI'
 HISTORY_UNAVAILABLE = ('Actions run history is unavailable. '
                        'Check GitHub status, API rate limits and actions:read access.')
-AGENT_CHECKS = """query($ids: [ID!]!) {
-  nodes(ids: $ids) {
-    ... on CheckSuite {
-      id
-      status
-      checkRuns(first: 1, filterBy: {checkName: "agent"}) {
-        nodes { conclusion }
-      }
-    }
-  }
-}"""
-
-
 def actions_timestamp(value: str) -> datetime:
     return datetime.fromisoformat(value.replace('Z', '+00:00'))
 
@@ -105,28 +93,16 @@ def automatic_agent_attempts(run, midnight, read):
 
 
 def runs_with_possible_agent(runs, read):
-    # A completed single-attempt suite can rule out pending-run cancellations
-    # and skipped agents in one request. Re-runs still need per-attempt jobs.
-    suites = {run['check_suite_node_id'] for run in runs
-              if run['run_attempt'] == 1 and run['status'] == 'completed'
-              and run.get('check_suite_node_id')}
-    without_agent = set()
-    if suites:
-        result = read('graphql', {'query': AGENT_CHECKS, 'variables': {'ids': sorted(suites)}})
-        if not isinstance(result, dict) or result.get('errors'):
-            raise ValueError('Cannot read Actions check suites')
-        for suite in result['data']['nodes']:
-            if suite and suite['status'] == 'COMPLETED':
-                checks = suite['checkRuns']['nodes']
-                if not checks or checks[0]['conclusion'] == 'SKIPPED':
-                    without_agent.add(suite['id'])
-    for run in runs:
-        if run.get('check_suite_node_id') not in without_agent:
-            yield run
-
+    # Every candidate is checked through its jobs (actions:read). A check-suite
+    # shortcut would need checks:read, which the intake jobs do not hold.
+    yield from runs
 
 def bounded_daily_history():
-    remaining = DAILY_HISTORY_REQUEST_LIMIT
+    return bounded_history(DAILY_HISTORY_REQUEST_LIMIT)
+
+
+def bounded_history(limit):
+    remaining = limit
 
     def read(path, payload=None):
         nonlocal remaining
@@ -172,12 +148,103 @@ def daily_limit_reached(workflow, midnight, limit, read):
         page += 1
 
 
+# Repository-wide daily AI credit budget. gh-aw's own guard counts each workflow
+# separately and skips manual dispatches, so this gate reserves, before any model
+# call, the per-run cap of every AI run that reached the model in the past 24 hours
+# across all AI workflows (any actor), plus the cap of this run.
+DEFAULT_DAILY_CREDIT_LIMIT = 300
+# Threat detection (Haiku) runs outside the agent's max-ai-credits; reserve an
+# allowance per run for it.
+DETECTION_ALLOWANCE = 10
+CREDIT_HISTORY_REQUEST_LIMIT = 80
+WORKFLOW_SOURCE = Path(__file__).resolve().parents[1] / '.github' / 'workflows'
+
+
+def credit_caps():
+    """max-ai-credits of each AI workflow, read from its gh-aw source."""
+    caps = {}
+    for workflow in WORKFLOWS:
+        found = re.search(r'^max-ai-credits:\s*(\d+)\s*$', (WORKFLOW_SOURCE / f'{workflow}.md').read_text(), re.M)
+        if not found:
+            raise ValueError(f'{workflow}.md has no max-ai-credits')
+        caps[workflow] = int(found[1])
+    return caps
+
+
+def daily_credit_limit(env):
+    value = (env.get('DAILY_AI_CREDIT_LIMIT') or '').strip()
+    return int(value) if value.isdigit() else DEFAULT_DAILY_CREDIT_LIMIT
+
+
+def agent_attempts_since(run, since, read):
+    """Attempts of a run whose model step started after `since` (or may still start)."""
+    run_path = f'repos/{REPO}/actions/runs/{int(run["id"])}'
+    count = 0
+    for attempt in range(1, int(run['run_attempt']) + 1):
+        jobs = read(f'{run_path}/attempts/{attempt}/jobs?per_page=100')['jobs']
+        agent_jobs = [job for job in jobs if job['name'] == 'agent']
+        if not agent_jobs:
+            # A queued or running attempt may still reach the model.
+            count += run['status'] != 'completed' and attempt == int(run['run_attempt'])
+            continue
+        for job in agent_jobs:
+            steps = [step for step in job.get('steps', []) if step['name'] == CLAUDE_EXECUTION_STEP]
+            if job.get('status') != 'completed' and job.get('conclusion') is None and not steps:
+                count += 1  # The agent job has started; its model step may follow.
+            elif any(step['conclusion'] != 'skipped' and step.get('started_at')
+                     and actions_timestamp(step['started_at']) >= since for step in steps):
+                count += 1
+    return count
+
+
+def reserved_credits(now, current_run, read, caps):
+    since = now - timedelta(hours=24)
+    total = 0
+    for workflow in WORKFLOWS:
+        page = 1
+        while True:
+            runs = read(f'repos/{REPO}/actions/workflows/{workflow}.lock.yml/runs?per_page=100&page={page}')['workflow_runs']
+            older = False
+            for run in runs:
+                if actions_timestamp(run['updated_at']) < since:
+                    older = actions_timestamp(run['created_at']) < since
+                    continue
+                if str(run['id']) == str(current_run):
+                    continue
+                total += agent_attempts_since(run, since, read) * (caps[workflow] + DETECTION_ALLOWANCE)
+            if older or len(runs) < 100:
+                break
+            page += 1
+    return total
+
+
+def credit_hold(workflow, env, now, read=None):
+    """Hold this run when the repository's 24-hour AI credit budget cannot cover it."""
+    read = read or bounded_history(CREDIT_HISTORY_REQUEST_LIMIT)
+    caps = credit_caps()
+    limit = daily_credit_limit(env)
+    need = caps[workflow] + DETECTION_ALLOWANCE
+    reserved = reserved_credits(now, env.get('GITHUB_RUN_ID'), read, caps)
+    if reserved + need > limit:
+        return (f'Repository daily AI credit budget: {reserved} reserved in the past 24 hours + {need} for this run '
+                f'exceeds {limit}. Review can resume when earlier runs leave the 24-hour window.')
+    return None
+
+
 def hold_reason(workflow, env, now):
     mode = env.get('TEXTBOOK_AI_MODE', '') or 'auto'
     if mode != 'auto':
         return f'TEXTBOOK_AI_MODE={mode}. Use the manual review queue.'
     if env.get('HAS_KEY') != 'true':
         return 'No Claude API credential is configured.'
+    # The budget binds every run, including human dispatches and /revise requests;
+    # raise the repository variable to spend more on a given day.
+    try:
+        budget = credit_hold(workflow, env, now)
+    except (subprocess.CalledProcessError, KeyError, TypeError, ValueError):
+        return HISTORY_UNAVAILABLE
+    if budget:
+        return budget
     if workflow == 'pr-revision':
         return None  # Each admitted request is an explicit owner retry, not a timer.
     limit = DAILY_AUTOMATIC_RUN_LIMITS.get(workflow)

@@ -199,7 +199,9 @@ def candidates(name, event, env, now, read=None):
         # Re-runs keep the original run's week.
         run = read(f'repos/{REPO}/actions/runs/{int(env["GITHUB_RUN_ID"])}')
         now = timestamp(run['created_at'])
-    return rotation_order(now), 'rotation'
+    # The rotation week names one chapter. Once its current input is reviewed, later
+    # slots of the same week stop instead of paying for the next chapters.
+    return rotation_order(now)[:1], 'rotation'
 
 
 def select(order, issues, *, force=False, read=None, current_run=None):
