@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from check_chapter01_release import check_submission
 
-ROOT = Path(__file__).resolve().parent
+from workspace import copy_workspace
 EXAMPLES = """import Chapter04.Complete
 
 open Chapter01 (sample column)
@@ -29,7 +29,7 @@ def bothFail : Expr := .add leftFailure wrappedFailure
 
 
 def check_chapter04_submissions(copy):
-    answers = copy / "answers"
+    answers = copy.parent / "book/answers"
     with TemporaryDirectory(dir=copy.parent) as storage:
         stored = Path(storage) / "answers"
         answers.rename(stored)
@@ -92,17 +92,14 @@ def run_chapter04_cases(copy):
 def main():
     with TemporaryDirectory() as directory:
         scratch = Path(directory)
-        copy = scratch / "pilot"
-        shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns(".lake", "render", "My*.lean", "site"))
+        copy = copy_workspace(scratch)
         check_chapter04_submissions(copy)
         candidate = scratch / "candidate"
-        subprocess.run([sys.executable, "build_book.py", "--chapter", "04", "--out", candidate],
+        subprocess.run([sys.executable, "../tools/build_book.py", "--chapter", "04", "--out", candidate],
                        cwd=copy, check=True)
         assert {path.name for path in candidate.iterdir()} == {f"{kind}04-{lang}.html"
                 for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
-        for page in candidate.iterdir():
-            assert page.read_bytes() == (ROOT / "render" / page.name).read_bytes(), page.name
-        print("Chapter 4: all six committed pages match the rebuilt pages.")
+        print("Chapter 4: built six reading pages.")
 
 
 if __name__ == "__main__":

@@ -87,7 +87,7 @@ def feedback_panel(filename, lang, *, public=False, destination=None):
         )
     panel = """<details id="feedback">
 <summary>{heading}</summary>
-<form id="feedback-form" data-source="pilot/render/{filename}" hidden>
+<form id="feedback-form" data-source="book/chapters/{chapter}/{language}.html" hidden>
 <p><label>{location}<input name="location" maxlength="300"></label></p>
 <p><label>{feedback}<textarea name="feedback" rows="5" required></textarea></label></p>
 <p><label>{revision}<input name="revision" maxlength="64"></label></p>
@@ -99,6 +99,6 @@ def feedback_panel(filename, lang, *, public=False, destination=None):
 <p id="feedback-direct">{direct}</p>{handoff_html}
 </details>
 <script>{script}</script>""".format(
-        filename=escape(filename), handoff_html=handoff, script=script, **labels,
+        chapter=escape(filename[7:9]), language=escape(lang), handoff_html=handoff, script=script, **labels,
     )
     return jump, panel

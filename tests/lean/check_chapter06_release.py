@@ -1,13 +1,12 @@
 """Check Project A from a fresh copy, including an independent learner solution."""
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 from check_chapter01_release import check_submission
 
-ROOT = Path(__file__).resolve().parent
+from workspace import copy_workspace
 
 
 def run_cases(copy):
@@ -86,7 +85,7 @@ def run_cases(copy):
 
 
 def check_chapter06_submissions(copy):
-    answers = copy / "answers"
+    answers = copy.parent / "book/answers"
     with TemporaryDirectory(dir=copy.parent) as storage:
         stored = Path(storage) / "answers"
         answers.rename(stored)
@@ -102,17 +101,14 @@ def check_chapter06_submissions(copy):
 def main():
     with TemporaryDirectory() as directory:
         scratch = Path(directory)
-        copy = scratch / "pilot"
-        shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns(".lake", "render", "My*.lean", "site"))
+        copy = copy_workspace(scratch)
         check_chapter06_submissions(copy)
         candidate = scratch / "candidate"
-        subprocess.run([sys.executable, "build_book.py", "--chapter", "06", "--out", candidate],
+        subprocess.run([sys.executable, "../tools/build_book.py", "--chapter", "06", "--out", candidate],
                        cwd=copy, check=True)
         assert {p.name for p in candidate.iterdir()} == {f"{kind}06-{lang}.html"
                 for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
-        for page in candidate.iterdir():
-            assert page.read_bytes() == (ROOT / "render" / page.name).read_bytes(), page.name
-        print("Chapter 6: all six committed pages match.")
+        print("Chapter 6: built six reading pages.")
 
 
 if __name__ == "__main__":

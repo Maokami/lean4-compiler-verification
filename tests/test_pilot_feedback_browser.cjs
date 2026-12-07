@@ -4,7 +4,7 @@ const { after, before, test } = require('node:test');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
-const render = process.env.PILOT_RENDER_DIR ?? resolve(__dirname, '../pilot/render');
+const render = process.env.PILOT_RENDER_DIR ?? resolve(__dirname, '../preview');
 const issues = 'https://github.com/Maokami/lean4-compiler-verification/issues';
 const correction = issues + '/new?template=correction.md';
 const languages = ['ko', 'en'];
@@ -71,7 +71,7 @@ for (const mobile of [false, true]) {
                 const copied = await status.getAttribute('data-copied');
                 await status.filter({ hasText: copied }).waitFor();
                 const expected = [
-                    '## 본문 위치', '', `pilot/render/${file}`, '',
+                    '## 본문 위치', '', `book/chapters/${chapter}/${lang}.html`, '',
                     '## 수정 제안과 근거', '', feedback, '',
                     '## 확인한 커밋', '', '—',
                 ].join('\n');
@@ -149,7 +149,7 @@ test('clipboard refusal keeps the manual draft visible and a retry copies it int
     await status.filter({ hasText: await status.getAttribute('data-manual') }).waitFor();
     assert.equal(await body.isVisible(), true);
     const expected = [
-        '## 본문 위치', '', 'pilot/render/chapter01-ko.html', '',
+        '## 본문 위치', '', 'book/chapters/01/ko.html', '',
         '## 수정 제안과 근거', '', feedback, '',
         '## 확인한 커밋', '', '—',
     ].join('\n');

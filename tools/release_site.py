@@ -2,17 +2,17 @@
 
 import argparse
 import hashlib
+import io
 import json
 import shutil
 import subprocess
-import sys
 import tempfile
+import zipfile
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "pilot"))
 import build_book
 from feedback import feedback_panel
 
@@ -30,7 +30,7 @@ INDEXES = {
     "index.html",
     *(f"{kind}-{lang}.html" for kind in ("index", "practice") for lang in LANGS),
 }
-PUBLIC = PAGES | INDEXES | set(PRACTICE)
+PUBLIC = PAGES | INDEXES | set(PRACTICE) | {"practice.zip"}
 DIRECTORIES = {str(parent) for name in PUBLIC for parent in Path(name).parents} - {"."}
 EXTERNAL = {
     "https://lean-lang.org/install/",
@@ -67,6 +67,15 @@ def manifest(site):
     }
 
 
+def practice_archive(site):
+    """Use stable member metadata so rebuilding the same files yields identical bytes."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name in PRACTICE:
+            archive.writestr(zipfile.ZipInfo(name), (site / name).read_bytes())
+    return buffer.getvalue()
+
+
 def verify(site):
     files = set()
     for path in site.rglob("*"):
@@ -81,6 +90,8 @@ def verify(site):
         raise ValueError(
             f"inventory mismatch: {sorted(files ^ (PUBLIC | {'release.json'}))}"
         )
+    if (site / "practice.zip").read_bytes() != practice_archive(site):
+        raise ValueError("practice archive differs from allowlisted files")
     pages = {name: Page(site / name) for name in PAGES | INDEXES}
     for lang in LANGS:
         for number in CHAPTERS:
@@ -139,11 +150,11 @@ def first_session(page, lang, practice_link):
     repository, setup = {
         "ko": (
             "저장소 폴더에서 실행한다.",
-            f"{practice_link} 목록에서 모든 파일을 표시된 경로대로 빈 폴더에 저장한 뒤 그 폴더에서 실행한다.",
+            f"{practice_link} 페이지에서 ZIP을 내려받아 빈 폴더에 풀고 그 폴더에서 실행한다.",
         ),
         "en": (
             "Run these commands from the repository folder.",
-            f"Open {practice_link} and save every file in an empty folder using the paths shown. Run these commands from that folder.",
+            f"Open {practice_link} and extract the practice ZIP into an empty folder. Run these commands from that folder.",
         ),
     }[lang]
     return page.replace(repository, setup, 1)
@@ -156,6 +167,7 @@ def finish(site):
             raise ValueError(f"linked practice input: {name}")
         (site / name).parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(source, site / name)
+    (site / "practice.zip").write_bytes(practice_archive(site))
     index(
         site,
         "index.html",
@@ -170,7 +182,7 @@ def finish(site):
             "실습 프로젝트 Toy JAX의 텐서 언어와 컴파일러를 만들고 Lean 4로 정확성을 증명합니다.",
             "목차",
             "실습 파일",
-            "파일을 아래 경로대로 저장한 뒤 본문의 명령을 실행하세요.",
+            "ZIP을 빈 폴더에 풀면 아래의 모든 파일이 준비됩니다.",
         ),
         (
             "en",
@@ -178,7 +190,7 @@ def finish(site):
             "Build the Toy JAX tensor language and its compiler, then prove the compiler correct in Lean 4.",
             "Contents",
             "Practice files",
-            "Save the files at the paths below, then run the commands in the chapter.",
+            "Extract the ZIP into an empty folder to get all the files listed below.",
         ),
     ):
         toc = f"index-{lang}.html"
@@ -211,7 +223,8 @@ def finish(site):
             practice_page,
             lang,
             practice,
-            [link(name, name) for name in PRACTICE],
+            [link("practice.zip", "실습 전체 다운로드 (ZIP)" if lang == "ko" else "Download all practice files (ZIP)"),
+             *(link(name, name) for name in PRACTICE)],
             f"<nav>{link(toc, contents)}</nav><p>{instruction}</p>",
         )
     (site / "release.json").write_text(json.dumps(manifest(site), indent=2) + "\n")

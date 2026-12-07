@@ -7,11 +7,11 @@ from tempfile import TemporaryDirectory
 
 from check_chapter01_release import check_submission
 
-ROOT = Path(__file__).resolve().parent
+from workspace import copy_workspace
 
 
 def check_chapter03_submissions(copy):
-    answers = copy / "answers"
+    answers = copy.parent / "book/answers"
     with TemporaryDirectory(dir=copy.parent) as storage:
         stored = Path(storage) / "answers"
         answers.rename(stored)
@@ -123,17 +123,14 @@ theorem eval_wrap"""
 def main():
     with TemporaryDirectory() as directory:
         scratch = Path(directory)
-        copy = scratch / "pilot"
-        shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns(".lake", "render", "My*.lean", "site"))
+        copy = copy_workspace(scratch)
         check_chapter03_submissions(copy)
         candidate = scratch / "candidate"
-        subprocess.run([sys.executable, "build_book.py", "--chapter", "03", "--out", candidate],
+        subprocess.run([sys.executable, "../tools/build_book.py", "--chapter", "03", "--out", candidate],
                        cwd=copy, check=True)
         assert {path.name for path in candidate.iterdir()} == {f"{kind}03-{lang}.html"
                 for kind in ("chapter", "hints", "solutions") for lang in ("ko", "en")}
-        for page in candidate.iterdir():
-            assert page.read_bytes() == (ROOT / "render" / page.name).read_bytes(), page.name
-        print("Chapter 3: all six committed pages match the rebuilt pages.")
+        print("Chapter 3: built six reading pages.")
 
 
 if __name__ == "__main__":

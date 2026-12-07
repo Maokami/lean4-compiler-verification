@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -40,6 +41,20 @@ class ReleaseTest(unittest.TestCase):
             "pilot/exercises/01/C01-CALC.lean",
             (self.site / "practice-ko.html").read_text(),
         )
+
+    def test_practice_download(self):
+        bundle = self.site / "practice.zip"
+        with zipfile.ZipFile(bundle) as archive:
+            self.assertEqual(archive.namelist(), release.PRACTICE)
+            for name in release.PRACTICE:
+                self.assertEqual(archive.read(name), (ROOT / name).read_bytes())
+        for lang in release.LANGS:
+            self.assertIn("practice.zip", release.Page(self.site / f"practice-{lang}.html").links)
+        with zipfile.ZipFile(bundle, "a") as archive:
+            archive.writestr("book/answers/private.lean", b"hidden")
+        (self.site / "release.json").write_text(json.dumps(release.manifest(self.site)))
+        with self.assertRaisesRegex(ValueError, "practice archive"):
+            release.verify(self.site)
 
     def test_unlisted_file(self):
         (self.site / ".env").touch()
@@ -104,7 +119,7 @@ class ReleaseTest(unittest.TestCase):
             for number in range(1, 7):
                 name = f"chapter{number:02}-{lang}.html"
                 with self.subTest(page=name):
-                    private_path = ROOT / "pilot/render" / name
+                    private_path = ROOT / "preview" / name
                     private = release.Page(private_path)
                     _, panel = release.feedback_panel(name, lang)
                     self.assertIn(panel, private_path.read_text())
