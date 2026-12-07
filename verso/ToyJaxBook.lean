@@ -5,6 +5,7 @@ import ToyJaxBook.Ch04
 import ToyJaxBook.Ch05
 import ToyJaxBook.Ch06
 import ToyJaxBook.Glossary
+import ToyJaxBook.Licenses
 
 open Verso.Genre Manual
 
@@ -36,3 +37,5 @@ We begin in [Chapter 1](chapter-01/index.html) by running a first Lean file and 
 {include 1 ToyJaxBook.Ch06}
 
 {include 1 ToyJaxBook.Glossary}
+
+{include 1 ToyJaxBook.Licenses}

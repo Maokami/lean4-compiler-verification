@@ -228,6 +228,33 @@ def finish_chapters(site, commit, destination, site_url, available, intake=None)
             path.write_text(add_feedback(page, panel))
 
 
+# Repository license files published at the site root, next to the footer that names them.
+LICENSE_FILES = ('LICENSE', 'LICENSE-CC-BY-4.0.txt')
+LICENSE_NOTICE = {
+    'en': ('Text: <a href="{root}LICENSE-CC-BY-4.0.txt">CC BY 4.0</a> · '
+           'Code: <a href="{root}LICENSE">Apache-2.0</a> · <a href="{root}licenses/index.html">Licenses</a>'),
+    'ko': ('본문: <a href="{root}LICENSE-CC-BY-4.0.txt">CC BY 4.0</a> · '
+           '코드: <a href="{root}LICENSE">Apache-2.0</a> · <a href="{root}licenses/index.html">라이선스</a>'),
+}
+
+
+def add_license_notice(site):
+    """Copy the license files and name them at the foot of every page."""
+    for name in LICENSE_FILES:
+        shutil.copyfile(REPO / name, site / name)
+    for page in site.rglob('*.html'):
+        html = page.read_text(encoding='utf-8')
+        lang = 'ko' if 'lang="ko"' in html[:400] else 'en'
+        # Pages with a <base> resolve links from the site root; the Korean waiting pages do not.
+        root = '' if '<base href=' in html else '../' * (len(page.relative_to(site).parts) - 1)
+        footer = f'<footer class="license-notice" lang="{lang}">{LICENSE_NOTICE[lang].format(root=root)}</footer>'
+        if '</main>' in html:
+            html = html.replace('</main>', footer + '</main>', 1)
+        else:
+            html = html.replace('</html>', footer + '</html>', 1)
+        page.write_text(html, encoding='utf-8')
+
+
 def stamp_pages(site, commit):
     meta = f'<meta name="book-source-commit" content="{commit}">'
     for page in site.rglob('*.html'):
@@ -275,6 +302,7 @@ def build(out, destination='issue', site_url=SITE_URL, intake=None):
         korean = publish(stage, work)
         write_practice(stage, names, korean)
         finish_chapters(stage, commit, destination, site_url, korean['available'], intake)
+        add_license_notice(stage)
         stamp_pages(stage, commit)
         (stage / 'release.json').write_text(json.dumps(manifest(stage, commit), indent=2) + '\n')
         import check_site

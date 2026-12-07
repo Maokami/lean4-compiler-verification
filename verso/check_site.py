@@ -140,6 +140,12 @@ def check(site, names=None):
     for path in site.rglob('*.html'):
         text = path.read_text()
         assert f'<meta name="book-source-commit" content="{commit}">' in text, path
+        # Every page names both licenses, and its links reach the published files.
+        assert text.count('class="license-notice"') == 1, path
+    for name in ('LICENSE', 'LICENSE-CC-BY-4.0.txt', 'licenses/index.html'):
+        assert (site / name).is_file(), name
+    assert 'Apache License' in (site / 'LICENSE').read_text()[:200]
+    assert 'Attribution 4.0 International' in (site / 'LICENSE-CC-BY-4.0.txt').read_text()[:200]
     for asset in STATIC:
         assert (site / 'static' / asset).is_file(), asset
 

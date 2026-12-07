@@ -34,3 +34,7 @@ python3 tools/release_site.py build /tmp/toyjax-public && python3 tools/release_
 ```
 
 [빌드·검증과 교정 안내](docs/contributing.md) · [Verso 원고와 번역](verso/README.md) · [유지보수 자동화 / Maintenance](docs/maintenance.md)
+
+## 라이선스 · License
+
+본문은 [CC BY 4.0](LICENSE-CC-BY-4.0.txt), 코드는 [Apache-2.0](LICENSE)이다. 본문은 `verso/ToyJaxBook/` 원고(영어 `ChNN.lean`, 한국어 `Translations/`, `Glossary.lean`, `Licenses.lean`, `Translations/home.html`)의 산문과 `docs/`, `README.md`, `pilot/README.md` 같은 문서다. 코드는 `pilot/`의 학습자 프로젝트·시작 파일·검사, 원고 안의 Lean 코드 블록(두 라이선스 중 하나를 골라 쓸 수 있다), `verso/`의 Python·Lean 확장·`static/`, `tools/`, `tests/`, `.github/`의 워크플로와 스크립트다. 생성 사이트에 실리는 Verso의 제3자 라이브러리는 각자의 라이선스를 따르며 사이트의 [Licenses](https://maokami.github.io/lean4-compiler-verification-public/licenses/index.html) 쪽에 고지한다. 기여는 같은 조건(inbound=outbound)으로 받는다: 본문 기여는 CC BY 4.0, 코드 기여는 Apache-2.0으로 제공하는 것으로 본다. The text is licensed under CC BY 4.0 and the code under Apache-2.0; contributions are accepted under the same terms.

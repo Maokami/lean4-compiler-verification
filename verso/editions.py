@@ -13,10 +13,11 @@ CHAPTERS = range(1, 7)
 # One part: the Toy JAX compiler is built and verified across all six chapters.
 PARTS = ((1, 6, 'Toy JAX', 'Toy JAX'),)
 # (slug, English label, Korean label). The practice pages exist in both editions;
-# the glossary is published once, in English, with the Korean equivalents.
+# the glossary and the license page are published once, in English.
 REFERENCES = (
     ('practice', 'Practice files', '실습 파일'),
     ('glossary', 'Glossary', '영한 용어집'),
+    ('licenses', 'Licenses', '라이선스'),
 )
 
 

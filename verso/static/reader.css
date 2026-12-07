@@ -84,3 +84,7 @@ main .titlepage :is(h1,.authors) {text-align:start}
 
 /* The glossary table scrolls on narrow screens. */
 main section table.tabular {display:block;max-width:100%;overflow-x:auto}
+
+/* License notice at the foot of every page. */
+.license-notice { margin: 3rem 0 1rem; padding-top: .75rem; border-top: 1px solid #d7dde2; font-size: .85rem; color: #4a5a68; }
+.license-notice a { color: inherit; }

@@ -70,6 +70,10 @@ python3 -m http.server -d /tmp/toyjax-preview 8000      # http://localhost:8000/
 
 이전 HTML 조각 빌더 시절의 주소(`chapter01-ko.html`, `chapter01-en.html`, `hints01-en.html`, `solutions01-en.html`, `index-ko.html`, `index-en.html`, `practice-ko.html`, `practice-en.html`)는 더 이상 제공하지 않으며 리디렉션도 없다. 새 주소는 `chapter-01/index.html`, `ko/chapter-01/index.html`, `practice/index.html`, `ko/practice/index.html`이고, 힌트와 풀이는 장 페이지 안의 `#CNN-X`, `#sol-CNN-X`에 있다. 원고 위치도 `book/chapters`, `book/hints`, `book/solutions`, `book/answers`에서 `verso/ToyJaxBook/`로 옮겼다.
 
+## 기여 조건과 라이선스
+
+이 저장소에 원고나 코드를 기여하면 같은 조건으로 제공하는 것으로 본다(inbound=outbound). 원고 산문·번역·문서는 [CC BY 4.0](../LICENSE-CC-BY-4.0.txt), Lean·Python·JavaScript·CSS·셸·워크플로 코드는 [Apache-2.0](../LICENSE)이다. 원고 안의 Lean 코드 블록은 두 라이선스 모두로 쓸 수 있다. 다른 저작물에서 문장·코드·그림을 가져올 때는 이 조합과 맞는지 PR에 출처와 이용 조건을 적고, 맞지 않으면 링크와 요약만 쓴다. 사이트의 모든 쪽 아래에 두 라이선스 고지가 붙고, 빌드는 두 파일을 사이트 루트와 실습 ZIP에 함께 싣는다(`verso/build_site.py`, `tools/practice-files.txt`).
+
 ## 출처와 갱신
 
 Lean 프로젝트는 `lean4-compiler-pilot`의 `6fcb42586f558e386cbdce9aff163f9da0dea553`에서 가져왔다. 템플릿은 `textbook-template` v0.2.0의 static-pages 프로필이다. 복사 당시 설정은 `.copier-answers.yml`, 관리 파일의 해시와 모드는 `.github/template-manifest.json`에 있다. [유지보수 AI 실행과 인용 검토](maintenance.md)
