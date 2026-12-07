@@ -122,7 +122,8 @@ test('both editions, every chapter, practice files and glossary', async t => {
         }
 
         await t.test(`${edition.lang} practice page`, async () => {
-            await page.goto(new URL(`${edition.prefix}chapter-01/index.html`, base).href);
+            // From the edition's home: a chapter may be a waiting page without the navigation.
+            await page.goto(new URL(edition.prefix || 'index.html', base).href);
             await follow(page.locator(`a[href="${edition.prefix}practice/index.html"]`).first());
             assert.equal(path(page.url()), `${edition.prefix}practice/index.html`);
             const archive = page.locator('a[href="practice.zip"]');

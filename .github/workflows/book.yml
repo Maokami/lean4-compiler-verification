@@ -55,10 +55,12 @@ jobs:
           node tests/test_feedback_browser.cjs site
           # After an English-only merge (a real one-sentence edit of chapter 3) the general
           # browser tests and the waiting-page round trip must pass as well.
-          python3 tests/english_only_site.py "$RUNNER_TEMP/english-only-site"
-          node tests/test_release_browser.cjs "$RUNNER_TEMP/english-only-site"
-          node tests/test_feedback_browser.cjs "$RUNNER_TEMP/english-only-site"
-          node tests/test_stale_browser.cjs "$RUNNER_TEMP/english-only-site"
+          for chapter in 3 1; do
+            python3 tests/english_only_site.py "$RUNNER_TEMP/english-only-$chapter" --chapter "$chapter"
+            node tests/test_release_browser.cjs "$RUNNER_TEMP/english-only-$chapter"
+            node tests/test_feedback_browser.cjs "$RUNNER_TEMP/english-only-$chapter"
+            node tests/test_stale_browser.cjs "$RUNNER_TEMP/english-only-$chapter"
+          done
           python3 tools/release_site.py verify site
           sha256sum site/release.json | cut -d' ' -f1 | sed 's/^/manifest=/' >> "$GITHUB_OUTPUT"
       - id: gate
