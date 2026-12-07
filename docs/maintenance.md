@@ -100,7 +100,7 @@ App 변수나 키가 비어 있으면 gh-aw의 `github-app … ignore-if-missing
 1. **한 줄 대기열.** 다섯 유료 워크플로는 workflow `concurrency` 그룹 `textbook-ai` 하나를 공유하고 `cancel-in-progress: false`, `queue: max`로 줄을 세운다. 모델은 저장소 전체에서 한 번에 하나만 돈다. 기다리는 실행은 취소되지 않는다.
 2. **실행당 상한.** agent `max-ai-credits`와 위협 검사 `safe-outputs.threat-detection.max-ai-credits`(10, gh-aw 기본 400 대신 소스에 고정)의 합. 주 세션 `--max-budget-usd`, `max-turns`, `timeout-minutes`가 같은 실행을 한 번 더 묶는다.
 3. **하루 자동 실행 횟수** (`scripts/review_capacity.py`의 `DAILY_AUTOMATIC_RUN_LIMITS`, 00:00 UTC 갱신). Claude 단계가 실제로 시작된 자동 시도만 센다. 할 일이 없거나 앞 단계에서 멈춘 시도는 세지 않는다.
-4. **agent job 안의 관문.** 수집 단계(pre_activation)의 검사와 별도로 agent job의 첫 단계가 `review_capacity.py <워크플로> --gate`로 같은 횟수 상한을 다시 확인한 뒤에야 Claude 단계로 간다. GitHub에서 실패한 job만 다시 실행하면 앞 job의 출력은 재사용되지만 agent job은 처음부터 다시 돌므로, 이 관문도 다시 돈다. 그래서 자동 실행을 재실행해 상한을 넘을 수 없다.
+4. **agent job 안의 관문.** 수집 단계(pre_activation)의 검사와 별도로 agent job의 첫 단계가 `review_capacity.py <워크플로> --gate`로 같은 횟수 상한을 다시 확인한 뒤에야 Claude 단계로 간다. GitHub에서 실패한 job만 다시 실행하면 앞 job의 출력은 재사용되지만 agent job은 처음부터 다시 돌므로, 이 관문도 다시 돈다. 그래서 자동 실행을 재실행해 상한을 넘을 수 없다. 두 검사는 자동 시도마다(첫 시도와 재실행 모두) 실행이 만들어진 시각도 확인한다. 어제 00:00 UTC보다 먼저 만들어진 실행은 모델을 부르지 않고 멈춘다. 공용 대기열에서 하루 넘게 기다린 실행이나 봇이 다시 실행한 오래된 실행이 여기에 해당하며, 그 일은 다음 자동 실행이나 수동 실행이 맡는다. 횟수를 셀 때는 그보다 하루 앞(그저께 00:00 UTC)부터 만들어진 실행을 읽는다. 그래서 허용된 시도의 모델 단계는 자정을 넘겨 시작해도 이후의 모든 검사가 센다.
 5. gh-aw의 워크플로별 일일 관문 `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS`(300)는 그대로 둔다. 워크플로마다 따로 세므로 저장소 합계는 아래 표가 보장한다.
 
 | 워크플로 | 실행당 상한 (agent + 위협 검사) | 하루 자동 실행 | 하루 최대 |

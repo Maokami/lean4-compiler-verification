@@ -39,13 +39,20 @@ def agent(start=MIDNIGHT, conclusion='success'):
 PL_LIMITS = {'korean-translation': 6, 'reader-feedback': 6, 'maintenance-triage': 12}
 
 
-class WithoutCreditBudget:
-    """The run-count and failure gates; the credit ledger is a separate step (CreditBudgetTests)."""
+RUN_TOO_OLD = capacity.run_too_old
+
+
+class RecentRun:
+    """The run-count and failure gates for a run created today. The age of the run
+    itself (one more API read) is tested in RunAgeTests."""
     def setUp(self):
         super().setUp()
+        recent = patch.object(capacity, 'run_too_old', return_value=False)
+        recent.start()
+        self.addCleanup(recent.stop)
 
 
-class TriageCapacityTests(WithoutCreditBudget, unittest.TestCase):
+class TriageCapacityTests(RecentRun, unittest.TestCase):
     def setUp(self):
         super().setUp()
         limits = patch.dict(capacity.DAILY_AUTOMATIC_RUN_LIMITS, PL_LIMITS)
@@ -171,9 +178,9 @@ class TriageCapacityTests(WithoutCreditBudget, unittest.TestCase):
         with self.history(runs, jobs):
             self.assertIn('12', self.hold(GITHUB_RUN_ATTEMPT='2', GITHUB_TRIGGERING_ACTOR='app[bot]') or '')
 
-    def test_history_pages_search_today_and_yesterday_for_cross_midnight_reruns(self):
+    def test_history_pages_reach_back_to_runs_that_waited_across_midnight(self):
         runs = [historical_run(i) | {'status': 'pending'} for i in range(100)]
-        old = MIDNIGHT - timedelta(days=1)
+        old = MIDNIGHT - capacity.DAILY_HISTORY_LOOKBACK
         yesterday = '2026-12-02T23:59:59Z'
         repeated = historical_run(101, created=old, attempts=2)
         runs[-1] = repeated
@@ -205,7 +212,7 @@ class TriageCapacityTests(WithoutCreditBudget, unittest.TestCase):
                 self.assertIn('limit (1)', self.hold() or '')
 
     def test_history_stops_after_the_lookup_window(self):
-        old = MIDNIGHT - timedelta(days=1, seconds=1)
+        old = MIDNIGHT - capacity.DAILY_HISTORY_LOOKBACK - timedelta(seconds=1)
         runs = [historical_run(i, created=old) for i in range(100)]
         with patch.object(capacity, 'api', side_effect=[
                 {'workflow_runs': []}, {'workflow_runs': runs}, {'workflow_runs': []}]) as read:
@@ -232,8 +239,8 @@ class TriageCapacityTests(WithoutCreditBudget, unittest.TestCase):
                 return {'workflow_runs': []}
             self.assertTrue(path.endswith('/actions/runs/999'), path)
             return {'created_at': '2026-12-01T23:59:59Z'}
-        with patch.object(capacity, 'api', side_effect=api):
-            self.assertIn('history window', self.hold(
+        with patch.object(capacity, 'api', side_effect=api), patch.object(capacity, 'run_too_old', RUN_TOO_OLD):
+            self.assertIn('outside the automatic run history', self.hold(
                 GITHUB_RUN_ATTEMPT='2', GITHUB_TRIGGERING_ACTOR='app[bot]') or '')
             self.assertIsNone(self.hold(GITHUB_RUN_ATTEMPT='2', GITHUB_TRIGGERING_ACTOR='maintainer'))
 
@@ -266,7 +273,7 @@ class TriageCapacityTests(WithoutCreditBudget, unittest.TestCase):
             self.assertIn('daily automatic run limit (12)', log.getvalue())
 
 
-class BookLimitTests(WithoutCreditBudget, unittest.TestCase):
+class BookLimitTests(RecentRun, unittest.TestCase):
     def test_configured_caps_and_uncapped_owner_requests(self):
         self.assertEqual(capacity.DAILY_AUTOMATIC_RUN_LIMITS, {
             'chapter-review': 1, 'reader-feedback': 1, 'korean-translation': 1, 'maintenance-triage': 2})
@@ -331,7 +338,7 @@ class BookLimitTests(WithoutCreditBudget, unittest.TestCase):
             api.assert_not_called()
 
 
-class RecoveryTests(WithoutCreditBudget, unittest.TestCase):
+class RecoveryTests(RecentRun, unittest.TestCase):
     def test_missing_key_and_manual_mode_never_probe_or_buy_capacity(self):
         now = datetime.now(timezone.utc)
         with patch.object(capacity, 'api') as api:
@@ -450,7 +457,7 @@ class DailySpendingTests(unittest.TestCase):
         self.assertFalse(hasattr(capacity, 'admit'))
 
 
-class GateTests(unittest.TestCase):
+class GateTests(RecentRun, unittest.TestCase):
     def history(self, attempts):
         """One run of this workflow whose attempts are (status, model started today)."""
         last = len(attempts)
@@ -490,3 +497,112 @@ class GateTests(unittest.TestCase):
             self.assertIsNone(self.gate('reader-feedback', GITHUB_RUN_ATTEMPT='2', GITHUB_TRIGGERING_ACTOR='Maokami'))
         self.assertIsNone(self.gate('pr-revision'))
         self.assertIn('manual', self.gate('chapter-review', TEXTBOOK_AI_MODE='manual'))
+
+
+class FakeActions:
+    """Actions REST responses for the runs of one workflow, newest first."""
+    def __init__(self):
+        self.runs = {}
+
+    def run(self, run_id, created, *, event='issues', actor='reader'):
+        self.runs[run_id] = {'id': run_id, 'created': created, 'event': event, 'actor': actor, 'attempts': []}
+
+    def attempt(self, run_id, model_start=None, *, actor='github-actions[bot]', status='completed'):
+        """Record an attempt; model_start is when its Claude step started (None: never)."""
+        self.runs[run_id]['attempts'].append({'actor': actor, 'start': model_start, 'status': status})
+
+    def listed(self, run):
+        attempts = run['attempts']
+        times = [run['created']] + [a['start'] for a in attempts if a['start']]
+        return {'id': run['id'], 'event': run['event'], 'actor': {'login': run['actor']},
+                'created_at': run['created'].isoformat(), 'updated_at': max(times).isoformat(),
+                'status': attempts[-1]['status'] if attempts else 'queued', 'conclusion': None,
+                'head_sha': 'previous', 'html_url': f'run/{run["id"]}', 'run_attempt': max(len(attempts), 1)}
+
+    def __call__(self, path, payload=None):
+        tail = path.split('/actions/', 1)[1]
+        if tail.startswith('workflows/'):
+            page = int(parse_qs(urlsplit(path).query)['page'][0])
+            runs = sorted(self.runs.values(), key=lambda r: r['created'], reverse=True)
+            return {'workflow_runs': [self.listed(r) for r in runs] if page == 1 else []}
+        parts = tail.split('?')[0].split('/')
+        run = self.runs[int(parts[1])]
+        if len(parts) == 2:
+            return self.listed(run)
+        if parts[2] == 'jobs':
+            return {'jobs': []}
+        attempt = run['attempts'][int(parts[3]) - 1]
+        if len(parts) == 4:
+            return {'triggering_actor': {'login': attempt['actor']}}
+        start = attempt['start']
+        return {'jobs': [agent(start=start, conclusion='failure' if start else 'skipped')]}
+
+
+class RunAgeTests(unittest.TestCase):
+    """A run created before 00:00 UTC yesterday would start its model outside the history
+    that later counts read, so the next slot could spend the same day's share again."""
+    D6 = datetime(2026, 12, 6, tzinfo=timezone.utc)
+    D7 = D6 + timedelta(days=1)
+
+    def checks(self, actions, run_id, now, attempt=1, triggering='github-actions[bot]'):
+        """(pre_activation, agent gate) decisions for this attempt of reader-feedback."""
+        run = actions.runs[run_id]
+        env = {'HAS_KEY': 'true', 'GITHUB_SHA': 'head', 'GITHUB_EVENT_NAME': run['event'],
+               'GITHUB_ACTOR': run['actor'], 'GITHUB_RUN_ID': str(run_id),
+               'GITHUB_RUN_ATTEMPT': str(attempt), 'GITHUB_TRIGGERING_ACTOR': triggering}
+        with patch.object(capacity, 'api', side_effect=actions):
+            return (capacity.hold_reason('reader-feedback', env, now),
+                    capacity.gate_reason('reader-feedback', env, now))
+
+    def reviewer_history(self):
+        # Created 12-05 23:55; activated 12-06 00:30; its model failed at 00:35.
+        actions = FakeActions()
+        actions.run(100, self.D6 - timedelta(minutes=5))
+        actions.attempt(100, self.D6 + timedelta(minutes=35), actor='reader')
+        return actions
+
+    def test_a_bot_retry_of_a_run_from_the_day_before_yesterday_is_held(self):
+        actions = self.reviewer_history()
+        actions.attempt(100, status='in_progress')  # 12-07 00:07, attempt 2
+        now = self.D7 + timedelta(minutes=7)
+        pre, gate = self.checks(actions, 100, now, attempt=2)
+        # Re-running the whole workflow stops in pre_activation; re-running only the
+        # failed agent job reuses that decision and reaches the gate, which also stops.
+        self.assertEqual(pre, capacity.OLD_RUN)
+        self.assertEqual(gate, capacity.OLD_RUN)
+        # An owner's re-run is explicit spending and passes.
+        self.assertEqual(self.checks(actions, 100, now, attempt=2, triggering='Maokami'), (None, None))
+        self.next_slot_runs_exactly_once(actions)
+
+    def test_a_first_attempt_that_waited_a_day_in_the_queue_is_held(self):
+        actions = FakeActions()
+        actions.run(101, self.D6 - timedelta(minutes=5))
+        actions.attempt(101, status='in_progress', actor='reader')  # starts 12-07 00:07
+        self.assertEqual(self.checks(actions, 101, self.D7 + timedelta(minutes=7)),
+                         (capacity.OLD_RUN, capacity.OLD_RUN))
+        self.next_slot_runs_exactly_once(actions)
+
+    def next_slot_runs_exactly_once(self, actions):
+        actions.run(102, self.D7 + timedelta(hours=12, minutes=7), event='schedule', actor='Maokami')
+        actions.attempt(102, status='in_progress', actor='Maokami')
+        self.assertEqual(self.checks(actions, 102, self.D7 + timedelta(hours=12, minutes=8)), (None, None))
+        actions.runs[102]['attempts'][-1] = {'actor': 'Maokami', 'status': 'completed',
+                                             'start': self.D7 + timedelta(hours=12, minutes=10)}
+        actions.run(103, self.D7 + timedelta(hours=23), event='schedule', actor='Maokami')
+        actions.attempt(103, status='in_progress', actor='Maokami')
+        for reason in self.checks(actions, 103, self.D7 + timedelta(hours=23, minutes=1)):
+            self.assertIn('limit (1)', reason or '')
+
+    def test_a_model_step_that_starts_after_midnight_is_still_counted(self):
+        # Admitted at 12-06 23:59:50 (created 12-05 00:05, within yesterday's range);
+        # its model step starts after midnight, on 12-07.
+        actions = FakeActions()
+        actions.run(104, self.D6 - timedelta(days=1) + timedelta(minutes=5))
+        actions.attempt(104, status='in_progress', actor='reader')
+        self.assertEqual(self.checks(actions, 104, self.D7 - timedelta(seconds=10)), (None, None))
+        actions.runs[104]['attempts'][-1] = {'actor': 'reader', 'status': 'completed',
+                                             'start': self.D7 + timedelta(seconds=10)}
+        actions.run(105, self.D7 + timedelta(hours=12, minutes=7), event='schedule', actor='Maokami')
+        actions.attempt(105, status='in_progress', actor='Maokami')
+        for reason in self.checks(actions, 105, self.D7 + timedelta(hours=12, minutes=8)):
+            self.assertIn('limit (1)', reason or '')

@@ -20,7 +20,16 @@ DAILY_AUTOMATIC_RUN_LIMITS = {
 }
 WORKFLOWS = ('chapter-review', 'reader-feedback', 'korean-translation', 'maintenance-triage', 'pr-revision')
 DAILY_HISTORY_REQUEST_LIMIT = 32
-DAILY_HISTORY_LOOKBACK = timedelta(days=1)
+# An automatic attempt may start the model only when its run was created on or after
+# 00:00 UTC yesterday (RUN_AGE_LIMIT). The daily count reads runs created one day
+# earlier still (DAILY_HISTORY_LOOKBACK), so every admitted model step, including one
+# that starts just after the next midnight, lies inside every later count. An older
+# run (a long wait in the shared queue, or a bot retry of an old run) is held; a new
+# automatic run or a manual dispatch picks up the work.
+RUN_AGE_LIMIT = timedelta(days=1)
+DAILY_HISTORY_LOOKBACK = RUN_AGE_LIMIT + timedelta(days=1)
+OLD_RUN = ('This run was created before 00:00 UTC yesterday, outside the automatic run history. '
+           'A new automatic run or a manual dispatch will pick up the work.')
 CLAUDE_EXECUTION_STEP = 'Execute Claude Code CLI'
 HISTORY_UNAVAILABLE = ('Actions run history is unavailable. '
                        'Check GitHub status, API rate limits and actions:read access.')
@@ -115,9 +124,14 @@ def bounded_history(limit):
     return read
 
 
+def run_too_old(env, midnight):
+    """Whether this automatic attempt's run is older than the runs a later count reads."""
+    run = api(f'repos/{REPO}/actions/runs/{int(env["GITHUB_RUN_ID"])}')
+    return actions_timestamp(run['created_at']) < midnight - RUN_AGE_LIMIT
+
+
 def daily_limit_reached(workflow, midnight, limit, read):
-    # Include yesterday's queued runs and the reconciler's cross-midnight
-    # retries (it only requests retries of runs created within six hours).
+    # Include runs that waited across midnight and their retries (RUN_AGE_LIMIT).
     oldest = midnight - DAILY_HISTORY_LOOKBACK
     count = 0
     page = 1
@@ -195,6 +209,9 @@ def gate_reason(workflow, env, now):
         return None
     midnight = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     try:
+        # First attempts and re-runs alike: a later count must be able to see this attempt.
+        if run_too_old(env, midnight):
+            return OLD_RUN
         # Earlier attempts of this run are completed and counted; this attempt is not.
         if daily_limit_reached(workflow, midnight, limit, bounded_daily_history()):
             return f'UTC daily automatic run limit ({limit}) reached before the model step.'
@@ -227,10 +244,8 @@ def hold_reason(workflow, env, now):
             return f'This workflow failed on this revision during the past 24 hours ({run["html_url"]}).'
         if limit:
             midnight = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-            if automatic_retry:
-                original = read(f'repos/{REPO}/actions/runs/{int(env["GITHUB_RUN_ID"])}')
-                if actions_timestamp(original['created_at']) < midnight - DAILY_HISTORY_LOOKBACK:
-                    return 'The original run is outside the automatic history window. Use a manual dispatch.'
+            if run_too_old(env, midnight):
+                return OLD_RUN
             if daily_limit_reached(workflow, midnight, limit, read):
                 return f'UTC daily automatic run limit ({limit}) reached. Automatic review can resume after 00:00 UTC.'
     except subprocess.CalledProcessError:
