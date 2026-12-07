@@ -25,22 +25,30 @@ theorem ex1_check : view (transpose D) = ex1 := sorry
 
 /-! ## 문항 2　가짜 전치를 가르는 입력 (C01-PROBE)
 
-`T(T(x))`를 `T(x)`로 바꾸는 가짜 최적화를 시험한다. `twice m`은 `T(T(x))`의, `once m`은 `T(x)`의 값이며 `view` 형식이다(본문 §1.6).
-(2a) 가짜 변환이 들키지 않는 입력 `m₁`을 적는다. 본문의 `P`는 쓰지 않는다.
-(2b) 모양으로 들키는 입력 `m₂`를 적는다.
-(2c) 모양은 같고 원소로 들키는 입력 `m₃`를 적는다.
-(종이) (2c)의 입력이 어느 좌표 한 쌍에서 달라지는지 `τ(m₃)[i,j]=m₃[j,i]`로 설명한다.
+`T(T(x))`를 `T(x)`로 바꾸는 가짜 최적화를 시험한다. `twice m`은 입력 `m`에서 `T(T(x))`의 값, `once m`은 `T(x)`의 값이며
+둘 다 `view` 형식이다(본문 §1.6, §1.2의 표). 입력 세 개를 직접 고르고, 두 값을 종이에서 먼저 계산해 `p₁`, `p₂`, `p₃`에 적는다.
+쌍 `(a, b)`의 첫째는 `once`의 값, 둘째는 `twice`의 값이다. Lean은 `rfl`로 계산이 맞는지만 확인한다.
+
+(2a) 가짜 변환이 들키지 않는 입력 `m₁`. 본문의 `P`는 쓰지 않는다.
+(2b) 모양으로 들키는 입력 `m₂`.
+(2c) 모양은 같고 원소로 들키는 입력 `m₃`.
+(종이) 세 쌍에서 두 값을 비교해 (2a)는 같고, (2b)는 모양이 다르고, (2c)는 모양이 같지만 어느 좌표 한 쌍에서 원소가 다름을 확인한다.
+원소가 다른 좌표는 `τ(m₃)[i,j]=m₃[j,i]`로 설명한다.
 -/
 
 def m₁ : Matrix := sorry
 def m₂ : Matrix := sorry
 def m₃ : Matrix := sorry
 
-theorem probe_same : once m₁ = twice m₁ := sorry
+def p₁ : ((Nat × Nat) × List (List Int)) × ((Nat × Nat) × List (List Int)) := sorry
+def p₂ : ((Nat × Nat) × List (List Int)) × ((Nat × Nat) × List (List Int)) := sorry
+def p₃ : ((Nat × Nat) × List (List Int)) × ((Nat × Nat) × List (List Int)) := sorry
 
-theorem probe_shape : (once m₂).1 ≠ (twice m₂).1 := sorry
+theorem probe₁ : (once m₁, twice m₁) = p₁ := sorry
 
-theorem probe_entry : (once m₃).1 = (twice m₃).1 ∧ (once m₃).2 ≠ (twice m₃).2 := sorry
+theorem probe₂ : (once m₂, twice m₂) = p₂ := sorry
+
+theorem probe₃ : (once m₃, twice m₃) = p₃ := sorry
 
 /-! ## 문항 3　세 번 전치 (C01-GOAL)
 
