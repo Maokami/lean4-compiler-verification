@@ -50,6 +50,10 @@ test('published project routes in both languages', async t => {
             for (const kind of ['hints', 'solutions']) {
                 await page.locator(`a[href^="${kind}${number}-${lang}.html#"]`).first().click();
                 assert.equal(await page.locator(':target').count(), 1);
+                if (kind === 'solutions' && number === '02') {
+                    const proof = page.locator('pre code').filter({ hasText: 'theorem parcelRoute' });
+                    assert.match(await proof.innerText(), /constructor <;> intro x <;> rfl/);
+                }
                 await page.click(`a[href="${chapter}"]`);
             }
             await page.click('a[href="#feedback"]');

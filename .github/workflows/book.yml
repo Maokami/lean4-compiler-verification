@@ -12,7 +12,6 @@ jobs:
           persist-credentials: false
       - run: python3 .github/check_template_drift.py --strict
       - run: sudo apt-get update && sudo apt-get install -y elan
-      - run: python3 tools/build_book.py --out preview
       - run: python3 -m unittest discover -s tests
       - run: node --test tests/test_pilot_feedback.mjs
       - name: Install browser and workflow test dependencies

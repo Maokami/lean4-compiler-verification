@@ -8,21 +8,32 @@
 | 기대 출력, 실패 사례 | `tests/fixtures/lean/`, `tests/lean/` | 값, 오류, 정리 공리 의존성, 후보 빌드 실패 시 기존 결과 보존 |
 | 렌더러, 의견 양식, 배포와 유지보수 | `tools/`, `.github/workflows/` | Python·Node·Chrome 테스트, 공개 파일 허용 목록 |
 
-Edit the bilingual manuscript fragments and Lean sources above. The builder inserts Lean declarations and checked answers into the appropriate pages. Generate HTML into fresh directories from the repository root with elan and Python 3 installed.
+Edit the bilingual manuscript fragments and Lean sources above. The builder inserts Lean declarations and checked answers into the appropriate pages. From the repository root, run the following with elan, Python 3 and Node installed. The Python and Node interface tests render the current sources in temporary directories on each run.
 
 ```sh
-python3 tools/build_book.py --out preview
 python3 -m unittest discover -s tests
 node --test tests/test_pilot_feedback.mjs
 sh tools/verify.sh
-python3 tools/release_site.py build site
-python3 tools/release_site.py verify site
 python3 .github/check_template_drift.py --strict
 ```
 
-`preview/` contains the private edition for local reading and feedback tests. Open `preview/chapter01-en.html` or `preview/chapter01-ko.html`. Use **Textbook feedback / 교재 의견** to copy a draft with the editable manuscript path. Readers with repository access can submit it using the linked correction form. Public pages offer a local draft.
+### 미리보기와 공개 후보 · Build both editions
 
-`site/` contains the Pages edition and a practice ZIP made from [the practice allowlist](../tools/practice-files.txt). Both output directories are generated and ignored by Git. Use fresh output directories when rebuilding. To verify just one chapter, run e.g. `python3 tests/lean/check_chapter06_release.py`. Browser dependency versions, Chrome commands and the publishing gate are in [Verify textbook](../.github/workflows/book.yml).
+Each run below creates a new directory for both editions, so it also works after editing a previously built chapter.
+
+```sh
+work=$(mktemp -d)
+python3 tools/build_book.py --out "$work/preview" &&
+  python3 tools/release_site.py build "$work/site" &&
+  python3 tools/release_site.py verify "$work/site" &&
+  printf '%s\n' "$work/preview/chapter01-en.html" "$work/site/index-ko.html"
+```
+
+Open a chapter in the private preview to copy a feedback draft with the editable manuscript path. Readers with repository access can submit it using the linked correction form. Public pages offer a local draft.
+
+이전 이슈의 `pilot/render/chapter02-ko.html`은 새 빌드에서 `$work/preview/chapter02-ko.html`로 열고 `book/chapters/02/ko.html`에서 고친다. 같은 규칙으로 `hints02-en.html`과 `solutions02-en.html`의 편집 위치는 `book/hints/02/en.html`과 `book/solutions/02/en.html`이다.
+
+The public edition includes the ZIP assembled from [the practice allowlist](../tools/practice-files.txt). To verify one chapter, run e.g. `python3 tests/lean/check_chapter06_release.py`. Browser dependency versions, Chrome commands and the publishing gate are in [Verify textbook](../.github/workflows/book.yml).
 
 ## 출처와 갱신
 

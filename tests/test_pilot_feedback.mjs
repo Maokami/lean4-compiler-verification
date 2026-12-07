@@ -3,12 +3,16 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { join } from 'node:path';
+import freshPreview from './preview.cjs';
+
+const preview = freshPreview();
 
 const scriptPath = fileURLToPath(new URL('../tools/feedback.js', import.meta.url));
 const correction = 'https://github.com/Maokami/lean4-compiler-verification/issues/new?template=correction.md';
 
 function renderedPage(filename) {
-    return readFileSync(new URL(`../preview/${filename}`, import.meta.url), 'utf8');
+    return readFileSync(join(preview, filename), 'utf8');
 }
 
 function openChapter(lang, clipboard) {

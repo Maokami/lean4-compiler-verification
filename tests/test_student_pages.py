@@ -1,20 +1,30 @@
 """Check the reading route that a first-time learner sees in the checkout."""
 import re
+import tempfile
 import unittest
 from html import unescape
 from pathlib import Path
+
+from render_pages import render_pages
 
 PILOT = Path(__file__).resolve().parents[1] / "pilot"
 
 
 class StudentPagesTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.preview = Path(temp.name)
+        render_pages(cls.preview)
+
     def test_parcel_solution_tactics_stay_in_the_solution(self):
         solution = (PILOT.parent / "book/answers/02/C02-WORKSHOP.lean").read_text()
         proof = solution.split(":= by", 1)[1].strip()
         for lang in ("ko", "en"):
             with self.subTest(lang=lang):
-                student = unescape((PILOT.parent / f"preview/chapter02-{lang}.html").read_text())
-                explanation = unescape((PILOT.parent / f"preview/solutions02-{lang}.html").read_text())
+                student = unescape((self.preview / f"chapter02-{lang}.html").read_text())
+                explanation = unescape((self.preview / f"solutions02-{lang}.html").read_text())
                 self.assertNotIn(proof, student)
                 self.assertIn(proof, explanation)
 
@@ -23,7 +33,7 @@ class StudentPagesTest(unittest.TestCase):
         for chapter in range(1, 7):
             number = f"{chapter:02}"
             for lang in ("ko", "en"):
-                path = PILOT.parent / f"preview/chapter{number}-{lang}.html"
+                path = self.preview / f"chapter{number}-{lang}.html"
                 with self.subTest(page=path.name):
                     self.assertIn(f"(https://maokami.github.io/lean4-compiler-verification-public/{path.name})", index)
                     body = unescape(path.read_text())

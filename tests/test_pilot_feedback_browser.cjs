@@ -1,10 +1,11 @@
 const assert = require('node:assert/strict');
-const { join, resolve } = require('node:path');
+const { join } = require('node:path');
 const { after, before, test } = require('node:test');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
-const render = process.env.PILOT_RENDER_DIR ?? resolve(__dirname, '../preview');
+const freshPreview = require('./preview.cjs');
+const render = freshPreview();
 const issues = 'https://github.com/Maokami/lean4-compiler-verification/issues';
 const correction = issues + '/new?template=correction.md';
 const languages = ['ko', 'en'];

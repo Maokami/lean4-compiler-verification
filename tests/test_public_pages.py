@@ -12,6 +12,8 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+from render_pages import render_pages
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import public_pages as pages
@@ -38,15 +40,7 @@ class PublicPagesTest(unittest.TestCase):
         )
         self.site = self.root / pages.PROJECT
         self.site.mkdir()
-        with patch.object(release.build_book, "audit"):
-            for number, (sources, ids) in release.build_book.CHAPTERS.items():
-                release.build_book.render_chapter(
-                    self.site,
-                    number,
-                    sources,
-                    ids,
-                    render_feedback=release.public_feedback,
-                )
+        render_pages(self.site, release.public_feedback)
         release.finish(self.site)
         self.source = self.root / "private"
         self.source.mkdir()

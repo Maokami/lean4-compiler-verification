@@ -74,6 +74,7 @@ def practice_archive(site):
         for name in PRACTICE:
             member = zipfile.ZipInfo(name)
             member.create_system = 3  # Keep the ZIP identical on Windows and Unix.
+            member.external_attr = 0o100644 << 16
             archive.writestr(member, (site / name).read_bytes())
     return buffer.getvalue()
 

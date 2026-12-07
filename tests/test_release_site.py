@@ -8,6 +8,8 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+from render_pages import render_pages
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import release_site as release
@@ -23,15 +25,7 @@ class ReleaseTest(unittest.TestCase):
     def render_site(self):
         self.site.mkdir()
         # Full builds exercise the same renderer with the Lean audit enabled.
-        with patch.object(release.build_book, "audit"):
-            for number, (sources, ids) in release.build_book.CHAPTERS.items():
-                release.build_book.render_chapter(
-                    self.site,
-                    number,
-                    sources,
-                    ids,
-                    render_feedback=release.public_feedback,
-                )
+        render_pages(self.site, release.public_feedback)
         release.finish(self.site)
 
     def test_routes_and_manifest(self):
@@ -47,6 +41,7 @@ class ReleaseTest(unittest.TestCase):
         with zipfile.ZipFile(bundle) as archive:
             self.assertEqual(archive.namelist(), release.PRACTICE)
             for name in release.PRACTICE:
+                self.assertEqual(archive.getinfo(name).external_attr >> 16, 0o100644, name)
                 self.assertEqual(archive.read(name), (ROOT / name).read_bytes())
         for lang in release.LANGS:
             self.assertIn("practice.zip", release.Page(self.site / f"practice-{lang}.html").links)
@@ -128,6 +123,9 @@ class ReleaseTest(unittest.TestCase):
                     release.finish(self.site)
 
     def test_public_reader_routes(self):
+        preview = self.site.parent / "private-preview"
+        preview.mkdir()
+        render_pages(preview)
         private_issues = (
             "https://github.com/Maokami/lean4-compiler-verification/issues"
         )
@@ -135,7 +133,7 @@ class ReleaseTest(unittest.TestCase):
             for number in range(1, 7):
                 name = f"chapter{number:02}-{lang}.html"
                 with self.subTest(page=name):
-                    private_path = ROOT / "preview" / name
+                    private_path = preview / name
                     private = release.Page(private_path)
                     _, panel = release.feedback_panel(name, lang)
                     self.assertIn(panel, private_path.read_text())
