@@ -49,9 +49,9 @@ AI가 PR 본문의 연결 표식을 빠뜨려도 변경된 `feedback/reviews/<ke
 
 Issue·PR의 정리 현황과 운영 장애는 [교재 운영 현황 #8](https://github.com/Maokami/lean4-compiler-verification/issues/8)에서 확인합니다.
 
-AI 실행에는 저장소 secret `ANTHROPIC_API_KEY`가 필요합니다. 키가 없거나 `TEXTBOOK_AI_MODE`가 `auto`가 아니면 `scripts/review_capacity.py`가 모델 호출 전에 멈추고 작업 요약에 수동 경로를 남깁니다. 자동 실행은 UTC 하루 3회까지이며 관리자의 **Run workflow**는 이 상한에서 제외됩니다.
+AI 실행에는 저장소 secret `ANTHROPIC_API_KEY`가 필요합니다. 키가 없거나 `TEXTBOOK_AI_MODE`가 `auto`가 아니면 `scripts/review_capacity.py`가 모델 호출 전에 멈추고 작업 요약에 수동 경로를 남깁니다. 자동 실행은 UTC 하루 1회까지이며 관리자의 **Run workflow**는 이 상한에서 제외됩니다.
 
-AI 실행 상한은 20분, 35턴, 주 세션 USD 2, 실행당 100 AI credits입니다. gh-aw의 별도 위협 검사(Haiku)와 GitHub Actions 사용량까지 포함한 총비용 상한은 아닙니다. 저장소가 private이므로 Actions 사용 시간은 계정 플랜의 분에서 차감됩니다. 의견이 없거나 검토 대기 PR이 있으면 AI를 호출하지 않습니다. 워크플로 파일을 바꾸면 `gh aw` v1.2.2로 다시 컴파일하고 `python3 scripts/check_workflow_locks.py`로 확인합니다.
+AI 실행 상한은 20분, 35턴, 주 세션 USD 0.70, 실행당 70 AI credits(위협 검사 10 별도)입니다. gh-aw의 별도 위협 검사(Haiku)와 GitHub Actions 사용량까지 포함한 총비용 상한은 아닙니다. 저장소가 private이므로 Actions 사용 시간은 계정 플랜의 분에서 차감됩니다. 의견이 없거나 검토 대기 PR이 있으면 AI를 호출하지 않습니다. 워크플로 파일을 바꾸면 `gh aw` v1.2.2로 다시 컴파일하고 `python3 scripts/check_workflow_locks.py`로 확인합니다.
 
 정상 운영 확인은 **Continuous reader feedback → Run workflow → smoke_test=true**로 합니다. 교재 대신 검사용 JSON 하나만 담은 `[Smoke test]` PR을 만듭니다. **Textbook verification** 성공을 확인하고 **merge하지 말고 Close**합니다. 이 검사는 실제 독자 글에 알림을 쓰지 않습니다.
 

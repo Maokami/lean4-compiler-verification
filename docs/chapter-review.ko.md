@@ -48,7 +48,7 @@ AI는 Issue를 닫거나 라벨을 바꾸거나 댓글을 달지 않습니다. �
 
 ## 비용과 한도
 
-- sonnet, 실행당 주 세션 USD 1.00, 24턴, 20분, `max-ai-credits` 60. 위협 검사는 Haiku입니다.
-- UTC 하루 자동 실행 2회(`scripts/review_capacity.py`). 사람의 Run workflow는 제외합니다.
+- sonnet, 실행당 주 세션 USD 0.50, 24턴, 20분, `max-ai-credits` 50. 위협 검사는 Haiku이며 실행당 10 AIC입니다.
+- UTC 하루 자동 실행 1회(`scripts/review_capacity.py`). 사람의 Run workflow는 제외합니다.
 - 키가 없거나 `TEXTBOOK_AI_MODE`가 `auto`가 아니면 모델 호출 전에 멈추고 작업 요약에 수동 경로를 남깁니다.
 - 이미 검토한 입력이면 pre_activation 단계에서 끝나므로 Actions 몇 분만 씁니다.

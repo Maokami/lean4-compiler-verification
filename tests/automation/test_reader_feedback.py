@@ -320,8 +320,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_budget_limits_and_output(self):
         head = frontmatter()
-        for text in ('model: sonnet', 'args: ["--max-budget-usd", "2.00"]', 'max-turns: 35', 'timeout-minutes: 20',
-                     'max-ai-credits: 100', 'title-prefix: "[Reader feedback] "', 'labels: [reader proposal]',
+        for text in ('model: sonnet', 'args: ["--max-budget-usd", "0.70"]', 'max-turns: 35', 'timeout-minutes: 20',
+                     'max-ai-credits: 70', 'title-prefix: "[Reader feedback] "', 'labels: [reader proposal]',
                      'reviewers: [Maokami]', 'draft: false', 'base-branch: main', 'auto-close-issue: false',
                      'fallback-as-issue: false', 'max-patch-files: 8', 'max-patch-size: 256',
                      'ignore-if-missing: true', 'client-id: ${{ vars.TEXTBOOK_APP_CLIENT_ID }}',
@@ -332,7 +332,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertGreaterEqual(len(re.findall(r'- cron: "', head)), 2)
         self.assertNotIn('curriculum-v1.2', WORKFLOW)
         self.assertNotIn('discussion', head.lower())
-        self.assertEqual(capacity.DAILY_AUTOMATIC_RUN_LIMITS['reader-feedback'], 3)
+        self.assertEqual(capacity.DAILY_AUTOMATIC_RUN_LIMITS['reader-feedback'], 1)
 
     def test_prompt_points_to_the_marker_section_and_translation_cli(self):
         guide = (REPO_ROOT / 'docs/feedback-maintenance.ko.md').read_text()

@@ -281,7 +281,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_limits_outputs_and_allowed_files(self):
         head = self.frontmatter()
-        for text in ('model: sonnet', 'args: ["--max-budget-usd", "2.00"]', 'max-turns: 45', 'max-ai-credits: 100',
+        for text in ('model: sonnet', 'args: ["--max-budget-usd", "0.70"]', 'max-turns: 45', 'max-ai-credits: 70',
                      'timeout-minutes: 30', 'draft: true', 'max: 1', 'title-prefix: "[Korean translation] "',
                      'base-branch: main', 'fallback-as-issue: false', 'ignore-if-missing: true',
                      'max-patch-files: 3', 'max-patch-size: 128', 'job-discriminator: ${{ github.run_id }}',

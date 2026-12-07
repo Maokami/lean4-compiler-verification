@@ -56,27 +56,6 @@ on:
         CHAPTER_INPUT: ${{ inputs.chapter }}
         FORCE: ${{ inputs.force || false }}
       run: python3 scripts/chapter_review_intake.py
-    # One repository AI credit budget (owner: 300 AIC a day): only an attempt with
-    # work claims credits, and it is admitted in claim order (scripts/review_capacity.py).
-    - name: Claim AI credits for this attempt
-      if: steps.intake.outputs.run == 'true'
-      id: claim
-      run: python3 scripts/review_capacity.py chapter-review --claim
-    - name: Record the credit claim
-      if: steps.claim.outcome == 'success'
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-      with:
-        name: ${{ steps.claim.outputs.name }}
-        path: ${{ runner.temp }}/ai-budget-claim.json
-        if-no-files-found: error
-        retention-days: 2
-    - name: Admit within the repository credit budget
-      if: steps.claim.outcome == 'success'
-      id: budget
-      env:
-        GH_TOKEN: ${{ github.token }}
-        DAILY_AI_CREDIT_LIMIT: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS }}
-      run: python3 scripts/review_capacity.py chapter-review --admit
     - name: Retain the selected input key
       if: steps.intake.outputs.run == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -88,7 +67,7 @@ on:
 jobs:
   pre-activation:
     outputs:
-      eligible: ${{ steps.budget.outputs.admitted == 'true' && steps.intake.outputs.run || 'false' }}
+      eligible: ${{ steps.intake.outputs.run }}
       chapter: ${{ steps.intake.outputs.chapter }}
       key: ${{ steps.intake.outputs.key }}
       mode: ${{ steps.intake.outputs.mode }}
@@ -107,14 +86,31 @@ permissions:
 engine:
   id: claude
   model: sonnet
-  args: ["--max-budget-usd", "1.00"]
+  args: ["--max-budget-usd", "0.50"]
 timeout-minutes: 20
 max-turns: 24
-max-ai-credits: 60
+max-ai-credits: 50
+# Runs inside the agent job, before the model: re-running only the agent job
+# repeats this check (scripts/review_capacity.py --gate).
+steps:
+  - name: Check out the capacity gate
+    uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    with:
+      ref: main
+      persist-credentials: false
+      sparse-checkout: scripts
+      path: .textbook-gate
+  - name: Gate this attempt on the daily AI run cap
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TEXTBOOK_AI_MODE: ${{ vars.TEXTBOOK_AI_MODE }}
+    run: python3 .textbook-gate/scripts/review_capacity.py chapter-review --gate
+# One AI workflow runs at a time across the repository (scripts/review_capacity.py).
 concurrency:
-  group: chapter-review
+  group: textbook-ai
   job-discriminator: ${{ github.run_id }}
   cancel-in-progress: false
+  queue: max
 tools:
   # Read-only review: native Read/Grep on the checkout, no shell and no edits.
   bash: false
@@ -125,8 +121,8 @@ tools:
     toolsets: [repos, issues]
 safe-outputs:
   threat-detection:
-    # Reserved in full by scripts/review_capacity.py (the gh-aw default is 400).
-    max-ai-credits: 20
+    # Fixed here (the gh-aw default is 400); part of the per-run cap.
+    max-ai-credits: 10
     engine:
       id: claude
       model: haiku

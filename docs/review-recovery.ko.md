@@ -22,7 +22,7 @@ sh tools/verify.sh                                  # 저장소 검사(CI는 여
 | Claude API에서 429 또는 일시적 529 발생 | 429에서는 응답의 `retry-after`를 따르고 요청 빈도와 동시성을 낮춥니다. 529는 서비스 과부하이므로 복구 뒤 다시 시도합니다. [API 제한](https://platform.claude.com/docs/en/api/rate-limits) · [오류 코드](https://platform.claude.com/docs/en/api/errors) |
 | Claude API의 잔액 또는 지출 한도 부족 | [Claude Console Billing](https://platform.claude.com/settings/billing)에서 잔액과 Limits를 확인합니다. 키 오류나 권한 오류는 자격 증명과 조직을 먼저 확인합니다. |
 | gh-aw 일일 크레딧 관문에서 멈춤 | lock의 `daily-ai-credits-workflow-guardrail` 단계가 저장소 변수 `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS`(1 AIC = USD 0.01)를 넘었다고 판단한 경우입니다. 다음 날까지 기다리거나 소유자가 변수를 조정합니다. 변수가 비면 lock 기본값 5000(USD 50)이 적용되므로 비워 두지 않습니다. |
-| **저장소 일일 크레딧 장부에서 멈춤** | 작업 요약에 `Repository daily AI credit budget: … claimed earlier in the past 24 hours`가 있으면 앞선 요청(진행 중이거나 모델을 시작한 시도)과 이번 시도 몫의 합이 `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS`를 넘은 경우입니다. `credit claim is not visible yet`이면 요청 artifact가 아직 보이지 않은 것이니 다시 실행합니다. 사람의 수동 실행도 같은 장부를 지납니다. 앞선 요청이 24시간 창을 벗어나면 다시 시도하거나, 소유자가 변수를 올립니다. 요청 목록은 Actions artifact `ai-budget-claim-*`(보관 2일)입니다. |
+| **agent job의 관문에서 멈춤** | agent job의 `Gate this attempt on the daily AI run cap` 단계가 `UTC daily automatic run limit (N) reached before the model step`으로 실패하면 그날 자동 실행 횟수를 이미 다 쓴 상태에서 자동 실행(또는 봇의 재실행)이 모델 단계에 도착한 것입니다. Claude 단계는 시작되지 않았으므로 비용은 들지 않았습니다. 다음 날 00:00 UTC 뒤 예약 실행을 기다리거나, 사람이 **Run workflow**로 실행합니다. 유료 실행은 그룹 `textbook-ai`로 한 줄로 서므로 앞 실행이 끝날 때까지 대기 중으로 보일 수 있습니다. |
 | 모델은 실행됐으나 글을 읽지 못했거나 Issue·PR이 생성되지 않음 | gh-aw 실행의 `agent`, `detection`, `safe_outputs`, `conclusion`을 확인합니다. `DIFC-FILTERED`, `report_incomplete`, `missing_terminal_safe_output`은 그 자체로 사용량 소진을 뜻하지 않습니다. 원문 권한·출력 경로를 확인하거나 수동 대기열에서 처리합니다. |
 | **로컬 Qwen lane: 다운로드 실패** | `Chapter maintenance`의 review job에서 `curl` 또는 `sha256sum -c` 단계가 실패한 경우입니다. GitHub Releases(llama.cpp b7760)나 Hugging Face(Qwen3-4B GGUF 고정 리비전)의 일시 장애, 러너의 외부 접속 차단, 파일 교체를 구분합니다. SHA-256 불일치면 재시도하지 말고 고정 값을 확인합니다. 같은 주의 다음 예약 슬롯이 자동으로 다시 시도합니다. |
 | **로컬 Qwen lane: 추론 실패** | `incomplete inference`, `citations do not support the proposed edit`, `model omitted verified starter path discrepancy`는 모델 출력이 검증을 통과하지 못했다는 뜻입니다. 결과 artifact가 남지 않으므로 다음 슬롯이나 수동 실행이 같은 입력을 다시 검토합니다. 반복되면 `python3 tools/review_chapter.py --chapter NN --exercise ID --key`로 입력을 확인하고 사람이 해당 실습을 읽습니다. |
@@ -38,13 +38,13 @@ sh tools/verify.sh                                  # 저장소 검사(CI는 여
 
 | 워크플로 | UTC 하루 자동 상한 | 실행당 주 세션 한도 |
 |---|---|---|
-| Continuous chapter review | 2 | sonnet · USD 1.00 · 24턴 · 20분 · 60 AIC |
-| Continuous reader feedback | 3 | sonnet · USD 2.00 · 35턴 · 20분 · 100 AIC |
-| Continuous Korean translation | 3 | sonnet · USD 2.00 · 45턴 · 30분 · 100 AIC |
-| Continuous issue and PR triage | 4 | sonnet · USD 0.50 · 16턴 · 10분 · 50 AIC |
-| Continuous PR revision | 없음(소유자 요청마다) | sonnet · USD 2.00 · 40턴 · 25분 · 100 AIC |
+| Continuous chapter review | 1 | sonnet · USD 0.50 · 24턴 · 20분 · 50 AIC |
+| Continuous reader feedback | 1 | sonnet · USD 0.70 · 35턴 · 20분 · 70 AIC |
+| Continuous Korean translation | 1 | sonnet · USD 0.70 · 45턴 · 30분 · 70 AIC |
+| Continuous issue and PR triage | 2 | sonnet · USD 0.20 · 16턴 · 10분 · 20 AIC |
+| Continuous PR revision | 없음(소유자 요청마다) | sonnet · USD 0.70 · 40턴 · 25분 · 70 AIC |
 
-주 세션 한도는 별도 위협 검사(Haiku)와 Actions 사용 시간까지 합친 총비용 상한이 아닙니다. 하루 전체 AI 사용량은 gh-aw 일일 크레딧 관문(`GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS`)이 한 번 더 묶습니다.
+위협 검사(Haiku)는 실행마다 10 AIC를 더 쓸 수 있습니다. 자동 실행의 하루 합계(실행당 상한 × 하루 횟수)는 280 AIC로 300 이하입니다. 계산은 [예산](maintenance.md#예산)을 봅니다. Actions 사용 시간은 별도입니다.
 
 복구 뒤 관리자는 `TEXTBOOK_AI_MODE`를 `auto`로 되돌리고 필요한 워크플로 하나를 **Run workflow**로 실행할 수 있습니다. 로컬 빌드는 미리보기를 제공할 뿐이며 GitHub의 필수 검사나 공개 사본 게시 완료를 대신 기록하지 않습니다.
 

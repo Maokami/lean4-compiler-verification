@@ -1,6 +1,5 @@
 """Choose automated or manual review before starting a metered agent."""
 import os
-import time
 import json
 import re
 import subprocess
@@ -14,10 +13,10 @@ FAILURE_HOLD_WINDOW = timedelta(hours=24)
 # Automatic (non-human) runs that reached the model, per UTC day. Human
 # dispatches and human re-runs are explicit decisions and are not counted.
 DAILY_AUTOMATIC_RUN_LIMITS = {
-    'chapter-review': 2,
-    'reader-feedback': 3,
-    'korean-translation': 3,
-    'maintenance-triage': 4,
+    'chapter-review': 1,
+    'reader-feedback': 1,
+    'korean-translation': 1,
+    'maintenance-triage': 2,
 }
 WORKFLOWS = ('chapter-review', 'reader-feedback', 'korean-translation', 'maintenance-triage', 'pr-revision')
 DAILY_HISTORY_REQUEST_LIMIT = 32
@@ -150,20 +149,14 @@ def daily_limit_reached(workflow, midnight, limit, read):
         page += 1
 
 
-# Repository-wide daily AI credit budget (owner: 300 AIC). gh-aw's own guard counts
-# each workflow separately and skips manual dispatches, so the repository keeps one
-# ledger of claims instead. A run that has work (after its intake) records a claim
-# artifact for its attempt, waits for concurrent claims to become visible, then is
-# admitted only if every earlier claim in the past 24 hours that is still open or
-# reached the model, plus its own, fits the limit. Claims are ordered by creation,
-# so among concurrent requests the earliest one that fits always proceeds. An
-# attempt that ended without starting the model releases its claim.
-DEFAULT_DAILY_CREDIT_LIMIT = 300
-CLAIM_PREFIX = 'ai-budget-claim-'
-CLAIM_FILE = 'ai-budget-claim.json'
-CLAIM_SETTLE_SECONDS = 20
-CLAIM = re.compile(CLAIM_PREFIX + r'(?P<run>\d+)-(?P<attempt>\d+)-(?P<workflow>[a-z-]+)-(?P<credits>\d+)$')
-CREDIT_HISTORY_REQUEST_LIMIT = 80
+# Daily AI spending bound (owner: 300 AIC). All AI workflows share one concurrency
+# group, so one model runs at a time. Every run is capped in its gh-aw source
+# (agent max-ai-credits + threat-detection max-ai-credits), and automatic runs are
+# capped per UTC day above, so the automatic daily maximum is the sum of
+# cap x daily runs over the workflows (docs/maintenance.md). The cap is checked in
+# pre-activation and again by a gate step inside the agent job, which a re-run of
+# the failed agent job also repeats.
+DAILY_CREDIT_LIMIT = 300
 WORKFLOW_SOURCE = Path(__file__).resolve().parents[1] / '.github' / 'workflows'
 
 
@@ -181,71 +174,33 @@ def credit_caps():
     return caps
 
 
-def daily_credit_limit(env):
-    value = (env.get('DAILY_AI_CREDIT_LIMIT') or '').strip()
-    return int(value) if value.isdigit() else DEFAULT_DAILY_CREDIT_LIMIT
+def automatic_daily_bound():
+    """Worst automatic AI spending in one UTC day: per-run cap x daily runs."""
+    caps = credit_caps()
+    return {workflow: caps[workflow] * DAILY_AUTOMATIC_RUN_LIMITS.get(workflow, 0) for workflow in WORKFLOWS}
 
 
-def claim_name(workflow, env):
-    return f'{CLAIM_PREFIX}{int(env["GITHUB_RUN_ID"])}-{int(env["GITHUB_RUN_ATTEMPT"])}-{workflow}-{credit_caps()[workflow]}'
-
-
-def write_claim(workflow, env):
-    """Write the claim file and its artifact name; the workflow uploads it next."""
-    name = claim_name(workflow, env)
-    Path(env['RUNNER_TEMP'], CLAIM_FILE).write_text(json.dumps({'claim': name}) + '\n')
-    return name
-
-
-def claims(now, read):
-    """Claims of the past 24 hours, oldest first: (created, run, attempt, workflow, credits)."""
-    since = now - timedelta(hours=24)
-    found = []
-    for page in range(1, 11):
-        artifacts = read(f'repos/{REPO}/actions/artifacts?per_page=100&page={page}')['artifacts']
-        for artifact in artifacts:
-            created = actions_timestamp(artifact['created_at'])
-            match = CLAIM.match(artifact['name'])
-            if match and created >= since and not artifact.get('expired'):
-                found.append((created, int(match['run']), int(match['attempt']), match['workflow'],
-                              int(match['credits'])))
-        if len(artifacts) < 100 or actions_timestamp(artifacts[-1]['created_at']) < since:
-            return sorted(found)
-    raise ValueError('Too many artifacts to read the credit claims')
-
-
-def released(run_id, attempt, read):
-    """A completed attempt whose model step never started frees its claim."""
-    path = f'repos/{REPO}/actions/runs/{run_id}/attempts/{attempt}'
-    if read(path)['status'] != 'completed':
-        return False
-    jobs = read(f'{path}/jobs?per_page=100')['jobs']
-    for job in jobs:
-        if job['name'] != 'agent':
-            continue
-        for step in job.get('steps', []):
-            if step['name'] == CLAUDE_EXECUTION_STEP and (
-                    step.get('started_at') or step.get('conclusion') not in (None, 'skipped')):
-                return False
-    return True
-
-
-def admit(workflow, env, now, read=None, sleep=time.sleep):
-    """Return (admitted, message) for this attempt's claim."""
-    read = read or bounded_history(CREDIT_HISTORY_REQUEST_LIMIT)
-    sleep(int(env.get('CLAIM_SETTLE_SECONDS', CLAIM_SETTLE_SECONDS)))
-    limit = daily_credit_limit(env)
-    mine = (int(env['GITHUB_RUN_ID']), int(env['GITHUB_RUN_ATTEMPT']))
-    ledger = claims(now, read)
-    position = next((i for i, c in enumerate(ledger) if (c[1], c[2]) == mine), None)
-    if position is None:
-        return False, 'This attempt\'s credit claim is not visible yet. No model was called; retry later.'
-    need = ledger[position][4]
-    reserved = sum(c[4] for c in ledger[:position] if not released(c[1], c[2], read))
-    if reserved + need > limit:
-        return False, (f'Repository daily AI credit budget: {reserved} claimed earlier in the past 24 hours + {need} '
-                       f'for this run exceeds {limit}. Review can resume when earlier claims leave the 24-hour window.')
-    return True, f'Admitted: {reserved} claimed earlier + {need} for this run within {limit}.'
+def gate_reason(workflow, env, now):
+    """The agent job's own check, repeated when only the agent job is re-run."""
+    mode = env.get('TEXTBOOK_AI_MODE', '') or 'auto'
+    if mode != 'auto':
+        return f'TEXTBOOK_AI_MODE={mode}.'
+    limit = DAILY_AUTOMATIC_RUN_LIMITS.get(workflow)
+    if limit is None:
+        return None  # /revise: each request is an explicit owner decision.
+    attempt = int(env.get('GITHUB_RUN_ATTEMPT', '1'))
+    human = (human_actor(env.get('GITHUB_TRIGGERING_ACTOR', '')) if attempt > 1
+             else human_dispatch(env.get('GITHUB_EVENT_NAME'), env.get('GITHUB_ACTOR', '')))
+    if human:
+        return None
+    midnight = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    try:
+        # Earlier attempts of this run are completed and counted; this attempt is not.
+        if daily_limit_reached(workflow, midnight, limit, bounded_daily_history()):
+            return f'UTC daily automatic run limit ({limit}) reached before the model step.'
+    except (subprocess.CalledProcessError, KeyError, TypeError, ValueError):
+        return HISTORY_UNAVAILABLE
+    return None
 
 
 def hold_reason(workflow, env, now):
@@ -314,31 +269,18 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workflow', choices=WORKFLOWS)
-    stage = parser.add_mutually_exclusive_group()
-    stage.add_argument('--claim', action='store_true', help='write this attempt\'s credit claim (work was found)')
-    stage.add_argument('--admit', action='store_true', help='admit this attempt within the repository budget')
+    parser.add_argument('--gate', action='store_true',
+                        help='agent-job check: fail before the model step when the daily cap is reached')
     args = parser.parse_args()
     workflow = args.workflow
-    output = os.environ.get('GITHUB_OUTPUT')
-    if args.claim:
-        name = write_claim(workflow, os.environ)
-        if output:
-            with Path(output).open('a') as out:
-                print(f'name={name}', file=out)
-        print(name)
-        return
-    if args.admit:
-        try:
-            admitted, message = admit(workflow, os.environ, datetime.now(timezone.utc))
-        except (subprocess.CalledProcessError, KeyError, TypeError, ValueError):
-            admitted, message = False, HISTORY_UNAVAILABLE
-        if output:
-            with Path(output).open('a') as out:
-                print('admitted=' + str(admitted).lower(), file=out)
-        print(('admitted · ' if admitted else 'held · ') + message)
-        with Path(os.environ.get('GITHUB_STEP_SUMMARY', os.devnull)).open('a') as summary:
-            print(message if admitted else f'**Manual review available** · {message}\n\n{manual_queue(workflow)}\n\n'
-                  f'[Open the queue and recovery options]({GUIDE}). No model was called.', file=summary)
+    if args.gate:
+        reason = gate_reason(workflow, os.environ, datetime.now(timezone.utc))
+        if reason:
+            with Path(os.environ.get('GITHUB_STEP_SUMMARY', os.devnull)).open('a') as summary:
+                print(f'**Model step not started** · {reason}\n\n{manual_queue(workflow)}\n\n'
+                      f'[Open the queue and recovery options]({GUIDE}).', file=summary)
+            raise SystemExit(f'gate: {reason}')
+        print('gate: model step allowed')
         return
     reason = hold_reason(workflow, os.environ, datetime.now(timezone.utc))
     # Without GITHUB_OUTPUT (a local dry run) print the decision instead.

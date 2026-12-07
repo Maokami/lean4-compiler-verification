@@ -44,7 +44,7 @@
 
 ## 자동화가 멈췄을 때
 
-`TEXTBOOK_AI_MODE=manual`, API 키 부재, 같은 커밋의 최근 24시간 실패, UTC 하루 자동 실행 상한(3회) 중 하나면 유료 에이전트를 시작하지 않고 실행 요약에 수동 경로를 남긴다. 사람이 **Run workflow**로 실행하면 상한과 실패 보류를 건너뛴다. 저장소 루트에서 같은 일을 직접 할 수 있다.
+`TEXTBOOK_AI_MODE=manual`, API 키 부재, 같은 커밋의 최근 24시간 실패, UTC 하루 자동 실행 상한(1회) 중 하나면 유료 에이전트를 시작하지 않고 실행 요약에 수동 경로를 남긴다. 사람이 **Run workflow**로 실행하면 상한과 실패 보류를 건너뛴다. 저장소 루트에서 같은 일을 직접 할 수 있다.
 
 ```sh
 python3 scripts/translation_intake.py --queue   # 대기열, 열린 제안의 보류 사유, 다음 선택 (GitHub 읽기만)
@@ -53,6 +53,6 @@ python3 verso/translation.py --chapter 2        # 2장의 지문 헤더와 그 �
 python3 verso/translation.py --check 2          # 작성한 2장의 대응 검사
 ```
 
-먼저 내용을 대조한 뒤 `--chapter`가 출력한 두 줄로 헤더를 바꾼다. 실행당 예산은 USD 2.00, 45턴, 30분이다. [서비스별 용량 복구](review-recovery.ko.md)
+먼저 내용을 대조한 뒤 `--chapter`가 출력한 두 줄로 헤더를 바꾼다. 실행당 예산은 USD 0.70, 45턴, 30분, `max-ai-credits` 70이다. [서비스별 용량 복구](review-recovery.ko.md)
 
 닫힌 번역 PR의 결정 이력을 끝까지 읽지 못하면(API 오류, 요청·시간·쪽 상한) 그 실행은 어느 장도 제안하지 않고 작업 요약에 `Translation proposals are held`를 남깁니다. 소유자가 이미 닫은 같은 지문의 번역을 다시 제안하는 비용을 막기 위해서입니다. 다음 실행이나 수동 실행이 이력을 다시 읽습니다.

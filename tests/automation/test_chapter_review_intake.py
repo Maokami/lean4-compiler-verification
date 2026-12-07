@@ -343,8 +343,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_budget_tools_and_output_limits(self):
         head = self.frontmatter()
-        for text in ('model: sonnet', 'args: ["--max-budget-usd", "1.00"]', 'max-turns: 24',
-                     'timeout-minutes: 20', 'max-ai-credits: 60', 'bash: false', 'edit: false',
+        for text in ('model: sonnet', 'args: ["--max-budget-usd", "0.50"]', 'max-turns: 24',
+                     'timeout-minutes: 20', 'max-ai-credits: 50', 'bash: false', 'edit: false',
                      'title-prefix: "[Chapter review] "', 'labels: [chapter review]', 'max: 1',
                      'run: python3 scripts/review_capacity.py chapter-review',
                      "if: needs.pre_activation.outputs.eligible == 'true'"):

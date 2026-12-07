@@ -269,7 +269,7 @@ class TriageCapacityTests(WithoutCreditBudget, unittest.TestCase):
 class BookLimitTests(WithoutCreditBudget, unittest.TestCase):
     def test_configured_caps_and_uncapped_owner_requests(self):
         self.assertEqual(capacity.DAILY_AUTOMATIC_RUN_LIMITS, {
-            'chapter-review': 2, 'reader-feedback': 3, 'korean-translation': 3, 'maintenance-triage': 4})
+            'chapter-review': 1, 'reader-feedback': 1, 'korean-translation': 1, 'maintenance-triage': 2})
         self.assertNotIn('pr-revision', capacity.DAILY_AUTOMATIC_RUN_LIMITS)
 
     def test_each_cap_admits_its_last_run_and_holds_the_next(self):
@@ -293,10 +293,10 @@ class BookLimitTests(WithoutCreditBudget, unittest.TestCase):
                     self.assertIsNone(capacity.hold_reason(workflow, ENV | {'GITHUB_ACTOR': 'maintainer'}, NOW))
 
     def test_push_by_a_maintainer_is_still_automatic(self):
-        runs = [historical_run(i) for i in range(1, 3)]
+        runs = [historical_run(i) for i in range(1, 2)]
         with patch.object(capacity, 'api', side_effect=lambda path: {'workflow_runs': runs}
                           if '/workflows/' in path else {'jobs': [agent()]}):
-            self.assertIn('limit (2)', capacity.hold_reason(
+            self.assertIn('limit (1)', capacity.hold_reason(
                 'chapter-review', ENV | {'GITHUB_EVENT_NAME': 'push', 'GITHUB_ACTOR': 'maintainer'}, NOW) or '')
 
     def test_missing_key_stops_before_any_lookup_and_reports_the_manual_path(self):
@@ -400,108 +400,93 @@ class RecoveryTests(WithoutCreditBudget, unittest.TestCase):
         self.assertIn('/issues/8', capacity.manual_queue('maintenance-triage'))
 
 
-class CreditBudgetTests(unittest.TestCase):
-    """One 24-hour AI credit ledger for the whole repository (owner: 300)."""
+class DailySpendingTests(unittest.TestCase):
+    """Owner: at most 300 AIC of automatic AI spending a day, with simple fixed parts."""
 
-    def ledger(self, claims, attempts):
-        """claims: (minutes after midnight, run, attempt, workflow); attempts: (run, attempt) -> state.
+    def lock(self, workflow):
+        import yaml
+        return yaml.safe_load((capacity.WORKFLOW_SOURCE / f'{workflow}.lock.yml').read_text())
 
-        state is 'running', 'model' (completed after the model started) or 'idle'
-        (completed without starting the model).
-        """
-        caps = capacity.credit_caps()
-        artifacts = [{'name': f'{capacity.CLAIM_PREFIX}{run}-{attempt}-{workflow}-{caps[workflow]}',
-                      'created_at': (MIDNIGHT + timedelta(minutes=minute)).isoformat(), 'expired': False}
-                     for minute, run, attempt, workflow in claims]
-        artifacts.sort(key=lambda a: a['created_at'], reverse=True)
-        calls = []
-
-        def read(path):
-            calls.append(path)
-            if '/actions/artifacts?' in path:
-                return {'artifacts': artifacts}
-            parts = path.split('/')
-            run, attempt = int(parts[5]), int(parts[7].split('?')[0])
-            state = attempts[(run, attempt)]
-            if path.endswith('/jobs?per_page=100'):
-                started = state == 'model'
-                step = {'name': capacity.CLAUDE_EXECUTION_STEP, 'conclusion': 'success' if started else 'skipped',
-                        'started_at': NOW.isoformat() if started else None}
-                return {'jobs': [{'name': 'agent', 'steps': [step]}]}
-            return {'status': 'in_progress' if state == 'running' else 'completed'}
-        return read, calls
-
-    def admit(self, workflow, run, attempt, read, limit=None):
-        env = {'GITHUB_RUN_ID': str(run), 'GITHUB_RUN_ATTEMPT': str(attempt)}
-        if limit:
-            env['DAILY_AI_CREDIT_LIMIT'] = str(limit)
-        return capacity.admit(workflow, env, NOW, read, sleep=lambda seconds: None)
-
-    def test_caps_include_the_threat_detection_cap_from_the_sources(self):
-        # Agent max-ai-credits + threat-detection max-ai-credits (20, not gh-aw's default 400).
-        self.assertEqual(capacity.credit_caps(), {'chapter-review': 80, 'reader-feedback': 120,
-                                                  'korean-translation': 120, 'maintenance-triage': 70,
-                                                  'pr-revision': 120})
+    def test_per_run_caps_times_daily_runs_stay_within_300(self):
+        # Per run: agent max-ai-credits + threat-detection max-ai-credits (10, not gh-aw's 400).
+        self.assertEqual(capacity.credit_caps(), {'chapter-review': 60, 'reader-feedback': 80,
+                                                  'korean-translation': 80, 'maintenance-triage': 30,
+                                                  'pr-revision': 80})
+        bound = capacity.automatic_daily_bound()
+        self.assertEqual(bound, {'chapter-review': 60, 'reader-feedback': 80, 'korean-translation': 80,
+                                 'maintenance-triage': 60, 'pr-revision': 0})
+        self.assertLessEqual(sum(bound.values()), capacity.DAILY_CREDIT_LIMIT)
         for workflow in capacity.WORKFLOWS:
-            lock = (capacity.WORKFLOW_SOURCE / f'{workflow}.lock.yml').read_text()
-            self.assertIn('GH_AW_MAX_AI_CREDITS="20"', lock, workflow)
-            self.assertNotIn("GH_AW_DEFAULT_DETECTION_MAX_AI_CREDITS || '400'", lock, workflow)
+            text = (capacity.WORKFLOW_SOURCE / f'{workflow}.lock.yml').read_text()
+            with self.subTest(workflow=workflow):
+                self.assertIn('GH_AW_MAX_AI_CREDITS="10"', text)
+                self.assertNotIn("GH_AW_DEFAULT_DETECTION_MAX_AI_CREDITS || '400'", text)
 
-    def test_an_earlier_attempt_of_the_same_run_stays_claimed(self):
-        # Review: reader feedback 110 + translation attempt 1 110, then translation attempt 2
-        # of the same run ID was admitted for a total of 330.
-        claims = [(10, 1, 1, 'reader-feedback'), (20, 2, 1, 'korean-translation'), (30, 2, 2, 'korean-translation')]
-        read, _ = self.ledger(claims, {(1, 1): 'model', (2, 1): 'model', (2, 2): 'running'})
-        admitted, message = self.admit('korean-translation', 2, 2, read)
-        self.assertFalse(admitted)
-        self.assertIn('240 claimed earlier', message)
+    def test_every_ai_workflow_shares_one_queue_and_never_cancels(self):
+        for workflow in capacity.WORKFLOWS:
+            with self.subTest(workflow=workflow):
+                self.assertEqual(self.lock(workflow)['concurrency'],
+                                 {'group': 'textbook-ai', 'cancel-in-progress': False, 'queue': 'max'})
 
-    def test_an_open_claim_counts_before_its_model_step_starts(self):
-        claims = [(10, 1, 1, 'reader-feedback'), (11, 2, 1, 'korean-translation')]
-        read, _ = self.ledger(claims, {(1, 1): 'running', (2, 1): 'running'})
-        self.assertIn('120 claimed earlier', self.admit('korean-translation', 2, 1, read, limit=200)[1])
+    def test_the_gate_runs_inside_the_agent_job_before_the_model(self):
+        # Re-running only the failed agent job re-runs the agent job's steps (and later
+        # jobs) while reusing earlier jobs' outputs; the gate is one of those steps.
+        for workflow in capacity.WORKFLOWS:
+            jobs = self.lock(workflow)['jobs']
+            steps = [step.get('name', '') for step in jobs['agent']['steps']]
+            gate = steps.index('Gate this attempt on the daily AI run cap')
+            with self.subTest(workflow=workflow):
+                self.assertLess(gate, steps.index('Execute Claude Code CLI'))
+                self.assertIn(f'review_capacity.py {workflow} --gate', jobs['agent']['steps'][gate]['run'])
+                self.assertEqual(jobs['agent']['needs'], 'activation')
+                # No other job may call the model: detection runs only after the agent job.
+                self.assertIn('agent', jobs['detection']['needs'])
 
-    def test_concurrent_requests_admit_the_earliest_that_fit(self):
-        # Review: three waiting jobs with no spending each held the other two and all stopped.
-        claims = [(10, 1, 1, 'reader-feedback'), (10, 2, 1, 'korean-translation'), (10, 3, 1, 'pr-revision')]
-        states = {(1, 1): 'running', (2, 1): 'running', (3, 1): 'running'}
-        read, _ = self.ledger(claims, states)
-        decisions = [self.admit(w, r, a, read)[0] for _, r, a, w in claims]
-        self.assertEqual(decisions, [True, True, False])
-        admitted = sum(capacity.credit_caps()[w] for (_, _, _, w), ok in zip(claims, decisions) if ok)
-        self.assertLessEqual(admitted, 300)
-
-    def test_an_attempt_that_never_started_the_model_releases_its_claim(self):
-        claims = [(10, 1, 1, 'reader-feedback'), (20, 2, 1, 'reader-feedback'), (30, 3, 1, 'korean-translation')]
-        read, _ = self.ledger(claims, {(1, 1): 'idle', (2, 1): 'model', (3, 1): 'running'})
-        admitted, message = self.admit('korean-translation', 3, 1, read)
-        self.assertTrue(admitted, message)
-        self.assertIn('120 claimed earlier', message)
-
-    def test_only_claims_are_read_so_idle_history_cannot_exhaust_the_lookup(self):
-        # Review: 76 completed runs that never started the model used up 80 lookups.
-        read, calls = self.ledger([(10, 1, 1, 'chapter-review')], {(1, 1): 'running'})
-        self.assertTrue(self.admit('chapter-review', 1, 1, read)[0])
-        self.assertEqual(calls, [f'repos/{capacity.REPO}/actions/artifacts?per_page=100&page=1'])
-
-    def test_claims_outside_the_window_are_ignored_and_a_missing_own_claim_holds(self):
-        claims = [(-60 * 30, 1, 1, 'reader-feedback'), (10, 2, 1, 'reader-feedback')]
-        read, _ = self.ledger(claims, {(1, 1): 'model', (2, 1): 'running'})
-        self.assertTrue(self.admit('reader-feedback', 2, 1, read, limit=120)[0])
-        self.assertFalse(self.admit('reader-feedback', 9, 1, read)[0])
-
-    def test_claim_names_carry_the_attempt_and_its_credits(self):
-        with TemporaryDirectory() as tmp:
-            env = {'GITHUB_RUN_ID': '77', 'GITHUB_RUN_ATTEMPT': '2', 'RUNNER_TEMP': tmp}
-            name = capacity.write_claim('maintenance-triage', env)
-            self.assertEqual(name, f'{capacity.CLAIM_PREFIX}77-2-maintenance-triage-70')
-            self.assertTrue(capacity.CLAIM.match(name))
-            self.assertTrue(Path(tmp, capacity.CLAIM_FILE).is_file())
-
-    def test_every_ai_workflow_claims_after_its_intake_and_gates_the_agent_on_admission(self):
+    def test_no_credit_ledger_remains(self):
         for workflow in capacity.WORKFLOWS:
             source = (capacity.WORKFLOW_SOURCE / f'{workflow}.md').read_text()
-            with self.subTest(workflow=workflow):
-                self.assertIn(f'python3 scripts/review_capacity.py {workflow} --claim', source)
-                self.assertIn(f'python3 scripts/review_capacity.py {workflow} --admit', source)
-                self.assertIn('steps.budget.outputs.admitted', source)
+            self.assertNotIn('--claim', source)
+            self.assertNotIn('--admit', source)
+        self.assertFalse(hasattr(capacity, 'admit'))
+
+
+class GateTests(unittest.TestCase):
+    def history(self, attempts):
+        """One run of this workflow whose attempts are (status, model started today)."""
+        last = len(attempts)
+        run = {'id': 5, 'event': 'schedule', 'actor': {'login': 'Maokami'}, 'status': attempts[-1][0],
+               'conclusion': None, 'created_at': MIDNIGHT.isoformat(), 'updated_at': NOW.isoformat(),
+               'head_sha': 'head', 'run_attempt': last}
+
+        def api(path):
+            if '/workflows/' in path:
+                return {'workflow_runs': [run]}
+            attempt = int(path.split('/')[7].split('?')[0])
+            if path.endswith('/jobs?per_page=100'):
+                started = attempts[attempt - 1][1]
+                return {'jobs': [agent(conclusion='failure' if started else 'skipped',
+                                       start=MIDNIGHT + timedelta(hours=1) if started else None)]}
+            return {'triggering_actor': {'login': 'github-actions[bot]'}}
+        return patch.object(capacity, 'api', side_effect=api)
+
+    def gate(self, workflow, **env):
+        return capacity.gate_reason(workflow, {'GITHUB_EVENT_NAME': 'schedule', 'GITHUB_ACTOR': 'Maokami',
+                                               'GITHUB_RUN_ATTEMPT': '1', **env}, NOW)
+
+    def test_rerunning_only_the_agent_job_cannot_spend_twice(self):
+        # Attempt 1 reached the model and failed; re-running the failed agent job is attempt 2.
+        with self.history([('completed', True), ('in_progress', False)]):
+            reason = self.gate('reader-feedback', GITHUB_RUN_ATTEMPT='2',
+                               GITHUB_TRIGGERING_ACTOR='github-actions[bot]')
+        self.assertIn('limit (1)', reason or '')
+
+    def test_an_attempt_that_never_reached_the_model_does_not_count(self):
+        with self.history([('completed', False), ('in_progress', False)]):
+            self.assertIsNone(self.gate('reader-feedback', GITHUB_RUN_ATTEMPT='2',
+                                        GITHUB_TRIGGERING_ACTOR='github-actions[bot]'))
+
+    def test_owner_reruns_and_revise_requests_and_manual_mode(self):
+        with self.history([('completed', True), ('in_progress', False)]):
+            self.assertIsNone(self.gate('reader-feedback', GITHUB_RUN_ATTEMPT='2', GITHUB_TRIGGERING_ACTOR='Maokami'))
+        self.assertIsNone(self.gate('pr-revision'))
+        self.assertIn('manual', self.gate('chapter-review', TEXTBOOK_AI_MODE='manual'))

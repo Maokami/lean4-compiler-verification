@@ -157,7 +157,7 @@ class RevisionTests(unittest.TestCase):
         self.assertEqual(files, ['verso/ToyJaxBook/Ch*.lean', 'verso/ToyJaxBook/Translations/Ch*.lean',
                                  'verso/ToyJaxBook/Glossary.lean', 'verso/term-evidence.json', 'feedback/reviews/*.json'])
         self.assertFalse(any(f.startswith('pilot/') for f in files))
-        for text in ('roles: [admin]', 'model: sonnet', 'args: ["--max-budget-usd", "2.00"]', 'max-turns: 40',
+        for text in ('roles: [admin]', 'model: sonnet', 'args: ["--max-budget-usd", "0.70"]', 'max-turns: 40',
                      'timeout-minutes: 25', 'target: triggering', 'ref: main'):
             self.assertIn(text, head)
 

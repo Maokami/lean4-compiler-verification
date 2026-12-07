@@ -54,7 +54,7 @@ class MaintenanceTests(unittest.TestCase):
               if line.startswith('  ') and not line.strip().startswith('#') and not line.startswith('    ')]
         self.assertEqual(on, ['roles: all', 'issues:', 'issue_comment:', 'workflow_dispatch:', 'permissions:'])
         for text in ("target: '8'", "required-title-prefix: '[Maintenance] '", 'max: 1', 'create-issue: false',
-                     'args: ["--max-budget-usd", "0.50"]', 'max-turns: 16', 'timeout-minutes: 10',
+                     'args: ["--max-budget-usd", "0.20"]', 'max-turns: 16', 'timeout-minutes: 10',
                      "MAINTENANCE_ISSUE: '8'", 'run: python3 scripts/review_capacity.py maintenance-triage',
                      'bash: false', 'edit: false'):
             self.assertIn(text, head)

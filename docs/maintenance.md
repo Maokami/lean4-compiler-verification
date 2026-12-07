@@ -8,12 +8,12 @@
 |---|---|---|---|
 | **Verify textbook** (`book.yml`) | push, PR, 수동 | 필수 검사 이름 `Textbook verification`인 검증 job과 공개 사본 게시 | – |
 | **Chapter maintenance** (`maintenance.yml`) | 월 01:17·월 13:47·화 06:23 UTC, 수동(`chapter=auto` 기본) | 로컬 Qwen3-4B로 실습 하나를 검토하고 `review.json` artifact(90일)를 남긴다. 아래 절 | API 비용 없음 · 최대 70분 |
-| **Continuous chapter review** (`chapter-review.md`) | 월 02:37·월 15:07·화 07:53 UTC, `main`의 장·실습 push, 수동 | Claude가 한 장을 검토해 finding이 있으면 `[Chapter review]` Issue 하나. [장 검토 AI](chapter-review.ko.md) | sonnet USD 1.00/24턴/20분/60 AIC · 하루 자동 2회 |
-| **Continuous reader feedback** (`reader-feedback.md`) | `textbook feedback` Issue·사람 댓글, 매일 예약, 수동 | 수정 PR `[Reader feedback]` 하나. [독자 의견 유지보수](feedback-maintenance.ko.md) | sonnet USD 2.00/35턴/20분/100 AIC · 하루 자동 3회 |
+| **Continuous chapter review** (`chapter-review.md`) | 월 02:37·월 15:07·화 07:53 UTC, `main`의 장·실습 push, 수동 | Claude가 한 장을 검토해 finding이 있으면 `[Chapter review]` Issue 하나. [장 검토 AI](chapter-review.ko.md) | sonnet USD 0.50/24턴/20분/50 AIC · 하루 자동 1회 |
+| **Continuous reader feedback** (`reader-feedback.md`) | `textbook feedback` Issue·사람 댓글, 매일 예약, 수동 | 수정 PR `[Reader feedback]` 하나. [독자 의견 유지보수](feedback-maintenance.ko.md) | sonnet USD 0.70/35턴/20분/70 AIC · 하루 자동 1회 |
 | **Reader feedback checks and decisions** (`reader-feedback-followup.yml`) | 봇 PR 사건 | 봇 PR head를 PR CI와 같은 `sh tools/ci_verify.sh`(전체 검사, 공개판, 실습 ZIP 빌드, 브라우저 검사)로 검증해 commit status `Textbook verification` 기록, 원 Issue 알림 | AI 없음 |
-| **Continuous Korean translation** (`korean-translation.md`) | 영어 장·용어 push, 매일 예약, 수동 | 한 장의 draft PR `[Korean translation]`. [한국어판 갱신](korean-translation.ko.md) | sonnet USD 2.00/45턴/30분/100 AIC · 하루 자동 3회 |
-| **Continuous PR revision** (`pr-revision.md`) | 소유자의 `/revise` 댓글, 현재 head의 Request changes | 같은 PR에 커밋 하나와 댓글 하나. [PR 보완 요청](pr-revisions.ko.md) | sonnet USD 2.00/40턴/25분/100 AIC · 요청마다 |
-| **Continuous issue and PR triage** (`maintenance-triage.md`) | 사람의 Issue·댓글·PR 사건, 수동 | #8 본문 교체. [Issue·PR 정리 현황](maintenance-triage.ko.md) | sonnet USD 0.50/16턴/10분/50 AIC · 하루 자동 4회 |
+| **Continuous Korean translation** (`korean-translation.md`) | 영어 장·용어 push, 매일 예약, 수동 | 한 장의 draft PR `[Korean translation]`. [한국어판 갱신](korean-translation.ko.md) | sonnet USD 0.70/45턴/30분/70 AIC · 하루 자동 1회 |
+| **Continuous PR revision** (`pr-revision.md`) | 소유자의 `/revise` 댓글, 현재 head의 Request changes | 같은 PR에 커밋 하나와 댓글 하나. [PR 보완 요청](pr-revisions.ko.md) | sonnet USD 0.70/40턴/25분/70 AIC · 요청마다 |
+| **Continuous issue and PR triage** (`maintenance-triage.md`) | 사람의 Issue·댓글·PR 사건, 수동 | #8 본문 교체. [Issue·PR 정리 현황](maintenance-triage.ko.md) | sonnet USD 0.20/16턴/10분/20 AIC · 하루 자동 2회 |
 | **Queue maintenance after PR changes** (`maintenance-dispatch.yml`) | 사람의 PR 열기·닫기·상태 변경 | triage dispatch | AI 없음 |
 | **Verify maintenance dashboard publication** (`maintenance-publication.yml`) | AI 워크플로 완료 | triage가 실제로 #8을 갱신했는지 확인, 실패 시 복구 안내 | AI 없음 |
 | **Refresh repository status** (`maintenance-status.yml`) | Issue·PR 사건, 워크플로 완료, 6시간마다, 수동 | #8의 사실 댓글 갱신, 주간 검토 누락 보정 | AI 없음 |
@@ -95,13 +95,26 @@ App 변수나 키가 비어 있으면 gh-aw의 `github-app … ignore-if-missing
 
 ## 예산
 
-PL 교재의 방식대로 비용을 네 겹으로 묶고, 소유자가 정한 하루 300 AIC(USD 3)를 저장소 전체 상한으로 보장하는 관문을 더한다.
+소유자가 정한 하루 300 AIC(USD 3)를 자동 실행의 저장소 합계 상한으로 둔다. 장부나 artifact 없이, 소스에 고정한 실행당 상한과 하루 자동 실행 횟수의 곱으로 맞춘다.
 
-1. 실행당 주 세션 한도 `--max-budget-usd`(0.50–2.00)
-2. `max-turns`와 `timeout-minutes`
-3. gh-aw `max-ai-credits`(실행당)와 gh-aw의 일일 관문. gh-aw 관문은 워크플로마다 따로 지난 24시간 사용량을 세고 수동 실행은 건너뛰므로 저장소 합계를 보장하지 못한다.
-4. **저장소 일일 크레딧 장부** (`scripts/review_capacity.py --claim/--admit`): 수집 단계가 할 일을 찾은 시도만 `ai-budget-claim-<run>-<attempt>-<워크플로>-<크레딧>` artifact로 요청을 남긴다. 크레딧은 그 워크플로의 agent `max-ai-credits`와 위협 검사 `max-ai-credits`(20, gh-aw 기본 400 대신 소스에 고정)의 합이다(장 검토 80, 독자 의견·번역·`/revise` 120, triage 70). 요청 뒤 20초를 기다려 동시에 올라온 요청이 보이게 한 다음, 지난 24시간의 요청을 생성 순서로 늘어놓고 자기보다 앞선 요청 중 아직 진행 중이거나 모델을 시작한 것과 자기 몫을 더해 `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS`(300) 이내일 때만 승인한다. 같은 run의 앞선 시도도 각자 요청으로 남는다. 모델을 시작하지 않고 끝난 시도의 요청은 해제된다. 그래서 동시에 기다리는 요청 중 가장 먼저 온 것부터 들어가고, 승인된 합계는 300을 넘지 않는다. 사람의 Run workflow와 `/revise`도 같은 장부를 지난다. 요청 artifact가 20초 안에 보이지 않는 등 GitHub 지연이 크면 순서 판단이 늦게 보일 수 있으니, 이 경우 그 실행은 모델을 부르지 않고 보류된다. 실제 사용량이 아니라 상한으로 잡으므로 보수적이며, 더 쓰려면 소유자가 변수를 올린다.
-5. `scripts/review_capacity.py`의 UTC 하루 자동 실행 상한(장 검토 2, 독자 의견 3, 번역 3, triage 4). 사람의 Run workflow와 재실행은 이 횟수 상한에서만 제외
+1. **한 줄 대기열.** 다섯 유료 워크플로는 workflow `concurrency` 그룹 `textbook-ai` 하나를 공유하고 `cancel-in-progress: false`, `queue: max`로 줄을 세운다. 모델은 저장소 전체에서 한 번에 하나만 돈다. 기다리는 실행은 취소되지 않는다.
+2. **실행당 상한.** agent `max-ai-credits`와 위협 검사 `safe-outputs.threat-detection.max-ai-credits`(10, gh-aw 기본 400 대신 소스에 고정)의 합. 주 세션 `--max-budget-usd`, `max-turns`, `timeout-minutes`가 같은 실행을 한 번 더 묶는다.
+3. **하루 자동 실행 횟수** (`scripts/review_capacity.py`의 `DAILY_AUTOMATIC_RUN_LIMITS`, 00:00 UTC 갱신). Claude 단계가 실제로 시작된 자동 시도만 센다. 할 일이 없거나 앞 단계에서 멈춘 시도는 세지 않는다.
+4. **agent job 안의 관문.** 수집 단계(pre_activation)의 검사와 별도로 agent job의 첫 단계가 `review_capacity.py <워크플로> --gate`로 같은 횟수 상한을 다시 확인한 뒤에야 Claude 단계로 간다. GitHub에서 실패한 job만 다시 실행하면 앞 job의 출력은 재사용되지만 agent job은 처음부터 다시 돌므로, 이 관문도 다시 돈다. 그래서 자동 실행을 재실행해 상한을 넘을 수 없다.
+5. gh-aw의 워크플로별 일일 관문 `GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS`(300)는 그대로 둔다. 워크플로마다 따로 세므로 저장소 합계는 아래 표가 보장한다.
+
+| 워크플로 | 실행당 상한 (agent + 위협 검사) | 하루 자동 실행 | 하루 최대 |
+|---|---|---|---|
+| 장 검토 (`chapter-review`) | 50 + 10 = 60 | 1 | 60 |
+| 독자 의견 (`reader-feedback`) | 70 + 10 = 80 | 1 | 80 |
+| 한국어 번역 (`korean-translation`) | 70 + 10 = 80 | 1 | 80 |
+| Issue·PR 정리 (`maintenance-triage`) | 20 + 10 = 30 | 2 | 60 |
+| PR 보완 (`pr-revision`) | 70 + 10 = 80 | 0 (소유자 `/revise`만) | 0 |
+| **합계** | | | **280 ≤ 300** |
+
+예약 슬롯이 하루 상한보다 많은 워크플로(장 검토 월 2회, 독자 의견·번역 하루 2회)에서 두 번째 슬롯은 앞 슬롯이 모델을 부르지 않고 끝났을 때를 위한 예비다. 표의 상한이나 횟수를 바꾸면 `tests/automation/test_review_capacity.py`가 합계가 300 이하인지 확인한다.
+
+사람이 **Run workflow**로 시작한 실행, 사람이 다시 실행한 시도, 소유자의 `/revise`는 횟수 상한에서 빠지는 소유자의 명시적 지출이며 위 합계 밖이다. 한 번에 각각 위 실행당 상한까지 쓴다. `TEXTBOOK_AI_MODE=manual`이면 관문은 사람의 실행도 멈춘다.
 
 주 세션 한도는 위협 검사(Haiku)와 Actions 사용 시간을 포함한 총비용 상한이 아니다. PL 교재의 실측(2026-11-26–12-03, 주 USD 45.50, 그중 자동 사건 triage가 78%)을 바탕으로 이 교재는 triage를 사람의 사건으로만 시작한다. 처음 2주 동안 각 실행 로그의 `AI Credits:` 줄을 모아 실제 비용을 확인하고 월 예산과 위 상한을 조정한다.
 
