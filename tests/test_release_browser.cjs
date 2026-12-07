@@ -75,7 +75,9 @@ test('both editions, every chapter, practice files and glossary', async t => {
                 assert.equal(path(page.url()), chapter);
                 assert.ok(await page.locator(`#sol-${exercise}`).isVisible());
                 const switchLink = page.locator('nav.edition-switch a.edition-link');
-                assert.equal(new URL(await switchLink.evaluate(a => a.href)).hash, `#sol-${exercise}`);
+                // reader.js copies the fragment on hashchange, which runs after the URL changes.
+                await page.waitForFunction(h => new URL(document.querySelector('nav.edition-switch a.edition-link').href).hash === h,
+                    `#sol-${exercise}`, { timeout: 5000 });
                 await follow(switchLink);
                 assert.equal(path(page.url()), `${edition.lang === 'en' ? 'ko/' : ''}chapter-${n}/index.html`);
                 assert.equal(new URL(page.url()).hash, `#sol-${exercise}`);

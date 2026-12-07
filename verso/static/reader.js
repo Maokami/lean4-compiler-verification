@@ -52,6 +52,8 @@ if (location.protocol === 'file:') {
   }
   updateAlternate();
   window.addEventListener('hashchange', updateAlternate);
+  // hashchange is queued after navigation; a quick click could still carry the old place.
+  alternate?.addEventListener('click', updateAlternate);
   const hints = [...document.querySelectorAll('main details.reading-detail')];
   function reveal(hash) {
     let id;
