@@ -62,15 +62,13 @@ theorem value_trans (ρ : Env) (e : Expr) :
 
 -- book:value_trans_trans
 theorem value_trans_trans (ρ : Env) (e : Expr) :
-    value ρ (.trans (.trans e)) = value ρ e :=
-  transpose_twice (value ρ e)
+    value ρ (.trans (.trans e)) = value ρ e := by
+  rw [value_trans, value_trans, transpose_twice]
 -- book:end
 
 /-! ## 후속 장이 가져가는 스칼라곱의 행렬 연산 (1장 Homework) -/
 
--- book:scaleMatrix
 def scaleMatrix (a : Int) (m : Matrix) : Matrix :=
   ⟨m.rows, m.cols, fun i j => a * m.entry i j⟩
--- book:end
 
 end Redesign01

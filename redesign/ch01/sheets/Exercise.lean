@@ -15,7 +15,7 @@ open Chapter01 (Matrix transpose transpose_entry transpose_twice view shape)
 
 /-! ## 문항 1　열의 전치 (C01-CALC)
 
-$D$의 전치 $τ(D)$를 종이에서 먼저 계산한다. 모양과 행 목록을 `ex1`에 적고, Lean이 계산한 `view (transpose D)`와 같음을 확인한다.
+D의 전치 τ(D)를 종이에서 먼저 계산한다. 모양과 행 목록을 `ex1`에 적고, Lean이 계산한 `view (transpose D)`와 같음을 확인한다.
 `ex1`의 형식은 `view`의 출력과 같다. 모양 `(행, 열)`과 행의 목록이다.
 -/
 

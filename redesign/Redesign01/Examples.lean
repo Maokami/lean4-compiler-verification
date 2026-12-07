@@ -95,11 +95,9 @@ def once (m : Matrix) : (Nat × Nat) × List (List Int) :=
 #guard twice Q == ((2, 2), [[0, 1], [2, 3]])
 #guard once Q == ((2, 2), [[0, 2], [1, 3]])
 
--- book:undetected
 theorem undetected : once P = twice P := by decide
 theorem shape_detects : (once A).1 ≠ (twice A).1 := by decide
 theorem entry_detects : (once Q).1 = (twice Q).1 ∧ (once Q).2 ≠ (twice Q).2 := by decide
--- book:end
 
 /-! ## 경계 사례 -/
 
@@ -126,10 +124,8 @@ def Z00 : Matrix := ⟨0, 0, fun i _ => i.elim0⟩
 #guard view (transpose Q) != view Q
 #guard shape (transpose A) != shape A
 
--- book:oneByOne
 def single : Matrix := ⟨1, 1, fun _ _ => 7⟩
 theorem single_symmetric : view (transpose single) = view single := by decide
--- book:end
 
 /-! ## 모양이 맞는 덧셈 미리 보기 (§1.7) -/
 
