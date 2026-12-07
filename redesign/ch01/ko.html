@@ -187,7 +187,7 @@ transpose_twice A : transpose (transpose A) = A</code></pre>
 
 {{decl:pilot/Chapter01/Start.lean#transpose_twice}}
 
-<p>종이의 두 단계가 이 두 줄에 모두 들어 있다. 단계 1의 축은 두 번 맞바꾼 <code>rows</code>가 <code>r</code>로 계산된다는 것이고, 단계 2의 좌표는 두 번 맞바꾼 <code>entry</code>가 <code>fun i j => f i j</code>로 계산된다는 것이다. 이 두 단계가 따로 보이도록 정리 둘로 쓸 수도 있다. 축은 <code>rfl</code>이다. 좌표는 앞의 <code>transpose_entry</code>를 <code>transpose m</code>에 한 번, <code>m</code>에 한 번 쓴 두 등식을 <code>.trans</code>로 잇는다. <code>.trans</code>는 <code>a = b</code>와 <code>b = c</code>에서 <code>a = c</code>를 만든다.</p>
+<p>종이의 두 단계가 이 두 줄에 모두 들어 있다. 단계 1의 축은 두 번 맞바꾼 <code>rows</code>가 <code>r</code>로 계산된다는 것이고, 단계 2의 좌표는 두 번 맞바꾼 <code>entry</code>가 <code>fun i j => f i j</code>로 계산된다는 것이다. 이 두 단계가 따로 보이도록 정리로 쓸 수도 있다. 축은 행의 수와 열의 수 각각 <code>rfl</code>이다. 좌표는 앞의 <code>transpose_entry</code>를 <code>transpose m</code>에 한 번, <code>m</code>에 한 번 쓴 두 등식을 <code>.trans</code>로 잇는다. <code>.trans</code>는 <code>a = b</code>와 <code>b = c</code>에서 <code>a = c</code>를 만든다.</p>
 
 {{twice_axes}}
 {{twice_entry}}
