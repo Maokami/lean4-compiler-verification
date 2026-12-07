@@ -135,10 +135,9 @@ class RevisionTests(unittest.TestCase):
 
     def test_explicit_request_keeps_mode_and_key_gates(self):
         now = datetime.now(timezone.utc)
-        # /revise has no daily run cap but shares the repository credit budget.
-        with patch.object(capacity, 'api') as api, patch.object(capacity, 'credit_hold', return_value=None) as budget:
+        # /revise has no daily run cap; the repository credit ledger is the later --admit step.
+        with patch.object(capacity, 'api') as api:
             self.assertIsNone(capacity.hold_reason('pr-revision', {'HAS_KEY':'true'}, now))
-            budget.assert_called_once()
             self.assertIn('manual', capacity.hold_reason('pr-revision', {'HAS_KEY':'true', 'TEXTBOOK_AI_MODE':'manual'}, now))
             self.assertIn('credential', capacity.hold_reason('pr-revision', {}, now))
             api.assert_not_called()

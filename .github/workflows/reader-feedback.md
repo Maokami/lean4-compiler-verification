@@ -34,8 +34,6 @@ on:
         GH_TOKEN: ${{ github.token }}
         HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         TEXTBOOK_AI_MODE: ${{ vars.TEXTBOOK_AI_MODE }}
-        # One 24-hour AI credit budget for the repository (owner: 300).
-        DAILY_AI_CREDIT_LIMIT: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS }}
       run: python3 scripts/review_capacity.py reader-feedback
     - name: Collect unreviewed feedback revisions
       if: steps.capacity.outputs.ready == 'true'
@@ -46,10 +44,31 @@ on:
         SMOKE_TEST: ${{ inputs.smoke_test || false }}
         FEEDBACK_DEBOUNCE_SECONDS: '60'
       run: python3 scripts/reader_feedback.py
+    # One repository AI credit budget (owner: 300 AIC a day): only an attempt with
+    # work claims credits, and it is admitted in claim order (scripts/review_capacity.py).
+    - name: Claim AI credits for this attempt
+      if: steps.intake.outputs.run == 'true'
+      id: claim
+      run: python3 scripts/review_capacity.py reader-feedback --claim
+    - name: Record the credit claim
+      if: steps.claim.outcome == 'success'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: ${{ steps.claim.outputs.name }}
+        path: ${{ runner.temp }}/ai-budget-claim.json
+        if-no-files-found: error
+        retention-days: 2
+    - name: Admit within the repository credit budget
+      if: steps.claim.outcome == 'success'
+      id: budget
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DAILY_AI_CREDIT_LIMIT: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS }}
+      run: python3 scripts/review_capacity.py reader-feedback --admit
 jobs:
   pre-activation:
     outputs:
-      eligible: ${{ steps.intake.outputs.run }}
+      eligible: ${{ steps.budget.outputs.admitted == 'true' && steps.intake.outputs.run || 'false' }}
       items: ${{ steps.intake.outputs.items }}
       smoke: ${{ steps.intake.outputs.smoke }}
 if: needs.pre_activation.outputs.eligible == 'true'
@@ -78,6 +97,8 @@ tools:
     toolsets: [repos, issues, pull_requests]
 safe-outputs:
   threat-detection:
+    # Reserved in full by scripts/review_capacity.py (the gh-aw default is 400).
+    max-ai-credits: 20
     engine:
       id: claude
       model: haiku

@@ -37,15 +37,34 @@ on:
         GH_TOKEN: ${{ github.token }}
         HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         TEXTBOOK_AI_MODE: ${{ vars.TEXTBOOK_AI_MODE }}
-        # One 24-hour AI credit budget for the repository (owner: 300).
-        DAILY_AI_CREDIT_LIMIT: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS }}
       run: python3 scripts/review_capacity.py pr-revision
+    # One repository AI credit budget (owner: 300 AIC a day): only an attempt with
+    # work claims credits, and it is admitted in claim order (scripts/review_capacity.py).
+    - name: Claim AI credits for this attempt
+      if: steps.capacity.outputs.ready == 'true'
+      id: claim
+      run: python3 scripts/review_capacity.py pr-revision --claim
+    - name: Record the credit claim
+      if: steps.claim.outcome == 'success'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: ${{ steps.claim.outputs.name }}
+        path: ${{ runner.temp }}/ai-budget-claim.json
+        if-no-files-found: error
+        retention-days: 2
+    - name: Admit within the repository credit budget
+      if: steps.claim.outcome == 'success'
+      id: budget
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DAILY_AI_CREDIT_LIMIT: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS }}
+      run: python3 scripts/review_capacity.py pr-revision --admit
 jobs:
   pre-activation:
     outputs:
       eligible: ${{ steps.request.outputs.eligible }}
       request: ${{ steps.request.outputs.request }}
-      ready: ${{ steps.capacity.outputs.ready }}
+      ready: ${{ steps.budget.outputs.admitted }}
 if: needs.pre_activation.outputs.eligible == 'true' && needs.pre_activation.outputs.ready == 'true'
 permissions:
   contents: read
@@ -73,6 +92,8 @@ tools:
     toolsets: [repos, issues, pull_requests]
 safe-outputs:
   threat-detection:
+    # Reserved in full by scripts/review_capacity.py (the gh-aw default is 400).
+    max-ai-credits: 20
     engine:
       id: claude
       model: haiku

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import os
 import subprocess
 import sys
@@ -21,11 +22,15 @@ SUNDAY = datetime(2026, 12, 6, tzinfo=timezone.utc)
 
 
 def runs_api(runs, review='success'):
-    """Workflow run lists, plus jobs whose review/agent job ended with `review`."""
+    """Workflow run lists (newest first, 100 a page), plus jobs whose review/agent job ended with `review`."""
     def api(path):
         if '/jobs' in path:
             return {'jobs': [{'name': 'review', 'conclusion': review}, {'name': 'agent', 'conclusion': review}]}
-        return {'workflow_runs': runs}
+        found = re.search(r'[?&]page=(\d+)', path)
+        page = int(found[1]) if found else 1
+        listed = [r for r in runs if 'event=schedule' not in path or r['event'] == 'schedule']
+        size = 1 if 'per_page=1&' in path + '&' else 100
+        return {'workflow_runs': listed[(page - 1) * size:page * size]}
     return api
 
 
@@ -72,7 +77,8 @@ class StatusFactsTests(unittest.TestCase):
                 ([], SUNDAY + timedelta(days=2), False, False),
                 ([], SUNDAY + timedelta(days=2, hours=12), False, True),
                 ([run(4, SUNDAY + timedelta(days=1), conclusion='failure')], SUNDAY + timedelta(days=3), False, True),
-                ([run(5, SUNDAY + timedelta(days=2), status_='in_progress', conclusion=None)], SUNDAY + timedelta(days=2), True, False),
+                # A running rotation run is pending: neither reviewed nor overdue.
+                ([run(5, SUNDAY + timedelta(days=2), status_='in_progress', conclusion=None)], SUNDAY + timedelta(days=3), False, False),
                 ([run(6, SUNDAY + timedelta(days=1), title='Chapter maintenance · 02', event='workflow_dispatch')],
                  SUNDAY + timedelta(days=3), False, True)):
             with self.subTest(runs=runs_this_week, moment=moment), patch.object(
@@ -241,6 +247,30 @@ class ReconcileTests(unittest.TestCase):
                      actor='github-actions[bot]')
         with patch.object(status, 'api', side_effect=runs_api([second, first], review='skipped')):
             self.assertTrue(status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=6))['reconciled'])
+
+    def test_reconcile_dispatches_beyond_the_first_page_still_count(self):
+        # Review: two ineffective reconcile requests, then 50 more runs pushed them off the
+        # single 50-run page and a third request was chosen.
+        dispatches = [run(20 + i, SUNDAY + timedelta(days=2, hours=12 + 25 * i), event='workflow_dispatch',
+                          actor='github-actions[bot]') for i in range(2)]
+        pushes = [run(100 + i, SUNDAY + timedelta(days=4, minutes=i), title='Chapter maintenance · push', event='push')
+                  for i in range(150)]
+        history = sorted(pushes + dispatches, key=lambda r: r['created_at'], reverse=True)
+        with patch.object(status, 'api', side_effect=runs_api(history, review='skipped')):
+            week = status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=5))
+        self.assertEqual((week['dispatches'], week['reconciled']), (2, True))
+        result = list(reconcile.decisions(SUNDAY + timedelta(days=5), {'TOY_JAX_WEEKLY': 'true'},
+                                          lambda workflow, now: week))
+        self.assertFalse(any(d for _, _, d, _ in result))
+
+    def test_a_queued_rotation_run_is_pending_not_reviewed(self):
+        queued = run(31, SUNDAY + timedelta(days=1), status_='queued', conclusion=None)
+        with patch.object(status, 'api', side_effect=runs_api([queued])):
+            week = status.weekly_runs('maintenance.yml', SUNDAY + timedelta(days=3))
+        self.assertEqual((week['ran'], week['pending'], week['overdue']), (False, True, False))
+        result = list(reconcile.decisions(SUNDAY + timedelta(days=3), {'TOY_JAX_WEEKLY': 'true'},
+                                          lambda workflow, now: week))
+        self.assertIn('queued or running', result[0][3])
 
     def test_reconciler_dispatch_counts_as_this_weeks_key(self):
         runs = [run(7, SUNDAY + timedelta(days=2, minutes=5), event='workflow_dispatch', conclusion='failure',

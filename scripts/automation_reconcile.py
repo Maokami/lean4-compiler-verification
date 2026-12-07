@@ -39,7 +39,9 @@ def decisions(now, env, read_week=None):
         if not week['installed']:
             yield workflow, key, False, 'workflow is not on the default branch'
         elif week['ran']:
-            yield workflow, key, False, 'this week already has a rotation run'
+            yield workflow, key, False, 'this week already has a review'
+        elif week.get('pending'):
+            yield workflow, key, False, 'a rotation run is queued or running'
         elif week['reconciled']:
             yield workflow, key, False, f'already dispatched this week ({week.get("dispatches", 1)}); waiting or at the weekly limit'
         elif not week['overdue']:

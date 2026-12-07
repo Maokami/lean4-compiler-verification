@@ -104,33 +104,51 @@ def agent_result(run_id):
     return (agent.get('conclusion') or agent['status']) if agent else 'not-created'
 
 
+WEEK_HISTORY_PAGES = 20
+
+
+def week_history(workflow, start):
+    """Every default-branch run of the workflow created since the rotation week began."""
+    runs = []
+    for page in range(1, WEEK_HISTORY_PAGES + 1):
+        batch = api(f'repos/{REPO}/actions/workflows/{workflow}/runs?branch={BASE}'
+                    f'&created=%3E%3D{start.date().isoformat()}&per_page=100&page={page}')['workflow_runs']
+        runs += batch
+        if len(batch) < 100:
+            return runs
+    raise ValueError(f'{workflow}: more than {WEEK_HISTORY_PAGES * 100} runs this week')
+
+
 def weekly_runs(workflow, now):
     """This week's rotation runs and the most recent scheduled run of one workflow."""
     start = week_start(rotation_week(now))
     try:
-        runs = api(f'repos/{REPO}/actions/workflows/{workflow}/runs?branch={BASE}&per_page=50')['workflow_runs']
+        runs = week_history(workflow, start)
     except subprocess.CalledProcessError as error:
         if 'HTTP 404' not in (error.stderr or ''):
             raise
         # The workflow file is not on the default branch yet.
-        return {'week_start': start.date().isoformat(), 'installed': False, 'ran': False, 'reconciled': False,
-                'runs': [], 'last_schedule': None, 'overdue': False}
+        return {'week_start': start.date().isoformat(), 'installed': False, 'ran': False, 'pending': False,
+                'reconciled': False, 'dispatches': 0, 'runs': [], 'last_schedule': None, 'overdue': False}
     this_week = [r for r in runs if timestamp(r['created_at']) >= start
                  and (r.get('display_title') or '').endswith(AUTO_SUFFIX)]
-    last_schedule = next((r for r in runs if r['event'] == 'schedule'), None)
-    # A run that held before the model (no key, budget, failure hold) is not a review.
-    ran = any(r['status'] != 'completed' or reviewed_run(workflow, r) for r in this_week)
+    schedules = api(f'repos/{REPO}/actions/workflows/{workflow}/runs?branch={BASE}&event=schedule&per_page=1')
+    last_schedule = next(iter(schedules['workflow_runs']), None)
+    # Queued or running rotation runs are pending, not reviews. A completed run that
+    # held before the model (no key, budget, failure hold) is not a review either.
+    pending = any(r['status'] != 'completed' for r in this_week)
+    ran = any(r['status'] == 'completed' and reviewed_run(workflow, r) for r in this_week)
     dispatches = [r for r in this_week if r['event'] == 'workflow_dispatch'
                   and (r.get('actor') or {}).get('login') == 'github-actions[bot]']
     latest = max((timestamp(r['created_at']) for r in dispatches), default=None)
     # Another request waits a day after an ineffective one, at most RECONCILE_LIMIT a week.
     reconciled = len(dispatches) >= RECONCILE_LIMIT or (latest is not None and now < latest + RECONCILE_RETRY_AFTER)
-    return {'week_start': start.date().isoformat(), 'installed': True, 'ran': ran, 'reconciled': reconciled,
-            'dispatches': len(dispatches),
+    return {'week_start': start.date().isoformat(), 'installed': True, 'ran': ran, 'pending': pending,
+            'reconciled': reconciled, 'dispatches': len(dispatches),
             'runs': [{'id': r['id'], 'event': r['event'], 'status': r['status'], 'conclusion': r['conclusion']}
                      for r in this_week],
             'last_schedule': last_schedule and {'id': last_schedule['id'], 'created_at': last_schedule['created_at']},
-            'overdue': not ran and now >= start + WEEKLY_DEADLINE}
+            'overdue': not ran and not pending and now >= start + WEEKLY_DEADLINE}
 
 
 def reviewed_run(workflow, run):
@@ -227,6 +245,8 @@ def render(data, now):
             state = '예약 꺼짐 (`TOY_JAX_WEEKLY`)'
         elif week['ran']:
             state = '검토함'
+        elif week.get('pending'):
+            state = '대기·진행 중(아직 검토 전)'
         elif week['runs']:
             # A rotation run was created (perhaps late) but stopped before reviewing.
             state = '실행됐지만 검토 없음(모델 전 보류 등)' + (' · 보정 대상' if week['overdue'] else '')

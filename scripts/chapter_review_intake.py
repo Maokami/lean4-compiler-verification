@@ -49,6 +49,27 @@ FINDING_HEADING = re.compile(r'^###\s+F\d+\s*·\s*(.+)$', re.M)
 ROW = re.compile(r'^\*\n  \* (.+)\n  \* (.+)\n  \* (.+)\n  \* (.+)$', re.M)
 CHANGED_PATH = re.compile(
     r'^(?:verso/ToyJaxBook/(?:Translations/)?Ch(\d\d)\.lean|pilot/(?:exercises|checks)/(\d\d)/.+)$')
+LEARNER_MODULE = re.compile(r'^pilot/Chapter(\d\d)(?:\.lean|/.+\.lean)$')
+SHARED_CHECKER = 'pilot/check_exercise.py'
+IMPORT = re.compile(r'^import Chapter(\d\d)\b', re.M)
+
+
+def learner_modules(chapter):
+    return sorted(str(p.relative_to(ROOT)) for p in [*(ROOT / 'pilot').glob(f'Chapter{chapter}.lean'),
+                                                       *(ROOT / 'pilot' / f'Chapter{chapter}').glob('*.lean')])
+
+
+def imported_chapters(chapter):
+    """The chapter and every earlier chapter its learner modules import, transitively."""
+    found, todo = set(), [chapter]
+    while todo:
+        current = todo.pop()
+        if current in found:
+            continue
+        found.add(current)
+        for path in learner_modules(current):
+            todo += IMPORT.findall(read_text(path) or '')
+    return sorted(found)
 
 
 def read_text(path):
@@ -60,11 +81,12 @@ def chapter_files(chapter):
     files = [MANUSCRIPT.format(chapter), TRANSLATION.format(chapter)]
     for folder in ('exercises', 'checks'):
         files += sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'pilot' / folder / chapter).glob('*.lean'))
-    # The learner modules the exercises import and the checker that judges them: a
-    # change to either must count as a new input, not as an already reviewed one.
-    files += sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'pilot').glob(f'Chapter{chapter}*.lean'))
-    files += sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'pilot' / f'Chapter{chapter}').glob('*.lean'))
-    files.append('pilot/check_exercise.py')
+    # The learner modules the exercises import, including earlier chapters reached
+    # through Lean imports, and the checker that judges them: a change to any of them
+    # is a new input, not an already reviewed one.
+    for dependency in imported_chapters(chapter):
+        files += learner_modules(dependency)
+    files.append(SHARED_CHECKER)
     return files
 
 
@@ -187,6 +209,12 @@ def changed_chapters(event, read=None):
         match = CHANGED_PATH.match(path)
         if match:
             chapters.add(match[1] or match[2])
+        module = LEARNER_MODULE.match(path)
+        if module:
+            # Every chapter whose learner modules import the changed one.
+            chapters.update(c for c in CHAPTERS if module[1] in imported_chapters(c))
+        if path == SHARED_CHECKER:
+            chapters.update(CHAPTERS)
     return sorted(c for c in chapters if c in CHAPTERS)
 
 

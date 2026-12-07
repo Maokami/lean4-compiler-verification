@@ -553,6 +553,39 @@ class PlanTests(unittest.TestCase):
         notify = run(B)
         notify.assert_called_once_with(pr, published=True, revision=B)
 
+    def test_a_reverted_correction_does_not_stop_other_publication_notices(self):
+        # Review: a later revert removed one record from the served tree; the 404 escaped and
+        # stopped the notice for every other reader.
+        served, merge_a, merge_b = 'b' * 40, '7' * 40, '8' * 40
+        first = self.bot_pr(number=31, state='closed', merged_at='2026-12-07T10:00:00Z', merge_commit_sha=merge_a)
+        second = self.bot_pr(number=32, state='closed', merged_at='2026-12-07T11:00:00Z', merge_commit_sha=merge_b)
+        event = {'workflow_run': {'name': 'Verify textbook', 'head_sha': served, 'head_branch': 'main', 'event': 'push'}}
+        missing = subprocess.CalledProcessError(1, ['gh'], stderr='gh: Not Found (HTTP 404)')
+        with TemporaryDirectory() as tmp:
+            event_path = Path(tmp, 'event.json')
+            event_path.write_text(json.dumps(event))
+            with patch.dict(os.environ, {'GITHUB_EVENT_PATH': str(event_path), 'GITHUB_EVENT_NAME': 'workflow_run',
+                                         'GITHUB_OUTPUT': str(Path(tmp, 'out'))}), \
+                    patch.object(actions, 'published_head', return_value=served), \
+                    patch.object(actions, 'served_revision', return_value=served), \
+                    patch.object(actions, 'api', side_effect=lambda path, payload=None: {'status': 'ahead'}), \
+                    patch.object(actions, 'pages', return_value=[first, second]), \
+                    patch.object(actions, 'notify', side_effect=[actions.CorrectionWithdrawn('x.json'), None]) as notify, \
+                    patch('builtins.print'):
+                actions.main()
+        self.assertEqual([c.args[0]['number'] for c in notify.call_args_list], [31, 32])
+
+    def test_only_a_missing_record_counts_as_withdrawn(self):
+        pr = self.bot_pr(state='closed', merged_at='2026-12-07T10:00:00Z')
+        record = {'key': 'k', 'kind': 'issue', 'number': 5}
+        for stderr, expected in (('gh: Not Found (HTTP 404)', actions.CorrectionWithdrawn),
+                                 ('gh: Server Error (HTTP 502)', subprocess.CalledProcessError)):
+            error = subprocess.CalledProcessError(1, ['gh'], stderr=stderr)
+            with self.subTest(stderr=stderr), patch.object(actions, 'proposal_records', return_value=[record]), \
+                    patch.object(actions, 'api', side_effect=error):
+                with self.assertRaises(expected):
+                    actions.notify(pr, published=True, revision='b' * 40)
+
     def test_served_revision_reads_the_public_release(self):
         self.assertEqual(actions.served_revision(lambda url: {'source_commit': 'e' * 40}), 'e' * 40)
         self.assertIsNone(actions.served_revision(lambda url: {'source_commit': 'unknown'}))

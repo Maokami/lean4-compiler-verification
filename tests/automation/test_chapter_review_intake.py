@@ -126,6 +126,29 @@ class InputCoverageTests(Fixture):
         self.assertIn('pilot/check_exercise.py', intake.chapter_files('03'))
 
 
+class DependencyTests(Fixture):
+    def test_an_imported_learner_module_changes_the_dependent_chapters(self):
+        # Review: editing Chapter05/Core.lean changed chapter 5's key but not chapter 6's.
+        for chapter, text in (('05', 'def a := 1\n'), ('06', 'import Chapter05.Core\ndef b := 2\n')):
+            (self.root / f'pilot/Chapter{chapter}').mkdir(parents=True, exist_ok=True)
+            (self.root / f'pilot/Chapter{chapter}/Core.lean').write_text(text)
+        before = {c: intake.input_key(c) for c in ('04', '05', '06')}
+        (self.root / 'pilot/Chapter05/Core.lean').write_text('def a := 3\n')
+        after = {c: intake.input_key(c) for c in ('04', '05', '06')}
+        self.assertEqual([c for c in before if before[c] != after[c]], ['05', '06'])
+
+    def test_push_targets_follow_imports_and_the_shared_checker(self):
+        for chapter, text in (('05', 'def a := 1\n'), ('06', 'import Chapter05.Core\n')):
+            (self.root / f'pilot/Chapter{chapter}').mkdir(parents=True, exist_ok=True)
+            (self.root / f'pilot/Chapter{chapter}/Core.lean').write_text(text)
+        changed = lambda *paths: intake.changed_chapters({'commits': [{'modified': list(paths)}]})
+        self.assertEqual(changed('pilot/Chapter05/Core.lean'), ['05', '06'])
+        self.assertEqual(changed('pilot/check_exercise.py'), list(intake.CHAPTERS))
+        source = (REPO_ROOT / '.github/workflows/chapter-review.md').read_text()
+        for path in ('pilot/Chapter*.lean', 'pilot/Chapter*/**', 'pilot/check_exercise.py'):
+            self.assertIn(f'- {path}', source)
+
+
 class SelectionTests(Fixture):
     def test_rotation_is_offset_from_the_local_lane_and_stable_within_a_week(self):
         local = intake.CHAPTERS[intake.rotation_week(NOW) % 6]
@@ -202,14 +225,15 @@ class SelectionTests(Fixture):
                               'modified': ['verso/ToyJaxBook/Translations/Ch01.lean', 'README.md',
                                            'verso/ToyJaxBook/Glossary.lean', 'pilot/Chapter03/Core.lean'],
                               'removed': []}]}
-        self.assertEqual(intake.changed_chapters(event, read=self.fail), ['01', '02'])
+        # A learner module of chapter 3 is part of chapter 3's input.
+        self.assertEqual(intake.changed_chapters(event, read=self.fail), ['01', '02', '03'])
         compare = {'files': [{'filename': 'pilot/checks/04/C04-LITERAL.lean'}]}
         self.assertEqual(intake.changed_chapters({'commits': [], 'before': 'a' * 40, 'after': 'b' * 40},
                                                  read=lambda path: compare), ['04'])
         self.assertEqual(intake.changed_chapters({'commits': [], 'before': '0' * 40, 'after': 'b' * 40},
                                                  read=self.fail), [])
         order, mode = intake.candidates('push', event, {}, NOW, read=self.fail)
-        self.assertEqual((order, mode), (['01', '02'], 'push'))
+        self.assertEqual((order, mode), (['01', '02', '03'], 'push'))
 
     def test_dispatch_and_schedule_candidates(self):
         self.assertEqual(intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '05'}, NOW), (['05'], 'explicit'))
@@ -341,10 +365,14 @@ class WorkflowTests(unittest.TestCase):
         samples = {'verso/ToyJaxBook/Ch*.lean': 'verso/ToyJaxBook/Ch03.lean',
                    'verso/ToyJaxBook/Translations/Ch*.lean': 'verso/ToyJaxBook/Translations/Ch03.lean',
                    'pilot/exercises/**': 'pilot/exercises/03/C03-WRAP.lean',
-                   'pilot/checks/**': 'pilot/checks/03/C03-WRAP.lean'}
+                   'pilot/checks/**': 'pilot/checks/03/C03-WRAP.lean',
+                   'pilot/Chapter*.lean': 'pilot/Chapter03.lean',
+                   'pilot/Chapter*/**': 'pilot/Chapter03/Core.lean',
+                   'pilot/check_exercise.py': 'pilot/check_exercise.py'}
         self.assertEqual(set(paths), set(samples))
         for sample in samples.values():
-            self.assertTrue(intake.CHANGED_PATH.match(sample))
+            self.assertTrue(intake.CHANGED_PATH.match(sample) or intake.LEARNER_MODULE.match(sample)
+                            or sample == intake.SHARED_CHECKER, sample)
 
     def test_guidance_defines_every_category_and_the_fingerprint_link(self):
         guide = (REPO_ROOT / 'verso/chapter-review.ko.md').read_text()

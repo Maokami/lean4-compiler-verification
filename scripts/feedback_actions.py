@@ -270,6 +270,10 @@ def notice_changed(previous, proposed):
     return line.sub('', previous) != line.sub('', proposed)
 
 
+class CorrectionWithdrawn(Exception):
+    """The published tree no longer holds this proposal's review record (a later revert)."""
+
+
 def notify(pr, published=False, revision=None):
     marker = f'<!-- reader-proposal: {pr["number"]} -->'
     records = proposal_records(pr)
@@ -283,7 +287,14 @@ def notify(pr, published=False, revision=None):
         if published:
             # Read the record from the deployed commit, including later anchor repairs.
             path = f'feedback/reviews/{record["key"]}.json'
-            result = api(f'repos/{REPO}/contents/{path}?ref={revision}')
+            try:
+                result = api(f'repos/{REPO}/contents/{path}?ref={revision}')
+            except subprocess.CalledProcessError as error:
+                # Missing from the served tree: a later commit withdrew the correction.
+                # Other failures (rate limits, outages) propagate so the run is retried.
+                if 'HTTP 404' in (error.stderr or ''):
+                    raise CorrectionWithdrawn(path) from error
+                raise
             deployed = json.loads(base64.b64decode(result['content']))
             record = record | {k: deployed.get(k) for k in ('target', 'disposition')}
         by_source[record['kind'], record['number']] = record
@@ -350,7 +361,10 @@ def main():
             if any(api(f'repos/{REPO}/compare/{pr["merge_commit_sha"]}...{target}')['status']
                    not in ('ahead', 'identical') for target in dict.fromkeys((revision, served))):
                 continue
-            notify(pr, published=True, revision=served)
+            try:
+                notify(pr, published=True, revision=served)
+            except CorrectionWithdrawn as withdrawn:
+                print(f'PR #{pr["number"]}: {withdrawn} is not in the published revision; no publication notice.')
             continue
         if not translation:
             notify(pr)
