@@ -56,6 +56,22 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "practice archive"):
             release.verify(self.site)
 
+    def test_readme_starts_on_pages(self):
+        base = "https://maokami.github.io/lean4-compiler-verification-public/"
+        readme = (ROOT / "README.md").read_text()
+        for name in ("index-ko.html", "index-en.html", "chapter01-ko.html",
+                     "chapter01-en.html", "practice.zip"):
+            with self.subTest(route=name):
+                self.assertIn(f"({base}{name})", readme)
+                self.assertTrue((self.site / name).is_file())
+
+    def test_reading_pages_link_the_matching_translation(self):
+        for name in release.PAGES:
+            page, language = name.split("-")
+            other = "ko" if language == "en.html" else "en"
+            with self.subTest(page=name):
+                self.assertIn(f"{page}-{other}.html", release.Page(self.site / name).links)
+
     def test_unlisted_file(self):
         (self.site / ".env").touch()
         with self.assertRaisesRegex(ValueError, "inventory"):
