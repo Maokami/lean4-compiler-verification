@@ -8,3 +8,6 @@ path = "../pilot"
 
 [[lean_lib]]
 name = "Redesign03"
+
+[[lean_lib]]
+name = "Redesign01"
