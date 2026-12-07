@@ -2,7 +2,7 @@
 
 The translation G, the right-to-left variant, the machine and a right-first evaluator are modelled here
 in plain Python, independently of the Lean modules, and each value the manuscript prints is required
-literally. The last checks run every small expression over many stacks to test Theorem 5.2, its
+literally. The last checks run a selected family of small expressions over several stacks to test Theorem 5.2, its
 corollary (no stack underflow from generated code) and the claim that rightFirst agrees on successes.
 """
 import itertools
@@ -230,7 +230,9 @@ def numbers(source):
     assert prepared_a[0] == "ok" and same_stack(prepared_a[1], [sum_bs])
     need("stackUnderflow}(1)", "preparation code fails first")
 
-    # Theorem 5.2, its corollary and rightFirst on successes, over every expression of depth ≤ 2
+    # Theorem 5.2, its corollary and rightFirst on successes, on a selected family: five leaves, their
+    # transposes, every sum of two of those ten, and the transpose of each sum (210 expressions), in five
+    # environments and three stacks (3,150 runs). This is a test, not a proof; generality is the Lean theorem.
     zero = Mat(0, 3, lambda i, j: 0)
     leaves = [x, y, lit_b, ("lit", D), ("lit", zero)]
     level1 = leaves + [("T", leaf) for leaf in leaves]
