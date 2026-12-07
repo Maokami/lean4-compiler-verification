@@ -81,13 +81,24 @@ def main():
             if "03" not in queue.split():
                 raise RuntimeError(f"translation queue misses the stale chapter 3: {queue}")
             expect([PYTHON, "verso/translation.py", "--check", "3"], root, "Chapter 3: out of date")
-            expect([PYTHON, "verso/translation.py"], root, "Outstanding chapters: 3", success=True)
+            # Other chapters may already wait (after a terminology change, for example).
+            summary = expect([PYTHON, "verso/translation.py"], root, "Outstanding chapters:", success=True)
+            if "3" not in summary.split("Outstanding chapters:", 1)[1].split():
+                raise RuntimeError(f"the translation summary misses the stale chapter 3: {summary}")
         print("Reported: an unstamped English edit makes the Korean chapter stale.")
 
-        # (d) The Korean mirror changes a code fence.
-        with mutated(book / "Translations/Ch02.lean", "abbrev Env := String → Matrix", "abbrev Env := String → Int"):
-            expect([PYTHON, "verso/translation.py"], root, "Chapter 2:")
-            expect([PYTHON, "verso/translation.py", "--check", "2"], root, "Chapter 2:")
+        # (d) The Korean mirror changes a code fence. Only current chapters are compared,
+        # so a chapter that waits (after a terminology change) is stamped current first.
+        korean = book / "Translations/Ch02.lean"
+        header = "".join(korean.read_text().splitlines(keepends=True)[:2])
+        stamp = subprocess.check_output([PYTHON, "-c", "import translation; print(translation.header("
+                                         "translation.chapter_paths(2)[0].read_text()), end='')"],
+                                        cwd=verso, text=True)
+        with mutated(korean, header, stamp), \
+                mutated(korean, "abbrev Env := String → Matrix", "abbrev Env := String → Int"):
+            changed = ("Chapter 2:", "changed formula, code, or link destination")
+            expect([PYTHON, "verso/translation.py"], root, *changed)
+            expect([PYTHON, "verso/translation.py", "--check", "2"], root, *changed)
         print("Blocked: a Korean code block that differs from the English one.")
 
         # (b) Elaboration failures stop the site build without leaving output.

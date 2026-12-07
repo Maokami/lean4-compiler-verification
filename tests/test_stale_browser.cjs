@@ -3,7 +3,8 @@
 // Usage: NODE_PATH=<dir with playwright> node tests/test_stale_browser.cjs SITE
 const assert = require('node:assert/strict');
 const { existsSync, readFileSync } = require('node:fs');
-const { resolve } = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { join, resolve } = require('node:path');
 const { test } = require('node:test');
 const { chromium } = require('playwright');
 const { serve, guardedContext } = require('./browser.cjs');
@@ -23,10 +24,11 @@ const path = url => new URL(url).pathname.replace(/^\/[^/]+\//, '').replace(/(^|
 
 // The chapters whose Korean translation waits, read from the built site. A terminology
 // change can make every chapter wait, so there may be no current Korean chapter.
+// tests/site_states.py first checks the six Korean pages against the manuscript.
 const CHAPTERS = ['01', '02', '03', '04', '05', '06'];
-const waiting = n => readFileSync(resolve(site, `ko/chapter-${n}/index.html`), 'utf8').includes('id="original"');
-const STALE = CHAPTERS.filter(waiting);
-const CURRENT = CHAPTERS.filter(n => !waiting(n));
+const CURRENT = JSON.parse(execFileSync('python3', [join(__dirname, 'site_states.py'), site], { encoding: 'utf8' }))
+    .map(n => String(n).padStart(2, '0'));
+const STALE = CHAPTERS.filter(n => !CURRENT.includes(n));
 assert.ok(STALE.length > 0, 'build the site with tests/english_only_site.py');
 const firstSolution = chapter => readFileSync(resolve(site, `chapter-${chapter}/index.html`), 'utf8')
     .match(new RegExp(`id="sol-(C${chapter}-[A-Z]+)"`))[1];

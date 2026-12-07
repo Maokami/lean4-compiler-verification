@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 from public_site import ROOT, seal, write_site
 import release_site as release
+import site_states
 
 COMMIT = "c" * 40
 SITE_URL = "https://maokami.github.io/lean4-compiler-verification-public/"
@@ -186,9 +187,25 @@ class PublicEditionTest(unittest.TestCase):
 
     def current_korean(self):
         """Korean chapters published in full; a stale one is a waiting page that links to English.
-        After a terminology change every chapter may wait, so this list can be empty."""
-        names = [f"ko/chapter-{n:02}/index.html" for n in range(1, 7)]
-        return [name for name in names if 'id="original"' not in (self.site / name).read_text()]
+        After a terminology change every chapter may wait, so this list can be empty. The pages
+        must first agree with the manuscript the site was built from (site_states.py)."""
+        return [f"ko/chapter-{n:02}/index.html" for n in site_states.current_chapters(BUILT)]
+
+    def test_korean_pages_must_agree_with_the_manuscript(self):
+        # A renderer that published a current chapter as a waiting page (or the reverse)
+        # must not pass by skipping the checks that need a current Korean chapter.
+        site_states.sidecar(self.site).write_text(
+            json.dumps({str(n): state for n, state in site_states.manuscript(BUILT).items()}))
+        self.addCleanup(site_states.sidecar(self.site).unlink)
+        self.assertEqual(site_states.current_chapters(self.site), site_states.current_chapters(BUILT))
+        name = "ko/chapter-01/index.html"
+        text = (self.site / name).read_text()
+        if 'id="original"' in text:
+            (self.site / name).write_text(text.replace('id="original"', 'id="was-original"'))
+        else:
+            (self.site / name).write_text(text.replace("</footer>", '<a id="original" href="#">x</a></footer>'))
+        with self.assertRaisesRegex(ValueError, r"chapters \[1\] disagree with the manuscript"):
+            site_states.current_chapters(self.site)
 
     def test_stale_chapters_are_waiting_pages_that_keep_the_place(self):
         current = self.current_korean()

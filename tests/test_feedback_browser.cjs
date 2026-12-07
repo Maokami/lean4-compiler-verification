@@ -16,8 +16,9 @@ const site = resolve(process.argv[2] || 'site');
 // Korean chapters published in full. After an English-only merge a stale chapter is a
 // waiting page without a feedback panel, so the Korean cases use current chapters. After
 // a terminology change every chapter may wait; the Korean cases then run on the other sites.
-const CURRENT_KO = ['01', '02', '03', '04', '05', '06'].map(n => `ko/chapter-${n}/index.html`)
-    .filter(name => !readFileSync(resolve(site, name), 'utf8').includes('id="original"'));
+// tests/site_states.py first checks the six Korean pages against the manuscript.
+const CURRENT_KO = JSON.parse(execFileSync('python3', [join(__dirname, 'site_states.py'), site], { encoding: 'utf8' }))
+    .map(n => `ko/chapter-${String(n).padStart(2, '0')}/index.html`);
 assert.ok(existsSync(join(site, 'release.json')), `not a built site: ${site}`);
 const commit = JSON.parse(readFileSync(join(site, 'release.json'), 'utf8')).source_commit;
 const SITE_URL = 'https://maokami.github.io/lean4-compiler-verification-public/';
