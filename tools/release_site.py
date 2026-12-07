@@ -31,18 +31,39 @@ PRACTICE = [n for n in (ROOT / "tools/practice-files.txt").read_text().splitline
 CHAPTERS = [f"{n:02}" for n in check_site.CHAPTERS]
 # Top-level entries of the site: the book pages and the assets that Verso writes.
 TOP_FILES = {
-    "index.html", "practice.zip", "release.json",
+    "index.html", "practice.zip", "release.json", "LICENSE", "LICENSE-CC-BY-4.0.txt",
     "book.css", "verso-vars.css", "toc-resize.js", "xref.json", "-verso-docs.json",
 }
 TOP_DIRS = {
     *(f"chapter-{n}" for n in CHAPTERS),
-    "ko", "glossary", "practice", "pilot", "static",
+    "ko", "glossary", "licenses", "practice", "pilot", "static",
     "find", "search", "-verso-data", "-verso-search",
 }
 # Files of the directories that this repository generates, beyond Verso's assets.
 CHAPTER_FILES = {"index.html", "reader-location.json"}
+# Exact files of the other generated directories. An editorial file copied into
+# one of them must not reach the public mirror.
+KNOWN_FILES = {
+    "ko/index.html", "ko/search-passages.json", "ko/terms.json", "ko/practice/index.html",
+    "glossary/index.html", "licenses/index.html", "practice/index.html",
+    "find/index.html", "search/index.html",
+}
+# Verso's generated assets, by the names it writes.
+VERSO_ASSETS = re.compile(
+    r"-verso-data/(?:popper\.min\.js(?:\.map)?|tippy-bundle\.umd\.min\.js(?:\.map)?|tippy-border\.css"
+    r"|katex/(?:katex\.css|katex\.js|math\.js|fonts/KaTeX_[A-Za-z0-9_-]+\.(?:ttf|woff2?)))"
+    r"|-verso-search/(?:searchIndex(?:_[0-9]+(?:\.[0-9a-f]+)?)?\.js|search-(?:box|config|highlight|init|page)\.(?:js|css)"
+    r"|domain-(?:display\.css|mappers\.(?:d\.ts|js))|elasticlunr\.min\.js|fuzzysort\.(?:d\.ts|min\.js)"
+    r"|jsconfig\.json|licenses\.md|README\.txt|unicode-input(?:-component)?\.min\.js)"
+)
 # Public pages may link outside the site only to these locations.
 EXTERNAL = ("https://lean-lang.org/",)
+# The license page credits Lean, Verso and the libraries in the generated site.
+LICENSE_PAGE_EXTERNAL = (
+    "https://lean-lang.org", "https://github.com/leanprover/", "https://www.apache.org/licenses/",
+    "https://katex.org/", "https://popper.js.org/", "https://atomiks.github.io/tippyjs/",
+    "http://elasticlunr.com/", "https://github.com/farzher/fuzzysort", "https://www.w3.org/WAI/ARIA/apg/",
+)
 # The source repository is private. Public files must not point readers to it.
 PRIVATE_REPOSITORY = re.compile(r"github\.com/Maokami/lean4-compiler-verification(?![-\w])")
 
@@ -97,7 +118,13 @@ def check_names(names):
         elif top == "static":
             allowed = allowed and len(parts) == 2 and parts[1] in check_site.STATIC
         elif top.startswith("chapter-") or (top == "ko" and len(parts) > 1 and parts[1].startswith("chapter-")):
-            allowed = allowed and parts[-1] in CHAPTER_FILES and len(parts) == (2 if top != "ko" else 3)
+            chapter = parts[1] if top == "ko" else top
+            allowed = (allowed and parts[-1] in CHAPTER_FILES and len(parts) == (2 if top != "ko" else 3)
+                       and chapter in {f"chapter-{n}" for n in CHAPTERS})
+        elif top in ("-verso-data", "-verso-search"):
+            allowed = allowed and VERSO_ASSETS.fullmatch(name) is not None
+        elif len(parts) > 1:
+            allowed = allowed and name in KNOWN_FILES
         if not allowed:
             raise ValueError(f"unexpected inventory entry: {name}")
     missing = sorted(set(PRACTICE) - names)
@@ -153,7 +180,8 @@ def check_public(site, files):
             continue
         page = Links(text)
         for url in page.urls:
-            if re.match(r"(?:[a-z][a-z0-9+.-]*:)?//", url, re.I) and not url.startswith(EXTERNAL):
+            allowed = EXTERNAL + (LICENSE_PAGE_EXTERNAL if name == "licenses/index.html" else ())
+            if re.match(r"(?:[a-z][a-z0-9+.-]*:)?//", url, re.I) and not url.startswith(allowed):
                 raise ValueError(f"unapproved external link in {name}: {url}")
         for panel in page.panels:
             if panel.get("data-destination") != "copy" or panel.get("data-issue-url"):

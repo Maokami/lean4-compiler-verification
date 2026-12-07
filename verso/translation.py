@@ -170,6 +170,24 @@ def same_tokens(english, korean, chapter_code):
     return all(token in chapter_code for token in ko_code - en_code)
 
 
+FIXED_VALUE = re.compile(r'\(\s*[−-]?\d+\s*,\s*[−-]?\d+\s*\)|\d+\s*×\s*\d+'
+                         r'|\\\[(?:[^\]\\]|\\\[|\\\])*?\\\]\\\]|\\\[[^\\\]]*\\\]')
+DIGITS = re.compile(r'[−-]?\d+')
+
+
+def _plain(text):
+    # Protected tokens (code, math, links) are compared separately.
+    return re.sub(r'⟪\d+⟫', ' ', text).replace('−', '-')
+
+
+def fixed_values(text):
+    return [re.sub(r'\s+', '', value) for value in FIXED_VALUE.findall(_plain(text))]
+
+
+def digits(text):
+    return DIGITS.findall(_plain(text))
+
+
 def check_pair(english, korean):
     """Raise ValueError unless the Korean manuscript mirrors the English one unit by unit."""
     en, ko = list(protected_lines(english)), list(protected_lines(korean))
@@ -200,6 +218,15 @@ def check_pair(english, korean):
             raise ValueError(f'Unit {i}: missing Korean prose')
         if Counter(NUMBER.findall(a)) != Counter(NUMBER.findall(b)):
             raise ValueError(f'Unit {i}: changed version or section number')
+        # Coordinates (i, j), shapes 2×3 and matrix rows mean the same thing in both
+        # editions; Korean may repeat one, but must not change or drop it.
+        if set(fixed_values(a)) != set(fixed_values(b)):
+            raise ValueError(f'Unit {i}: changed coordinate, shape or matrix entries')
+        # English writes small counts as words, so only its digits are compared:
+        # every number the English unit states must still appear in the Korean unit.
+        missing = set(digits(a)) - set(digits(b))
+        if missing:
+            raise ValueError(f'Unit {i}: number {min(missing)} missing from the Korean prose')
         for alias in forbidden:
             if alias in b:
                 raise ValueError(f'Unit {i}: glossary forbids {alias}')

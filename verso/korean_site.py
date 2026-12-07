@@ -1,6 +1,7 @@
 """Render synchronized Korean chapters with the same passage addresses as the English edition."""
 from html import escape
 import json
+import os
 import re
 import subprocess
 
@@ -187,6 +188,11 @@ def search_rows(page, label, path):
 def publish(site, work):
     """Write ko/ into the English site: chapters, waiting pages, home, search data and terms."""
     status = states()
+    # Tests publish a current chapter as stale to check the waiting-page route
+    # without editing the English manuscript (e.g. TOYJAX_FORCE_STALE=3).
+    for n in (int(x) for x in os.environ.get('TOYJAX_FORCE_STALE', '').split(',') if x.strip()):
+        if status.get(n) == 'current':
+            status[n] = 'stale'
     available = {n for n in status if status[n] == 'current'}
     for n in sorted(available):
         verify(n)
@@ -213,7 +219,8 @@ def publish(site, work):
             dest.write_text(waiting_page(slug, current))
             label = '원문 변경 · 번역 갱신 대기' if current == 'stale' else '번역 대기'
             target, language, suffix = chapter_link(n), 'en', f' · {label}'
-            path.write_text(edition_link(english, f'ko/index.html#ch{n:02}', f'한국어 · {label}', 'ko'))
+            # The waiting page keeps the reader's fragment and links back to the same place.
+            path.write_text(edition_link(english, f'ko/{chapter_link(n)}', f'한국어 · {label}', 'ko'))
         names[n] = name
         rows[n] = (f'<a href="{target}"><span class="meeting-no">{n}장</span> · '
                    f'<span lang="{language}">{escape(name)}</span></a>{suffix}')

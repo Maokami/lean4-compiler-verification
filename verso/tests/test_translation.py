@@ -202,6 +202,29 @@ class CurrentChapterTest(unittest.TestCase):
             if translation.state(n) == 'current':
                 translation.verify(n)
 
+    def chapter_one(self):
+        english, korean = translation.chapter_paths(1)
+        return english.read_text(), translation.HEADER.sub('', korean.read_text(), count=1)
+
+    def test_changed_coordinate_fails(self):
+        english, korean = self.chapter_one()
+        self.assertIn('(0, 2)', korean)
+        with self.assertRaisesRegex(ValueError, 'coordinate, shape or matrix'):
+            translation.check_pair(english, korean.replace('(0, 2)', '(0, 1)', 1))
+
+    def test_changed_row_index_fails(self):
+        english, korean = self.chapter_one()
+        self.assertIn('인덱스가 2인 행', korean)
+        with self.assertRaisesRegex(ValueError, 'number 2 missing'):
+            translation.check_pair(english, korean.replace('인덱스가 2인 행', '인덱스가 1인 행'))
+
+    def test_changed_matrix_row_fails(self):
+        english, korean = translation.chapter_paths(2)
+        korean = translation.HEADER.sub('', korean.read_text(), count=1)
+        row = r'\[\[−2, 1\], \[−1, 2\], \[0, 3\]\]'
+        self.assertIn(row, korean)
+        with self.assertRaisesRegex(ValueError, 'coordinate, shape or matrix'):
+            translation.check_pair(english.read_text(), korean.replace(row, r'\[\[−2, 1\], \[1, 2\], \[0, 3\]\]', 1))
 
 if __name__ == '__main__':
     unittest.main()

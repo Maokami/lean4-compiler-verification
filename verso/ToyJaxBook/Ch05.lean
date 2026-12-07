@@ -12,16 +12,16 @@ tag := "ch05"
 file := "chapter-05"
 %%%
 
-After Chapter 4, Toy JAX has a source language, an evaluator, and an optimizer proved to preserve the resulting matrix or shape error. All of it works on trees: the evaluator gets intermediate results by visiting the children of an expression and returning to their parent. A compiler's output is not a tree but a flat list of instructions, and nothing so far can express such a program or say what it does.
-
-This chapter adds that second, target language. An `Instr` loads an input, pushes a literal, transposes or adds. `run` reads instructions from left to right, puts intermediate values on a `Stack` for later instructions to use, and stops at the first `VMError`, carrying Chapter 2’s error constructor inside. Its central law is `run_append`: running two joined sequences equals running the first and passing its stack to the second. You prove it by induction after generalizing the changing stack. Chapter 6 uses this law to explain the suffix of every compiled program.
-
 *Goals.* By the end of this chapter you can do the following.
 
 * Draw the stack before each instruction and predict whether a run ends with a stack, with `stackUnderflow`, or with a shape mismatch whose first shape belongs to the left operand (C05-PROBE).
 * Write instruction sequences that prepare operands on top of any starting stack and keep the values already there (C05-TRANSFER).
 * Use `run_append` to explain which stack a suffix receives and why an error in the prefix is the error of the whole run (C05-TRANSFER).
 * Prove a sequencing law like `run_append` by induction, generalizing the argument that changes between recursive calls (C05-WORKSHOP).
+
+After Chapter 4, Toy JAX has a source language, an evaluator, and an optimizer proved to preserve the resulting matrix or shape error. All of it works on trees: the evaluator gets intermediate results by visiting the children of an expression and returning to their parent. A compiler's output is not a tree but a flat list of instructions, and nothing so far can express such a program or say what it does.
+
+This chapter adds that second, target language. An `Instr` loads an input, pushes a literal, transposes or adds. `run` reads instructions from left to right, puts intermediate values on a `Stack` for later instructions to use, and stops at the first `VMError`: `stackUnderflow` when an instruction lacks operands, or `VMError.eval` wrapping Chapter 2’s `EvalError` when an addition fails. Its central law is `run_append`: running two joined sequences equals running the first and passing its stack to the second. You prove it by induction after generalizing the changing stack. Chapter 6 uses this law to explain the suffix of every compiled program.
 
 ```lean -show
 namespace Chapter05

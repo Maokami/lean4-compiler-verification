@@ -11,16 +11,16 @@ tag := "ch02"
 file := "chapter-02"
 %%%
 
-Chapter 1 computed with concrete matrices. You can prove facts about `transpose`, but a computation exists only as a Lean term applied to a known matrix, and nothing in it can fail. A compiler needs more: the program itself as data, inputs that arrive later, and an operation that can go wrong, such as adding two matrices of different shapes.
-
-This chapter adds Toy JAX's source language. An `Expr` is a tree of literals, named inputs, transposes and additions, built from Chapter 1’s records and values. An `Env` supplies the input matrices, so you can store a program that transposes input x and adds a fixed matrix before knowing the value of x. `eval` follows the tree one constructor at a time and returns an `Except` result: a matrix, or a `shapeMismatch` error that records both operand shapes and passes through every parent node. Chapter 3 turns these constructor cases into proof cases.
-
 *Goals.* By the end of this chapter you can do the following.
 
 * Build an `Expr` and an `Env`, and predict what `eval` returns at each subexpression when a single input changes.
 * Predict when `addMatrices` fails and which shape `shapeMismatch` records first, and design inputs that catch an addition that checks only one axis (C02-PROBE).
 * Trace an error from a failed addition up through its parent transpose (C02-TRACE).
 * Define a function by pattern matching on an `Except` value and prove its contract for every input with `constructor`, `intro` and `rfl` (C02-WORKSHOP).
+
+Chapter 1 computed with concrete matrices. You can prove facts about `transpose`, but a computation exists only as a Lean term applied to a known matrix, and nothing in it can fail. A compiler needs more: the program itself as data, inputs that arrive later, and an operation that can go wrong, such as adding two matrices of different shapes.
+
+This chapter adds Toy JAX's source language. An `Expr` is a tree of literals, named inputs, transposes and additions, built from Chapter 1’s records and values. An `Env` supplies the input matrices, so you can store a program that transposes input x and adds a fixed matrix before knowing the value of x. `eval` follows the tree one constructor at a time and returns an `Except` result: a matrix, or a `shapeMismatch` error that records both operand shapes and passes through every parent node. Chapter 3 turns these constructor cases into proof cases.
 
 ```lean -show
 namespace Chapter02

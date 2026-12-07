@@ -1,10 +1,19 @@
 {
   "shape": {"forbidden": ["형상"]},
-  "expression tree": {"forbidden": ["식 트리", "표현식 트리"]},
-  "constructor": {"forbidden": ["구성자"]},
+  "expression tree": {"forbidden": ["식 트리", "표현식 트리"], "check_mentions": true},
+  "constructor": {"forbidden": ["구성자"], "check_mentions": true},
   "tactic": {"forbidden": ["택틱"]},
-  "error": {"forbidden": ["에러"]},
-  "induction hypothesis": {"forbidden": ["귀납 가정"]},
-  "instruction": {"forbidden": ["명령어"]},
-  "stack machine / VM": {"forbidden": ["스택 머신"]}
+  "error": {"forbidden": ["에러"], "check_mentions": true},
+  "induction hypothesis": {"forbidden": ["귀납 가정"], "check_mentions": true},
+  "instruction": {"forbidden": ["명령어"], "check_mentions": true},
+  "stack machine / VM": {"forbidden": ["스택 머신"]},
+  "proposition": {"check_mentions": true},
+  "proof term": {"check_mentions": true},
+  "definitionally equal": {"check_mentions": true},
+  "context": {"check_mentions": true},
+  "correctness": {"check_mentions": true},
+  "pattern matching": {"check_mentions": true},
+  "shape mismatch": {"check_mentions": true},
+  "counterexample": {"check_mentions": true},
+  "structural induction": {"check_mentions": true}
 }

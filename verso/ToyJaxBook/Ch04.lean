@@ -12,16 +12,16 @@ tag := "ch04"
 file := "chapter-04"
 %%%
 
-Chapter 3 proved by structural induction that rebuilding a tree preserves its evaluated result for every expression and environment. That transformation puts every node back where it was, so it saves no work. An optimizer removes nodes, and removing the wrong node changes the matrix that comes out.
-
-This chapter adds Toy JAX's optimizer: a rewrite that eliminates consecutive transposes. The traversal `walk` applies the local rule `cancelPair` at every transpose. Chapter 1’s `transpose_twice` justifies the local rule, and Chapter 3’s induction lifts it to `fold_value`: the folded tree returns the same matrix or the same shape error for every expression and environment. Value preservation alone does not show that anything was removed, so structural checks such as `pair_shape` inspect the output tree separately. Chapter 6 will reuse `fold_value`.
-
 *Goals.* By the end of this chapter you can do the following.
 
 * Find inputs that expose a rewrite that drops a single transpose: a rectangle changes the shape, and a nonsymmetric square changes an entry.
 * State a rewrite's correctness as a local law for one node and lift it to every expression with `walk_value`, as `fold_value` does.
 * Extend the optimizer to fold a transpose of a literal, check the new tree's structure, and prove that evaluation is preserved (C04-LITERAL).
 * Explain why a test of values alone accepts a rule that removes nothing, and prove the structural fact as a separate claim (C04-WORKSHOP).
+
+Chapter 3 proved by structural induction that rebuilding a tree preserves its evaluated result for every expression and environment. That transformation puts every node back where it was, so it saves no work. An optimizer removes nodes, and removing the wrong node changes the matrix that comes out.
+
+This chapter adds Toy JAX's optimizer: a rewrite that eliminates consecutive transposes. The traversal `walk` applies the local rule `cancelPair` at every transpose. Chapter 1’s `transpose_twice` justifies the local rule, and Chapter 3’s induction lifts it to `fold_value`: the folded tree returns the same matrix or the same shape error for every expression and environment. Value preservation alone does not show that anything was removed, so structural checks such as `pair_shape` inspect the output tree separately. Chapter 6 will reuse `fold_value`.
 
 ```lean -show
 namespace Chapter04

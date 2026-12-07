@@ -10,16 +10,16 @@ tag := "ch01"
 file := "chapter-01"
 %%%
 
-Over six chapters you build Toy JAX, a small language of tensor expressions, together with an optimizer, a stack machine and a compiler. Then you prove in Lean 4 that the compiled program returns the same matrix or the same error as the source expression. A test checks the inputs you try. A proof covers every input. To write one you need a few basic tools: values, their types, and equalities that Lean can check.
-
-This chapter builds those tools, first with numerals and then with the matrices that every later chapter computes with. A matrix has two rows and three entries in each row. What will its shape be after transposition, and where will its upper entries move? Draw the new shape, then state the calculation as an equality and check it in Lean. Finally you prove facts about every matrix, such as `transpose_twice`, which Chapters 3 and 4 reuse.
-
 *Goals.* By the end of this chapter you can do the following.
 
 * Run a Lean file and read the value that `#eval` prints and the type that `#check` prints, including the type `Prop` of an equality.
 * Predict the shape and entries of a transposed matrix, state the prediction as an equality and prove it with `rfl` (C01-CALC, C01-WORKSHOP).
 * Choose two inputs that tell `transpose` apart from `fakeTranspose`, one by shape and one by entries (C01-PROBE).
 * Read the context and goal of an unfinished proof, and prove an equality about every matrix by rewriting with `transpose_twice` (C01-GOAL, C01-TRANSFER).
+
+Over six chapters you build Toy JAX, a small language of tensor expressions, together with an optimizer, a stack machine and a compiler. Then you prove in Lean 4 that the compiled program returns the same matrix or the same error as the source expression. A test checks the inputs you try. A proof covers every input. To write one you need a few basic tools: values, their types, and equalities that Lean can check.
+
+This chapter builds those tools, first with numerals and then with the matrices that every later chapter computes with. A matrix has two rows and three entries in each row. What will its shape be after transposition, and where will its upper entries move? Draw the new shape, then state the calculation as an equality and check it in Lean. Finally you prove facts about every matrix, such as `transpose_twice`, which Chapters 3 and 4 reuse.
 
 ```lean -show
 namespace Chapter01

@@ -14,16 +14,16 @@ tag := "ch06"
 file := "chapter-06"
 %%%
 
-Toy JAX now has two languages. Chapter 2’s `Expr` trees mean what `eval` computes, and Chapter 4’s `fold_value` shows that the optimizer preserves that meaning. Chapter 5’s instruction lists mean what `run` computes, and `run_append` says how two lists combine. But in Chapter 5 you wrote a program for one sum by hand. Nothing yet produces the program for an arbitrary expression, and nothing guarantees that the program computes what its expression means.
-
-This chapter adds the compiler. `compile` takes any Chapter 2 expression and produces its program. `compile_correct` states what is quantified over the environment, the stack and the suffix, and proves that the program returns the expression's matrix or wraps its first error. `optimized_correct` then puts the optimizer in front without another induction, and the exercises use the proved contract at new call sites. Keep a second question beside the instruction list as you work. When this piece of code finishes, what stack can the next instruction count on?
-
 *Goals.* By the end of this chapter you can do the following.
 
 * Compile an expression by hand and predict the final stack or the first error when its program runs on a given starting stack with a suffix (C06-PREDICT).
 * Explain why `compile_correct` quantifies over the stack `s` and the suffix `k`, and which `s` and `k` each child's hypothesis receives in the addition case.
 * Use `optimized_correct` to prove the contract of a program that keeps the caller's suffix (C06-RESUME).
 * Combine `run_append`, `compile_correct` and `fold_value` to prove what a run returns when setup code precedes a failing expression (C06-WORKSHOP).
+
+Toy JAX now has two languages. Chapter 2’s `Expr` trees mean what `eval` computes, and Chapter 4’s `fold_value` shows that the optimizer preserves that meaning. Chapter 5’s instruction lists mean what `run` computes, and `run_append` says how two lists combine. But in Chapter 5 you wrote a program for one sum by hand. Nothing yet produces the program for an arbitrary expression, and nothing guarantees that the program computes what its expression means.
+
+This chapter adds the compiler. `compile` takes any Chapter 2 expression and produces its program. `compile_correct` states what is quantified over the environment, the stack and the suffix, and proves what the program hands on: if the expression evaluates to a matrix, the program pushes it on the stack and the suffix continues from there, so the final result is whatever the suffix returns; if evaluation fails, the run stops with that error wrapped in `VMError.eval` before the suffix starts. `optimized_correct` then puts the optimizer in front without another induction, and the exercises use the proved contract at new call sites. Keep a second question beside the instruction list as you work. When this piece of code finishes, what stack can the next instruction count on?
 
 ```lean -show
 namespace Chapter06
@@ -262,7 +262,7 @@ tag := "ch06-s5"
 
 You started with a matrix record and equalities checked by `rfl`. You now have every piece of a small verified compiler. Chapter 2’s `Expr` and `eval` define what a source program means, including its shape errors. Chapter 4’s optimizer `walk cancelPair` removes pairs of consecutive transposes, and `fold_value` proves that it preserves every result. Chapter 5’s `run` defines what an instruction list means, and `run_append` says how two lists combine. This chapter's `compile` translates trees into instructions.
 
-`compile_correct` connects the two languages for every expression, environment, starting stack and suffix. `optimized_correct` composes it with `fold_value`, so the whole pipeline, optimize then compile then run, returns the source expression's matrix or wraps its first error. Along the way, Chapter 1’s transpose\_twice justified the optimizer, and the structural induction first used for Chapter 3’s eval\_rebuild carried each argument from one constructor to every tree.
+`compile_correct` connects the two languages for every expression, environment, starting stack and suffix. `optimized_correct` composes it with `fold_value`, so for the whole pipeline, optimize then compile then run, a suffix `k` on a stack `s` either continues with the source expression's matrix pushed on `s`, or never starts because the source's first error is returned wrapped in `VMError.eval`. With an empty suffix the run ends with exactly that one extra matrix. A nonempty suffix can still fail on its own, for example with `stackUnderflow`. Along the way, Chapter 1’s transpose\_twice justified the optimizer, and the structural induction first used for Chapter 3’s eval\_rebuild carried each argument from one constructor to every tree.
 
 # Solutions
 %%%

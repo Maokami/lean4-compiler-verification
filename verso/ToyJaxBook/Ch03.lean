@@ -11,16 +11,16 @@ tag := "ch03"
 file := "chapter-03"
 %%%
 
-Chapter 2 gave Toy JAX its source language: `Expr` trees, environments, and `eval`, defined by cases, which returns a matrix or a shape error. There we changed an input and compared runs of the same expression. A run covers one environment, but an optimizer or a compiler transforms every tree it receives, so its correctness must be stated for all expressions and environments.
-
-This chapter adds the first transformation and the proof technique for it. `rebuild` reassembles an expression recursively before it runs. You first choose inputs that expose a faulty candidate, `duplicateAtRoot`. Then you prove `eval_rebuild` by structural induction: each recursive child supplies an induction hypothesis, and you rewrite the corresponding result with it. Chapter 4 needs the same reasoning after a rewrite changes the tree.
-
 *Goals.* By the end of this chapter you can do the following.
 
 * Choose inputs that separate a correct transformation from a faulty one, once by entries and once by a shape error (C03-PROBE).
 * For each constructor of `Expr`, say which induction hypotheses the proof receives and where each one rewrites, as in `eval_rebuild`.
 * Prove that a transformation preserves evaluation for every expression and environment, using induction together with Chapter 1’s `transpose_twice` (C03-WRAP).
 * Prove a property of another recursive type, `Mobile`, by structural induction (C03-WORKSHOP).
+
+Chapter 2 gave Toy JAX its source language: `Expr` trees, environments, and `eval`, defined by cases, which returns a matrix or a shape error. There we changed an input and compared runs of the same expression. A run covers one environment, but an optimizer or a compiler transforms every tree it receives, so its correctness must be stated for all expressions and environments.
+
+This chapter adds the first transformation and the proof technique for it. `rebuild` reassembles an expression recursively before it runs. You first choose inputs that expose a faulty candidate, `duplicateAtRoot`. Then you prove `eval_rebuild` by structural induction: each recursive child supplies an induction hypothesis, and you rewrite the corresponding result with it. Chapter 4 needs the same reasoning after a rewrite changes the tree.
 
 ```lean -show
 namespace Chapter03

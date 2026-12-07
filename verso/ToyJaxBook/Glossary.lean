@@ -20,7 +20,7 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
 *
   * proposition
   * 명제
-  * A statement that can be proved. In Lean an equality such as `2 + 3 = 5` is a proposition and has type `Prop`.
+  * A statement that may be true or false; a proof is a term of its type. In Lean an equality such as `2 + 3 = 5` is a proposition of type `Prop`, and so is `2 + 3 = 6`, which has no proof.
   * Chapter 1 · [§1.1](chapter-01/index.html#ch01-s1)
 *
   * proof term

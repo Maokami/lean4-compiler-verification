@@ -40,7 +40,10 @@ class InventoryTest(unittest.TestCase):
 
     def test_unlisted_files(self):
         for name in (".env", "chapter-01/.draft", "notes.txt", "chapter-01/extra.html",
-                     "static/extra.js", "pilot/answers.lean", "ko/chapter-01/draft/index.html"):
+                     "static/extra.js", "pilot/answers.lean", "ko/chapter-01/draft/index.html",
+                     # Editorial files in generated directories, even when sealed into release.json.
+                     "ko/editorial-note.txt", "glossary/notes.md", "practice/todo.txt",
+                     "-verso-search/extra.js", "-verso-data/notes.txt", "chapter-07/index.html"):
             with self.subTest(name=name):
                 path = self.site / name
                 created = not path.parent.exists()
@@ -123,7 +126,7 @@ class InventoryTest(unittest.TestCase):
 class ReaderEntryTest(unittest.TestCase):
     """README and the pilot guide send readers to pages that every build contains."""
     ROUTES = {"index.html", "ko/index.html", "practice/index.html", "ko/practice/index.html",
-              "practice.zip", "glossary/index.html",
+              "practice.zip", "glossary/index.html", "licenses/index.html",
               *(f"{edition}chapter-{n:02}/index.html" for edition in ("", "ko/") for n in range(1, 7))}
 
     def links(self, path):

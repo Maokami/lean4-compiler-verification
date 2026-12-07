@@ -49,6 +49,8 @@ trap 'rm -rf "$work"' EXIT
 step "Public site build and checks"
 python3 tools/release_site.py build "$work/site"
 python3 verso/check_site.py "$work/site"
+# An English-only change makes its Korean chapter stale; that site must also pass.
+TOYJAX_FORCE_STALE=3 python3 verso/build_site.py --public --out "$work/stale-site"
 
 step "Unit tests (with the public build)"
 TOYJAX_TEST_SITE="$work/site" python3 -m unittest discover -s tests
