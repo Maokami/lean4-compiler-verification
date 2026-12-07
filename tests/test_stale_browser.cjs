@@ -1,5 +1,5 @@
 // Read a site whose chapter 3 translation waits for an English update, as after merging an
-// English-only change. Build it with TOYJAX_FORCE_STALE=3 (see tools/verify.sh).
+// English-only change. Build it with python3 tests/english_only_site.py SITE.
 // Usage: NODE_PATH=<dir with playwright> node tests/test_stale_browser.cjs SITE
 const assert = require('node:assert/strict');
 const { existsSync } = require('node:fs');

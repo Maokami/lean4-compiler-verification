@@ -10,6 +10,12 @@ const { serve, guardedContext } = require('./browser.cjs');
 const site = resolve(process.argv[2] || 'site');
 assert.ok(existsSync(resolve(site, 'release.json')), `not a built site: ${site}`);
 const CHAPTERS = ['01', '02', '03', '04', '05', '06'];
+// A Korean chapter whose translation waits for an English update is a waiting page
+// that links back to the same place in the English chapter (an English-only merge).
+const STALE = new Set(CHAPTERS.filter(n =>
+    readFileSync(resolve(site, `ko/chapter-${n}/index.html`), 'utf8').includes('id="original"')));
+// Where a chapter link in an edition leads: stale Korean chapters open in English.
+const chapterPath = (prefix, n) => `${prefix && !STALE.has(n) ? prefix : ''}chapter-${n}/index.html`;
 const EDITIONS = [
     { prefix: '', lang: 'en', title: 'Lean 4 and Compiler Verification', other: 'ko' },
     { prefix: 'ko/', lang: 'ko', title: 'Lean 4와 컴파일러 검증', other: 'en' },
@@ -39,7 +45,7 @@ test('both editions, every chapter, practice files and glossary', async t => {
             assert.equal(await page.locator('html').getAttribute('lang'), edition.lang);
             assert.equal(await page.title(), edition.title);
             for (const n of CHAPTERS) {
-                assert.ok(await page.locator(`a[href="${edition.prefix}chapter-${n}/index.html"]`).count() > 0, n);
+                assert.ok(await page.locator(`a[href="${chapterPath(edition.prefix, n)}"]`).count() > 0, n);
             }
             await follow(page.locator('nav.edition-switch a.edition-link'));
             assert.equal(path(page.url()), edition.lang === 'en' ? 'ko/index.html' : 'index.html');
@@ -50,6 +56,17 @@ test('both editions, every chapter, practice files and glossary', async t => {
                 const chapter = `${edition.prefix}chapter-${n}/index.html`;
                 await page.goto(new URL(chapter, base).href);
                 assert.equal(await page.locator('html').getAttribute('lang'), edition.lang);
+                if (edition.lang === 'ko' && STALE.has(n)) {
+                    // The waiting page returns to the same passage in English.
+                    await page.goto('about:blank');
+                    await page.goto(new URL(`${chapter}#ch${n}`, base).href);
+                    const original = page.locator('a#original');
+                    assert.equal(new URL(await original.evaluate(a => a.href)).hash, `#ch${n}`);
+                    await follow(original);
+                    assert.equal(path(page.url()), `chapter-${n}/index.html`);
+                    assert.equal(new URL(page.url()).hash, `#ch${n}`);
+                    return;
+                }
                 const exercises = await page.locator(`main h3[id^="C${n}-"]`).evaluateAll(hs => hs.map(h => h.id));
                 assert.ok(exercises.length > 0, `${chapter}: exercises`);
 
@@ -81,7 +98,12 @@ test('both editions, every chapter, practice files and glossary', async t => {
                 await follow(switchLink);
                 assert.equal(path(page.url()), `${edition.lang === 'en' ? 'ko/' : ''}chapter-${n}/index.html`);
                 assert.equal(new URL(page.url()).hash, `#sol-${exercise}`);
-                assert.ok(await page.locator(`#sol-${exercise}`).isVisible());
+                if (edition.lang === 'en' && STALE.has(n)) {
+                    // The waiting page offers the way back to this very solution.
+                    assert.equal(new URL(await page.locator('a#original').evaluate(a => a.href)).hash, `#sol-${exercise}`);
+                } else {
+                    assert.ok(await page.locator(`#sol-${exercise}`).isVisible());
+                }
 
                 // Previous and next chapter.
                 await page.goto(new URL(chapter, base).href);
@@ -93,7 +115,7 @@ test('both editions, every chapter, practice files and glossary', async t => {
                         continue;
                     }
                     await follow(link);
-                    assert.equal(path(page.url()), `${edition.prefix}chapter-${String(target).padStart(2, '0')}/index.html`);
+                    assert.equal(path(page.url()), chapterPath(edition.prefix, String(target).padStart(2, '0')));
                     await page.goBack();
                 }
             });

@@ -49,11 +49,13 @@ trap 'rm -rf "$work"' EXIT
 step "Public site build and checks"
 python3 tools/release_site.py build "$work/site"
 python3 verso/check_site.py "$work/site"
-# An English-only change makes its Korean chapter stale; that site must also pass.
-TOYJAX_FORCE_STALE=3 python3 verso/build_site.py --public --out "$work/stale-site"
+# After an English-only merge the Korean chapter waits for its translation; the
+# general checks must accept that site too, or no translation proposal could follow.
+python3 tests/english_only_site.py "$work/english-only-site"
 
 step "Unit tests (with the public build)"
 TOYJAX_TEST_SITE="$work/site" python3 -m unittest discover -s tests
+TOYJAX_TEST_SITE="$work/english-only-site" python3 -m unittest discover -s tests -p test_release_site.py
 
 step "Mutations"
 python3 tests/lean/check_mutations.py

@@ -18,7 +18,7 @@
 | 용어집과 용어 근거 | `PLBook/Glossary.lean`, `term-evidence.json` | `ToyJaxBook/Glossary.lean`, `verso/term-evidence.json` | 맞춤. 기존 한영 원고에서 쓰인 대응어(증명 항, 목표, 정의적으로 같다, 식 나무, 환경, 모양 불일치, 스택 기계 등)를 표로 고정하고 금지 변형을 검사한다. “검사 표시” 범주는 이 교재의 정리가 모두 Lean으로 검사되므로 한 줄 설명으로 줄인다. |
 | 차례·탐색 UI | `editions.py`, `korean_site.py`, `static/reader.*`, `korean-search.js` | 같은 파일명으로 이식 | 맞춤. 6장이라 부 구분 하나. 현재 장의 절 차례를 전체 장 목록보다 먼저(PL #58), 한국어판 머리글·이전/다음 버튼 번역, 언어 전환 시 같은 문단 유지, 한국어 본문 검색(#57), 모바일 확대 허용, 번역 상태 배지. |
 | 문단 주소 | `passages.py` | 같음 | 그대로. 의견과 정정 기록이 가리킬 안정된 문단 ID. |
-| 정정 기록 렌더 | `review_index.py`, `feedback/reviews/*.json` | Continuous AI PR(B)에서 이식 | 보류(B). 독자 의견 워크플로와 함께 들어온다. |
+| 정정 기록 렌더 | `review_index.py`, `feedback/reviews/*.json` | 아직 없음 | 보류. 기록이 0건(`feedback/reviews/.gitkeep`)이라 지금 렌더할 것이 없다. 독자 의견 봇 PR은 빌더(`verso/*.py`)를 고칠 수 없으므로, 첫 정정 기록이 병합되기 전에 사람이 PL `verso/review_index.py`와 문단 별칭을 이식하는 후속 PR을 연다(조건: `feedback/reviews/`에 첫 JSON이 생기는 독자 의견 PR). |
 | 빌드 스크립트 | `build_site.py`(임시 디렉터리에서 생성 후 교체, `release.json`·`book-source-commit` 메타) | `verso/build_site.py` | 그대로. 실습 ZIP과 실습 파일 목록 페이지를 이 교재용으로 추가한다. |
 | 인쇄본 | `print_book.py` | 없음 | 보류(P2). 오프라인 독자가 생기면 추가한다. |
 | 슬라이드 | `static/slides` | 없음 | 제외. 발표 회차가 없다. |
@@ -29,7 +29,7 @@
 |---|---|---|
 | 문단 선택·인용·정정 작성 창 | `static/composer.js`, `.css` | 맞춤. 기존 `tools/feedback.py`·`feedback.js`(본문 복사 → GitHub 정정 양식)를 composer 방식으로 바꾸되, 원본 저장소가 private이므로 정정 경로는 저장소 접근 권한이 있는 독자용으로 유지한다. 공개 독자 경로는 소유자 결정(5절). |
 | 장 Q&A·giscus·질문 피드 | `static/study.js`, `study-threads.json` | 제외. 원본 저장소가 private이라 비인증 API로 Issue를 읽을 수 없고 Discussions가 없다. 문단 링크 복사만 가져온다. |
-| Issue 양식 라벨 | `.github/ISSUE_TEMPLATE/correction.md`(`labels: textbook feedback`) | 맞춤. 템플릿 관리 파일이므로 템플릿 저장소 갱신과 함께 바꾼다. 그전에는 Continuous AI 수집이 라벨 대신 제목 접두사도 읽게 한다(B). |
+| Issue 양식 라벨 | `.github/ISSUE_TEMPLATE/correction.md`(`labels: textbook feedback`) | 보류. 템플릿 관리 파일이라 여기서 고치면 `check_template_drift.py --strict`가 실패한다. 공통 템플릿에 라벨을 넣거나 승인된 예외(`template-overrides.json`)로 등록할 때까지 private 양식으로 연 정정은 관리자가 `textbook feedback` 라벨을 붙여야 자동 검토가 시작된다. 제목 접두사 대체 수집은 하지 않는다(라벨 없는 Issue로 유료 검토가 시작되지 않게). 공개 사이트 접수 Worker는 라벨을 붙여 만든다. |
 | 사이트 접수 Worker | 원격 `reader-intake/`(#111) | 맞춤(B). 소유자 결정으로 도입한다. 공개 사본 독자가 GitHub 로그인 없이 원본 private 저장소에 라벨 Issue를 남긴다. Cloudflare 계정·Turnstile 키·Issues 전용 App 생성과 비밀값 등록은 소유자 단계다. |
 
 ## 3. CI·배포·저장소 규칙
@@ -39,7 +39,7 @@
 | 필수 검사 이름 `Textbook verification` | 그대로. `book.yml`의 검증 job 이름을 고정해 봇 PR의 commit status와 같은 context를 쓴다. 보호 브랜치 지정은 저장소 설정이므로 소유자 승인 후. |
 | CODEOWNERS로 번역 승인 | 맞춤. 템플릿 관리 파일이라 내용 변경은 템플릿 쪽에서 한다. 이 PR에서는 제안만 기록한다. |
 | Pages 게시 후 서빙 SHA 확인(#106) | 이미 있음. 이 교재는 private 원본에서 공개 사본 저장소로 push하고 `tools/public_pages.py smoke`로 `release.json`을 확인한다. Verso 출력으로 대상만 바꾼다. |
-| `template-drift.yml` | 그대로(B). 템플릿 관리 파일 어긋남을 별도 상태로 표시한다. |
+| `template-drift.yml` | 맞춤. 별도 워크플로 대신 `tools/verify.sh`가 `check_template_drift.py --strict`를 실행해 필수 검사 `Textbook verification` 안에서 어긋남을 막는다. |
 | AGENTS.md 협업 규칙 | 맞춤(B). 영어 정본 우선, 로컬 검사/CI/병합/게시를 구분해 보고, 병합 전에는 기능을 활성이라 말하지 않는다. |
 | `docs/curriculum` 장별 목표 문서 | 맞춤. 각 장 첫머리의 `목표` 목록이 기준이 되고, AI 장 검토가 이를 읽는다. |
 

@@ -184,11 +184,30 @@ class PublicEditionTest(unittest.TestCase):
     def verify(self):
         release.verify(self.site, self.commit)
 
+    def current_korean(self):
+        """Korean chapters published in full; a stale one is a waiting page that links to English."""
+        names = [f"ko/chapter-{n:02}/index.html" for n in range(1, 7)]
+        current = [name for name in names if 'id="original"' not in (self.site / name).read_text()]
+        self.assertTrue(current, "no current Korean chapter to mutate")
+        return current
+
+    def test_stale_chapters_are_waiting_pages_that_keep_the_place(self):
+        for n in range(1, 7):
+            name = f"ko/chapter-{n:02}/index.html"
+            if name in self.current_korean():
+                continue
+            text = (self.site / name).read_text()
+            with self.subTest(chapter=n):
+                self.assertIn(f'href="../../chapter-{n:02}/index.html"', text)
+                self.assertIn("location.hash", text)
+                english = (self.site / f"chapter-{n:02}/index.html").read_text()
+                self.assertIn(f'href="ko/chapter-{n:02}/index.html"', english)
+
     def test_public_build_passes(self):
         self.verify()
 
     def test_public_feedback_keeps_a_local_draft(self):
-        for name in ("chapter-01/index.html", "ko/chapter-01/index.html"):
+        for name in ("chapter-01/index.html", self.current_korean()[0]):
             text = (self.site / name).read_text()
             self.assertIn('data-destination="copy"', text)
             self.assertNotIn("lean4-compiler-verification/issues", text)
@@ -197,7 +216,7 @@ class PublicEditionTest(unittest.TestCase):
             self.verify()
 
     def test_private_repository_link(self):
-        self.edit("ko/chapter-03/index.html", "</main>",
+        self.edit(self.current_korean()[-1], "</main>",
                   '<a href="https://github.com/Maokami/lean4-compiler-verification/issues">x</a></main>')
         with self.assertRaisesRegex(ValueError, "private repository"):
             self.verify()
@@ -208,8 +227,11 @@ class PublicEditionTest(unittest.TestCase):
             self.verify()
 
     def test_solution_anchor_in_one_edition(self):
-        self.edit("ko/chapter-01/index.html", 'id="sol-C01-CALC"', 'id="lost"')
-        with self.assertRaisesRegex(ValueError, "ko/chapter-01.*C01-CALC"):
+        name = self.current_korean()[0]
+        n = name.split("chapter-")[1][:2]
+        exercise = re.search(rf'id="sol-(C{n}-[A-Z]+)"', (self.site / name).read_text())[1]
+        self.edit(name, f'id="sol-{exercise}"', 'id="lost"')
+        with self.assertRaisesRegex(ValueError, f"ko/chapter-{n}.*{exercise}"):
             self.verify()
 
     def test_missing_practice_link(self):

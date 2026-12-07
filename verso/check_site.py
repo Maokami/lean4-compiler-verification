@@ -155,6 +155,11 @@ def check(site, names=None):
     assert (site / 'practice.zip').read_bytes() == practice_archive(site, names), 'practice.zip'
     with zipfile.ZipFile(site / 'practice.zip') as archive:
         assert archive.namelist() == names
+        # The ZIP carries code only, so it ships the code license and no prose documents.
+        members = set(archive.namelist())
+        assert 'LICENSE' in members and 'LICENSE-CC-BY-4.0.txt' not in members, 'practice.zip licenses'
+        assert all(name == 'LICENSE' or name.startswith('pilot/') and not name.endswith('.md')
+                   for name in members), 'practice.zip holds code only'
     for path in ('practice/index.html', 'ko/practice/index.html'):
         listing = page(path)
         assert 'practice.zip' in listing.links, path

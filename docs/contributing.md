@@ -72,7 +72,7 @@ python3 -m http.server -d /tmp/toyjax-preview 8000      # http://localhost:8000/
 
 ## 기여 조건과 라이선스
 
-이 저장소에 원고나 코드를 기여하면 같은 조건으로 제공하는 것으로 본다(inbound=outbound). 원고 산문·번역·문서는 [CC BY 4.0](../LICENSE-CC-BY-4.0.txt), Lean·Python·JavaScript·CSS·셸·워크플로 코드는 [Apache-2.0](../LICENSE)이다. 원고 안의 Lean 코드 블록은 두 라이선스 모두로 쓸 수 있다. 다른 저작물에서 문장·코드·그림을 가져올 때는 이 조합과 맞는지 PR에 출처와 이용 조건을 적고, 맞지 않으면 링크와 요약만 쓴다. 사이트의 모든 쪽 아래에 두 라이선스 고지가 붙고, 빌드는 두 파일을 사이트 루트와 실습 ZIP에 함께 싣는다(`verso/build_site.py`, `tools/practice-files.txt`).
+이 저장소에 원고나 코드를 기여하면 같은 조건으로 제공하는 것으로 본다(inbound=outbound). 원고 산문·번역·문서는 [CC BY 4.0](../LICENSE-CC-BY-4.0.txt), Lean·Python·JavaScript·CSS·셸·워크플로 코드는 [Apache-2.0](../LICENSE)이다. 원고 안의 Lean 코드 블록은 두 라이선스 모두로 쓸 수 있다. 다른 저작물에서 문장·코드·그림을 가져올 때는 이 조합과 맞는지 PR에 출처와 이용 조건을 적고, 맞지 않으면 링크와 요약만 쓴다. 사이트의 모든 쪽 아래에 두 라이선스 고지가 붙고, 빌드는 두 전문을 사이트 루트에 싣는다(`verso/build_site.py`). 실습 ZIP은 코드(학습자 Lean 프로젝트·시작 파일·검사)만 담으므로 Apache-2.0 `LICENSE`만 함께 싣는다(`tools/practice-files.txt`). `verso/check_site.py`가 이 구성을 검사한다.
 
 ## 출처와 갱신
 

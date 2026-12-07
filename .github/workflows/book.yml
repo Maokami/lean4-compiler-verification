@@ -53,9 +53,12 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/pilot-browser/node_modules"
           node tests/test_release_browser.cjs site
           node tests/test_feedback_browser.cjs site
-          # The state after an English-only merge: chapter 3 waits for its translation.
-          TOYJAX_FORCE_STALE=3 python3 verso/build_site.py --public --out "$RUNNER_TEMP/stale-site"
-          node tests/test_stale_browser.cjs "$RUNNER_TEMP/stale-site"
+          # After an English-only merge (a real one-sentence edit of chapter 3) the general
+          # browser tests and the waiting-page round trip must pass as well.
+          python3 tests/english_only_site.py "$RUNNER_TEMP/english-only-site"
+          node tests/test_release_browser.cjs "$RUNNER_TEMP/english-only-site"
+          node tests/test_feedback_browser.cjs "$RUNNER_TEMP/english-only-site"
+          node tests/test_stale_browser.cjs "$RUNNER_TEMP/english-only-site"
           python3 tools/release_site.py verify site
           sha256sum site/release.json | cut -d' ' -f1 | sed 's/^/manifest=/' >> "$GITHUB_OUTPUT"
       - id: gate

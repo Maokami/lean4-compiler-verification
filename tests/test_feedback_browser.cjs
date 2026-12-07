@@ -13,6 +13,10 @@ const { chromium } = require('playwright');
 const { serve, guardedContext } = require('./browser.cjs');
 
 const site = resolve(process.argv[2] || 'site');
+// Korean chapters published in full. After an English-only merge a stale chapter is a
+// waiting page without a feedback panel, so the Korean cases use current chapters.
+const CURRENT_KO = ['01', '02', '03', '04', '05', '06'].map(n => `ko/chapter-${n}/index.html`)
+    .filter(name => !readFileSync(resolve(site, name), 'utf8').includes('id="original"'));
 assert.ok(existsSync(join(site, 'release.json')), `not a built site: ${site}`);
 const commit = JSON.parse(readFileSync(join(site, 'release.json'), 'utf8')).source_commit;
 const SITE_URL = 'https://maokami.github.io/lean4-compiler-verification-public/';
@@ -64,7 +68,7 @@ async function compose(page, subject, message) {
 
 for (const [chapter, label, copied] of [
     ['chapter-01/index.html', 'Copy draft', 'Draft copied.'],
-    ['ko/chapter-03/index.html', '초안 복사', '초안을 복사했습니다.'],
+    [CURRENT_KO.at(-1), '초안 복사', '초안을 복사했습니다.'],
 ]) {
     test(`public ${chapter}: the draft stays on the device`, async t => {
         const { page, outside, errors } = await openChapter(t, 'public', chapter);
@@ -132,7 +136,7 @@ test('private: the draft opens the prefilled GitHub issue form', async t => {
 });
 
 test('private without JavaScript: the panel links the correction form', async t => {
-    const { page } = await openChapter(t, 'private', 'ko/chapter-01/index.html', { javaScriptEnabled: false });
+    const { page } = await openChapter(t, 'private', CURRENT_KO[0], { javaScriptEnabled: false });
     const panel = page.locator('aside.reader-feedback');
     assert.equal(await panel.locator('.feedback-actions').isVisible(), false);
     assert.ok(await panel.locator('.feedback-script-off').isVisible());

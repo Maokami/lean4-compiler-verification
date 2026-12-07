@@ -1,7 +1,6 @@
 """Render synchronized Korean chapters with the same passage addresses as the English edition."""
 from html import escape
 import json
-import os
 import re
 import subprocess
 
@@ -188,11 +187,6 @@ def search_rows(page, label, path):
 def publish(site, work):
     """Write ko/ into the English site: chapters, waiting pages, home, search data and terms."""
     status = states()
-    # Tests publish a current chapter as stale to check the waiting-page route
-    # without editing the English manuscript (e.g. TOYJAX_FORCE_STALE=3).
-    for n in (int(x) for x in os.environ.get('TOYJAX_FORCE_STALE', '').split(',') if x.strip()):
-        if status.get(n) == 'current':
-            status[n] = 'stale'
     available = {n for n in status if status[n] == 'current'}
     for n in sorted(available):
         verify(n)

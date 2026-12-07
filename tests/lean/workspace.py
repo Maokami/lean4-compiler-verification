@@ -19,6 +19,8 @@ def copy_workspace(destination, verso=False):
     if verso:
         (destination / "tools").mkdir()
         shutil.copyfile(ROOT / "tools/practice-files.txt", destination / "tools/practice-files.txt")
+        for name in ("LICENSE", "LICENSE-CC-BY-4.0.txt"):
+            shutil.copyfile(ROOT / name, destination / name)
         shutil.copytree(ROOT / "verso", destination / "verso",
                         ignore=shutil.ignore_patterns(".lake", "__pycache__", "site"))
         lake = ROOT / "verso/.lake"
