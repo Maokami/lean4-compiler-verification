@@ -1,0 +1,10 @@
+{
+  "shape": {"forbidden": ["형상"]},
+  "expression tree": {"forbidden": ["식 트리", "표현식 트리"]},
+  "constructor": {"forbidden": ["구성자"]},
+  "tactic": {"forbidden": ["택틱"]},
+  "error": {"forbidden": ["에러"]},
+  "induction hypothesis": {"forbidden": ["귀납 가정"]},
+  "instruction": {"forbidden": ["명령어"]},
+  "stack machine / VM": {"forbidden": ["스택 머신"]}
+}

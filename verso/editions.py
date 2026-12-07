@@ -1,0 +1,145 @@
+"""Apply the book's chapter order and reader navigation to the rendered Verso editions."""
+from functools import lru_cache
+import html
+from pathlib import Path
+import re
+
+from passages import address_passages
+
+ROOT = Path(__file__).resolve().parent
+TITLE = 'Lean 4 and Compiler Verification'
+KOREAN_TITLE = 'Lean 4와 컴파일러 검증'
+CHAPTERS = range(1, 7)
+# One part: the Toy JAX compiler is built and verified across all six chapters.
+PARTS = ((1, 6, 'Toy JAX', 'Toy JAX'),)
+# (slug, English label, Korean label). The practice pages exist in both editions;
+# the glossary is published once, in English, with the Korean equivalents.
+REFERENCES = (
+    ('practice', 'Practice files', '실습 파일'),
+    ('glossary', 'Glossary', '영한 용어집'),
+)
+
+
+def units():
+    for first, last, korean, english in PARTS:
+        yield first, last, korean, english, range(first, last + 1)
+
+
+@lru_cache(maxsize=None)
+def chapter_slug(n):
+    source = (ROOT / 'ToyJaxBook' / f'Ch{n:02}.lean').read_text()
+    return re.search(r'^file := "([^"]+)"$', source, re.M)[1]
+
+
+def titles(folder=ROOT / 'ToyJaxBook'):
+    return {int(p.stem[2:]): re.search(r'^#doc \(Manual\) "([^"]+)"', p.read_text(), re.M)[1]
+            for p in sorted(folder.glob('Ch0*.lean')) if int(p.stem[2:]) in CHAPTERS}
+
+
+def chapter_link(n):
+    return f'{chapter_slug(n)}/index.html'
+
+
+def reference_link(slug, ko=False):
+    return f'{"ko/" if ko and slug == "practice" else ""}{slug}/index.html'
+
+
+def reader_buttons(page, current, order, names, translated=(), ko=False):
+    """Replace Verso's previous/next buttons with links in chapter order."""
+    position = order.index(current) if current is not None else -1
+    buttons = []
+    for rel, offset in [('prev', -1), ('next', 1)]:
+        j = position + offset
+        if 0 <= j < len(order):
+            n = order[j]
+            label = f'{n}장' if ko else f'{n}.'
+            where = f'<span class="where">{label} {html.escape(names[n])}</span>'
+            arrow = '<span class="arrow">←</span>' if offset < 0 else '<span class="arrow">→</span>'
+            body = arrow + where if offset < 0 else where + arrow
+            target = ('ko/' if n in translated else '') + chapter_link(n)
+            buttons.append(f'<a class="local-button active" rel="{rel}" href="{target}">{body}</a>')
+        else:
+            buttons.append('<div></div>')
+    return re.sub(r'<nav class="prev-next-buttons">.*?</nav>',
+                  lambda _: '<nav class="prev-next-buttons">' + ''.join(buttons) + '</nav>',
+                  page, flags=re.S)
+
+
+def course_nav(groups, names, current, sidebar, reference=None, korean_rows=None):
+    """The chapter list for the sidebar (sidebar=True) or the home page."""
+    ko = korean_rows is not None
+    blocks = []
+    for first, _, korean, label, chapters in groups:
+        if ko:
+            label = korean
+        rows = []
+        for n in chapters:
+            if ko:
+                target = '' if sidebar else f' id="ch{n:02}"'
+                row = korean_rows[n]
+                if sidebar and '</a> · ' in row:
+                    row = row.split('</a>', 1)[0] + ' <small lang="en" aria-label="영어 원문">EN</small></a>'
+                if n == current:
+                    row = row.replace('<a ', '<a aria-current="page" ', 1)
+                rows.append(f'<li{target}>{row}</li>')
+                continue
+            active = ' aria-current="page"' if current == n else ''
+            rows.append(f'<li><a{active} href="{chapter_link(n)}"><span class="meeting-no">Chapter {n}</span>'
+                        f' · {html.escape(names[n])}</a></li>')
+        listing = '<ul>' + ''.join(rows) + '</ul>'
+        if sidebar:
+            blocks.append(f'<details open><summary>{label}</summary>{listing}</details>')
+        else:
+            blocks.append(f'<section><h3>{label}</h3>{listing}</section>')
+    ref_title = '참조 자료' if ko else 'Reference materials'
+    links = []
+    for slug, english, korean in REFERENCES:
+        active = ' aria-current="page"' if slug == reference else ''
+        links.append(f'<li><a{active} href="{reference_link(slug, ko)}">{korean if ko else english}</a></li>')
+    listing = '<ul>' + ''.join(links) + '</ul>'
+    if sidebar:
+        blocks.append(f'<details open><summary>{ref_title}</summary>{listing}</details>')
+    else:
+        blocks.append(f'<section><h3>{ref_title}</h3>{listing}</section>')
+    return '<div class="course-toc">' + ''.join(blocks) + '</div>'
+
+
+def update_pages(site):
+    """Rewrite the navigation of the English edition and address its chapter passages."""
+    groups = list(units())
+    names = titles()
+    order = [n for *_, chapters in groups for n in chapters]
+    by_slug = {chapter_slug(n): n for n in order}
+    references = {slug for slug, *_ in REFERENCES}
+    for p in [site / 'index.html', *site.glob('*/index.html')]:
+        s = p.read_text()
+        if 'split-toc book' not in s:
+            continue
+        ch = by_slug.get(p.parent.name)
+        tag = f'ch{ch:02}' if ch else p.parent.name
+        if (ch or tag in references) and not re.search(r'<section>\s*<h1 id=', s):
+            # Some Verso releases leave the page heading untagged.
+            s = re.sub(r'(<section>\s*)<h1>', rf'\1<h1 id="{tag}">', s, count=1)
+        reference = tag if tag in references else None
+        # Verso uses a heading div for some releases, so anchor on the first table.
+        pattern = r'(<div class="split-toc book">(?:(?!<table>).)*?)<table>.*?</table>'
+        s, k = re.subn(pattern, lambda m: m[1] + course_nav(groups, names, ch, True, reference),
+                       s, count=1, flags=re.S)
+        if k != 1:
+            raise ValueError(f'Book navigation missing in {p}')
+        if p == site / 'index.html':
+            s, k = re.subn(r'<ol class="section-toc">.*?</ol>',
+                           lambda m: course_nav(groups, names, ch, False), s, count=1, flags=re.S)
+            if k != 1:
+                raise ValueError(f'Root navigation missing in {p}')
+        if ch or p == site / 'index.html':
+            s = reader_buttons(s, ch, order, names)
+        if ch:
+            # Keep the heading links for the current chapter first in keyboard and visual order.
+            book = r'(<div class="split-toc book">.*?<div class="course-toc">.*?</div>\s*</div>)'
+            outline = r'(\s*<div class="split-toc">.*?</table>\s*</div>)'
+            s, count = re.subn(book + outline, r'\2\1', s, count=1, flags=re.S)
+            if count != 1:
+                raise ValueError(f'Chapter outline missing in {p}')
+            s = address_passages(s)
+        p.write_text(s.replace('<html>', '<html lang="en">', 1))

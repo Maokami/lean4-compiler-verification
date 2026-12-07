@@ -1,0 +1,86 @@
+@media screen {
+  main section p { line-height: 1.57; }
+  main section :is(pre, .hl.lean.block) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  main section .hl.lean.block {
+    box-sizing: border-box;
+    margin-inline: 0;
+    padding: .8rem 1rem;
+    border-inline-start: 2px solid #8495a3;
+    background: #f4f6f8;
+    color: #17212a;
+  }
+  @media (max-width: 700px) {
+    main section p, main section li { overflow-wrap: anywhere; }
+  }
+}
+.course-toc ul {list-style:none; margin:0; padding:0}
+.course-toc li a {display:block; overflow-wrap:break-word; white-space:normal}
+.course-toc .meeting-no {color:#526578; font-size:.86em; white-space:nowrap}
+.course-toc [aria-current=page] {font-weight:bold; background:#eaf1f5}
+main .course-toc section {margin:1.6rem 0}
+main .course-toc section h3 {margin-bottom:.1rem}
+#toc .course-toc {font-size:.93em}
+#toc .split-toc .title .current {text-decoration:none; font-weight:600}
+.course-toc li:target { outline: 2px solid currentColor; }
+
+/* Hints are folded under each exercise and printed expanded (reader.js opens them). */
+.reading-detail {margin:.6rem 0;padding-inline-start:.8rem;border-inline-start:2px solid #9bb1ab}
+.reading-detail > summary {cursor:pointer;font-weight:600}
+.reading-detail[open] {padding-bottom:.3rem}
+@media print {
+  .reading-detail {border:0;padding:0}
+  .reading-detail > summary {list-style:none}
+}
+
+[data-passage] { scroll-margin-block-start: 5rem; }
+[data-passage]:target, .picking-passage [data-passage]:is(:hover,:focus) {
+  outline: 2px solid currentColor; outline-offset: 4px; border-radius: 2px;
+  background: color-mix(in srgb, #edbc48 20%, transparent);
+}
+.picking-passage [data-passage] { cursor: pointer; }
+.passage-moved { font-style: italic; }
+@media print { .passage-moved { display: none; } [data-passage]:target { outline: none; background: none; } }
+
+@media screen {
+  header .header-title h1 {font-size:clamp(1.08rem, 1.2vw + .55rem, 1.45rem);line-height:1.2}
+  header .header-title-wrapper {min-width:0}
+  header .header-title h1 {overflow:hidden;text-overflow:ellipsis}
+  header #search-wrapper {position:static;flex:none;--search-bar-width:clamp(7rem,16vw,18rem)}
+}
+@media screen and (max-width:700px) {
+  header #search-wrapper {--search-bar-width:clamp(4.6rem,22vw,9rem)}
+  header #search-wrapper [role=listbox] {width:min(24rem,calc(100vw - 1rem));right:0;left:auto}
+}
+
+.edition-switch {
+  display:inline-flex; flex-wrap:wrap; align-items:center; gap:.2rem; margin:.25rem 0 1rem;
+  padding:.18rem; border:1px solid #a5b7af; border-radius:.55rem; background:Canvas;
+  font:500 .88rem/1.3 system-ui,sans-serif;
+}
+.edition-switch :is(span,a) {padding:.5rem .8rem;border-radius:.36rem}
+.edition-switch [aria-current] {background:#20554a;color:white;font-weight:650}
+.edition-switch a {color:CanvasText;text-underline-offset:.18em}
+.edition-switch a:hover,.edition-switch a:focus-visible {background:#e8f2ed;color:#183e34}
+@media print {.edition-switch {display:none}}
+
+header .korean-search {display:flex;align-items:center;gap:.25rem;margin-inline-start:auto}
+.korean-search input {width:clamp(5rem,14vw,13rem);min-width:0;font:inherit;border:0;border-bottom:1px solid currentColor;background:Canvas;color:CanvasText}
+.korean-search button {padding:.35rem .45rem;background:Canvas;color:CanvasText;border:1px solid #a5b7af;border-radius:.3rem;cursor:pointer}
+#book-search {scroll-margin-block-start:4rem}
+#book-search ol {padding-inline-start:1.5rem}
+#book-search li {margin-block:.55rem}
+html[lang=ko] main section p {word-break:keep-all;overflow-wrap:anywhere}
+@media print { .korean-search,#book-search {display:none} }
+main .titlepage :is(h1,.authors) {text-align:start}
+
+/* Practice file listing. */
+.practice-files ul {padding-inline-start:1.2rem}
+.practice-files code {overflow-wrap:anywhere}
+.practice-download a {font-weight:600}
+
+/* The glossary table scrolls on narrow screens. */
+main section table.tabular {display:block;max-width:100%;overflow-x:auto}
