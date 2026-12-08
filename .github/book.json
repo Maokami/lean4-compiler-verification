@@ -1,7 +1,9 @@
 {
+  "chapter_count": 6,
   "code_owner": "@Maokami",
   "default_branch": "main",
-  "profile": "static-pages",
+  "lean_module": "ToyJaxBook",
+  "profile": "verso-translated",
   "repository": "Maokami/lean4-compiler-verification",
   "schema_version": 1
 }

@@ -1,3 +1,2 @@
-/book/ @Maokami
-/tools/ @Maokami
-/.github/ @Maokami
+/verso/ToyJaxBook/Translations/Ch*.lean @Maokami
+/.github/CODEOWNERS @Maokami

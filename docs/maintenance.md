@@ -6,7 +6,7 @@
 
 | 워크플로 | 시작 | 하는 일과 출력 | 한도 |
 |---|---|---|---|
-| **Verify textbook** (`book.yml`) | push, PR, 수동 | 필수 검사 이름 `Textbook verification`인 검증 job과 공개 사본 게시 | – |
+| **Verify textbook** (`book.yml`) | push, PR, 수동 | 필수 검사 이름 `Textbook verification`인 검증 job과 공개 사본 게시(`main` push와 `main`의 수동 실행) | – |
 | **Chapter maintenance** (`maintenance.yml`) | 월 01:17·월 13:47·화 06:23 UTC, 수동(`chapter=auto` 기본) | 로컬 Qwen3-4B로 실습 하나를 검토하고 `review.json` artifact(90일)를 남긴다. 아래 절 | API 비용 없음 · 최대 70분 |
 | **Continuous chapter review** (`chapter-review.md`) | 월 02:37·월 15:07·화 07:53 UTC, `main`의 장·실습 push, 수동 | Claude가 한 장을 검토해 finding이 있으면 `[Chapter review]` Issue 하나. [장 검토 AI](chapter-review.ko.md) | sonnet USD 0.50/24턴/20분/50 AIC · 하루 자동 1회 |
 | **Continuous reader feedback** (`reader-feedback.md`) | `textbook feedback` Issue·사람 댓글, 매일 예약, 수동 | 수정 PR `[Reader feedback]` 하나. [독자 의견 유지보수](feedback-maintenance.ko.md) | sonnet USD 0.70/35턴/20분/70 AIC · 하루 자동 1회 |

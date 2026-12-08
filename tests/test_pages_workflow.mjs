@@ -60,7 +60,7 @@ test('the verification job keeps its check name and pinned actions', () => {
     }
 });
 
-test('only a gated main push can upload or enter the Pages deployment job', t => {
+test('only a gated main push or manual run can upload or enter the Pages deployment job', t => {
     const upload = onlyAction('actions/upload-artifact', 'verify');
     const deploy = jobs.deploy.steps.find(step => step.id === 'publish');
     const download = onlyAction('actions/download-artifact', 'deploy');
@@ -92,7 +92,7 @@ test('only a gated main push can upload or enter the Pages deployment job', t =>
                     const [, publish] = /^publish=(true|false)\n$/.exec(readFileSync(output, 'utf8'));
                     context.steps = { gate: { outputs: { publish } }, head: { outputs: { current: 'true' } } };
                     context.needs = { verify: { outputs: { publish: evaluate(jobs.verify.outputs.publish, context) } } };
-                    const allowed = event === 'push' && ref === 'refs/heads/main' &&
+                    const allowed = ['push', 'workflow_dispatch'].includes(event) && ref === 'refs/heads/main' &&
                         repository === '1484306040' && enabled === 'true';
                     const scenario = [event, ref, repository, enabled].join(' ');
                     assert.equal(runs(upload, context), allowed, 'upload ' + scenario);

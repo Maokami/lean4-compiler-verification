@@ -13,7 +13,6 @@ OVERRIDES = "template-overrides.json"
 META = {".copier-answers.yml", ".github/book.json", ".github/check_template_drift.py"}
 CORRECTION = {
     "verso-translated": ".github/ISSUE_TEMPLATE/correction.md",
-    "static-pages": ".github/ISSUE_TEMPLATE/correction.md",
     "html-split": "tools/pages/correction.md",
 }
 

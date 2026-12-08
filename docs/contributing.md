@@ -68,7 +68,7 @@ python3 -m http.server -d /tmp/toyjax-preview 8000      # http://localhost:8000/
 
 ## 공개 주소
 
-공개판은 `Maokami/lean4-compiler-verification-public`의 `main`에서 <https://maokami.github.io/lean4-compiler-verification-public/>로 제공된다. `book.yml`이 `main` push에서 공개판을 빌드·검증한 뒤 배포 키로 공개 저장소에 올리고(`BOOK_PUBLIC_PAGES_ENABLED`가 `true`일 때), 제공된 `release.json`의 해시를 확인한다. `pages-audit.yml`은 매일 공개 저장소와 제공 파일을 다시 검사한다.
+공개판은 `Maokami/lean4-compiler-verification-public`의 `main`에서 <https://maokami.github.io/lean4-compiler-verification-public/>로 제공된다. `book.yml`이 `main` push와 `main`의 수동 실행(**Run workflow**, 변수만 바꾼 뒤 같은 리비전을 다시 게시할 때)에서 공개판을 빌드·검증한 뒤 배포 키로 공개 저장소에 올리고(`BOOK_PUBLIC_PAGES_ENABLED`가 `true`일 때), 제공된 `release.json`의 해시를 확인한다. `pages-audit.yml`은 매일 공개 저장소와 제공 파일을 다시 검사한다.
 
 이전 HTML 조각 빌더 시절의 주소(`chapter01-ko.html`, `chapter01-en.html`, `hints01-en.html`, `solutions01-en.html`, `index-ko.html`, `index-en.html`, `practice-ko.html`, `practice-en.html`)는 더 이상 제공하지 않으며 리디렉션도 없다. 새 주소는 `chapter-01/index.html`, `ko/chapter-01/index.html`, `practice/index.html`, `ko/practice/index.html`이고, 힌트와 풀이는 장 페이지 안의 `#CNN-X`, `#sol-CNN-X`에 있다. 원고 위치도 `book/chapters`, `book/hints`, `book/solutions`, `book/answers`에서 `verso/ToyJaxBook/`로 옮겼다.
 
@@ -78,4 +78,4 @@ python3 -m http.server -d /tmp/toyjax-preview 8000      # http://localhost:8000/
 
 ## 출처와 갱신
 
-Lean 프로젝트는 `lean4-compiler-pilot`의 `6fcb42586f558e386cbdce9aff163f9da0dea553`에서 가져왔다. 템플릿은 `textbook-template` v0.2.0의 static-pages 프로필이다. 복사 당시 설정은 `.copier-answers.yml`, 관리 파일의 해시와 모드는 `.github/template-manifest.json`에 있다. [유지보수 AI 실행과 인용 검토](maintenance.md)
+Lean 프로젝트는 `lean4-compiler-pilot`의 `6fcb42586f558e386cbdce9aff163f9da0dea553`에서 가져왔다. 템플릿은 `textbook-template` v0.3.0의 verso-translated 프로필이다. 정정 양식과 PR 양식의 기여 조건 문구는 `template-overrides.json`에 승인된 예외로 기록했고, `template-drift.yml`이 PR과 `main`에서 어긋남을 검사한다. 복사 당시 설정은 `.copier-answers.yml`, 관리 파일의 해시와 모드는 `.github/template-manifest.json`에 있다. [유지보수 AI 실행과 인용 검토](maintenance.md)
