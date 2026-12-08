@@ -3,7 +3,7 @@
 The comment lists facts that GitHub and the default branch can prove: open
 issues and pull requests with the `Textbook verification` result at their head,
 the Korean translation state of each chapter, the latest chapter reviews, whether
-this week's scheduled reviews ran, and whether the public mirror serves main.
+this week's scheduled reviews ran, and whether the public site serves main.
 It is rewritten only when those facts change.
 """
 from datetime import datetime, timedelta, timezone
@@ -258,12 +258,12 @@ def render(data, now):
         when = f'[{korean_time(timestamp(last["created_at"]))}]({link}/actions/runs/{last["id"]})' if last else '없음'
         lines.append(f'| {title} | {week["week_start"]}주 · {state} | {when} |')
     release = data['release']
-    lines += ['', '### 공개 사본']
+    lines += ['', '### 공개 사이트']
     if release['state'] == 'current':
-        lines.append(f'- 공개 사본이 main `{data["main"][:7]}`을 제공합니다.')
+        lines.append(f'- 공개 사이트가 main `{data["main"][:7]}`을 제공합니다.')
     elif release['state'] == 'behind':
         served = release.get('served') or '알 수 없음'
-        lines.append(f'- 공개 사본 `{str(served)[:7]}` · main `{data["main"][:7]}`과 다릅니다. 병합 직후라면 게시를 기다리고, 계속되면 [Verify textbook]({link}/actions/workflows/book.yml)의 deploy job을 확인합니다.')
+        lines.append(f'- 공개 사이트 `{str(served)[:7]}` · main `{data["main"][:7]}`과 다릅니다. 병합 직후라면 게시를 기다리고, 계속되면 [Verify textbook]({link}/actions/workflows/book.yml)의 deploy job을 확인합니다.')
     else:
         lines.append(f'- 공개 `release.json`을 읽지 못했습니다 ({cell(release.get("detail", ""))}).')
     lines += ['', '### 최근 병합', '병합만으로 게시 완료를 뜻하지 않습니다.']

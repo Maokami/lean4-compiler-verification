@@ -17,7 +17,7 @@ python3 verso/build_site.py --out /tmp/toyjax-site
 | 옵션·환경 변수 | 뜻 |
 |---|---|
 | `--public` 또는 `TOYJAX_PUBLIC=1` | 공개판용. 의견 초안은 사이트 접수(변수가 있을 때)로 보내거나 이 기기에서 복사한다. 없으면 초안이 저장소의 교정 이슈 양식을 연다. |
-| `--site-url URL` | 문단 링크에 쓰는 사이트 루트. 기본값은 공개 사본 주소다. |
+| `--site-url URL` | 문단 링크에 쓰는 사이트 루트. 기본값은 공개 사이트 주소다. |
 | `READER_INTAKE_ENDPOINT`, `READER_INTAKE_SITEKEY` | 둘 다 있으면 장 페이지가 Turnstile 확인 뒤 접수 Worker로 의견을 보낸다([계약](../docs/reader-intake.ko.md)). 하나라도 비면 끈다. 형식이 틀리면 빌드가 실패한다. |
 
 영어판은 `lake exe textbook`(`Main.lean`)으로 렌더링한다. Lean 4.36의 `lean --run`은 MD4Lean 네이티브 심볼을 찾지 못하므로, 한국어판 드라이버는 `lake query MD4Lean:shared`의 공유 라이브러리를 `--load-dynlib`로 불러 실행한다.

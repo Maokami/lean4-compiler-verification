@@ -6,9 +6,9 @@ const { once } = require('node:events');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 
-const PROJECT = 'lean4-compiler-verification-public';
+const PROJECT = 'lean4-compiler-verification';
 
-// Serve SITE at http://127.0.0.1:PORT/lean4-compiler-verification-public/.
+// Serve SITE at http://127.0.0.1:PORT/lean4-compiler-verification/.
 async function serve(site, t) {
     const root = mkdtempSync(join(tmpdir(), 'toyjax-pages-'));
     symlinkSync(resolve(site), join(root, PROJECT), 'dir');

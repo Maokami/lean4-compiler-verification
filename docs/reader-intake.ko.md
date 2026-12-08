@@ -5,7 +5,7 @@
 ## 흐름
 
 1. 장 페이지의 의견 창이 Turnstile(action `reader-feedback`)을 통과한 뒤 `READER_INTAKE_ENDPOINT`로 POST한다. 요청은 `book: "lean4-compiler-verification"`, `mode`(`correction` 또는 `question`), `chapter`(01–06), `edition`, `anchor`(문단·절 ID), `revision`(`book-source-commit`), `title`, `text`, `quote`, `consent`, `id`, `token`, `retry`를 담는다.
-2. Worker는 공개 사본의 `chapter-NN/reader-location.json`(한국어판은 `ko/chapter-NN/…`)에서 `revision`과 `anchor`를 확인한다. 빌드가 장마다 이 파일을 쓴다.
+2. Worker는 공개 사이트의 `chapter-NN/reader-location.json`(한국어판은 `ko/chapter-NN/…`)에서 `revision`과 `anchor`를 확인한다. 빌드가 장마다 이 파일을 쓴다.
 3. 접수 앱의 설치 토큰을 이 저장소와 Issues 권한으로만 발급해 `textbook feedback` 라벨 Issue를 만든다. 제목은 `[Chapter NN] …`이다. 본문은 PL Worker가 `correction.md`를 읽지 않고 직접 만든다(`format: 'correction-template'`). `## 본문 위치`(장 주소와 인용), `## 수정 제안과 근거`(질문이면 `## 질문`), `## 확인한 커밋` 세 절 뒤에 `Chapter`, `Edition`, `Passage`, `Book-Source-Commit`, `Kind` 줄이 붙는다. 이 세 절은 예전 한국어 정정 양식의 모양이고, 지금 이슈 양식(`.github/ISSUE_TEMPLATE/correction.md`, 템플릿 v0.3.0의 영어 필드)과는 다르다. 자동 검토는 끝의 고정 줄만 읽으므로 양식 모양과 상관없이 동작한다. 독자에게는 접수 번호만 돌려준다.
 4. `scripts/reader_feedback.py`가 작성자 `maokami-pl-reader-intake[bot]`의 생성 사건을 받아 독자 의견 검토를 시작한다.
 

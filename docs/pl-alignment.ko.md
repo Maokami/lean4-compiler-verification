@@ -30,7 +30,7 @@
 | 문단 선택·인용·정정 작성 창 | `static/composer.js`, `.css` | 맞춤. 장 끝 「Questions and feedback/질문과 의견」 영역은 PL `study.py`와 같은 마크업·배치(질문하기·정정 제안·문단 선택)이고, giscus 토론과 Lean 브라우저 실습은 넣지 않는다. 질문도 같은 초안·접수 경로로 보낸다(`mode: question`). 기존 `tools/feedback.py`·`feedback.js`(본문 복사 → GitHub 정정 양식)를 composer 방식으로 바꾸되, 원본 저장소가 private이므로 정정 경로는 저장소 접근 권한이 있는 독자용으로 유지한다. 공개 독자 경로는 소유자 결정(5절). |
 | 장 Q&A·giscus·질문 피드 | `static/study.js`, `study-threads.json` | 반영(PM item 145, 저장소 공개 전환 뒤). `verso/static/discussion.js`가 「질문과 의견」 안의 「독자 질문과 토론」을 열 때 Q&A Discussions에서 이 장의 질문을 비인증 REST API로 읽고, General 범주의 giscus 장 토론(`Chapter NN · 영어 제목`, 두 판 공유)을 불러온다. 정정 기록 피드와 페이지 안 질문 보기(`?question=N`)는 가져오지 않았다. 이전 판단: 원본 저장소가 private이라 제외. |
 | Issue 양식 라벨 | `.github/ISSUE_TEMPLATE/correction.md`(`labels: textbook feedback`) | 반영(템플릿 v0.3.0 verso-translated, PM item 145). 양식이 `textbook feedback` 라벨과 장 번호 칸, 기여 조건을 갖는다. 이전 판단: 보류. 템플릿 관리 파일이라 여기서 고치면 `check_template_drift.py --strict`가 실패한다. 공통 템플릿에 라벨을 넣거나 승인된 예외(`template-overrides.json`)로 등록할 때까지 private 양식으로 연 정정은 관리자가 `textbook feedback` 라벨을 붙여야 자동 검토가 시작된다. 제목 접두사 대체 수집은 하지 않는다(라벨 없는 Issue로 유료 검토가 시작되지 않게). 공개 사이트 접수 Worker는 라벨을 붙여 만든다. |
-| 사이트 접수 Worker | 원격 `reader-intake/`(#111) | 맞춤(B). 소유자 결정으로 도입한다. 공개 사본 독자가 GitHub 로그인 없이 원본 private 저장소에 라벨 Issue를 남긴다. Cloudflare 계정·Turnstile 키·Issues 전용 App 생성과 비밀값 등록은 소유자 단계다. |
+| 사이트 접수 Worker | 원격 `reader-intake/`(#111) | 맞춤(B). 소유자 결정으로 도입한다. 공개 사이트 독자가 GitHub 로그인 없이 라벨 Issue를 남긴다. Cloudflare 계정·Turnstile 키·Issues 전용 App 생성과 비밀값 등록은 소유자 단계다. |
 
 ## 3. CI·배포·저장소 규칙
 
@@ -38,7 +38,7 @@
 |---|---|
 | 필수 검사 이름 `Textbook verification` | 그대로. `book.yml`의 검증 job 이름을 고정해 봇 PR의 commit status와 같은 context를 쓴다. 보호 브랜치 지정은 저장소 설정이므로 소유자 승인 후. |
 | CODEOWNERS로 번역 승인 | 반영(템플릿 v0.3.0, PM item 145). `/verso/ToyJaxBook/Translations/Ch*.lean`과 `/.github/CODEOWNERS`를 소유자가 승인한다. 브랜치 보호의 code owner 리뷰는 저장소 설정이다. |
-| Pages 게시 후 서빙 SHA 확인(#106) | 이미 있음. 이 교재는 private 원본에서 공개 사본 저장소로 push하고 `tools/public_pages.py smoke`로 `release.json`을 확인한다. Verso 출력으로 대상만 바꾼다. |
+| Pages 게시 후 서빙 SHA 확인(#106) | 이미 있음. 이 교재는 PL처럼 이 저장소의 Pages에 `actions/deploy-pages`로 게시하고(2026-12까지는 private 원본에서 별도 공개 사본 저장소로 push) `tools/public_pages.py smoke`로 `release.json`을 확인한다. Verso 출력으로 대상만 바꾼다. |
 | `template-drift.yml` | 반영(PM item 145). PL·DT와 같은 `template-drift.yml`을 두고, `tools/verify.sh`도 계속 `check_template_drift.py --strict`를 실행해 필수 검사 `Textbook verification` 안에서 어긋남을 막는다. |
 | AGENTS.md 협업 규칙 | 맞춤(B). 영어 정본 우선, 로컬 검사/CI/병합/게시를 구분해 보고, 병합 전에는 기능을 활성이라 말하지 않는다. |
 | `docs/curriculum` 장별 목표 문서 | 맞춤. 각 장 첫머리의 `목표` 목록이 기준이 되고, AI 장 검토가 이를 읽는다. |

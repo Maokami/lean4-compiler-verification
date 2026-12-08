@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   audit:
-    if: github.repository_id == '1484306040' && vars.BOOK_PUBLIC_PAGES_ENABLED == 'true'
+    if: github.repository_id == '1484306040' && vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -15,7 +15,7 @@ jobs:
         with:
           ref: refs/heads/main
           persist-credentials: false
-      - name: Check public main and served files against current source main
+      - name: Check that Pages serves the release of current main
         env:
           GIT_TERMINAL_PROMPT: '0'
         run: python3 tools/public_pages.py audit

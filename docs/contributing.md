@@ -68,7 +68,7 @@ python3 -m http.server -d /tmp/toyjax-preview 8000      # http://localhost:8000/
 
 ## 공개 주소
 
-공개판은 `Maokami/lean4-compiler-verification-public`의 `main`에서 <https://maokami.github.io/lean4-compiler-verification-public/>로 제공된다. `book.yml`이 `main` push와 `main`의 수동 실행(**Run workflow**, 변수만 바꾼 뒤 같은 리비전을 다시 게시할 때)에서 공개판을 빌드·검증한 뒤 배포 키로 공개 저장소에 올리고(`BOOK_PUBLIC_PAGES_ENABLED`가 `true`일 때), 제공된 `release.json`의 해시를 확인한다. `pages-audit.yml`은 매일 공개 저장소와 제공 파일을 다시 검사한다.
+공개판은 이 저장소의 GitHub Pages <https://maokami.github.io/lean4-compiler-verification/>로 제공된다. `book.yml`이 `main` push와 `main`의 수동 실행(**Run workflow**, 변수만 바꾼 뒤 같은 리비전을 다시 게시할 때)에서 공개판을 빌드·검증한 뒤 `actions/deploy-pages`로 게시하고(`PAGES_ENABLED`가 `true`일 때), 제공된 `release.json`의 해시를 확인한다. `pages-audit.yml`은 매일 제공 파일이 현재 `main`의 빌드와 같은지 다시 검사한다. 2026-12 이전 공개 주소 <https://maokami.github.io/lean4-compiler-verification-public/>(별도 공개 사본 저장소)는 리디렉션 없이 없어진다.
 
 이전 HTML 조각 빌더 시절의 주소(`chapter01-ko.html`, `chapter01-en.html`, `hints01-en.html`, `solutions01-en.html`, `index-ko.html`, `index-en.html`, `practice-ko.html`, `practice-en.html`)는 더 이상 제공하지 않으며 리디렉션도 없다. 새 주소는 `chapter-01/index.html`, `ko/chapter-01/index.html`, `practice/index.html`, `ko/practice/index.html`이고, 힌트와 풀이는 장 페이지 안의 `#CNN-X`, `#sol-CNN-X`에 있다. 원고 위치도 `book/chapters`, `book/hints`, `book/solutions`, `book/answers`에서 `verso/ToyJaxBook/`로 옮겼다.
 

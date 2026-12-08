@@ -42,7 +42,7 @@ TOP_DIRS = {
 # Files of the directories that this repository generates, beyond Verso's assets.
 CHAPTER_FILES = {"index.html", "reader-location.json"}
 # Exact files of the other generated directories. An editorial file copied into
-# one of them must not reach the public mirror.
+# one of them must not reach the public site.
 KNOWN_FILES = {
     "ko/index.html", "ko/search-passages.json", "ko/terms.json", "ko/practice/index.html",
     "glossary/index.html", "licenses/index.html", "practice/index.html",
