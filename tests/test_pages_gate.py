@@ -27,8 +27,7 @@ class PagesGateTest(unittest.TestCase):
                         "BOOK_PUBLIC_PAGES_ENABLED": enabled,
                     },
                 )
-                allowed = (event, ref, repo, enabled) == (
-                    "push",
+                allowed = event in ("push", "workflow_dispatch") and (ref, repo, enabled) == (
                     "refs/heads/main",
                     "1484306040",
                     "true",
