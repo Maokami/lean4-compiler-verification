@@ -1,42 +1,39 @@
-namespace CheckProbe
+import Chapter03
+namespace CheckC03Probe
 
-open Chapter02 (Observation)
-open Chapter03 (compareCandidates)
+open Chapter01 (Matrix)
+open Chapter02 (Expr Observation inputs observe)
 
-private def valuesDiffer : Observation × Observation → Bool
-  | (.ok (a, entriesA), .ok (b, entriesB)) => decide (a = b ∧ entriesA ≠ entriesB)
+private def run (y : Matrix) : Observation × Observation :=
+  (observe (inputs Chapter03.A y) (.add (.var "x") (.var "y")),
+   observe (inputs Chapter03.A y) (.add (.var "x") (.var "x")))
+
+private def differ : Observation × Observation → Bool
+  | (.ok (a, es), .ok (b, fs)) => a == b && es != fs
   | _ => false
 
-private def errorDisappears : Observation × Observation → Bool
+private def vanish : Observation × Observation → Bool
   | (.error _, .ok _) => true
   | _ => false
 
-private def expectedSame := compareCandidates sameShapeY
-private def expectedBad := compareCandidates badShapeY
+example : trial = run := rfl
 
-example : valuesDiffer expectedSame = true := by
+example : differ (run sameShapeY) = true := by
   first
   | decide
-  | fail "sameShapeY: both candidates must succeed with the same shape and different entries."
+  | fail "sameShapeY: both results must succeed, same shape, different entries."
 
-example : errorDisappears expectedBad = true := by
+example : vanish (run badShapeY) = true := by
   first
   | decide
-  | fail "badShapeY: the correct candidate must fail and the duplicate must succeed."
+  | fail "badShapeY: x + y must fail and the duplicate x + x must succeed."
 
-example : sameShapePrediction = expectedSame := by
-  first
-  | decide
-  | fail "sameShapePrediction: check both results in the stated order."
+example : valuesDiffer (trial sameShapeY) = true := ex3a
+example : errorDisappears (trial badShapeY) = true := ex3b
 
-example : badShapePrediction = expectedBad := by
-  first
-  | decide
-  | fail "badShapePrediction: check the failure and the successful duplicate."
-
-end CheckProbe
+end CheckC03Probe
 
 #print axioms sameShapeY
 #print axioms badShapeY
-#print axioms sameShapePrediction
-#print axioms badShapePrediction
+#print axioms ex3a
+#print axioms ex3b

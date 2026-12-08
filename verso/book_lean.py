@@ -6,9 +6,9 @@ ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
 BOOK = ROOT / "ToyJaxBook"
 PILOT = REPO / "pilot"
-CHAPTERS = range(1, 7)
+CHAPTERS = range(1, 6)
 
-BLOCK = re.compile(r"^```lean(?P<options>[^\n]*)\n(?P<code>.*?)^```$", re.M | re.S)
+BLOCK = re.compile(r"^```lean(?=[ \n])(?P<options>[^\n]*)\n(?P<code>.*?)^```$", re.M | re.S)
 HEADING = re.compile(r"^(?P<level>#+) (?P<title>[^\n]+)\n%%%\n(?P<meta>[^%]*?)\n%%%$", re.M | re.S)
 TAG = re.compile(r'^tag := "([^"]+)"$', re.M)
 EXERCISE = re.compile(r"C\d\d-[A-Z]+")

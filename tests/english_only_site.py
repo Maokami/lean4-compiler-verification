@@ -10,7 +10,7 @@ Korean chapter waits, including the last current one. The policy's existing entr
 and aliases stay. The general site tests and the browser tests run on these sites
 too (tools/verify.sh, book.yml).
 
-The chapter states of the edited copy go to OUT.translation-states.json, and the six
+The chapter states of the edited copy go to OUT.translation-states.json, and the five
 built Korean pages must agree with them (tests/site_states.py); the site tests read
 the same file before they skip a check that needs a current Korean chapter.
 
@@ -35,7 +35,7 @@ EDIT = " This sentence stands for an English-only correction."
 def edit_english(root, chapter):
     path = root / f"verso/ToyJaxBook/Ch{chapter:02}.lean"
     text = path.read_text()
-    # The first prose paragraph after the chapter's metadata (goals come first).
+    # The first prose sentence after the chapter's metadata, in the chapter introduction.
     body = text.index("%%%\n", text.index("%%%\n", text.index("#doc (Manual)")) + 4) + 4
     match = re.compile(r"^[A-Z][^\n]*[.?]$", re.M).search(text, body)
     if not match:
@@ -72,12 +72,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("out", type=Path)
     which = parser.add_mutually_exclusive_group()
-    which.add_argument("--chapter", type=int, default=DEFAULT_CHAPTER, choices=range(1, 7))
+    which.add_argument("--chapter", type=int, default=DEFAULT_CHAPTER, choices=site_states.CHAPTERS)
     which.add_argument("--terminology", action="store_true",
                        help="change one terminology policy line so that every chapter waits")
     args = parser.parse_args()
     out = args.out.absolute()
-    chapters = range(1, 7) if args.terminology else [args.chapter]
+    chapters = site_states.CHAPTERS if args.terminology else [args.chapter]
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         copy_workspace(root, verso=True)

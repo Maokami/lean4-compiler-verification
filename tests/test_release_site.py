@@ -21,6 +21,7 @@ import site_states
 
 COMMIT = "c" * 40
 SITE_URL = "https://maokami.github.io/lean4-compiler-verification/"
+CHAPTERS = release.check_site.CHAPTERS
 BUILT = os.environ.get("TOYJAX_TEST_SITE")
 
 
@@ -44,7 +45,7 @@ class InventoryTest(unittest.TestCase):
                      "static/extra.js", "pilot/answers.lean", "ko/chapter-01/draft/index.html",
                      # Editorial files in generated directories, even when sealed into release.json.
                      "ko/editorial-note.txt", "glossary/notes.md", "practice/todo.txt",
-                     "-verso-search/extra.js", "-verso-data/notes.txt", "chapter-07/index.html"):
+                     "-verso-search/extra.js", "-verso-data/notes.txt", "chapter-06/index.html"):
             with self.subTest(name=name):
                 path = self.site / name
                 created = not path.parent.exists()
@@ -128,7 +129,7 @@ class ReaderEntryTest(unittest.TestCase):
     """README and the pilot guide send readers to pages that every build contains."""
     ROUTES = {"index.html", "ko/index.html", "practice/index.html", "ko/practice/index.html",
               "practice.zip", "glossary/index.html", "licenses/index.html",
-              *(f"{edition}chapter-{n:02}/index.html" for edition in ("", "ko/") for n in range(1, 7))}
+              *(f"{edition}chapter-{n:02}/index.html" for edition in ("", "ko/") for n in CHAPTERS)}
 
     def links(self, path):
         return re.findall(re.escape(SITE_URL) + r'([^)\s"<>]*)', (ROOT / path).read_text())
@@ -142,7 +143,7 @@ class ReaderEntryTest(unittest.TestCase):
 
     def test_pilot_guide_links_every_chapter_in_both_editions(self):
         links = self.links("pilot/README.md")
-        for n in range(1, 7):
+        for n in CHAPTERS:
             for edition in ("", "ko/"):
                 self.assertIn(f"{edition}chapter-{n:02}/index.html", links)
 
@@ -209,7 +210,7 @@ class PublicEditionTest(unittest.TestCase):
 
     def test_stale_chapters_are_waiting_pages_that_keep_the_place(self):
         current = self.current_korean()
-        for n in range(1, 7):
+        for n in CHAPTERS:
             name = f"ko/chapter-{n:02}/index.html"
             if name in current:
                 continue
@@ -235,7 +236,7 @@ class PublicEditionTest(unittest.TestCase):
 
     def test_source_repository_link_outside_discussions(self):
         # Any Korean page, current or waiting, links the source repository only for its Discussions.
-        self.edit((self.current_korean() or ["ko/chapter-06/index.html"])[-1], "</footer>",
+        self.edit((self.current_korean() or [f"ko/chapter-{CHAPTERS[-1]:02}/index.html"])[-1], "</footer>",
                   '<a href="https://github.com/Maokami/lean4-compiler-verification/issues">x</a></footer>')
         with self.assertRaisesRegex(ValueError, "source repository link outside Discussions"):
             self.verify()

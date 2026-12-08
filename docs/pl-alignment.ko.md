@@ -16,7 +16,7 @@
 | 번역 대응 검사 `check_pair` | `translation.py` | 같음 | 맞춤. 문단·목록·제목 단위 수, 코드·수식·링크 목적지, Verso 구조 줄, 번호, 용어집 금지어·필수어를 비교한다. Lean 블록과 출력은 바이트 단위로 같아야 한다. 한국어 장의 `import ToyJaxBook.ChNN`은 `ToyJaxBook.Translations.ChNN`으로만 바뀔 수 있다(두 판이 같은 이름의 Lean 선언을 각자 elaborate하므로). |
 | 이전 판 한국어 원고 아카이브 | `PLBook/Ko`, `MainKo.lean`, `check_translation.py` | 없음 | 제외. PL의 v1.1 이전 판 보존용이다. 이 교재에는 보존할 이전 Verso 판이 없다. |
 | 용어집과 용어 근거 | `PLBook/Glossary.lean`, `term-evidence.json` | `ToyJaxBook/Glossary.lean`, `verso/term-evidence.json` | 맞춤. 기존 한영 원고에서 쓰인 대응어(증명 항, 목표, 정의적으로 같다, 식 나무, 환경, 모양 불일치, 스택 기계 등)를 표로 고정하고 금지 변형을 검사한다. “검사 표시” 범주는 이 교재의 정리가 모두 Lean으로 검사되므로 한 줄 설명으로 줄인다. |
-| 차례·탐색 UI | `editions.py`, `korean_site.py`, `static/reader.*`, `korean-search.js` | 같은 파일명으로 이식 | 맞춤. 6장이라 부 구분 하나. 현재 장의 절 차례를 전체 장 목록보다 먼저(PL #58), 한국어판 머리글·이전/다음 버튼 번역, 언어 전환 시 같은 문단 유지, 한국어 본문 검색(#57), 모바일 확대 허용, 번역 상태 배지. |
+| 차례·탐색 UI | `editions.py`, `korean_site.py`, `static/reader.*`, `korean-search.js` | 같은 파일명으로 이식 | 맞춤. 5장이고 부 구분 둘(1–3장, 4–5장). 현재 장의 절 차례를 전체 장 목록보다 먼저(PL #58), 한국어판 머리글·이전/다음 버튼 번역, 언어 전환 시 같은 문단 유지, 한국어 본문 검색(#57), 모바일 확대 허용, 번역 상태 배지. |
 | 문단 주소 | `passages.py` | 같음 | 그대로. 의견과 정정 기록이 가리킬 안정된 문단 ID. |
 | 정정 기록 렌더 | `review_index.py`, `feedback/reviews/*.json` | 아직 없음 | 보류. 기록이 0건(`feedback/reviews/.gitkeep`)이라 지금 렌더할 것이 없다. 독자 의견 봇 PR은 빌더(`verso/*.py`)를 고칠 수 없으므로, 첫 정정 기록이 병합되기 전에 사람이 PL `verso/review_index.py`와 문단 별칭을 이식하는 후속 PR을 연다(조건: `feedback/reviews/`에 첫 JSON이 생기는 독자 의견 PR). |
 | 빌드 스크립트 | `build_site.py`(임시 디렉터리에서 생성 후 교체, `release.json`·`book-source-commit` 메타) | `verso/build_site.py` | 그대로. 실습 ZIP과 실습 파일 목록 페이지를 이 교재용으로 추가한다. |

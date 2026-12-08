@@ -18,153 +18,243 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * Meaning
   * First use
 *
-  * proposition
-  * 명제
-  * A statement that may be true or false; a proof is a term of its type. In Lean an equality such as `2 + 3 = 5` is a proposition of type `Prop`, and so is `2 + 3 = 6`, which has no proof.
-  * Chapter 1 · [§1.1](chapter-01/index.html#ch01-s1)
-*
-  * proof term
-  * 증명 항
-  * A term whose type is a proposition. Giving Lean such a term proves the proposition.
-  * Chapter 1 · [§1.1](chapter-01/index.html#ch01-s1)
-*
-  * definitionally equal
-  * 정의적으로 같다
-  * Said of two expressions that compute to the same expression. `rfl` proves an equality between them.
-  * Chapter 1 · [§1.1](chapter-01/index.html#ch01-s1)
-*
-  * goal
-  * 목표
-  * The proposition that remains to be proved at a point in a proof. Lean shows it after `⊢`.
-  * Chapter 1 · [Goals](chapter-01/index.html#ch01)
-*
-  * context
-  * 문맥
-  * The variables and hypotheses above `⊢` that the rest of the proof may use.
-  * Chapter 1 · [Goals](chapter-01/index.html#ch01)
-*
-  * tactic
-  * 전술
-  * A step after `by` that changes the current goal, such as `rfl`, `exact` or `rw`.
-  * Chapter 1 · [§1.1](chapter-01/index.html#ch01-s1)
-*
   * rewrite
   * 재작성
   * Replace a subterm that matches the left side of an equality by its right side, as `rw` does.
-  * Chapter 1 · [C01-TRANSFER](chapter-01/index.html#C01-TRANSFER)
+  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
 *
   * matrix
   * 행렬
   * A row count, a column count and an integer entry for every pair of valid indices.
-  * Chapter 1 · [§1.2](chapter-01/index.html#ch01-s2)
+  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
 *
   * shape
   * 모양
   * The pair of the row count and the column count of a matrix.
-  * Chapter 1 · [§1.2](chapter-01/index.html#ch01-s2)
+  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
 *
   * transpose
   * 전치
   * The matrix whose entry (i, j) is entry (j, i) of the input. Its shape swaps the two lengths.
-  * Chapter 1 · [§1.2](chapter-01/index.html#ch01-s2)
-*
-  * checker
-  * 검사기
-  * The script that runs your copy of an exercise against the exercise's Lean checks.
-  * Chapter 1 · [C01-CALC](chapter-01/index.html#C01-CALC)
-*
-  * expression tree
-  * 식 나무
-  * An expression stored as a tree of constructors. It can be stored before its inputs are known.
-  * Chapter 1 · [§1.5](chapter-01/index.html#ch01-s5)
-*
-  * environment
-  * 환경
-  * A function from input names to matrices. Evaluation looks up each input in it.
-  * Chapter 1 · [§1.5](chapter-01/index.html#ch01-s5)
+  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
 *
   * compiler / compile
   * 컴파일러 / 컴파일
   * The function that turns an expression into stack instructions / applying that function.
   * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
 *
-  * correctness
-  * 정확성
-  * The theorem that running compiled code gives the result of evaluating the source expression, including its error.
-  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
-*
-  * constructor
-  * 생성자
-  * One way of building a value of an inductive type, such as a literal, an input, a transpose or an addition.
-  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
-*
-  * pattern matching
-  * 패턴 매칭
-  * Defining a function by giving one case for each constructor.
-  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
-*
-  * node / leaf / root
-  * 마디 / 잎 / 뿌리
-  * A position in an expression tree / a node without children / the node at the top of the tree.
-  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
-*
   * literal
   * 리터럴
   * An expression node that holds a matrix directly.
-  * Chapter 2 · [§2.1](chapter-02/index.html#ch02-s1)
-*
-  * evaluation / evaluator
-  * 평가 / 평가기
-  * Computing the matrix or error that an expression gives in an environment / the function `eval` that computes it.
-  * Chapter 2 · [§2.2](chapter-02/index.html#ch02-s2)
-*
-  * error
-  * 오류
-  * The failure value of an evaluation or a run, carried by `.error`.
-  * Chapter 2 · [§2.2](chapter-02/index.html#ch02-s2)
-*
-  * shape mismatch
-  * 모양 불일치
-  * The error that an addition returns when its operands have different shapes. It records the left shape and then the right shape.
-  * Chapter 2 · [§2.3](chapter-02/index.html#ch02-s3)
-*
-  * counterexample
-  * 반례
-  * An input on which a candidate implementation and the intended one give different results.
-  * Chapter 2 · [C02-PROBE](chapter-02/index.html#C02-PROBE)
-*
-  * induction hypothesis
-  * 귀납 가설
-  * In a proof by induction, the statement already assumed for the children of the current constructor.
-  * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
-*
-  * structural induction
-  * 구조적 귀납
-  * Proving a property of every expression by proving it for each constructor, using the property of its children.
-  * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
+  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
 *
   * optimization / optimizer
   * 최적화 / 최적화기
   * A transformation that removes double transposes from an expression / the function that applies it.
-  * Chapter 4 · [Introduction](chapter-04/index.html#ch04)
+  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
 *
   * instruction
   * 명령
   * One step of the stack machine, such as loading an input, pushing a literal, transposing or adding.
-  * Chapter 5 · [Introduction](chapter-05/index.html#ch05)
+  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
 *
   * stack
   * 스택
   * The list of matrices that instructions read from and write to. The top of the stack comes first.
-  * Chapter 5 · [Introduction](chapter-05/index.html#ch05)
+  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
+*
+  * counterexample
+  * 반례
+  * An input on which a candidate implementation and the intended one give different results.
+  * Chapter 1 · [§1.2](chapter-01/index.html#ch01-s2)
+*
+  * environment
+  * 환경
+  * A function from input names to matrices. Evaluation looks up each input in it.
+  * Chapter 1 · [§1.2](chapter-01/index.html#ch01-s2)
+*
+  * node / leaf / root
+  * 마디 / 잎 / 뿌리
+  * A position in an expression tree / a node without children / the node at the top of the tree.
+  * Chapter 1 · [§1.3](chapter-01/index.html#ch01-s3)
+*
+  * error
+  * 오류
+  * The failure value of an evaluation or a run, carried by `.error`.
+  * Chapter 1 · [§1.4](chapter-01/index.html#ch01-s4)
+*
+  * goal
+  * 목표
+  * The proposition that remains to be proved at a point in a proof. Lean shows it after `⊢`.
+  * Chapter 1 · [§1.5](chapter-01/index.html#ch01-s5)
+*
+  * constructor
+  * 생성자
+  * One way of building a value of an inductive type, such as a literal, an input, a transpose or an addition.
+  * Chapter 1 · [§1.6](chapter-01/index.html#ch01-s6)
+*
+  * proposition
+  * 명제
+  * A statement that may be true or false; a proof is a term of its type. In Lean an equality such as `2 + 3 = 5` is a proposition of type `Prop`, and so is `2 + 3 = 6`, which has no proof.
+  * Chapter 1 · [§1.6](chapter-01/index.html#ch01-s6)
+*
+  * pattern matching
+  * 패턴 매칭
+  * Defining a function by giving one case for each constructor.
+  * Chapter 1 · [§1.6](chapter-01/index.html#ch01-s6)
+*
+  * proof term
+  * 증명 항
+  * A term whose type is a proposition. Giving Lean such a term proves the proposition.
+  * Chapter 1 · [§1.6](chapter-01/index.html#ch01-s6)
+*
+  * evaluation / evaluator
+  * 평가 / 평가기
+  * Computing the matrix or error that an expression gives in an environment / the function `eval` that computes it.
+  * Chapter 1 · [§1.7](chapter-01/index.html#ch01-s7)
+*
+  * first error
+  * 첫 오류
+  * The error an evaluation reports. Addition evaluates its left operand first, so the result is the error of the leftmost failing addition.
+  * Chapter 1 · [§1.7](chapter-01/index.html#ch01-s7)
 *
   * stack machine / VM
   * 스택 기계 / VM
   * The function that runs a list of instructions on a starting stack and returns the final stack or the first error.
-  * Chapter 5 · [Introduction](chapter-05/index.html#ch05)
+  * Chapter 1 · [§1.7](chapter-01/index.html#ch01-s7)
+*
+  * code generation
+  * 코드 생성
+  * Translating an expression into an instruction sequence (Definition 5.1).
+  * Chapter 1 · [§1.7](chapter-01/index.html#ch01-s7)
+*
+  * tactic
+  * 전술
+  * A step after `by` that changes the current goal, such as `rfl`, `exact` or `rw`.
+  * Chapter 1 · [§1.8](chapter-01/index.html#ch01-s8)
+*
+  * checker
+  * 검사기
+  * The script that runs your copy of an exercise against the exercise's Lean checks.
+  * Chapter 1 · [Exercises](chapter-01/index.html#ch01-exercises)
+*
+  * scalar multiple
+  * 스칼라곱
+  * The expression a·e that multiplies every entry of e by the integer a; the homework adds it chapter by chapter.
+  * Chapter 1 · [Homework](chapter-01/index.html#ch01-homework)
+*
+  * traversal
+  * 순회
+  * A function that visits every node of an expression tree, as the optimizer `walk` does, children first.
+  * Chapter 1 · [Homework](chapter-01/index.html#ch01-homework)
+*
+  * evaluation rule
+  * 평가 규칙
+  * One of the inference rules of Definition 2.1 that say which result an expression has in an environment, success or error.
+  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
+*
+  * derivation
+  * 유도
+  * A finite tree of rule applications whose root is the judgment it proves and whose subtrees prove the premises.
+  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
+*
+  * inductive predicate
+  * 귀납 술어
+  * A predicate defined by rules, written in Lean as an `inductive` type in `Prop`. Its proofs are derivations.
+  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
+*
+  * expression tree
+  * 식 나무
+  * An expression stored as a tree of constructors. It can be stored before its inputs are known.
+  * Chapter 2 · [§2.1](chapter-02/index.html#ch02-s1)
+*
+  * judgment
+  * 판단
+  * A claim such as ρ ⊢ e ⇓ R: in environment ρ the expression e evaluates to the result R. It holds when the rules derive it.
+  * Chapter 2 · [§2.2](chapter-02/index.html#ch02-s2)
+*
+  * induction hypothesis
+  * 귀납가정
+  * In a proof by induction, the statement already assumed for the children of the current constructor.
+  * Chapter 2 · [§2.6](chapter-02/index.html#ch02-s6-derivation-to-eval)
+*
+  * structural induction
+  * 구조적 귀납
+  * Proving a property of every expression by proving it for each constructor, using the property of its children.
+  * Chapter 2 · [§2.6](chapter-02/index.html#ch02-s6-eval-to-derivation)
+*
+  * determinism / totality
+  * 결정성 / 전체성
+  * Every expression has at most one result (determinism) and at least one result (totality) in each environment.
+  * Chapter 2 · [§2.6](chapter-02/index.html#ch02-s6-corollaries)
+*
+  * inversion
+  * 역전
+  * Reading a derivation backwards: from the shape of a judgment, recover which rule can end it and what its premises must be.
+  * Chapter 2 · [§2.8](chapter-02/index.html#ch02-s8)
+*
+  * semantic equivalence
+  * 의미 동치
+  * e₁ ≈ e₂: in every environment the two expressions give the same matrix or the same first error.
+  * Chapter 2 · [§2.8](chapter-02/index.html#ch02-s8)
+*
+  * correctness
+  * 정확성
+  * The theorem that running compiled code gives the result of evaluating the source expression, including its error.
+  * Chapter 2 · [§2.8](chapter-02/index.html#ch02-s8)
+*
+  * rule induction
+  * 규칙 귀납
+  * Induction on a derivation, with one case for each rule and an induction hypothesis for each premise.
+  * Chapter 3 · [§3.2](chapter-03/index.html#ch03-s2)
+*
+  * context
+  * 문맥
+  * An expression with one hole (`Ctx`); filling the hole with an expression gives a larger expression. In a Lean proof the word also names the variables and hypotheses above `⊢`.
+  * Chapter 3 · [§3.2](chapter-03/index.html#ch03-s2)
+*
+  * congruence
+  * 합동
+  * The fact that replacing a subexpression by an equivalent one gives an equivalent expression.
+  * Chapter 3 · [§3.3](chapter-03/index.html#ch03-s3)
+*
+  * idempotence
+  * 멱등성
+  * Applying the optimizer a second time changes nothing: its output is a fixed point.
+  * Chapter 3 · [§3.6](chapter-03/index.html#ch03-s6)
+*
+  * shape mismatch
+  * 모양 불일치
+  * The error that an addition returns when its operands have different shapes. It records the left shape and then the right shape.
+  * Chapter 3 · [Solution C03-PROBE](chapter-03/index.html#sol-C03-PROBE)
+*
+  * instruction sequence
+  * 명령열
+  * A list of stack-machine instructions run one after another.
+  * Chapter 4 · [Introduction](chapter-04/index.html#ch04)
+*
+  * initial stack
+  * 시작 스택
+  * The stack a piece of code starts from. The correctness theorems hold for every initial stack.
+  * Chapter 4 · [Introduction](chapter-04/index.html#ch04)
+*
+  * stack underflow
+  * 스택 부족
+  * The machine error raised when an instruction needs more values than the stack holds.
+  * Chapter 4 · [§4.2](chapter-04/index.html#ch04-s2)
 *
   * prefix / suffix
   * 앞부분 / 뒷부분
   * The instructions that run first / the instructions that run on the stack the prefix leaves behind. Chapter 6 also calls the suffix 후속 코드 (the code that follows).
-  * Chapter 5 · [Introduction](chapter-05/index.html#ch05)
+  * Chapter 4 · [§4.4](chapter-04/index.html#ch04-s4)
+*
+  * continuation
+  * 후속 코드
+  * The code k that runs after the generated code; Theorem 5.3 allows any continuation.
+  * Chapter 4 · [§4.4](chapter-04/index.html#ch04-s4)
+*
+  * preparation code
+  * 준비 코드
+  * Code p that runs before the generated code and leaves values on the stack.
+  * Chapter 4 · [C04-OPERANDS](chapter-04/index.html#C04-OPERANDS)
 :::

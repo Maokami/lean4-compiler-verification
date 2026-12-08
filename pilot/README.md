@@ -1,8 +1,8 @@
 # Lean 4와 컴파일러 검증 · Lean 4 and Compiler Verification
 
-처음에는 숫자 식의 값과 타입을 확인한다. 실습 프로젝트 Toy JAX에서는 작은 텐서 언어와 컴파일러를 만들며 재귀 함수를 쓰고 귀납 가설을 적용한다. 마지막에는 최적화와 코드 생성의 정리를 조합해 프로그램의 값과 오류가 보존됨을 증명한다.
+처음에는 행렬을 정의하고 전치해 보며 식의 값을 확인한다. 실습 프로젝트 Toy JAX에서는 작은 텐서 언어와 컴파일러를 만들며 재귀 함수를 쓰고 귀납 가설을 적용한다. 마지막에는 최적화와 코드 생성의 정리를 조합해 프로그램의 값과 오류가 보존됨을 증명한다.
 
-Start by evaluating a numeral and inspecting a proof term. In the Toy JAX project you build a small tensor language and verify its compiler across six chapters, learning to define recursive functions, use induction hypotheses and compose correctness proofs.
+Start by evaluating and transposing a matrix in Lean. In the Toy JAX project you build a small tensor language and verify its compiler across five chapters in two parts, learning to define recursive functions, use induction hypotheses and compose correctness proofs.
 
 ## 첫 실행 · First session
 
@@ -13,32 +13,34 @@ cd pilot
 export PATH="$HOME/.elan/bin:$PATH"
 elan toolchain install leanprover/lean4:v4.36.0
 lean --version
-lean Chapter01/First.lean
+lake build Chapter01
+lake env lean Chapter01/Core.lean
 ```
 
-The four lines show a value, the type of a numerical expression, the type of an equality, and a proof with that equality as its type. 네 줄을 확인한 뒤 아래 1장으로 들어간다. [Lean 설치 / Install Lean](https://lean-lang.org/install/)
+The output is what Chapter 1 prints for its first examples: matrices and their transposes. 출력이 1장 본문의 기대 출력과 같으면 설치가 끝난 것이다. 아래 1장으로 들어간다. [Lean 설치 / Install Lean](https://lean-lang.org/install/)
 
 ## 목차와 학생용 입력 · Chapters and student files
 
-| 장 | 한국어 | English | 시작 파일 / Starter | 독립 전이 과제 / Workshop |
-|---|---|---|---|---|
-| 1 | [값, 타입, 증명](https://maokami.github.io/lean4-compiler-verification/ko/chapter-01/index.html) | [Values, types and proofs](https://maokami.github.io/lean4-compiler-verification/chapter-01/index.html) | [Chapter01/Start.lean](Chapter01/Start.lean) | [시계 / Clock](exercises/01/C01-WORKSHOP.lean) |
-| 2 | [생성자, 함수, 오류](https://maokami.github.io/lean4-compiler-verification/ko/chapter-02/index.html) | [Constructors, functions and errors](https://maokami.github.io/lean4-compiler-verification/chapter-02/index.html) | [Chapter02/Start.lean](Chapter02/Start.lean) | [소포 / Parcels](exercises/02/C02-WORKSHOP.lean) |
-| 3 | [구조적 귀납](https://maokami.github.io/lean4-compiler-verification/ko/chapter-03/index.html) | [Structural induction](https://maokami.github.io/lean4-compiler-verification/chapter-03/index.html) | [Chapter03/Start.lean](Chapter03/Start.lean) | [모빌 / Mobiles](exercises/03/C03-WORKSHOP.lean) |
-| 4 | [의미를 보존하는 재작성](https://maokami.github.io/lean4-compiler-verification/ko/chapter-04/index.html) | [Rewriting under a semantic invariant](https://maokami.github.io/lean4-compiler-verification/chapter-04/index.html) | [Chapter04/Start.lean](Chapter04/Start.lean) | [가격표 / Price tags](exercises/04/C04-WORKSHOP.lean) |
-| 5 | [Except로 실행 이어가기](https://maokami.github.io/lean4-compiler-verification/ko/chapter-05/index.html) | [Sequencing with Except](https://maokami.github.io/lean4-compiler-verification/chapter-05/index.html) | [Chapter05/Start.lean](Chapter05/Start.lean) | [좌석 / Seats](exercises/05/C05-WORKSHOP.lean) |
-| 6 | [정확성 정리 합성](https://maokami.github.io/lean4-compiler-verification/ko/chapter-06/index.html) | [Composing correctness theorems](https://maokami.github.io/lean4-compiler-verification/chapter-06/index.html) | [Chapter06/Start.lean](Chapter06/Start.lean) | [실패한 컴파일 입력 / Failing source](exercises/06/C06-WORKSHOP.lean) |
+| 장 | 한국어 | English | 첫 실습 / First exercise |
+|---|---|---|---|
+| 1 | [행렬 식과 값](https://maokami.github.io/lean4-compiler-verification/ko/chapter-01/index.html) | [Matrix Expressions and Their Values](https://maokami.github.io/lean4-compiler-verification/chapter-01/index.html) | [C01-CALC](exercises/01/C01-CALC.lean) |
+| 2 | [첫 오류의 평가](https://maokami.github.io/lean4-compiler-verification/ko/chapter-02/index.html) | [Evaluation with First Errors](https://maokami.github.io/lean4-compiler-verification/chapter-02/index.html) | [C02-PROBE](exercises/02/C02-PROBE.lean) |
+| 3 | [최적화와 의미 동치](https://maokami.github.io/lean4-compiler-verification/ko/chapter-03/index.html) | [Optimization and Semantic Equivalence](https://maokami.github.io/lean4-compiler-verification/chapter-03/index.html) | [C03-APPLY](exercises/03/C03-APPLY.lean) |
+| 4 | [스택 기계와 명령열](https://maokami.github.io/lean4-compiler-verification/ko/chapter-04/index.html) | [A Stack Machine and Instruction Sequences](https://maokami.github.io/lean4-compiler-verification/chapter-04/index.html) | [C04-OPERANDS](exercises/04/C04-OPERANDS.lean) |
+| 5 | [코드 생성의 정확성](https://maokami.github.io/lean4-compiler-verification/ko/chapter-05/index.html) | [Correctness of Code Generation](https://maokami.github.io/lean4-compiler-verification/chapter-05/index.html) | [C05-PREDICT](exercises/05/C05-PREDICT.lean) |
 
-각 장에서 먼저 한국어 또는 English 본문의 예제를 실행한다. 과제 번호 바로 아래의 명령은 편집할 새 사본과 검사 명령을 짝지어 둔다. <code>done</code>에서 보고한 목표를 읽고 사본을 고친 다음 같은 검사에서 <code>PASS</code>를 확인한다. 힌트는 과제 아래에 접혀 있고, 풀이는 같은 장 끝의 풀이 절에 있다. 과제의 풀이 링크로 바로 이동한다.
+제1부 식의 의미는 1–3장, 제2부 기계로 옮기기는 4–5장이다(Part 1 The Meaning of Expressions, Part 2 Translating to a Machine). 각 장의 Lean은 `ChapterNN.lean`이 가져오는 `ChapterNN/Core.lean` 한 파일에 책의 순서대로 모여 있다. 장마다 연습과 과제가 있고, 실습 ID `CNN-이름`이 시작 파일 `exercises/NN/CNN-이름.lean`과 검사 `checks/NN/CNN-이름.lean`을 가리킨다. 위 표는 장마다 첫 실습만 보인다. 나머지 ID는 장의 「연습」과 「과제」에 있다.
 
-Both languages use the same Lean files and expected observations. From `pilot/`, choose a chapter number from 01 through 06. Run the guided example, copy the independent problem to a fresh filename and check your edits. The initial workshop check reports an unsolved goal. Each chapter also gives copy and check commands for its other exercises. Hints are folded under each exercise, and each exercise links to its solution at the end of the same chapter page.
+각 장에서 먼저 한국어 또는 English 본문의 예제를 실행한다. 문항 바로 아래의 명령은 편집할 새 사본과 검사 명령을 짝지어 둔다. 사본의 `sorry`를 채우거나 `done`에서 보고한 목표를 읽고 고친 다음 같은 검사에서 <code>PASS</code>를 확인한다. 시작 파일 그대로는 검사를 통과하지 못한다. 힌트는 문항 아래에 접혀 있고, 풀이는 같은 장 끝의 풀이 절에 있다. 문항의 풀이 링크로 바로 이동한다.
+
+Both languages use the same Lean files and expected observations. From `pilot/`, choose a chapter number from 01 through 05. Run the guided file, copy a starter to a fresh filename and check your edits. An unchanged starter fails its check. Each chapter lists the copy and check commands for all its exercises. Hints are folded under each problem, and each problem links to its solution at the end of the same chapter page.
 
 ```sh
 n=01
 lake build "Chapter$n"
-lake env lean "Chapter$n/Start.lean"
-cp -n "exercises/$n/C$n-WORKSHOP.lean" "My${n}Workshop.lean"
-python3 check_exercise.py "C$n-WORKSHOP" "My${n}Workshop.lean"
+lake env lean "Chapter$n/Core.lean"
+cp -n "exercises/$n/C01-CALC.lean" My01Calc.lean
+python3 check_exercise.py C01-CALC My01Calc.lean
 ```
 
 명세와 증명을 먼저 공부하려는 독자는 [명세와 증명의 기초편](https://maokami.github.io/lean4-dependent-types/)을 참고할 수 있다. Readers can use this companion workbook for optional preparation.

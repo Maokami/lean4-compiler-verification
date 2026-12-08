@@ -350,6 +350,11 @@
   function quoteOf(fragment) {
     for (const br of fragment.querySelectorAll('br')) br.replaceWith('\n');
     for (const hover of fragment.querySelectorAll('.hover-info')) hover.remove();
+    // KaTeX renders each formula three times (MathML, its TeX annotation and HTML); quote the TeX once.
+    for (const math of fragment.querySelectorAll('.katex')) {
+      const tex = math.querySelector('annotation[encoding="application/x-tex"]');
+      math.replaceWith(tex ? tex.textContent : (math.querySelector('.katex-html') || math).textContent);
+    }
     return fragment.textContent.trim();
   }
   function choose(block, quote) {

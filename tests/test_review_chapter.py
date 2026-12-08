@@ -23,7 +23,7 @@ from tools.review_chapter import (
 
 EN = "verso/ToyJaxBook/Ch{}.lean"
 KO = "verso/ToyJaxBook/Translations/Ch{}.lean"
-WRITTEN = [f"{n:02}" for n in range(1, 7) if Path(EN.format(f"{n:02}")).is_file()]
+WRITTEN = [f"{n:02}" for n in range(1, 6) if Path(EN.format(f"{n:02}")).is_file()]
 
 
 def completion(findings, reason="stop"):
@@ -142,15 +142,15 @@ class ChapterReviewTest(unittest.TestCase):
         self.assertEqual(list(edit_options(en + ko)), [])
 
     def test_fenced_lines_are_compared_verbatim(self):
-        block = "```\ncp -n exercises/01/C01-CALC.lean MyC01Calc.lean\npython3 check_chapter01.py C01-CALC {}\n```"
+        block = "```\ncp -n exercises/01/C01-CALC.lean MyC01Calc.lean\npython3 check_exercise.py C01-CALC {}\n```"
         en = rows(EN.format("01"), block.format("MyC01Calc.lean"))
         ko = rows(KO.format("01"), block.format("MyC01Calc2.lean"))
         options = edit_options(en + ko)
         self.assertEqual(set(options), {
-            (3, 7, "python3 check_chapter01.py C01-CALC MyC01Calc.lean",
-             "python3 check_chapter01.py C01-CALC MyC01Calc2.lean"),
-            (7, 3, "python3 check_chapter01.py C01-CALC MyC01Calc2.lean",
-             "python3 check_chapter01.py C01-CALC MyC01Calc.lean")})
+            (3, 7, "python3 check_exercise.py C01-CALC MyC01Calc.lean",
+             "python3 check_exercise.py C01-CALC MyC01Calc2.lean"),
+            (7, 3, "python3 check_exercise.py C01-CALC MyC01Calc2.lean",
+             "python3 check_exercise.py C01-CALC MyC01Calc.lean")})
         lean = rows(KO.format("01"), block.replace("```\n", "```lean\n", 1).format("MyC01Calc2.lean"))
         self.assertEqual(list(edit_options(en + lean)), [], "a different fence kind never aligns")
 
@@ -172,9 +172,10 @@ class ChapterReviewTest(unittest.TestCase):
                 self.assertEqual(list(edit_options([starter, *solution, *checker_lines])),
                                  [(1, 3, "transpose_thre", "transpose_three")] if supported else [])
 
-    def test_workshop_interface_evidence(self):
+    def test_exercise_interface_evidence(self):
         for chapter in WRITTEN:
-            exercise = f"C{chapter}-WORKSHOP"
+            # The first exercise of each chapter, in the order the local queue visits them.
+            exercise = sorted(p.stem for p in Path("pilot/exercises", chapter).glob("*.lean"))[0]
             packet = exercise_packet(chapter_sources(chapter), exercise)
             _, source, _, allowed = interface_prompt(packet)
             cited = [packet[i - 1] for i in sorted(allowed)]
@@ -182,20 +183,23 @@ class ChapterReviewTest(unittest.TestCase):
             self.assertTrue(any(t.startswith("theorem ") or t.startswith("def ") for p, _, t in cited
                                 if p.startswith("pilot/exercises/")))
             self.assertFalse(any(t.startswith(("```", "%%%", "tag := ")) or t.strip() == ":::" for _, _, t in cited))
-            # One exercise stays far below the 8192-token context of the local model.
-            self.assertLess(len(source), 12000)
+            # One exercise stays below the 8192-token context of the local model, which also
+            # has to hold the 512-token answer. Estimate tokens: Hangul about two per syllable,
+            # everything else about one per three characters.
+            hangul = sum("\uac00" <= c <= "\ud7a3" for c in source)
+            self.assertLess(2 * hangul + (len(source) - hangul) // 3, 7000, exercise)
 
     def test_original_run_time_selects_same_key(self):
         start = date(2026, 12, 7)
         seen = set()
         by_chapter = {folder.name: sorted(p.stem for p in folder.glob("*.lean"))
                       for folder in Path("pilot/exercises").iterdir()}
-        window = 6 * max(map(len, by_chapter.values()))
+        window = len(review_chapter.CHAPTERS) * max(map(len, by_chapter.values()))
         previous = {}
         for week in range(window + 1):
             day = start + timedelta(weeks=week)
             chosen = selection("--scheduled-at", day.isoformat() + "T01:17:00Z")
-            self.assertEqual(chosen["chapter"], f"{week % 6 + 1:02}")
+            self.assertEqual(chosen["chapter"], review_chapter.CHAPTERS[(start.toordinal() // 7 + week) % len(review_chapter.CHAPTERS)])
             self.assertEqual((chosen["mode"], chosen["week_start"]),
                              ("rotation", (day - timedelta(days=1)).isoformat()))
             manual = run_main("--chapter", chosen["chapter"], "--exercise", chosen["exercise"], "--key")
@@ -231,7 +235,7 @@ class ChapterReviewTest(unittest.TestCase):
         self.assertIn("'auto'", re.search(r"^run-name: (.+)$", workflow, re.MULTILINE)[1])
 
     def test_invalid_manual_exercise(self):
-        for args in (["--chapter", "01", "--exercise", "C06-RESUME"],
+        for args in (["--chapter", "01", "--exercise", "C05-RESUME"],
                      ["--scheduled-at", "2026-12-07T01:17:00Z", "--exercise", "C01-CALC"],
                      ["--scheduled-at", "2026-12-07 01:17"]):
             with (patch("sys.argv", ["review", *args]), redirect_stderr(io.StringIO()),
@@ -339,10 +343,10 @@ class ChapterReviewTest(unittest.TestCase):
         packet = exercise_packet(chapter_sources("01"), "C01-CALC")
         starter, answer = (
             next(i for i, (path, _, text) in enumerate(packet, 1)
-                 if path == folder and text.startswith("def closedResult : "))
+                 if path == folder and text.startswith("def ex1 : "))
             for folder in ("pilot/exercises/01/C01-CALC.lean", EN.format("01")))
-        item = {"evidence": starter, "corroboration": answer, "before": "closedResult", "proposal": "Int",
-                "verification": "Run python3 check_chapter01.py C01-CALC MyC01Calc.lean."}
+        item = {"evidence": starter, "corroboration": answer, "before": "ex1", "proposal": "Int",
+                "verification": "Run python3 check_exercise.py C01-CALC MyC01Calc.lean."}
         with (patch("tools.review_chapter.urlopen", return_value=completion([item])),
               self.assertRaisesRegex(ValueError, "do not support")):
             review(packet)

@@ -29,7 +29,7 @@ PROPOSAL_LABEL = 'reader proposal'
 CHAPTER_REVIEW_LABEL = 'chapter review'
 TRANSLATION_RETRY_LABEL = 'translation: retry'
 
-CHAPTERS = tuple(f'{n:02}' for n in range(1, 7))
+CHAPTERS = tuple(f'{n:02}' for n in range(1, 6))
 MANUSCRIPT = 'verso/ToyJaxBook/Ch{}.lean'
 TRANSLATION = 'verso/ToyJaxBook/Translations/Ch{}.lean'
 GLOSSARY = 'verso/ToyJaxBook/Glossary.lean'

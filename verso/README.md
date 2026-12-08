@@ -1,6 +1,6 @@
 # Lean 4 and Compiler Verification · Verso 원고
 
-영어 장 원고는 `ToyJaxBook/Ch01.lean`부터 `ToyJaxBook/Ch06.lean`까지다. [루트 문서](ToyJaxBook.lean)가 서문과 장·용어집의 순서를 정한다. 한국어 원고는 `ToyJaxBook/Translations/ChNN.lean`, 한국어 서문은 `ToyJaxBook/Translations/home.html`이다. 절 태그 `chNN-sK`, 과제 `CNN-X`, 풀이 `sol-CNN-X`는 `chapter-NN/index.html` 안의 위치를 가리킨다.
+영어 장 원고는 `ToyJaxBook/Ch01.lean`부터 `ToyJaxBook/Ch05.lean`까지 다섯 장이다(제1부 1–3장, 제2부 4–5장). [루트 문서](ToyJaxBook.lean)가 서문과 장·용어집의 순서를 정한다. 한국어 원고는 `ToyJaxBook/Translations/ChNN.lean`, 한국어 서문은 `ToyJaxBook/Translations/home.html`이다. 절 태그 `chNN-sK`, 과제 `CNN-X`, 풀이 `sol-CNN-X`는 `chapter-NN/index.html` 안의 위치를 가리킨다.
 
 ## 빌드
 

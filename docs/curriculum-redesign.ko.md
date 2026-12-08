@@ -1,3 +1,5 @@
+> 이 제안은 Verso 교재로 구현되었다(두 부 다섯 장). 초안 작업 공간 `redesign/`은 지웠고, 결정과 이행 기록은 [redesign-verso-migration.ko.md](redesign-verso-migration.ko.md)에 있다.
+
 # Toy JAX 컴파일러 검증 교재 개편 제안
 
 **책의 질문**　행렬을 계산하는 식을 고쳐 쓰고 스택 명령으로 옮겨도, 성공하면 같은 행렬을 다음 명령에 넘기고 실패하면 같은 첫 오류를 보고한다는 것을 어떻게 증명할까?

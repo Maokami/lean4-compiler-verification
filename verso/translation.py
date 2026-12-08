@@ -24,7 +24,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parent
 BOOK = ROOT / 'ToyJaxBook'
 KOREAN = BOOK / 'Translations'
-CHAPTERS = range(1, 7)
+CHAPTERS = range(1, 6)
 ROW = re.compile(r'^\*\n  \* (.+)\n  \* (.+)\n  \* (.+)\n  \* (.+)$', re.M)
 # Code fences (Lean, leanOutput and plain shell blocks), inline math and code,
 # and link destinations must survive translation unchanged.

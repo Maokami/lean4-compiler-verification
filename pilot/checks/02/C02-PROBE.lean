@@ -1,35 +1,27 @@
-namespace CheckProbe
+import Chapter02
+namespace CheckC02Probe
 
-open Chapter01 (sample)
 open Chapter02
 
-private def tree : Expr := .add (.var "x") (.var "y")
-private def expectedRows := observe (inputs rowMismatch sample) tree
-private def expectedCols := observe (inputs colMismatch sample) tree
-
-example : rowMismatch.rows ≠ sample.rows ∧ rowMismatch.cols = sample.cols := by
+example : rowOnly.cols = A.cols ∧ rowOnly.rows ≠ A.rows := by
   first
   | decide
-  | fail "rowMismatch: change only the row count of the left input."
+  | fail "rowOnly: it must share only the number of columns with A."
 
-example : colMismatch.rows = sample.rows ∧ colMismatch.cols ≠ sample.cols := by
+example : colOnly.rows = A.rows ∧ colOnly.cols ≠ A.cols := by
   first
   | decide
-  | fail "colMismatch: change only the column count of the left input."
+  | fail "colOnly: it must share only the number of rows with A."
 
-example : rowPrediction = expectedRows := by
-  first
-  | decide
-  | fail "rowPrediction: check the outcome and the operand shapes."
+example : observe ρA (.add (.lit A) (.lit rowOnly)) =
+    .error (.shapeMismatch (2, 3) (3, 3)) := row_mismatch
 
-example : colPrediction = expectedCols := by
-  first
-  | decide
-  | fail "colPrediction: check the outcome and the operand shapes."
+example : observe ρA (.add (.lit A) (.lit colOnly)) =
+    .error (.shapeMismatch (2, 3) (2, 1)) := col_mismatch
 
-end CheckProbe
+end CheckC02Probe
 
-#print axioms rowMismatch
-#print axioms colMismatch
-#print axioms rowPrediction
-#print axioms colPrediction
+#print axioms rowOnly
+#print axioms colOnly
+#print axioms row_mismatch
+#print axioms col_mismatch

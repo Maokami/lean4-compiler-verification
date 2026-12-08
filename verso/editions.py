@@ -9,9 +9,11 @@ from passages import address_passages
 ROOT = Path(__file__).resolve().parent
 TITLE = 'Lean 4 and Compiler Verification'
 KOREAN_TITLE = 'Lean 4와 컴파일러 검증'
-CHAPTERS = range(1, 7)
-# One part: the Toy JAX compiler is built and verified across all six chapters.
-PARTS = ((1, 6, 'Toy JAX', 'Toy JAX'),)
+CHAPTERS = range(1, 6)
+PARTS = (
+    (1, 3, '제1부 식의 의미', 'Part 1 · The Meaning of Expressions'),
+    (4, 5, '제2부 기계로 옮기기', 'Part 2 · Translating to a Machine'),
+)
 # (slug, English label, Korean label). The practice pages exist in both editions;
 # the glossary and the license page are published once, in English.
 REFERENCES = (

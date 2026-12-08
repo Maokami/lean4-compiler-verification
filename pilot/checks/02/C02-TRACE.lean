@@ -1,33 +1,25 @@
-namespace CheckTrace
+import Chapter02
+namespace CheckC02Trace
 
-open Chapter01 (sample column)
 open Chapter02
 
-private def expectedTree : Expr := .trans (.add (.var "x") (.var "y"))
-private def expectedA := results (inputs sample sample) expectedTree
-private def expectedB := results (inputs column sample) expectedTree
+example : practiceTree = .trans (.add (.var "x") (.var "y")) := by
+  first
+  | rfl
+  | fail "practiceTree: keep the given tree T(x+y)."
 
-private def hasExpectedTree : Expr → Bool
-  | .trans (.add (.var "x") (.var "y")) => true
-  | _ => false
-
-example : hasExpectedTree practiceTree = true := by
+example : traceOkAnswer = observe (inputs A A) (.trans (.add (.var "x") (.var "y"))) := by
   first
   | decide
-  | fail "practiceTree: check the constructors and child order."
+  | fail "traceOkAnswer: compute the inner sum first, then transpose it; check the shape and each row."
 
-example : traceA = expectedA := by
-  first
-  | decide
-  | fail "traceA: check the observations in environment A."
+example : observe (inputs A A) practiceTree = traceOkAnswer := trace_ok
 
-example : traceB = expectedB := by
-  first
-  | decide
-  | fail "traceB: check the observations in environment B."
+example : Evaluates (inputs D A) (.trans (.add (.var "x") (.var "y")))
+    (.error (.shapeMismatch (3, 1) (2, 3))) := trace_failure
 
-end CheckTrace
+end CheckC02Trace
 
-#print axioms practiceTree
-#print axioms traceA
-#print axioms traceB
+#print axioms traceOkAnswer
+#print axioms trace_ok
+#print axioms trace_failure

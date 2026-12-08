@@ -1,10 +1,17 @@
-import Chapter02.Core
+import Chapter02
 
-open Chapter01 (Matrix sample)
-open Chapter02 (Observation)
+open Chapter01 (Matrix)
+open Chapter02
 
-def rowMismatch : Matrix := sample
-def colMismatch : Matrix := sample
+-- 열 수만 A와 같다 · Same column count as A only
+def rowOnly : Matrix := sorry
+-- 행 수만 A와 같다 · Same row count as A only
+def colOnly : Matrix := sorry
 
-def rowPrediction : Observation := .ok ((0, 0), [])
-def colPrediction : Observation := .ok ((0, 0), [])
+theorem row_mismatch :
+    observe ρA (.add (.lit A) (.lit rowOnly)) =
+      .error (.shapeMismatch (2, 3) (3, 3)) := sorry
+
+theorem col_mismatch :
+    observe ρA (.add (.lit A) (.lit colOnly)) =
+      .error (.shapeMismatch (2, 3) (2, 1)) := sorry

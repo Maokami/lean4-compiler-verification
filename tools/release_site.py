@@ -58,7 +58,12 @@ VERSO_ASSETS = re.compile(
 )
 # Public pages may link outside the site only to these locations.
 DISCUSSIONS = "https://github.com/Maokami/lean4-compiler-verification/discussions"
-EXTERNAL = ("https://lean-lang.org/", DISCUSSIONS)
+# Cited sources in the chapters, each allowed as one exact document (not its whole site).
+CITED_SOURCES = (
+    "https://xavierleroy.org/courses/DSSS-2017/slides.pdf",
+    "https://classes.cs.uchicago.edu/archive/2026/spring/32001-1/docs/hitchhikers_guide_2026.pdf",
+)
+EXTERNAL = ("https://lean-lang.org/", DISCUSSIONS, *CITED_SOURCES)
 # The license page credits Lean, Verso and the libraries in the generated site.
 LICENSE_PAGE_EXTERNAL = (
     "https://lean-lang.org", "https://github.com/leanprover/", "https://www.apache.org/licenses/",

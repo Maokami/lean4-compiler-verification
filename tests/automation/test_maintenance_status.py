@@ -131,7 +131,7 @@ class StatusFactsTests(unittest.TestCase):
                 states, source = status.translation_states()
         self.assertEqual(source, 'header')
         self.assertEqual(states, {'01': 'english-current', '02': 'stale', '03': 'unknown',
-                                  '04': 'missing', '05': 'missing', '06': 'missing'})
+                                  '04': 'missing', '05': 'missing'})
 
     def test_translation_states_use_translation_py_when_available(self):
         states, source = status.translation_states()

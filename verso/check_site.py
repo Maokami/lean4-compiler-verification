@@ -18,7 +18,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 PRACTICE_LIST = ROOT.parent / 'tools' / 'practice-files.txt'
-CHAPTERS = range(1, 7)
+CHAPTERS = range(1, 6)
 STATIC = ('reader.css', 'reader.js', 'feedback.css', 'feedback.js', 'discussion.js', 'korean-search.js')
 # Generated Verso directories that this check does not crawl for links.
 SKIPPED = ('-verso-', 'find/', 'search/')

@@ -1,4 +1,0 @@
-5
-2 + 3 : Nat
-2 + 3 = 5 : Prop
-Chapter01.fiveProof : 2 + 3 = 5
