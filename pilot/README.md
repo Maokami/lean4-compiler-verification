@@ -41,4 +41,4 @@ cp -n "exercises/$n/C$n-WORKSHOP.lean" "My${n}Workshop.lean"
 python3 check_exercise.py "C$n-WORKSHOP" "My${n}Workshop.lean"
 ```
 
-명세와 증명을 먼저 공부하려는 독자는 접근 권한이 있으면 [명세와 증명의 기초편](https://github.com/Maokami/lean4-dependent-types)을 참고할 수 있다. Readers with access can use this private companion for optional preparation.
+명세와 증명을 먼저 공부하려는 독자는 [명세와 증명의 기초편](https://maokami.github.io/lean4-dependent-types/)을 참고할 수 있다. Readers can use this companion workbook for optional preparation.

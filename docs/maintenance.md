@@ -80,7 +80,7 @@ run 요약의 `no_findings`는 선택한 자료에서 모델이 제안을 내지
 | Label | `textbook feedback`, `reader proposal`, `chapter review`, `translation: retry` | 수집과 결정 기록의 키 | 생성됨 |
 | Issue | #8 `[Maintenance] 교재 운영 현황` | 상태판. 번호와 제목이 코드에 고정됨(`scripts/automation_common.py`) | 생성됨. 제목을 바꾸면 상태판 쓰기가 실패한다 |
 | Branch protection | `main`의 필수 검사 `Textbook verification` | 병합 관문 | **`Textbook verification`이 `main`에서 한 번 성공한 뒤** 소유자가 Settings → Branches에서 지정한다. 그 전에는 필수 검사가 아니다 |
-| 결제 | private 저장소의 Actions 분, Claude API 월 예산 | | 아래 예산 절 |
+| 결제 | Claude API 월 예산(공개 저장소의 표준 GitHub 호스팅 러너는 Actions 분을 차감하지 않는다) | | 아래 예산 절 |
 
 ### GitHub App 설정 (선택)
 
@@ -119,7 +119,7 @@ App 변수나 키가 비어 있으면 gh-aw의 `github-app … ignore-if-missing
 
 주 세션 한도는 위협 검사(Haiku)와 Actions 사용 시간을 포함한 총비용 상한이 아니다. PL 교재의 실측(2026-11-26–12-03, 주 USD 45.50, 그중 자동 사건 triage가 78%)을 바탕으로 이 교재는 triage를 사람의 사건으로만 시작한다. 처음 2주 동안 각 실행 로그의 `AI Credits:` 줄을 모아 실제 비용을 확인하고 월 예산과 위 상한을 조정한다.
 
-private 저장소이므로 GitHub 호스팅 러너 시간이 계정의 월 포함 분에서 차감된다. gh-aw 실행 하나는 job 다섯 개가 각각 분 단위로 올림 계산되고, 모델을 부르지 않고 끝나는 실행도 pre_activation과 conclusion에 몇 분이 든다. 로컬 Qwen lane은 새 입력마다 최대 70분이다. 상태판 갱신은 6시간마다로 줄였다. [Billing](https://github.com/settings/billing)에서 사용량을 확인한다.
+저장소가 2026-12-08 public으로 바뀌어 표준 GitHub 호스팅 러너 시간은 더 이상 계정의 월 포함 분에서 차감되지 않는다. 실행 시간 자체는 그대로다. gh-aw 실행 하나는 job 다섯 개가 각각 분 단위로 올림 계산되고, 모델을 부르지 않고 끝나는 실행도 pre_activation과 conclusion에 몇 분이 든다. 로컬 Qwen lane은 새 입력마다 최대 70분이다. 상태판 갱신은 6시간마다로 줄였다. [Billing](https://github.com/settings/billing)에서 사용량을 확인한다.
 
 ## 병합 뒤에만 확인할 수 있는 것
 
