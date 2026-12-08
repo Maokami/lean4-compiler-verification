@@ -68,18 +68,19 @@ class ReviewVerificationTest(unittest.TestCase):
         return subprocess.run(["sh", "-c", finding["verification"]], cwd=self.root, check=False).returncode
 
     def test_inline_code_citation_and_repair(self):
-        code = "`transpose_twice m`"
-        self.assertEqual(self.original.count("with " + code), 1)
-        en_text = self.original.replace("with " + code, "with `TYPO_TACTIC m`")
+        code = "`transpose_twice`"
+        hint = " applies to every matrix. To which matrix"
+        self.assertEqual(self.original.count(code + hint), 1)
+        en_text = self.original.replace(code + hint, "`TYPO_TACTIC`" + hint)
         self.en.write_text(en_text)
         report = self.run_cli("C01-GOAL")
         self.assertEqual(report["status"], "needs_human_review")
         option = json.loads((self.root / "model-input.txt").read_text())["options"][0]
-        self.assertIn("Rewrite the inner two transpositions", option["target"]["text"])
+        self.assertIn("applies to every matrix", option["target"]["text"])
         finding, = report["findings"]
-        self.assertEqual((finding["before"], finding["proposal"]), ("TYPO_TACTIC m", "transpose_twice m"))
-        for field, path, text, literal in (("evidence", self.en, en_text, "TYPO_TACTIC m"),
-                                           ("corroboration", self.ko, self.witness, code)):
+        self.assertEqual((finding["before"], finding["proposal"]), ("TYPO_TACTIC", "transpose_twice"))
+        for field, path, text, literal in (("evidence", self.en, en_text, "`TYPO_TACTIC`" + hint),
+                                           ("corroboration", self.ko, self.witness, code + "는 모든 행렬에 쓸")):
             number, quote = next((i, line) for i, line in enumerate(text.splitlines(), 1) if literal in line)
             self.assertEqual(finding[field], {"path": str(path.relative_to(self.root)),
                                               "line": number, "quote": quote})
@@ -91,21 +92,23 @@ class ReviewVerificationTest(unittest.TestCase):
 
     def test_edit_changes_code_at_its_cited_position(self):
         # The typo also appears as plain text earlier on the line; only the cited code changes.
-        line = "Rewrite the inner two transpositions with `transpose_twice m`."
-        typo = "TYPO is a placeholder. Rewrite the inner two transpositions with `TYPO`."
-        self.assertIn(line, self.original)
+        line = "`transpose_twice` applies to every matrix."
+        typo = "TYPO is a placeholder. `TYPO` applies to every matrix."
+        self.assertEqual(self.original.count(line), 1)
         self.en.write_text(self.original.replace(line, typo))
         finding, = self.run_cli("C01-GOAL")["findings"]
-        self.assertEqual((finding["before"], finding["proposal"]), ("TYPO", "transpose_twice m"))
-        self.en.write_text(self.original.replace(line, typo.replace("TYPO", "transpose_twice m", 1)))
+        self.assertEqual((finding["before"], finding["proposal"]), ("TYPO", "transpose_twice"))
+        self.en.write_text(self.original.replace(line, typo.replace("TYPO", "transpose_twice", 1)))
         self.assertEqual(self.verify(finding), 1)
-        self.en.write_text(self.original.replace(line, typo.replace("`TYPO`", "`transpose_twice m`")))
+        self.en.write_text(self.original.replace(line, typo.replace("`TYPO`", "`transpose_twice`")))
         self.assertEqual(self.verify(finding), 0)
 
     def test_multiline_code_uses_the_verbatim_range(self):
         wrong, right = "bad\n  tactic", "good tactic"
-        source = self.original.replace("`transpose_twice m`.", f"`{wrong}`.")
-        witness = self.witness.replace("`transpose_twice m`으로", f"`{right}`으로")
+        hint, korean = "`transpose_twice` applies to every", "`transpose_twice`는 모든 행렬에 쓸"
+        self.assertEqual((self.original.count(hint), self.witness.count(korean)), (1, 1))
+        source = self.original.replace(hint, f"`{wrong}` applies to every")
+        witness = self.witness.replace(korean, f"`{right}`는 모든 행렬에 쓸")
         self.en.write_text(source)
         self.ko.write_text(witness)
         finding, = self.run_cli("C01-GOAL")["findings"]
@@ -119,10 +122,10 @@ class ReviewVerificationTest(unittest.TestCase):
         self.assertEqual(self.verify(finding), 1)
 
     def test_command_line_differences_are_cited_verbatim(self):
-        command = "python3 check_chapter01.py C01-CALC MyC01Calc.lean"
+        command = "python3 check_exercise.py C01-GOAL MyC01Goal.lean"
         self.assertEqual(self.witness.count(command), 1)
-        self.ko.write_text(self.witness.replace(command, "python3 check_chapter01.py C01-CALX MyC01Calc.lean"))
-        finding, = self.run_cli("C01-CALC")["findings"]
+        self.ko.write_text(self.witness.replace(command, "python3 check_exercise.py C01-GOAX MyC01Goal.lean"))
+        finding, = self.run_cli("C01-GOAL")["findings"]
         self.assertEqual({finding["evidence"]["path"], finding["corroboration"]["path"]},
                          {"verso/ToyJaxBook/Ch01.lean", "verso/ToyJaxBook/Translations/Ch01.lean"})
         self.assertEqual(self.verify(finding), 1)
@@ -131,22 +134,22 @@ class ReviewVerificationTest(unittest.TestCase):
         self.assertEqual(self.verify(finding), 0)
 
     def test_interface_review_reads_hints_commands_and_solution(self):
-        self.assertEqual(self.run_cli("C01-WORKSHOP")["status"], "no_findings")
+        self.assertEqual(self.run_cli("C01-GOAL")["status"], "no_findings")
         source = (self.root / "model-input.txt").read_text()
-        for text in ("Hint 2 · Compute both sides", "힌트 1", "cp -n exercises/01/C01-WORKSHOP.lean",
-                     "python3 check_exercise.py C01-WORKSHOP", "theorem clockWrap : advance 23 2 = 1",
-                     "pilot/checks/01/C01-WORKSHOP.lean", "Both sides reduce to the numeral 1"):
+        for text in ("Hint · Which matrix?", "힌트 · 어느 행렬에 쓰는가", "cp -n exercises/01/C01-GOAL.lean",
+                     "python3 check_exercise.py C01-GOAL", "theorem transpose_three (m : Matrix) :",
+                     "pilot/checks/01/C01-GOAL.lean", "The first two transpositions on the left"):
             self.assertIn(text, source)
-        for text in ("C01-TRANSFER", "end Chapter01", "%%%"):
+        for text in ("C01-VALUE", "end Chapter01", "%%%"):
             self.assertNotIn(text, source)
 
     def test_key_tracks_only_the_selected_sections(self):
         baseline = self.key("C01-CALC")
         for old, new, changed in (
-                ("The 1×3 result has the single row", "The 1×3 result has one row", True),   # sol-C01-CALC
-                ("Hint 1 · Start with the axes", "Hint 1 · Start with the shape", True),     # C01-CALC hint
-                ("After removing the inner pair", "After removing that pair", False),        # sol-C01-TRANSFER
-                ("A clock counts modulo 24.", "A clock counts modulo twenty-four.", False)):  # C01-WORKSHOP
+                ("so it has the single row", "so it has one row", True),                     # sol-C01-CALC
+                ("Hint · Start with the axes", "Hint · Start with the shape", True),         # C01-CALC hint
+                ("The first two transpositions on the left", "The first two on the left", False),  # sol-C01-GOAL
+                ("once to obtain a statement about expressions", "once to get a statement about expressions", False)):  # C01-VALUE
             with self.subTest(old=old):
                 self.assertEqual(self.original.count(old), 1)
                 self.en.write_text(self.original.replace(old, new))

@@ -3,7 +3,6 @@ import ToyJaxBook.Ch02
 import ToyJaxBook.Ch03
 import ToyJaxBook.Ch04
 import ToyJaxBook.Ch05
-import ToyJaxBook.Ch06
 import ToyJaxBook.Glossary
 import ToyJaxBook.Licenses
 
@@ -16,13 +15,13 @@ shortTitle := "Lean 4 and Compiler Verification"
 tag := "toy-jax"
 %%%
 
-When two matrices are added in a small tensor language, does the program that comes out of an optimizer and a compiler still produce the same value, or the same error, as the original expression? In this book you answer that question with proofs that Lean 4 checks.
+A compiler rewrites matrix expressions and translates them into stack instructions. When the rewritten code succeeds, does it hand the same matrix to the next instruction, and when it fails, does it report the same first error? In this book you answer that question with proofs that Lean 4 checks.
 
-Over six chapters you build Toy JAX, a small tensor language. You define what its expressions mean, write an optimization that removes double transposes, compile expressions to instructions for a stack machine and prove that the compiled code preserves both values and shape errors. Lean checks every definition, example, expected output and proof in the text when the book is built.
+The book follows one small tensor language, Toy JAX, and one expression that grows with it. Part 1 asks what a matrix expression computes. Chapter 1 assigns a value to every expression built from literals, names and transposes, Chapter 2 adds addition and the first error it can raise, and Chapter 3 proves that an optimizer that removes pairs of transposes preserves both values and errors. Part 2 moves the same expressions to a machine. Chapter 4 defines a stack machine and its instruction sequences, and Chapter 5 proves that the generated code returns the source's value or its first error on every initial stack, whatever code follows it. Lean checks every definition, example, expected output and proof in the text when the book is built.
 
-*How to read this book.* Each chapter places its exercises right after the idea they practice. Hints are folded under each exercise and the solutions are collected at the end of the chapter. Download the [practice files](practice/index.html) to run the starter files and the checker on your own computer. The [glossary](glossary/index.html) gives the Korean equivalents of the technical terms.
+*How to read this book.* Each chapter opens with a question about the previous chapter's language and states what you will be able to prove by its end. Definitions and theorems are numbered and proved in the text, first on paper and then in Lean. Exercises and homework follow the last section, with hints folded under each problem and solutions at the end of the chapter. The homework problems of all five chapters add a scalar multiple to the language one step at a time. Download the [practice files](practice/index.html) to run the starter files and the checker on your own computer. The [glossary](glossary/index.html) gives the Korean equivalents of the technical terms.
 
-We begin in [Chapter 1](chapter-01/index.html) by running a first Lean file and proving facts about transposing a matrix.
+We begin in [Chapter 1](chapter-01/index.html) with the expression that transposes an unknown input twice, and ask whether a compiler may remove both transposes before it sees the input.
 
 {include 1 ToyJaxBook.Ch01}
 
@@ -33,8 +32,6 @@ We begin in [Chapter 1](chapter-01/index.html) by running a first Lean file and 
 {include 1 ToyJaxBook.Ch04}
 
 {include 1 ToyJaxBook.Ch05}
-
-{include 1 ToyJaxBook.Ch06}
 
 {include 1 ToyJaxBook.Glossary}
 

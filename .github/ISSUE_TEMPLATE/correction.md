@@ -5,7 +5,7 @@ title: ''
 labels: 'textbook feedback'
 ---
 
-<!-- Replace NN with the chapter number (01–06). Keep this field when editing the title. -->
+<!-- Replace NN with the chapter number (01–05). Keep this field when editing the title. -->
 Session: NN
 
 Passage link and manuscript revision:

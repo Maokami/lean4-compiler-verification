@@ -2,8 +2,8 @@
   "schema_version": 1,
   "entries": {
     ".github/ISSUE_TEMPLATE/correction.md": {
-      "base_sha256": "05a95bd4fc749e89613aa57ec9a39daa63b2e86156185d0d3ab56955d88b8890",
-      "local_sha256": "41bbfca692851b1fc295daebe325f369688be91ce90cafcd456dd103f478a02c",
+      "base_sha256": "d126a87c4f92fc192bbe291c0aad800c290587788526a741f15f218be6ed9901",
+      "local_sha256": "f6ca3a869a5a1a10245ef20a726022e268691cbfcefc6264803bcbc49fc9b175",
       "reason": "Owner decision (PM item 135, 2026-12), applied to this book in PM item 145 (CV-4): show the canonical contribution terms and the third-party material notice shared with Maokami/programming-languages and Maokami/lean4-dependent-types (inbound = outbound)."
     },
     ".github/pull_request_template.md": {

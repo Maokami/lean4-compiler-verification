@@ -58,7 +58,7 @@ runner는 llama.cpp b7760과 공개 Qwen3-4B GGUF를 받아 SHA-256을 확인하
 
 ### 회전과 예약 누락 대비
 
-- 회전 주는 일요일 00:00 UTC에 시작한다. 주 번호가 장(6주에 여섯 장)과 실습(같은 장을 다시 방문할 때 다음 실습)을 정한다. 실습이 가장 많은 장을 다섯 번 방문하는 30주 안에 19개 실습을 모두 고른다.
+- 회전 주는 일요일 00:00 UTC에 시작한다. 주 번호가 장(5주에 다섯 장)과 실습(같은 장을 다시 방문할 때 다음 실습)을 정한다. 장 번호는 `주 % 5`, 실습 번호는 `(주 // 5) % 그 장의 실습 수`다. 실습이 가장 많은 1장(10개)을 열 번 방문하는 50주 안에 38개 실습(장별 10, 6, 9, 6, 7개)을 모두 고른다.
 - 예약은 같은 주에 세 슬롯(월 01:17, 월 13:47, 화 06:23 UTC)이다. 예약 실행은 지연되거나 누락될 수 있다. 같은 주의 모든 슬롯은 같은 실습을 고르고, 그 주에 그 실습의 보관 결과가 이미 있거나 같은 입력 키의 결과가 있으면 다운로드부터 건너뛴다. 같은 입력은 concurrency 그룹 `textbook-<키>`로 직렬화한다.
 - 수동 실행의 `chapter` 기본값은 `auto`이고 예약과 같은 회전을 따른다. 실행의 최초 생성 시각이 주를 정하므로 재실행도 같은 자료를 검토한다. 지난주를 다시 돌리려면 `rotation_date`에 그 주의 날짜를 준다.
 - 화요일 12:00 UTC까지 그 주에 실제로 검토한 회전 실행이 없으면 **Refresh repository status**의 보정기가 `chapter=auto`로 dispatch한다(검토 없이 끝난 요청은 24시간 뒤 재요청, 주 2회까지). #8 사실 댓글에 이번 주 실행 여부와 누락이 표시된다. [예약 실행 확인](review-recovery.ko.md#예약-실행-확인)
@@ -69,7 +69,7 @@ runner는 llama.cpp b7760과 공개 Qwen3-4B GGUF를 받아 SHA-256을 확인하
 ```sh
 gh workflow run maintenance.yml --ref main                       # 이번 주 회전(chapter=auto)
 gh workflow run maintenance.yml --ref main -f rotation_date=2026-12-07
-gh workflow run maintenance.yml --ref main -f chapter=05 -f exercise=C05-TRANSFER
+gh workflow run maintenance.yml --ref main -f chapter=05 -f exercise=C05-PREDICT
 python3 tools/review_chapter.py --scheduled-at 2026-12-07 --selection   # 그 주에 고를 실습
 ```
 

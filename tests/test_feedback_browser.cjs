@@ -122,7 +122,18 @@ test('public: a chosen passage is quoted and linked', async t => {
     const dialog = page.locator('dialog.feedback-composer');
     await dialog.waitFor();
     const quote = await dialog.locator('blockquote').innerText();
-    assert.ok(quote.length > 0 && (await passage.innerText()).includes(quote.split('\n')[0]), quote);
+    // The passage text as a reader would quote it: each formula once, as its TeX source.
+    const source = await passage.evaluate(block => {
+        const copy = block.cloneNode(true);
+        for (const hover of copy.querySelectorAll('.hover-info')) hover.remove();
+        for (const math of copy.querySelectorAll('.katex')) {
+            const tex = math.querySelector('annotation[encoding="application/x-tex"]');
+            math.replaceWith(tex ? tex.textContent : math.textContent);
+        }
+        return copy.textContent;
+    });
+    assert.ok(quote.length > 0 && source.includes(quote.split('\n')[0]), quote);
+    assert.ok(quote.length <= source.trim().length, 'the quote repeats rendered formulas: ' + quote);
     const body = await dialog.locator('textarea[name="draft"]').inputValue();
     assert.ok(body.includes(`${SITE_URL}chapter-02/index.html#${id}`), body);
     assert.ok(body.includes('> ' + quote.split('\n')[0]), body);

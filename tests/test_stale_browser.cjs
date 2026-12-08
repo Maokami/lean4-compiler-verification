@@ -24,8 +24,8 @@ const path = url => new URL(url).pathname.replace(/^\/[^/]+\//, '').replace(/(^|
 
 // The chapters whose Korean translation waits, read from the built site. A terminology
 // change can make every chapter wait, so there may be no current Korean chapter.
-// tests/site_states.py first checks the six Korean pages against the manuscript.
-const CHAPTERS = ['01', '02', '03', '04', '05', '06'];
+// tests/site_states.py first checks the five Korean pages against the manuscript.
+const CHAPTERS = ['01', '02', '03', '04', '05'];
 const CURRENT = JSON.parse(execFileSync('python3', [join(__dirname, 'site_states.py'), site], { encoding: 'utf8' }))
     .map(n => String(n).padStart(2, '0'));
 const STALE = CHAPTERS.filter(n => !CURRENT.includes(n));
@@ -34,7 +34,7 @@ const firstSolution = chapter => readFileSync(resolve(site, `chapter-${chapter}/
     .match(new RegExp(`id="sol-(C${chapter}-[A-Z]+)"`))[1];
 // Korean neighbours of chapter n that are current, and the link they use towards it.
 const neighbours = n => [[Number(n) - 1, 'next'], [Number(n) + 1, 'prev']]
-    .filter(([m]) => m >= 1 && m <= 6).map(([m, rel]) => [String(m).padStart(2, '0'), rel])
+    .filter(([m]) => m >= 1 && m <= CHAPTERS.length).map(([m, rel]) => [String(m).padStart(2, '0'), rel])
     .filter(([m]) => CURRENT.includes(m));
 
 test(`stale translations (chapters ${STALE.join(', ')}) keep the reader on the same passage in both directions`, async t => {

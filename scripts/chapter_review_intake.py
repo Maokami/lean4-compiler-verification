@@ -28,7 +28,7 @@ from book_lean import HEADING, TAG  # noqa: E402  (read-only manuscript parser)
 
 WORKFLOW = 'chapter-review.lock.yml'
 ARTIFACT_PREFIX = 'chapter-review-input-'
-# The local Qwen lane (maintenance.yml) visits chapter (week % 6). This lane
+# The local Qwen lane (maintenance.yml) visits chapter (week % 5). This lane
 # starts three chapters later so the two lanes do not review the same chapter
 # in the same week.
 ROTATION_OFFSET = 3

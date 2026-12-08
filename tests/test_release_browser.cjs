@@ -9,7 +9,7 @@ const { serve, guardedContext } = require('./browser.cjs');
 
 const site = resolve(process.argv[2] || 'site');
 assert.ok(existsSync(resolve(site, 'release.json')), `not a built site: ${site}`);
-const CHAPTERS = ['01', '02', '03', '04', '05', '06'];
+const CHAPTERS = ['01', '02', '03', '04', '05'];
 // A Korean chapter whose translation waits for an English update is a waiting page
 // that links back to the same place in the English chapter (an English-only merge).
 const STALE = new Set(CHAPTERS.filter(n =>
@@ -131,8 +131,8 @@ test('both editions, every chapter, practice files and glossary', async t => {
             const zip = await page.request.get(await archive.evaluate(a => a.href));
             assert.equal(zip.status(), 200);
             assert.deepEqual(await zip.body(), readFileSync(resolve(site, 'practice.zip')));
-            const first = await page.locator('a[href="pilot/Chapter01/First.lean"]').evaluate(a => a.href);
-            assert.match(await (await page.request.get(first)).text(), /theorem fiveProof/);
+            const core = await page.locator('a[href="pilot/Chapter01/Core.lean"]').evaluate(a => a.href);
+            assert.match(await (await page.request.get(core)).text(), /^(?:def|theorem) /m);
             for (const n of CHAPTERS) {
                 const starter = page.locator(`a[href^="pilot/exercises/${n}/"]`).first();
                 const response = await page.request.get(await starter.evaluate(a => a.href));

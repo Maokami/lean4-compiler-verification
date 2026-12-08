@@ -8,9 +8,9 @@
 | 한국어 본문 | `verso/ToyJaxBook/Translations/ChNN.lean`, 서문은 `Translations/home.html` | `python3 verso/translation.py` (대응 검사와 지문 헤더) |
 | 용어 | `verso/ToyJaxBook/Glossary.lean`, `verso/term-evidence.json` | 같은 번역 검사 |
 | 학습자 프로젝트, 시작 파일, 제출 판정 | `pilot/ChapterNN*`, `pilot/exercises/NN/`, `pilot/checks/NN/` | `python3 verso/check_learner.py` (책과 같은 선언, 과제 ID, 책 풀이가 판정을 통과) |
-| 시작 파일의 기대 출력, 제출 사례 | `tests/fixtures/lean/`, `tests/lean/check_chapterNN_release.py` | `tests/lean/check_pilot.py`, `tests/lean/check_submissions.py` |
+| 장 Lean의 기대 출력, 시작 파일 판정 | `tests/fixtures/lean/chapterNN-core.txt`, `tests/lean/check_starters.py` | `tests/lean/check_pilot.py`, `tests/lean/check_submissions.py` |
 | 사이트 빌드, 의견 초안, 공개 배포 | `verso/build_site.py`, `verso/static/`, `tools/release_site.py`, `tools/public_pages.py`, `.github/workflows/book.yml` | `verso/tests`, `tests/`의 단위·브라우저 테스트 |
-| 개편판 다섯 장(한국어 원고, Lean 모듈, Exercise·Homework 시트와 풀이) | `redesign/` ([안내](../redesign/README.md), [장별 목표와 시작 경로](curriculum.ko.md)) | `python3 tools/redesign.py verify`(`sh tools/verify.sh`의 한 단계). 공개 사이트와 실습 ZIP에는 들어가지 않는다 |
+| 책의 수치(식의 값, 오류 쌍, 스택 변화) | `tests/numbers/chNN.py`(독립 계산), `tests/chapter_numbers.py` | `python3 tests/chapter_numbers.py`. 한국어 원고를 일반 텍스트로 되돌려 대조한다 |
 | 공개 실습 파일 목록 | `tools/practice-files.txt` | `verso/check_site.py`, `tools/release_site.py verify` |
 
 영어 원고 구조, 태그 규칙(`chNN-sK`, `CNN-X`, `sol-CNN-X`), 출력 경로는 [verso/README.md](../verso/README.md)에 있다.
@@ -40,9 +40,9 @@ python3 .github/check_template_drift.py --strict
 
 `tools/verify.sh`는 다음을 차례로 실행한다.
 
-1. 템플릿 드리프트, `verso/tests` 단위 테스트, `verso/static/*.js` 문법, gh-aw lock 재컴파일 비교(gh-aw v1.2.2가 있을 때, CI에서는 필수), `verso/translation.py`
-2. `pilot/`의 `lake build`, `tests/lean/check_pilot.py`(`First.lean`·`Start.lean` 출력과 `tests/fixtures/lean` 비교, `sorry`·`axiom` 금지, 정리의 공리 의존성)
-3. `tests/lean/check_submissions.py`: 장마다 올바른 제출과 틀린 제출을 `pilot/check_exercise.py`에 넣어 판정과 메시지를 확인한다. 한 장만 보려면 `python3 tests/lean/check_chapter06_release.py`
+1. 템플릿 드리프트, `verso/tests` 단위 테스트, `verso/static/*.js` 문법, gh-aw lock 재컴파일 비교(gh-aw v1.2.2가 있을 때, CI에서는 필수), `verso/translation.py`, `tests/chapter_numbers.py`
+2. `pilot/`의 `lake build`, `tests/lean/check_pilot.py`(`ChapterNN/Core.lean` 출력과 `tests/fixtures/lean/chapterNN-core.txt` 비교, `sorry`·`axiom` 금지, 정리의 공리 의존성)
+3. `tests/lean/check_submissions.py`: 모든 시작 파일을 고치지 않은 채 `pilot/check_exercise.py`에 넣어 FAIL인지, 독자가 남긴 공리 초안이 판정에 영향을 주지 않는지 확인한다(`tests/lean/check_starters.py`). 책 풀이가 통과하는지는 `verso/check_learner.py`가 본다
 4. `verso`의 `lake build`, `python3 verso/check_learner.py`
 5. 공개판 빌드(`tools/release_site.py build`)와 `verso/check_site.py`
 6. `python3 -m unittest discover -s tests`(방금 만든 공개판으로 `release_site` 검사를 포함)

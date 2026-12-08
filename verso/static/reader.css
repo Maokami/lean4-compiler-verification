@@ -98,3 +98,11 @@ main section table.tabular {display:block;max-width:100%;overflow-x:auto}
 /* License notice at the foot of every page. */
 .license-notice { margin: 3rem 0 1rem; padding-top: .75rem; border-top: 1px solid #d7dde2; font-size: .85rem; color: #4a5a68; }
 .license-notice a { color: inherit; }
+/* Wide formulas (derivation trees, calculation chains) and long Lean messages scroll inside
+   their own box instead of widening the page. */
+main section .math.display {display:block; max-width:100%; overflow-x:auto; overflow-y:hidden}
+main section .math.inline {max-width:100%}
+main section .hl.lean.block, main section pre {max-width:100%; overflow-x:auto}
+@media (max-width: 700px) {
+  main section .math.inline {display:inline-block; max-width:100%; overflow-x:auto; overflow-y:hidden; vertical-align:middle}
+}

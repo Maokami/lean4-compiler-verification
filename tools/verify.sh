@@ -39,12 +39,15 @@ fi
 step "Korean translations"
 python3 verso/translation.py
 
+step "Numbers recomputed from the Korean chapters"
+python3 tests/chapter_numbers.py
+
 if [ "$mode" = --automation-only ]; then
     python3 -m unittest discover -s tests
     exit 0
 fi
 
-step "Learner project: build, First/Start outputs, sources and axioms"
+step "Learner project: build, Core outputs, sources and axioms"
 (cd pilot && lake build)
 python3 tests/lean/check_pilot.py
 
@@ -67,9 +70,6 @@ python3 verso/check_site.py "$work/site"
 python3 tests/english_only_site.py "$work/english-only-site"
 python3 tests/english_only_site.py "$work/english-only-site-1" --chapter 1
 python3 tests/english_only_site.py "$work/english-only-site-all" --terminology
-
-step "Redesigned chapters (Korean draft, not published): Lean, manuscripts, sheets, contracts"
-python3 tools/redesign.py verify
 
 step "Unit tests (with the public build)"
 TOYJAX_TEST_SITE="$work/site" python3 -m unittest discover -s tests

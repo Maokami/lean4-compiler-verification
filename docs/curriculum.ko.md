@@ -1,6 +1,6 @@
-# 개편판 다섯 장: 목표, 원전, 시작 경로
+# 공개판 다섯 장: 목표, 원전, 시작 경로
 
-이 문서는 `redesign/`에 있는 개편판 다섯 장의 안내다. 개편판은 한국어로 먼저 쓴 원고이며, 공개 사이트와 실습 ZIP에는 들어가지 않는다. 공개 사이트의 현행판은 영어 정본 `verso/ToyJaxBook/Ch01–06.lean`의 여섯 장과 그 한국어판(`verso/ToyJaxBook/Translations/`)이고, 이 문서가 다루지 않는다. 개편의 근거와 장별 설계는 [`curriculum-redesign.ko.md`](curriculum-redesign.ko.md)에, 장 사이 선언의 약속과 통합 기록은 [`redesign/INTEGRATION.md`](../redesign/INTEGRATION.md)에 있다.
+이 문서는 공개 사이트와 실습 ZIP에 실린 다섯 장의 안내다. 원고는 영어 정본 `verso/ToyJaxBook/ChNN.lean`과 그 한국어판 `verso/ToyJaxBook/Translations/ChNN.lean`이고, 학습자 프로젝트는 `pilot/`이다. 개편의 근거와 장별 설계는 [`curriculum-redesign.ko.md`](curriculum-redesign.ko.md)에, 한국어 개편 원고를 Verso 원고로 옮긴 결정은 [`redesign-verso-migration.ko.md`](redesign-verso-migration.ko.md)에 있다. 이전의 여섯 장판은 병합 전 커밋 `ab8e664`에서 찾는다.
 
 **책의 질문.** 행렬을 계산하는 식을 고쳐 쓰고 스택 명령으로 옮겨도, 성공하면 같은 행렬을 다음 명령에 넘기고 실패하면 같은 첫 오류를 보고한다는 것을 어떻게 증명할까?
 
@@ -25,26 +25,27 @@
 | 4 스택 기계와 명령열 | 나무를 한 줄의 명령으로 읽을 때 중간값은 어디에 남는가? | 명령 하나의 전이와 명령열의 실행을 정의하고 손으로 실행한다. 두 명령열을 이어 실행한 결과가 앞부분의 결과로 뒷부분을 실행한 것과 같다는 것을, 시작 스택을 일반화한 귀납으로 증명한다. | 정의 4.1(한 명령), 정의 4.2(명령열), 정리 4.3(순차 실행) | Leroy, *The Formal Verification of Compilers* 강의 슬라이드 19–23(스택 기계), 기준 책 6.7절(귀납가정을 일반화하는 함정) |
 | 5 코드 생성의 정확성 | 생성한 코드 뒤에 무엇을 붙여도 소스의 약속을 지킬까? | 식에서 명령을 내는 번역을 정의하고, 생성 코드가 어떤 시작 스택에서도 소스의 값이나 첫 오류를 낸다는 것을 증명한다. 그 결과를 최적화(정리 3.6)와 순차 실행(정리 4.3)에 이어 호출자의 뒷코드까지 포함한 정리를 새 귀납 없이 얻는다. 왼쪽부터 번역해야 하는 이유를 반례로 설명한다. | 정의 5.1(코드 생성), 정리 5.2(생성 코드와 시작 스택), 정리 5.3(최적화한 코드와 후속 실행) | Leroy의 컴파일러 검증 강의(산술식을 스택 기계로 옮기는 번역), Leroy, “Formal verification of a realistic compiler”, *Communications of the ACM* 52(7), 2009(CompCert). 기준 책 6장·9.4절·10장은 증명 방식과 경계 사례의 본보기 |
 
-각 장은 절 7–9개로 이루어진다. 마지막 절은 「이 장에서 새로 소개한 Lean 구성 요소」다. 연습은 본문 밖의 Exercise·Homework 시트에 있다. Homework의 한 줄기는 정수 배율 스칼라곱 $a·e$를 1장부터 5장까지 소스, 최적화, 기계, 번역에 차례로 더한다.
+각 장은 번호 붙은 절 7–9개로 이루어진다. 마지막 번호 절은 「이 장에서 새로 소개한 Lean 구성 요소」이고, 그 뒤에 번호 없는 「연습」·「과제」와 「풀이」가 온다. 연습과 과제의 문항 하나가 실습 ID 하나(`CNN-이름`)다. 과제의 한 줄기는 정수 배율 스칼라곱 $a·e$를 1장부터 5장까지 소스, 최적화, 기계, 번역에 차례로 더한다.
 
 ## 시작 경로
 
-저장소 루트에서 elan과 Python 3으로 실행한다. Lean은 `redesign/lean-toolchain`이 고정한 4.36.0이다. `redesign/`은 `pilot/`을 경로 의존성으로 읽으므로 처음 빌드할 때 `pilot/`도 함께 빌드된다.
+저장소 루트에서 elan과 Python 3으로 실행한다. Lean 버전은 `pilot/lean-toolchain`이 고정한다.
+
+| 무엇 | 어디에 |
+|---|---|
+| 영어 원고(정본) | `verso/ToyJaxBook/ChNN.lean` (장 순서와 서문은 `verso/ToyJaxBook.lean`) |
+| 한국어 원고 | `verso/ToyJaxBook/Translations/ChNN.lean` (첫 두 줄 지문 헤더는 `python3 verso/translation.py`로 갱신) |
+| 장의 Lean | `pilot/ChapterNN.lean`이 가져오는 `pilot/ChapterNN/Core.lean`. 책 본문의 Lean을 순서대로 모은 파일이다 |
+| 실습 | ID `CNN-이름`. 시작 파일 `pilot/exercises/NN/CNN-이름.lean`, 검사 `pilot/checks/NN/CNN-이름.lean`, 검사기 `pilot/check_exercise.py` |
+| 풀이 | 장 끝 「풀이」 절의 `sol-CNN-이름` |
 
 ```sh
-cd redesign && lake build && cd ..                       # 다섯 장의 Lean 모듈
-python3 tools/redesign.py render --out /tmp/toyjax-redesign
-# /tmp/toyjax-redesign/index.html이 목차다. 장은 chNN/ko.html, 시트는 chNN/sheets/, 풀이는 chNN/answers/
+cd pilot && lake build                                     # 다섯 장의 Lean
+lake env lean Chapter01/Core.lean                          # 장의 예를 실행해 본문의 기대 출력과 대조
+cp -n exercises/01/C01-CALC.lean My01Calc.lean            # 시작 파일을 새 이름으로 복사
+python3 check_exercise.py C01-CALC My01Calc.lean           # 채우기 전에는 FAIL, 맞으면 PASS
 ```
 
-| 장 | 원고 | Lean 모듈 | 시트(시작 파일) | 시트 실행 |
-|---|---|---|---|---|
-| 1 | `redesign/ch01/ko.html` | `redesign/Redesign01/` | `redesign/ch01/sheets/Exercise.lean`, `Homework.lean` | `cd redesign && lake env lean ch01/sheets/Exercise.lean` |
-| 2 | `redesign/ch02/ko.html` | `redesign/Redesign02/` | `redesign/ch02/sheets/Exercise.lean`, `Homework.lean` | `cd redesign && lake env lean ch02/sheets/Exercise.lean` |
-| 3 | `redesign/ch03/ko.html` | `redesign/Redesign03/` | `redesign/ch03/sheets/Exercise.lean`, `Homework.lean` | `cd redesign && lake env lean ch03/sheets/Exercise.lean` |
-| 4 | `redesign/ch04/ko.html` | `redesign/Redesign04/` | `redesign/ch04/sheets/Exercise.lean`, `Homework.lean` | `cd redesign && lake env lean ch04/sheets/Exercise.lean` |
-| 5 | `redesign/ch05/ko.html` | `redesign/Redesign05/` | `redesign/ch05/sheets/Exercise.lean`, `Homework.lean` | `cd redesign && lake env lean ch05/sheets/Exercise.lean` |
+장마다 첫 실습은 C01-CALC, C02-PROBE, C03-APPLY, C04-OPERANDS, C05-PREDICT이고, 나머지 ID는 장의 「연습」·「과제」에 있다. 시작 파일 그대로는 검사를 통과하지 못한다. 책을 읽는 쪽은 `python3 verso/build_site.py --out /tmp/toyjax-site`로 사이트를 만들어 연다.
 
-시트를 실행하면 채우지 않은 `sorry`마다 경고가 나온다. 모두 채운 뒤 경고가 없으면 끝난 것이다. 풀이는 같은 장의 `answers/`에 있다. 원고 파일은 렌더 전의 원본이어서 `{{이름}}`(Lean 조각), `$…$`(수식), `[[rule …]]`(추론 규칙)이 그대로 보인다. 읽을 때는 렌더한 페이지를 연다.
-
-원고나 Lean을 고친 뒤에는 `python3 tools/redesign.py verify`로 검사한다. 이 검사는 `sh tools/verify.sh`의 한 단계이기도 하다. 글꼴을 내장한 HTML과 PDF가 필요하면 [`redesign/README.md`](../redesign/README.md)의 `pack`을 쓴다.
+원고나 Lean을 고친 뒤에는 `sh tools/verify.sh`로 검사한다. 장별 수치(식의 값, 오류 쌍, 스택 변화)는 `tests/chapter_numbers.py`가 한국어 원고에서 읽어 `tests/numbers/chNN.py`의 독립 계산과 대조한다. 책 풀이와 학습자 프로젝트의 일치는 `python3 verso/check_learner.py`가 본다.

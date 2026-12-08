@@ -128,21 +128,21 @@ class InputCoverageTests(Fixture):
 
 class DependencyTests(Fixture):
     def test_an_imported_learner_module_changes_the_dependent_chapters(self):
-        # Review: editing Chapter05/Core.lean changed chapter 5's key but not chapter 6's.
-        for chapter, text in (('05', 'def a := 1\n'), ('06', 'import Chapter05.Core\ndef b := 2\n')):
+        # Review: editing Chapter03/Core.lean changed chapter 3's key but not chapter 4's.
+        for chapter, text in (('03', 'def a := 1\n'), ('04', 'import Chapter03.Core\ndef b := 2\n')):
             (self.root / f'pilot/Chapter{chapter}').mkdir(parents=True, exist_ok=True)
             (self.root / f'pilot/Chapter{chapter}/Core.lean').write_text(text)
-        before = {c: intake.input_key(c) for c in ('04', '05', '06')}
-        (self.root / 'pilot/Chapter05/Core.lean').write_text('def a := 3\n')
-        after = {c: intake.input_key(c) for c in ('04', '05', '06')}
-        self.assertEqual([c for c in before if before[c] != after[c]], ['05', '06'])
+        before = {c: intake.input_key(c) for c in ('02', '03', '04')}
+        (self.root / 'pilot/Chapter03/Core.lean').write_text('def a := 3\n')
+        after = {c: intake.input_key(c) for c in ('02', '03', '04')}
+        self.assertEqual([c for c in before if before[c] != after[c]], ['03', '04'])
 
     def test_push_targets_follow_imports_and_the_shared_checker(self):
-        for chapter, text in (('05', 'def a := 1\n'), ('06', 'import Chapter05.Core\n')):
+        for chapter, text in (('04', 'def a := 1\n'), ('05', 'import Chapter04.Core\n')):
             (self.root / f'pilot/Chapter{chapter}').mkdir(parents=True, exist_ok=True)
             (self.root / f'pilot/Chapter{chapter}/Core.lean').write_text(text)
         changed = lambda *paths: intake.changed_chapters({'commits': [{'modified': list(paths)}]})
-        self.assertEqual(changed('pilot/Chapter05/Core.lean'), ['05', '06'])
+        self.assertEqual(changed('pilot/Chapter04/Core.lean'), ['04', '05'])
         self.assertEqual(changed('pilot/check_exercise.py'), list(intake.CHAPTERS))
         source = (REPO_ROOT / '.github/workflows/chapter-review.md').read_text()
         for path in ('pilot/Chapter*.lean', 'pilot/Chapter*/**', 'pilot/check_exercise.py'):
@@ -151,7 +151,7 @@ class DependencyTests(Fixture):
 
 class SelectionTests(Fixture):
     def test_rotation_is_offset_from_the_local_lane_and_stable_within_a_week(self):
-        local = intake.CHAPTERS[intake.rotation_week(NOW) % 6]
+        local = intake.CHAPTERS[intake.rotation_week(NOW) % len(intake.CHAPTERS)]
         order = intake.rotation_order(NOW)
         self.assertNotEqual(order[0], local)
         self.assertEqual(sorted(order), list(intake.CHAPTERS))
@@ -394,4 +394,4 @@ class WorkflowTests(unittest.TestCase):
             intake.queue()
         self.assertTrue(calls)
         self.assertTrue(all(cmd[:2] == ['gh', 'api'] and '--method' not in cmd for cmd in calls))
-        self.assertEqual(len(json.loads(out.getvalue())['chapters']), 6)
+        self.assertEqual(len(json.loads(out.getvalue())['chapters']), len(intake.CHAPTERS))

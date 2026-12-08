@@ -1,2 +1,1 @@
-import Chapter03.Start
-import Chapter03.Workshop
+import Chapter03.Core

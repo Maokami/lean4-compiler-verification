@@ -282,7 +282,7 @@ def sources(pr, records=None):
     return sorted(result)
 
 
-TARGET = re.compile(r'(?:ko/)?chapter-0[1-6]/#(?:ch0[1-6]|C0[1-6]-[A-Z]+|sol-C0[1-6]-[A-Z]+)[-a-zA-Z0-9]*')
+TARGET = re.compile(r'(?:ko/)?chapter-0[1-5]/#(?:ch0[1-5]|C0[1-5]-[A-Z]+|sol-C0[1-5]-[A-Z]+)[-a-zA-Z0-9]*')
 
 
 def notification(pr, published=False, record=None, revision=None):

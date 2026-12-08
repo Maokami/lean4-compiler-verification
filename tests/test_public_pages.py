@@ -102,7 +102,7 @@ class PublicPagesTest(unittest.TestCase):
         manifest = self.site / "release.json"
         saved = manifest.read_bytes()
         wrong = json.loads(saved)
-        del wrong["sha256"]["pilot/Chapter01/First.lean"]
+        del wrong["sha256"]["pilot/Chapter01/Core.lean"]
         manifest.write_text(json.dumps(wrong))
         with self.assertRaisesRegex(ValueError, "inventory"):
             pages.smoke(base, self.sha, self.digest())

@@ -7,9 +7,15 @@ and copies the warm builds, so only the mutated chapter is rebuilt. Build the
 book once first, for example with tools/verify.sh. Each mutation is undone
 before the next one. A run takes a few minutes, most of it in the two Lean
 rebuilds at the end.
+
+The mutation targets are found in the manuscripts at run time, so the check does not
+depend on particular sentences or proofs (it needs a C01-CALC solution that writes a
+list of rows, a chapter 5 with a leanOutput block and a one-tactic theorem outside a
+hidden block).
 """
 from contextlib import contextmanager
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -43,6 +49,18 @@ def leftovers(out):
     return sorted(p.name for p in out.parent.iterdir() if p.name.startswith(f".{out.name}-"))
 
 
+def first_sentence(text):
+    """The first prose sentence after the chapter's metadata (the same rule as tests/english_only_site.py)."""
+    body = text.index("%%%\n", text.index("%%%\n", text.index("#doc (Manual)")) + 4) + 4
+    return re.compile(r"^[A-Z][^\n]*[.?]$", re.M).search(text, body)[0]
+
+
+def solution_block(text, exercise):
+    """The first ```lean -keep block after the tag of an exercise's solution."""
+    start = text.index(f'tag := "sol-{exercise}"')
+    return re.compile(r"^```lean -keep\n.*?^```$", re.M | re.S).search(text, start)[0]
+
+
 def main():
     with TemporaryDirectory() as directory:
         root = Path(directory)
@@ -50,33 +68,42 @@ def main():
         verso = root / "verso"
         book = verso / "ToyJaxBook"
 
-        # (a) A book solution that fails the learner checker.
-        with mutated(book / "Ch01.lean", "((1, 3), [[2, 1, 0]])", "((1, 3), [[0, 1, 2]])"):
+        # (a) A book solution that fails the learner checker: a wrong value is reported with
+        # the check's own message, and a sorry in the solution block is rejected.
+        first = book / "Ch01.lean"
+        block = solution_block(first.read_text(), "C01-CALC")
+        message = re.search(r'fail "([^"]+)"', (pilot / "checks/01/C01-CALC.lean").read_text())[1]
+        if "[[" not in block:
+            raise RuntimeError(f"no list of rows to change in the C01-CALC solution:\n{block}")
+        with mutated(first, block, block.replace("[[", "[[7, ", 1)):
             expect([PYTHON, "verso/check_learner.py", "--chapter", "1"], root,
-                   "C01-CALC: the book solution fails the learner checker",
-                   "The prediction in closedResult is incorrect.")
-        print("Blocked: a broken book solution fails verso/check_learner.py.")
+                   "C01-CALC: the book solution fails the learner checker", message)
+        exercise = sorted(p.stem for p in (pilot / "exercises/01").glob("*.lean"))[0]
+        block = solution_block(first.read_text(), exercise)
+        with mutated(first, block, block[:-3] + "\ntheorem brokenByTest : False := by\n  sorry\n```"):
+            expect([PYTHON, "verso/check_learner.py", "--chapter", "1"], root,
+                   f"{exercise}: the book solution fails the learner checker", "uses `sorry`")
+        print("Blocked: a wrong value and a sorry in book solutions fail verso/check_learner.py.")
 
         # The learner project and the book must keep the same declarations.
-        with mutated(pilot / "Chapter02/Core.lean", "    else .error (.shapeMismatch (shape left) (shape right))",
-                     "    else .ok left"):
+        with mutated(pilot / "Chapter02/Core.lean", "\n", "\n\ndef brokenByTest : Nat := 0\n"):
             expect([PYTHON, "verso/check_learner.py", "--chapter", "2", "--skip-solutions"], root,
-                   "learner declaration missing from the book", "book declaration missing from pilot/Chapter02")
+                   "learner declaration missing from the book", "brokenByTest")
         print("Blocked: a learner declaration that differs from the book.")
 
         # The downloaded project prints the outputs that the chapters promise, without axioms.
-        with mutated(pilot / "Chapter01/Start.lean", "#eval view sample", "#eval view column"):
+        with mutated(pilot / "Chapter01/Core.lean", "\n", "\n#eval 424242\n"):
             expect([PYTHON, CHECK_PILOT, str(pilot)], root,
-                   "unexpected counterexample output from Chapter01/Start.lean")
-        with mutated(pilot / "Chapter06.lean", "\n", "\naxiom undetected : False\n"):
+                   "unexpected output from Chapter01/Core.lean")
+        with mutated(pilot / "Chapter05.lean", "\n", "\naxiom undetected : False\n"):
             expect([PYTHON, CHECK_PILOT, str(pilot)], root,
-                   "unfinished proof or axiom in Chapter06.lean")
-        print("Blocked: changed Start output and an axiom in the learner project.")
+                   "unfinished proof or axiom in Chapter05.lean")
+        print("Blocked: changed Core output and an axiom in the learner project.")
 
         # (c) An English paragraph edited without re-stamping the Korean chapter.
         english = book / "Ch03.lean"
-        paragraph = "This chapter adds the first transformation and the proof technique for it."
-        with mutated(english, paragraph, paragraph.replace("first", "next")):
+        paragraph = first_sentence(english.read_text())
+        with mutated(english, paragraph, paragraph + " An edit without a new stamp."):
             queue = expect([PYTHON, "verso/translation.py", "--queue"], root, success=True)
             if "03" not in queue.split():
                 raise RuntimeError(f"translation queue misses the stale chapter 3: {queue}")
@@ -88,14 +115,13 @@ def main():
         print("Reported: an unstamped English edit makes the Korean chapter stale.")
 
         # (d) The Korean mirror changes a code fence. Only current chapters are compared,
-        # so a chapter that waits (after a terminology change) is stamped current first.
+        # so a chapter that waits (after a terminology change, for example) is stamped current first.
         korean = book / "Translations/Ch02.lean"
         header = "".join(korean.read_text().splitlines(keepends=True)[:2])
         stamp = subprocess.check_output([PYTHON, "-c", "import translation; print(translation.header("
                                          "translation.chapter_paths(2)[0].read_text()), end='')"],
                                         cwd=verso, text=True)
-        with mutated(korean, header, stamp), \
-                mutated(korean, "abbrev Env := String → Matrix", "abbrev Env := String → Int"):
+        with mutated(korean, header, stamp), mutated(korean, "```lean\n", "```lean\n-- changed in translation\n"):
             changed = ("Chapter 2:", "changed formula, code, or link destination")
             expect([PYTHON, "verso/translation.py"], root, *changed)
             expect([PYTHON, "verso/translation.py", "--check", "2"], root, *changed)
@@ -106,18 +132,20 @@ def main():
         out.mkdir()
         expect([PYTHON, "verso/build_site.py", "--out", str(out)], root, "choose a fresh directory")
         out.rmdir()
-        chapter = book / "Ch06.lean"
+        chapter = book / "Ch05.lean"
+        text = chapter.read_text()
+        output = re.compile(r"^```leanOutput [^\n]*\n", re.M).search(text)[0]
+        # A tactic proof whose body is replaced by `skip`, which leaves the goal unsolved.
+        proof = re.compile(r"^(theorem\b[^`]*?:= by\n)(?:  [^\n]*\n)+", re.M).search(text)
         for old, new, reason, message in [
-            ("Chapter05.Observation.ok [((1, 3), [[4, 2, 0]])", "Chapter05.Observation.ok [((1, 3), [[4, 2, 1]])",
-             "a changed leanOutput", "Didn't match"),
-            ("        cases addMatrices a b <;> rfl", "        cases addMatrices a b",
-             "an unfinished proof", "unsolved goals"),
+            (output, output + "mutated first line\n", "a changed leanOutput", "Didn't match"),
+            (proof[0], proof[1] + "  skip\n", "an unfinished proof", "unsolved goals"),
         ]:
             with mutated(chapter, old, new):
-                expect([PYTHON, "verso/build_site.py", "--out", str(out)], root, "ToyJaxBook/Ch06.lean", message)
+                expect([PYTHON, "verso/build_site.py", "--out", str(out)], root, "ToyJaxBook/Ch05.lean", message)
             if out.exists() or leftovers(out):
                 raise RuntimeError(f"failed build left output: {leftovers(out)}")
-            print(f"Blocked: {reason} in Ch06.lean stops build_site.py, which leaves no directory.")
+            print(f"Blocked: {reason} in Ch05.lean stops build_site.py, which leaves no directory.")
 
 
 if __name__ == "__main__":

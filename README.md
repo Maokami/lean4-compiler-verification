@@ -4,26 +4,23 @@
 
 [1장 시작하기](https://maokami.github.io/lean4-compiler-verification/ko/chapter-01/index.html) · [Start Chapter 1](https://maokami.github.io/lean4-compiler-verification/chapter-01/index.html)
 
-작은 텐서 언어 Toy JAX에서 두 행렬을 더할 때, 최적화와 컴파일을 거친 프로그램도 같은 값이나 같은 오류를 낼까? 공개된 교재는 여섯 장에 걸쳐 Lean 4로 식의 의미를 정의하고, 최적화 함수를 작성한 뒤, 생성한 명령을 실행해 원래 식과 결과가 같음을 증명한다.
+작은 텐서 언어 Toy JAX에서 두 행렬을 더할 때, 최적화와 컴파일을 거친 프로그램도 같은 값이나 같은 오류를 낼까? 교재는 두 부 다섯 장에 걸쳐 한 식 $T(T(x+⟨B⟩))$를 따라가며 Lean 4로 식의 의미를 정의하고, 최적화 함수를 작성한 뒤, 생성한 명령을 실행해 원래 식과 같은 값, 같은 오류가 나옴을 증명한다.
 
-Build a small tensor language, write an optimizer and a compiler, and prove that the compiled program preserves both values and errors. Start by running a Lean expression in Chapter 1. In the published edition each of the six chapters pairs the compiler example with an independent workshop.
+Build a small tensor language, write an optimizer and a compiler, and prove that the compiled program preserves both values and errors. The book has two parts and five chapters. It starts in Chapter 1 by evaluating and transposing matrices in Lean, and each chapter ends with exercises and a homework set whose Lean parts you check on your own computer.
 
 ## 장 구성 · Chapters
 
-공개 사이트(위 링크)와 실습 ZIP은 현행판 여섯 장이다. 영어 원고 `verso/ToyJaxBook/ChNN.lean`이 정본이고 한국어판은 그 번역이다.
+공개 사이트(위 링크)와 실습 ZIP은 두 부 다섯 장이다. 영어 원고 `verso/ToyJaxBook/ChNN.lean`이 정본이고 한국어판은 그 번역이다. 장별 목표와 원전은 [장 구성 안내](docs/curriculum.ko.md)에 있다.
 
-| 장 | 현행판 · Published edition |
-|---|---|
-| 1 | 값, 타입, 증명 · Values, Types and Proofs |
-| 2 | 생성자, 함수, 오류 · Constructors, functions and errors |
-| 3 | 구조적 귀납 · Structural induction |
-| 4 | 의미를 보존하는 재작성 · Rewriting under a semantic invariant |
-| 5 | Except로 실행 이어가기 · Sequencing with Except |
-| 6 | 정확성 정리 합성 · Composing correctness theorems |
+| 부 · Part | 장 | 제목 · Title |
+|---|---|---|
+| 제1부 식의 의미 · Part 1 The Meaning of Expressions | 1 | 행렬 식과 값 · Matrix Expressions and Their Values |
+| | 2 | 첫 오류의 평가 · Evaluation with First Errors |
+| | 3 | 최적화와 의미 동치 · Optimization and Semantic Equivalence |
+| 제2부 기계로 옮기기 · Part 2 Translating to a Machine | 4 | 스택 기계와 명령열 · A Stack Machine and Instruction Sequences |
+| | 5 | 코드 생성의 정확성 · Correctness of Code Generation |
 
-저장소의 [`redesign/`](redesign/README.md)에는 같은 질문을 두 부 다섯 장으로 다시 쓴 개편판 한국어 원고가 있다. 한 식 $T(T(x+⟨B⟩))$를 따라가며 1장 행렬 식과 값, 2장 첫 오류의 평가, 3장 최적화와 의미 동치(제1부 식의 의미), 4장 스택 기계와 명령열, 5장 코드 생성의 정확성(제2부 기계로 옮기기)을 다룬다. 개편판은 공개 사이트와 실습 ZIP에 들어가지 않으며, 저장소 checkout에서 직접 빌드하고 렌더해 읽는다. 장별 목표, 원전, 시작 명령은 [개편판 안내](docs/curriculum.ko.md)에 있다.
-
-The repository also holds a five-chapter Korean redesign in [`redesign/`](redesign/README.md). It is not part of the public site or the practice ZIP; build and render it from a checkout as described in [docs/curriculum.ko.md](docs/curriculum.ko.md).
+이전의 여섯 장판(값·타입·증명으로 시작해 6장 정확성 정리 합성으로 끝나던 판)은 더 이상 게시하지 않는다. 그 원고와 학습자 프로젝트는 병합 전 커밋 `ab8e664`의 `verso/`와 `pilot/`에 있다. 옛 실습 파일만 필요하면 `git archive ab8e664 pilot LICENSE | tar -x -C 빈-폴더`로 꺼내 쓰고, 당시 `practice.zip` 자체가 필요하면 그 커밋을 checkout해 `python3 verso/build_site.py --out 새-폴더`로 사이트를 만든다(`새-폴더/practice.zip`). 개편판 한국어 원고의 초안 작업 공간 `redesign/`은 Verso 원고로 옮긴 뒤 지웠다([이행 설계](docs/redesign-verso-migration.ko.md)).
 
 ## 읽을 사람 · Who it is for
 
@@ -33,11 +30,11 @@ For readers who want to prove properties of programs in Lean 4. Chapter 1 starts
 
 ## 읽는 법 · How to read
 
-- 각 장은 개념을 소개한 바로 뒤에 그 개념을 연습하는 과제를 둔다. 힌트는 과제 아래에 접혀 있고 풀이는 장 끝에 모았다.
+- 각 장은 본문 뒤에 「연습」과 「과제」를 둔다. 힌트는 문항 아래에 접혀 있고 풀이는 장 끝에 모았다.
 - 영어판이 정본이다. 한국어판은 장별로 번역을 검토해 공개하며, 번역을 기다리는 장은 영어판으로 안내한다. 전문 용어는 [영한 용어집](https://maokami.github.io/lean4-compiler-verification/glossary/index.html)에서 찾는다.
 - 아래 실습으로 시작 파일과 검사기를 자기 컴퓨터에서 실행한다. 본문의 정의, 예, 기대 출력과 증명은 교재를 빌드할 때 Lean이 모두 검사한다.
 
-Each chapter places exercises right after the idea they practise; hints fold under each exercise and solutions close the chapter. The English edition is canonical; Korean chapters are published after translation review. Use the [glossary](https://maokami.github.io/lean4-compiler-verification/glossary/index.html) for Korean terms.
+Each chapter ends with exercises and homework; hints fold under each problem and solutions close the chapter. The English edition is canonical; Korean chapters are published after translation review. Use the [glossary](https://maokami.github.io/lean4-compiler-verification/glossary/index.html) for Korean terms.
 
 ## 질문과 정정 · Questions and corrections
 
@@ -53,10 +50,11 @@ Each chapter places exercises right after the idea they practise; hints fold und
 
    ```sh
    cd pilot
-   lean Chapter01/First.lean
+   lake build Chapter01
+   lake env lean Chapter01/Core.lean
    ```
 
-3. 첫 출력은 `5`다. [장별 실습 안내](pilot/README.md)에서 시작 파일을 고르고 Python 3으로 제출을 검사한다. Public readers can use the [실습 파일](https://maokami.github.io/lean4-compiler-verification/ko/practice/index.html) or [practice files](https://maokami.github.io/lean4-compiler-verification/practice/index.html) page with the commands in each chapter.
+3. 출력은 1장 본문의 기대 출력과 같다. [장별 실습 안내](pilot/README.md)에서 시작 파일을 고르고 Python 3으로 제출을 검사한다. Public readers can use the [실습 파일](https://maokami.github.io/lean4-compiler-verification/ko/practice/index.html) or [practice files](https://maokami.github.io/lean4-compiler-verification/practice/index.html) page with the commands in each chapter.
 
 교재 주소는 `chapter-NN/index.html`(영어), `ko/chapter-NN/index.html`(한국어), `practice/index.html`이다. 이전 주소(`chapter01-ko.html`, `hints01-en.html`, `solutions01-en.html`, `index-ko.html`, `practice-ko.html` 등)는 더 이상 제공하지 않는다. 힌트와 풀이는 각 장 페이지 안에 있다.
 
