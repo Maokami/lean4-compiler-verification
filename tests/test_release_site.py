@@ -233,12 +233,18 @@ class PublicEditionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "copy-only"):
             self.verify()
 
-    def test_private_repository_link(self):
-        # Any Korean page, current or waiting, must not link the private repository.
+    def test_source_repository_link_outside_discussions(self):
+        # Any Korean page, current or waiting, links the source repository only for its Discussions.
         self.edit((self.current_korean() or ["ko/chapter-06/index.html"])[-1], "</footer>",
                   '<a href="https://github.com/Maokami/lean4-compiler-verification/issues">x</a></footer>')
-        with self.assertRaisesRegex(ValueError, "private repository"):
+        with self.assertRaisesRegex(ValueError, "source repository link outside Discussions"):
             self.verify()
+
+    def test_discussions_link_is_allowed(self):
+        self.edit("chapter-01/index.html", "</footer>",
+                  '<a href="https://github.com/Maokami/lean4-compiler-verification/discussions?discussions_q=x">q</a>'
+                  '</footer>')
+        self.verify()
 
     def test_unapproved_external_link(self):
         self.edit("chapter-01/index.html", "https://lean-lang.org/install/", "https://example.org/install/")

@@ -19,7 +19,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 PRACTICE_LIST = ROOT.parent / 'tools' / 'practice-files.txt'
 CHAPTERS = range(1, 7)
-STATIC = ('reader.css', 'reader.js', 'feedback.css', 'feedback.js', 'korean-search.js')
+STATIC = ('reader.css', 'reader.js', 'feedback.css', 'feedback.js', 'discussion.js', 'korean-search.js')
 # Generated Verso directories that this check does not crawl for links.
 SKIPPED = ('-verso-', 'find/', 'search/')
 
@@ -105,6 +105,27 @@ def check_intake(panel, slug):
     if endpoint is not None:
         assert re.fullmatch(r'https://pl-reader-intake\.[a-z0-9-]+\.workers\.dev/submit', endpoint), slug
         assert re.fullmatch(r'[A-Za-z0-9_-]{10,100}', sitekey), slug
+
+
+DISCUSSION_ATTRIBUTES = {
+    'data-repo': r'https://github\.com/Maokami/lean4-compiler-verification',
+    'data-discussion-repo-id': r'R_[A-Za-z0-9_-]{4,60}',
+    'data-question-category-id': r'DIC_[A-Za-z0-9_-]{4,60}',
+    'data-discussion-category': r'General',
+    'data-discussion-category-id': r'DIC_[A-Za-z0-9_-]{4,60}',
+    'data-english-title': r'[^<>"]+',
+}
+
+
+def check_discussions(panel, text, parsed, slug):
+    """The Discussions attributes, panel and script appear together and well formed, or not at all."""
+    present = [key for key in DISCUSSION_ATTRIBUTES if key in panel]
+    assert present in ([], list(DISCUSSION_ATTRIBUTES)), (slug, 'discussion attributes', present)
+    configured = bool(present)
+    assert text.count('class="discussion-panel"') == text.count('class="giscus"') == int(configured), slug
+    assert ('static/discussion.js' in parsed.scripts) == configured, slug
+    for key, pattern in DISCUSSION_ATTRIBUTES.items() if configured else ():
+        assert re.fullmatch(pattern, panel[key]), (slug, key)
 
 
 def check_location(site, path, text, parsed, commit):
@@ -198,6 +219,7 @@ def check(site, names=None):
         assert ('issues/new?template=correction.md' in panel['data-issue-url']) == (panel['data-destination'] == 'issue')
         assert 'static/feedback.js' in english.scripts, slug
         check_intake(panel, slug)
+        check_discussions(panel, text, english, slug)
         check_location(site, slug, text, english, commit)
 
         ko_path = 'ko/' + slug
@@ -225,6 +247,10 @@ def check(site, names=None):
         assert korean.feedback[0]['data-revision'] == commit, ko_path
         assert {k: v for k, v in korean.feedback[0].items() if k.startswith('data-intake')} == \
             {k: v for k, v in panel.items() if k.startswith('data-intake')}, ko_path
+        # Both editions share the chapter's questions and its giscus thread.
+        assert {k: v for k, v in korean.feedback[0].items() if k in DISCUSSION_ATTRIBUTES} == \
+            {k: v for k, v in panel.items() if k in DISCUSSION_ATTRIBUTES}, ko_path
+        check_discussions(korean.feedback[0], korean_text, korean, ko_path)
         check_location(site, ko_path, korean_text, korean, commit)
         assert 'href="ko/practice/index.html"' in korean_text, ko_path
         assert not any('-verso-search/searchIndex' in s for s in korean.scripts), ko_path

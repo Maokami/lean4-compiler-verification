@@ -45,6 +45,10 @@ jobs:
           TOYJAX_PUBLIC: '1'
           READER_INTAKE_ENDPOINT: ${{ vars.READER_INTAKE_ENDPOINT }}
           READER_INTAKE_SITEKEY: ${{ vars.READER_INTAKE_SITEKEY }}
+          # Reader questions and giscus chapter threads (verso/build_site.py), as in the DT textbook.
+          DISCUSSIONS_REPO_ID: ${{ vars.DISCUSSIONS_REPO_ID }}
+          DISCUSSIONS_CATEGORY_ID: ${{ vars.DISCUSSIONS_CATEGORY_ID }}
+          DISCUSSIONS_CHAPTER_CATEGORY_ID: ${{ vars.DISCUSSIONS_CHAPTER_CATEGORY_ID }}
         run: |
           sh tools/ci_verify.sh site
           sha256sum site/release.json | cut -d' ' -f1 | sed 's/^/manifest=/' >> "$GITHUB_OUTPUT"

@@ -26,6 +26,7 @@ echo "== Browser"
 export NODE_PATH="$tools/node_modules"
 node tests/test_release_browser.cjs "$site"
 node tests/test_feedback_browser.cjs "$site"
+node tests/test_discussion_browser.cjs "$site"
 # After an English-only merge the general browser tests and the waiting-page round
 # trip must pass as well: a real one-sentence edit of chapter 3 or chapter 1 (whose
 # Korean page other checks start from), and a terminology policy change that makes

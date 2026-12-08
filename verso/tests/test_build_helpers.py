@@ -6,6 +6,7 @@ import re
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -110,6 +111,58 @@ class FeedbackTest(unittest.TestCase):
                     {'READER_INTAKE_ENDPOINT': endpoint, 'READER_INTAKE_SITEKEY': 'short'}):
             with self.assertRaises(ValueError):
                 build_site.intake_settings(bad)
+
+    DISCUSSIONS = {'DISCUSSIONS_REPO_ID': 'R_kgDOWHi2eA', 'DISCUSSIONS_CATEGORY_ID': 'DIC_kwDOQA',
+                   'DISCUSSIONS_CHAPTER_CATEGORY_ID': 'DIC_kwDOGE'}
+
+    def test_discussions_environment(self):
+        settings = build_site.discussions_settings(self.DISCUSSIONS)
+        self.assertEqual(settings, {'repo_id': 'R_kgDOWHi2eA', 'question_category_id': 'DIC_kwDOQA',
+                                    'chapter_category_id': 'DIC_kwDOGE'})
+        self.assertIsNone(build_site.discussions_settings({}))
+        # A partial setting keeps the panel off instead of publishing a broken thread.
+        partial = dict(self.DISCUSSIONS, DISCUSSIONS_CHAPTER_CATEGORY_ID='')
+        with unittest.mock.patch('sys.stderr'):
+            self.assertIsNone(build_site.discussions_settings(partial))
+        for name, value in (('DISCUSSIONS_REPO_ID', 'DIC_kwDOQA'), ('DISCUSSIONS_CATEGORY_ID', 'R_kgDOWHi2eA'),
+                            ('DISCUSSIONS_CHAPTER_CATEGORY_ID', 'DIC_"x"')):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                build_site.discussions_settings(dict(self.DISCUSSIONS, **{name: value}))
+
+    def test_discussions_panel(self):
+        settings = build_site.discussions_settings(self.DISCUSSIONS)
+        for ko in (False, True):
+            panel = build_site.feedback_panel(3, ko, COMMIT, 'copy', discussions=settings, title='Structural induction')
+            data = self.attributes(panel)
+            self.assertEqual(data['data-repo'], 'https://github.com/Maokami/lean4-compiler-verification')
+            self.assertEqual(data['data-english-title'], 'Structural induction')
+            self.assertEqual(data['data-discussion-repo-id'], 'R_kgDOWHi2eA')
+            self.assertEqual(data['data-question-category-id'], 'DIC_kwDOQA')
+            self.assertEqual(data['data-discussion-category'], 'General')
+            self.assertEqual(data['data-discussion-category-id'], 'DIC_kwDOGE')
+            self.assertEqual(panel.count('class="giscus"'), 1)
+            self.assertIn('<script defer src="static/discussion.js">', panel)
+            self.assertIn('discussions/new?category=q-a&amp;title=%5BChapter+03%5D+', panel)
+            # Corrections keep their own path; only Discussions point at the repository.
+            self.assertEqual(re.findall(r'lean4-compiler-verification/(\w+)', panel),
+                             ['discussions'] * 4)
+        plain = build_site.feedback_panel(3, False, COMMIT, 'copy')
+        self.assertNotIn('discussion', plain)
+
+    def test_site_check_requires_the_whole_discussions_panel(self):
+        settings = build_site.discussions_settings(self.DISCUSSIONS)
+        for discussions in (settings, None):
+            html = build_site.feedback_panel(3, False, COMMIT, 'copy', discussions=discussions, title='T')
+            page = check_site.Page(html)
+            check_site.check_discussions(page.feedback[0], html, page, 'chapter-03')
+        html = build_site.feedback_panel(3, False, COMMIT, 'copy', discussions=settings, title='T')
+        for broken in (html.replace(' data-discussion-repo-id="R_kgDOWHi2eA"', ''),
+                       html.replace('<div class="giscus"></div>', ''),
+                       html.replace('<script defer src="static/discussion.js"></script>', ''),
+                       html.replace('data-discussion-category="General"', 'data-discussion-category="Ideas"')):
+            page = check_site.Page(broken)
+            with self.assertRaises(AssertionError):
+                check_site.check_discussions(page.feedback[0], broken, page, 'chapter-03')
 
     def test_panel_follows_the_last_navigation(self):
         page = '<main><nav class="prev-next-buttons">a</nav><section></section><nav class="prev-next-buttons">b</nav></main>'

@@ -9,6 +9,9 @@ every chapter page, writes ``release.json`` and checks the result with
 Environment: ``TOYJAX_PUBLIC=1`` is the same as ``--public``. When both
 ``READER_INTAKE_ENDPOINT`` and ``READER_INTAKE_SITEKEY`` are set, chapter pages
 also offer submission through the reader intake Worker (docs/reader-intake.ko.md).
+When ``DISCUSSIONS_REPO_ID``, ``DISCUSSIONS_CATEGORY_ID`` (Q&A) and
+``DISCUSSIONS_CHAPTER_CATEGORY_ID`` (General) are all set, chapter pages also list
+the chapter's reader questions from GitHub Discussions and embed a giscus thread.
 
 Everything is staged in a temporary directory next to the
 destination and renamed into place only after the checks pass.
@@ -25,6 +28,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from urllib.parse import urlencode
 import zipfile
 
 from editions import chapter_link, course_nav, titles, units, update_pages
@@ -35,12 +39,22 @@ REPO = ROOT.parent
 PRACTICE_LIST = REPO / 'tools' / 'practice-files.txt'
 ISSUE_FORM = 'https://github.com/Maokami/lean4-compiler-verification/issues/new?template=correction.md'
 ISSUE_LIST = 'https://github.com/Maokami/lean4-compiler-verification/issues'
+DISCUSSIONS = 'https://github.com/Maokami/lean4-compiler-verification/discussions'
 SITE_URL = 'https://maokami.github.io/lean4-compiler-verification-public/'
 # Readers of the public copy cannot open the private repository, so they keep a local draft.
 DESTINATIONS = ('issue', 'copy')
 # The reader intake Worker (docs/reader-intake.ko.md). Both values come from the environment.
 INTAKE_ENDPOINT = re.compile(r'https://pl-reader-intake\.[a-z0-9-]+\.workers\.dev/submit')
 INTAKE_SITEKEY = re.compile(r'[A-Za-z0-9_-]{10,100}')
+# GitHub Discussions, as in the PL and DT textbooks: (variable, node ID prefix, role).
+DISCUSSION_VARIABLES = (
+    ('DISCUSSIONS_REPO_ID', 'R_', 'repo_id'),                           # repository, for giscus
+    ('DISCUSSIONS_CATEGORY_ID', 'DIC_', 'question_category_id'),        # "Q&A": reader questions
+    ('DISCUSSIONS_CHAPTER_CATEGORY_ID', 'DIC_', 'chapter_category_id'),  # "General": chapter threads
+)
+DISCUSSION_NODE_ID = r'[A-Za-z0-9_-]{4,60}'
+# giscus files a chapter thread in this category the first time a reader comments.
+CHAPTER_CATEGORY = 'General'
 
 
 def source_commit():
@@ -161,6 +175,47 @@ def intake_settings(environ=os.environ):
     return {'endpoint': endpoint, 'sitekey': sitekey}
 
 
+def discussions_settings(environ=os.environ):
+    """Read the three DISCUSSIONS_* variables; the Discussions panel is off unless all are set."""
+    values = [environ.get(name, '').strip() for name, _, _ in DISCUSSION_VARIABLES]
+    if not all(values):
+        if any(values):
+            missing = ', '.join(name for (name, _, _), value in zip(DISCUSSION_VARIABLES, values) if not value)
+            print(f'::warning::Discussions stay off until {missing} is set.', file=sys.stderr)
+        return None
+    for (name, prefix, _), value in zip(DISCUSSION_VARIABLES, values):
+        if not re.fullmatch(re.escape(prefix) + DISCUSSION_NODE_ID, value):
+            raise ValueError(f'{name} must be a GitHub node ID starting with {prefix}')
+    return {role: value for (_, _, role), value in zip(DISCUSSION_VARIABLES, values)}
+
+
+def discussion_panel(number, ko, title):
+    """Reader questions (Q&A) and the giscus chapter thread (General); static/discussion.js loads both on open."""
+    t = (lambda en, kr: kr) if ko else (lambda en, kr: en)
+    tag = f'[Chapter {number:02}]'
+
+    def link(text, path='', **query):
+        href = escape(DISCUSSIONS + path + ('?' + urlencode(query) if query else ''))
+        return f'<a href="{href}" target="_blank" rel="noopener noreferrer">{text}</a>'
+
+    questions = 'category:"Q&A" "' + tag + '"'
+    unanswered = 'category:"Q&A" is:unanswered "' + tag + '"'
+    thread = f'category:"{CHAPTER_CATEGORY}" "Chapter {number:02}"'
+    body = f'Chapter: {number:02}\nEdition: {"ko" if ko else "en"}\n\nQuestion:\n'
+    return (f'<details class="discussion-panel"><summary>{t("Reader questions and discussion", "독자 질문과 토론")}</summary>'
+            f'<div class="chapter-questions"><h3>{t("Questions from readers", "독자 질문")}</h3>'
+            '<div class="question-feed" aria-live="polite"></div>'
+            f'<p><button type="button" class="refresh-questions" hidden>{t("Refresh", "새로고침")}</button> '
+            f'{link(t("All chapter questions", "이 장의 질문 전체"), discussions_q=questions)} · '
+            f'{link(t("Unanswered questions", "답변을 기다리는 질문"), discussions_q=unanswered)} · '
+            f'{link(t("Ask on GitHub Discussions", "GitHub Discussions에 질문하기"), "/new", category="q-a", title=tag + " ", body=body)}</p></div>'
+            f'<div class="chapter-thread"><h3>{t("Chapter discussion", "장 토론")}</h3>'
+            f'<p class="discussion-help">{t("Sign in with GitHub to comment. ", "GitHub 계정으로 로그인하면 댓글을 쓸 수 있다. ")}'
+            f'{link(t("Open on GitHub", "GitHub에서 열기"), discussions_q=thread)}</p>'
+            '<div class="giscus"></div></div>'
+            '<script defer src="static/discussion.js"></script></details>')
+
+
 def reader_location(page, commit):
     """The anchors a reader can choose on a chapter page, for the intake Worker's location check."""
     start = page.index('<section>', page.index('<main>'))
@@ -171,11 +226,14 @@ def reader_location(page, commit):
     return {'revision': commit, 'anchors': anchors}
 
 
-def feedback_panel(number, ko, commit, destination, site_url=SITE_URL, issue_form=ISSUE_FORM, intake=None):
+def feedback_panel(number, ko, commit, destination, site_url=SITE_URL, issue_form=ISSUE_FORM, intake=None,
+                   discussions=None, title=''):
     """The chapter's "Questions and feedback" panel, laid out as in the PL textbook.
 
     It offers a question, a correction and a passage picker. static/feedback.js reads the
-    data attributes and writes the draft; there is no discussion thread in this book.
+    data attributes and writes the draft. With ``discussions`` it also holds the reader
+    questions and the giscus chapter thread; ``title`` is the English chapter title,
+    so both editions share one thread.
     """
     if destination not in DESTINATIONS:
         raise ValueError(f'unknown feedback destination {destination}')
@@ -203,6 +261,14 @@ def feedback_panel(number, ko, commit, destination, site_url=SITE_URL, issue_for
     }
     if intake:
         attrs.update({'data-intake-endpoint': intake['endpoint'], 'data-intake-sitekey': intake['sitekey']})
+    if discussions:
+        attrs.update({
+            'data-repo': DISCUSSIONS.removesuffix('/discussions'), 'data-english-title': title,
+            'data-discussion-repo-id': discussions['repo_id'],
+            'data-question-category-id': discussions['question_category_id'],
+            'data-discussion-category': CHAPTER_CATEGORY,
+            'data-discussion-category-id': discussions['chapter_category_id'],
+        })
     attributes = ' '.join(f'{key}="{escape(value)}"' for key, value in attrs.items())
     return (f'<aside {attributes}>'
             f'<h2 id="study-together" tabindex="-1">{t("Questions and feedback", "질문과 의견")}</h2>'
@@ -212,6 +278,7 @@ def feedback_panel(number, ko, commit, destination, site_url=SITE_URL, issue_for
             f'<button type="button" class="passage-picker">{t("Choose a passage", "문단 선택")}</button></div>'
             f'<p class="feedback-script-off">{t("Turn on JavaScript to write a draft here.", "초안을 쓰려면 JavaScript를 켠다.")}{fallback}</p>'
             f'<p class="feedback-help">{t("Choose a passage or select its text to quote it in the draft. ", "문단을 고르거나 문장을 선택하면 초안에 인용된다. ")}{help_text}</p>'
+            f'{discussion_panel(number, ko, title) if discussions else ""}'
             '</aside><link rel="stylesheet" href="static/feedback.css"><script defer src="static/feedback.js"></script>')
 
 
@@ -241,15 +308,16 @@ def add_feedback(page, panel):
     return page[:i] + panel + page[i:]
 
 
-def finish_chapters(site, commit, destination, site_url, available, intake=None):
-    for n in titles():
+def finish_chapters(site, commit, destination, site_url, available, intake=None, discussions=None):
+    for n, title in titles().items():
         for ko in (False, True):
             if ko and n not in available:
                 continue
             path = site / ('ko' if ko else '') / chapter_link(n)
             page = fold_solutions(path.read_text(), n)
             (path.parent / 'reader-location.json').write_text(json.dumps(reader_location(page, commit)) + '\n')
-            panel = feedback_panel(n, ko, commit, destination, site_url, intake=intake)
+            panel = feedback_panel(n, ko, commit, destination, site_url, intake=intake,
+                                   discussions=discussions, title=title)
             path.write_text(add_feedback(page, panel))
 
 
@@ -324,7 +392,7 @@ def render_english(work):
     return stage
 
 
-def build(out, destination='issue', site_url=SITE_URL, intake=None):
+def build(out, destination='issue', site_url=SITE_URL, intake=None, discussions=None):
     out = out.absolute()
     if out.exists() or out.is_symlink():
         raise ValueError(f'choose a fresh directory: {out}')
@@ -338,7 +406,7 @@ def build(out, destination='issue', site_url=SITE_URL, intake=None):
         update_pages(stage)
         korean = publish(stage, work)
         write_practice(stage, names, korean)
-        finish_chapters(stage, commit, destination, site_url, korean['available'], intake)
+        finish_chapters(stage, commit, destination, site_url, korean['available'], intake, discussions)
         add_license_notice(stage)
         stamp_pages(stage, commit)
         (stage / 'release.json').write_text(json.dumps(manifest(stage, commit), indent=2) + '\n')
@@ -356,7 +424,7 @@ def main():
     parser.add_argument('--site-url', default=SITE_URL, help='canonical site root used in passage links')
     args = parser.parse_args()
     try:
-        build(args.out, 'copy' if args.public else 'issue', args.site_url, intake_settings())
+        build(args.out, 'copy' if args.public else 'issue', args.site_url, intake_settings(), discussions_settings())
     except (OSError, ValueError, AssertionError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'{type(error).__name__}: {error}\n')
 
