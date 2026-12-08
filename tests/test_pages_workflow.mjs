@@ -51,7 +51,8 @@ test('the verification job keeps its check name and pinned actions', () => {
     for (const command of ['sh tools/verify.sh', 'python3 tools/release_site.py build "$site"',
                            'node tests/test_release_browser.cjs "$site"', 'node tests/test_feedback_browser.cjs "$site"',
                            'node tests/test_discussion_browser.cjs "$site"',
-                           'node tests/test_stale_browser.cjs', 'python3 tools/release_site.py verify "$site"']) {
+                           'node tests/test_stale_browser.cjs', 'python3 tools/release_site.py verify "$site"',
+                           'python3 tools/public_pages.py check "$site"']) {
         assert.ok(script.includes(command), command);
     }
     const lean = jobs.verify.steps.find(step => step.uses?.startsWith('leanprover/lean-action@'));

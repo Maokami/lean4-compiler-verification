@@ -1,6 +1,7 @@
 import hashlib
 import http.server
 import json
+import runpy
 import os
 import subprocess
 import sys
@@ -114,6 +115,25 @@ class PublicPagesTest(unittest.TestCase):
         (self.site / "ko/chapter-01/index.html").write_bytes(b"stale response")
         with self.assertRaisesRegex(ValueError, "ko/chapter-01/"):
             pages.smoke(base, self.sha, self.digest())
+
+    def test_command_line_runs_each_mode(self):
+        # book.yml and pages-audit.yml call the script, not the functions.
+        script = Path(pages.__file__)
+
+        def run(*args):
+            with patch.object(sys, "argv", [str(script), *args]):
+                runpy.run_path(str(script), run_name="__main__")
+
+        with patch("builtins.print") as printed:
+            run("check", str(self.site), self.digest())
+        self.assertIn("Checked", printed.call_args.args[0])
+        with self.assertRaisesRegex(ValueError, "digest"):
+            run("check", str(self.site), "0" * 64)
+        for mode, args in (("smoke", (self.sha, self.digest())), ("audit", ())):
+            with self.subTest(mode=mode), patch("urllib.request.urlopen", side_effect=OSError("offline")):
+                # Each mode reaches its own function, which fetches release.json first.
+                with self.assertRaisesRegex(OSError, "offline"):
+                    run(mode, *args)
 
     def test_audit_requires_the_release_of_the_current_checkout(self):
         server = http.server.ThreadingHTTPServer(
