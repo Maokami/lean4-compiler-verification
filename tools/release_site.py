@@ -57,15 +57,18 @@ VERSO_ASSETS = re.compile(
     r"|jsconfig\.json|licenses\.md|README\.txt|unicode-input(?:-component)?\.min\.js)"
 )
 # Public pages may link outside the site only to these locations.
-EXTERNAL = ("https://lean-lang.org/",)
+DISCUSSIONS = "https://github.com/Maokami/lean4-compiler-verification/discussions"
+EXTERNAL = ("https://lean-lang.org/", DISCUSSIONS)
 # The license page credits Lean, Verso and the libraries in the generated site.
 LICENSE_PAGE_EXTERNAL = (
     "https://lean-lang.org", "https://github.com/leanprover/", "https://www.apache.org/licenses/",
     "https://katex.org/", "https://popper.js.org/", "https://atomiks.github.io/tippyjs/",
     "http://elasticlunr.com/", "https://github.com/farzher/fuzzysort", "https://www.w3.org/WAI/ARIA/apg/",
 )
-# The source repository is private. Public files must not point readers to it.
-PRIVATE_REPOSITORY = re.compile(r"github\.com/Maokami/lean4-compiler-verification(?![-\w])")
+# Public files name the source repository only for its Discussions: the panel's
+# data-repo attribute and links below /discussions. Corrections stay a local draft
+# or go through the reader intake Worker.
+SOURCE_REPOSITORY = re.compile(r'github\.com/Maokami/lean4-compiler-verification(?![-\w])(?!/discussions\b|")')
 
 
 class Links(HTMLParser):
@@ -169,13 +172,16 @@ def check_manifest(site, files, commit):
 
 
 def check_public(site, files):
-    """The public edition keeps drafts local and links only to approved external pages."""
+    """The public edition keeps drafts local and links only to approved external pages.
+
+    The source repository appears only as its Discussions (reader questions and chapter threads).
+    """
     for name in sorted(files):
         if not name.endswith((".html", ".js", ".json", ".css", ".txt")):
             continue
         text = (site / name).read_text(encoding="utf-8", errors="replace")
-        if PRIVATE_REPOSITORY.search(text):
-            raise ValueError(f"private repository link in {name}")
+        if SOURCE_REPOSITORY.search(text):
+            raise ValueError(f"source repository link outside Discussions in {name}")
         if not name.endswith(".html"):
             continue
         page = Links(text)

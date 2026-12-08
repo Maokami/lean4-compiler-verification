@@ -44,9 +44,13 @@ test('the verification job keeps its check name and pinned actions', () => {
     assert.equal(site.env.TOYJAX_PUBLIC, '1');
     assert.equal(site.env.READER_INTAKE_ENDPOINT, '${{ vars.READER_INTAKE_ENDPOINT }}');
     assert.equal(site.env.READER_INTAKE_SITEKEY, '${{ vars.READER_INTAKE_SITEKEY }}');
+    for (const name of ['DISCUSSIONS_REPO_ID', 'DISCUSSIONS_CATEGORY_ID', 'DISCUSSIONS_CHAPTER_CATEGORY_ID']) {
+        assert.equal(site.env[name], '${{ vars.' + name + ' }}', name);
+    }
     const script = readFileSync('tools/ci_verify.sh', 'utf8');
     for (const command of ['sh tools/verify.sh', 'python3 tools/release_site.py build "$site"',
                            'node tests/test_release_browser.cjs "$site"', 'node tests/test_feedback_browser.cjs "$site"',
+                           'node tests/test_discussion_browser.cjs "$site"',
                            'node tests/test_stale_browser.cjs', 'python3 tools/release_site.py verify "$site"']) {
         assert.ok(script.includes(command), command);
     }

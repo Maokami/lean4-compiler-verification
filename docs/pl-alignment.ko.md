@@ -28,7 +28,7 @@
 | PL 구성 | PL 위치 | 판단과 이유 |
 |---|---|---|
 | 문단 선택·인용·정정 작성 창 | `static/composer.js`, `.css` | 맞춤. 장 끝 「Questions and feedback/질문과 의견」 영역은 PL `study.py`와 같은 마크업·배치(질문하기·정정 제안·문단 선택)이고, giscus 토론과 Lean 브라우저 실습은 넣지 않는다. 질문도 같은 초안·접수 경로로 보낸다(`mode: question`). 기존 `tools/feedback.py`·`feedback.js`(본문 복사 → GitHub 정정 양식)를 composer 방식으로 바꾸되, 원본 저장소가 private이므로 정정 경로는 저장소 접근 권한이 있는 독자용으로 유지한다. 공개 독자 경로는 소유자 결정(5절). |
-| 장 Q&A·giscus·질문 피드 | `static/study.js`, `study-threads.json` | 제외. 원본 저장소가 private이라 비인증 API로 Issue를 읽을 수 없고 Discussions가 없다. 문단 링크 복사만 가져온다. |
+| 장 Q&A·giscus·질문 피드 | `static/study.js`, `study-threads.json` | 반영(PM item 145, 저장소 공개 전환 뒤). `verso/static/discussion.js`가 「질문과 의견」 안의 「독자 질문과 토론」을 열 때 Q&A Discussions에서 이 장의 질문을 비인증 REST API로 읽고, General 범주의 giscus 장 토론(`Chapter NN · 영어 제목`, 두 판 공유)을 불러온다. 정정 기록 피드와 페이지 안 질문 보기(`?question=N`)는 가져오지 않았다. 이전 판단: 원본 저장소가 private이라 제외. |
 | Issue 양식 라벨 | `.github/ISSUE_TEMPLATE/correction.md`(`labels: textbook feedback`) | 반영(템플릿 v0.3.0 verso-translated, PM item 145). 양식이 `textbook feedback` 라벨과 장 번호 칸, 기여 조건을 갖는다. 이전 판단: 보류. 템플릿 관리 파일이라 여기서 고치면 `check_template_drift.py --strict`가 실패한다. 공통 템플릿에 라벨을 넣거나 승인된 예외(`template-overrides.json`)로 등록할 때까지 private 양식으로 연 정정은 관리자가 `textbook feedback` 라벨을 붙여야 자동 검토가 시작된다. 제목 접두사 대체 수집은 하지 않는다(라벨 없는 Issue로 유료 검토가 시작되지 않게). 공개 사이트 접수 Worker는 라벨을 붙여 만든다. |
 | 사이트 접수 Worker | 원격 `reader-intake/`(#111) | 맞춤(B). 소유자 결정으로 도입한다. 공개 사본 독자가 GitHub 로그인 없이 원본 private 저장소에 라벨 Issue를 남긴다. Cloudflare 계정·Turnstile 키·Issues 전용 App 생성과 비밀값 등록은 소유자 단계다. |
 
@@ -73,7 +73,7 @@ PL의 AI 워크플로는 모두 gh-aw v1.2.2 Markdown 워크플로다. 신뢰된
 | P0 | **Continuous AI 기반과 예약 신뢰성.** `review_capacity.py`, 상태판, 장 검토, lock 검사, `maintenance.yml` 보조 슬롯. | 스택 PR(B) |
 | P1 | 독자 의견·번역·`/revise` 워크플로, GitHub App, 보정기. | 스택 PR(B), 비밀값은 소유자 |
 | P1 | 실습 중 `live.lean-lang.org`에서 단독 실행되는 워크숍(C01·C02·C04 WORKSHOP)에 “브라우저에서 열기” 링크. | 보류. 외부 편집기의 Lean 버전 고정 확인이 필요하다. |
-| P2 | 인쇄본, 번역 자동 병합, 사이트 접수 Worker, Discussions. | 보류 |
+| P2 | 인쇄본, 번역 자동 병합, 사이트 접수 Worker, Discussions. | 접수 Worker와 Discussions는 반영. 나머지 보류 |
 
 ## 6. `maintenance.yml` 예약 미실행
 

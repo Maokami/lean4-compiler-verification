@@ -117,6 +117,9 @@ jobs:
           TOYJAX_PUBLIC: '1'
           READER_INTAKE_ENDPOINT: ${{ vars.READER_INTAKE_ENDPOINT }}
           READER_INTAKE_SITEKEY: ${{ vars.READER_INTAKE_SITEKEY }}
+          DISCUSSIONS_REPO_ID: ${{ vars.DISCUSSIONS_REPO_ID }}
+          DISCUSSIONS_CATEGORY_ID: ${{ vars.DISCUSSIONS_CATEGORY_ID }}
+          DISCUSSIONS_CHAPTER_CATEGORY_ID: ${{ vars.DISCUSSIONS_CHAPTER_CATEGORY_ID }}
         run: sh tools/ci_verify.sh "$RUNNER_TEMP/site"
       # This file is consumed as data by an isolated write-only status job.
       - name: Record result
