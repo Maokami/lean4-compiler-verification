@@ -1,14 +1,16 @@
 # 개편판 원고: 다섯 장
 
-공개된 `book/chapters/`와는 **다른 원고**다. 개편안(`docs/curriculum-redesign.ko.md`)의 장들이며, 3장 「최적화와 의미 동치」가 시범 장이다. 장마다 `chNN/chapter.json`이 있어야 빌드·검증 대상이 된다. 파일 소유, 선언 등록부, 통합 순서는 `INTEGRATION.md`에 있다. 영어판과 공개 PR은 만들지 않는다. 이 디렉터리의 파일은 `tools/practice-files.txt`에 없고 `tools/release_site.py`가 배포하지 않는다. `pilot/lakefile.toml`도 바꾸지 않았다.
+공개 사이트의 현행판(영어 정본 `verso/ToyJaxBook/Ch01–06.lean`의 여섯 장과 그 한국어판)과는 **다른 원고**다. 개편안(`docs/curriculum-redesign.ko.md`)에 따라 다섯 장을 한국어로 새로 썼으며, 장별 목표와 시작 경로는 `docs/curriculum.ko.md`에 있다. 장마다 `chNN/chapter.json`이 있어야 빌드·검증 대상이 된다. 파일 소유, 선언 등록부, 통합 기록은 `INTEGRATION.md`에 있다. 영어판은 아직 없다. 이 디렉터리의 파일은 `tools/practice-files.txt`에 없고 `tools/release_site.py`가 배포하지 않는다. `pilot/lakefile.toml`도 바꾸지 않았다.
 
 | 무엇 | 위치 |
 |---|---|
-| 본문 원고(한국어) | `ch03/ko.html` — `{{이름}}`은 Lean 조각, `$…$`는 수식, `[[rule …]]`은 추론 규칙 |
-| Lean 모듈 | `Redesign03/Core.lean`(정의·정리), `Redesign03/Examples.lean`(손계산·반례·`#guard`) |
-| Exercise·Homework 시트 | `ch03/sheets/Exercise.lean`, `ch03/sheets/Homework.lean` (`sorry`를 채우는 시작 파일) |
-| 시트 풀이 | `ch03/answers/Exercise.lean`, `ch03/answers/Homework.lean` (시작 파일의 `sorry`만 채운 것 + 해설 주석) |
-| 렌더·검증 | `tools/redesign.py`, `tests/test_redesign.py` |
+| 본문 원고(한국어) | `chNN/ko.html`(NN = 01–05) — `{{이름}}`은 Lean 조각, `$…$`는 수식, `[[rule …]]`은 추론 규칙 |
+| Lean 모듈 | `RedesignNN/Core.lean`(정의·정리), `RedesignNN/Examples.lean`(손계산·반례·`#guard`), 장에 따라 `Companion.lean`(본문이 진술만 싣는 증명), `Scale.lean`(Homework 스칼라곱 줄기가 공유하는 정의) |
+| Exercise·Homework 시트 | `chNN/sheets/Exercise.lean`, `chNN/sheets/Homework.lean` (`sorry`를 채우는 시작 파일) |
+| 시트 풀이 | `chNN/answers/Exercise.lean`, `chNN/answers/Homework.lean` (시작 파일의 `sorry`만 채운 것 + 해설 주석) |
+| 장 설정과 수치 검산 | `chNN/chapter.json`, `chNN/numbers.py` |
+| 장 사이 계약 | `contracts/ChNN*.lean` |
+| 렌더·검증 | `tools/redesign.py`, `tools/redesign_calc.py`, `tests/test_redesign.py`. `sh tools/verify.sh`가 `python3 tools/redesign.py verify`를 한 단계로 실행한다 |
 
 Lean 패키지는 `../pilot`을 경로 의존성으로 읽는다(`Chapter01`, `Chapter02`의 `Matrix`, `transpose_twice`, `Expr`, `eval`).
 

@@ -87,6 +87,17 @@ class SquareShapeTest(unittest.TestCase):
         CH3.numbers(CH3.source())
 
 
+def lean_built():
+    """True when every chapter library has been built (tools/redesign.py verify or lake build in redesign/).
+
+    `sh tools/verify.sh --automation-only` runs the unit tests without any Lean build; the sheet tests
+    need Lean and are skipped there. The full verification builds the libraries first.
+    """
+    build = redesign.ROOT / ".lake" / "build" / "lib" / "lean"
+    return all((build / f"{ch.module}.olean").exists() for ch in redesign.chapters())
+
+
+@unittest.skipUnless(lean_built(), "redesign/ Lean libraries are not built (automation-only run)")
 class SheetTest(unittest.TestCase):
     def read(self, kind, name):
         return (CH3.dir / kind / f"{name}.lean").read_text()

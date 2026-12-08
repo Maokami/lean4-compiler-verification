@@ -6,7 +6,5 @@
   "audit": {"Core": "core", "Scale": "core", "Examples": "sheet"},
   "numbered": ["정의 1.1", "정의 1.2", "정리 1.3"],
   "sections": 8,
-  "sheets": ["Exercise", "Homework"],
-  "label": "개편판",
-  "banner": "개편판 1장 원고다. 공개된 <code>book/chapters/01</code>(값, 타입, 증명)과는 다른 원고이며 공개 사이트와 실습 ZIP에 들어가지 않는다."
+  "sheets": ["Exercise", "Homework"]
 }

@@ -39,6 +39,8 @@ AUDIT = {"core": CORE_AXIOMS, "sheet": SHEET_AXIOMS}
 QUOTE = re.compile(r"{{(?:decl:([\w./-]+\.lean)#)?([\w.']+)(?:\|(stmt))?}}")
 MARKER = re.compile(r"^-- book:(\w+)\n(.*?)^-- book:end$", re.M | re.S)
 REFERENCE = re.compile(r"(정의|정리|보조정리|따름정리) ([1-9])\.(\d+)")
+BANNER = ("다섯 장으로 다시 쓴 개편판의 한국어 원고다. 공개 사이트의 현행판(영어 정본 "
+          "<code>verso/ToyJaxBook/Ch01–06.lean</code>의 여섯 장)과는 다른 원고이며, 공개 사이트와 실습 ZIP에 들어가지 않는다.")
 UNFINISHED = re.compile(r"\b(sorry|sorryAx|admit|axiom)\b")
 
 CSS = """
@@ -103,7 +105,7 @@ class Chapter:
         self.sections = int(config["sections"])
         self.sheets = config.get("sheets", [])
         self.label = config.get("label", "개편판")
-        self.banner = config.get("banner", "개편판 원고다. 공개 사이트와 실습 ZIP에 들어가지 않는다.")
+        self.banner = config.get("banner", BANNER)
         for label in self.numbered:
             if not re.fullmatch(rf"(정의|정리|보조정리|따름정리) {self.number}\.\d+", label):
                 raise RedesignError(f"chapter {self.number}: numbered label {label!r} does not belong to it")
