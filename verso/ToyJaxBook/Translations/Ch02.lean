@@ -1,4 +1,4 @@
--- English SHA-256: 0faebfa2fbd783dafefd0ead7185fe61ce96dac8a55f6994b908643a82186844
+-- English SHA-256: 29934dc357e42f2416da65687b311607d6850575c6429af4ebd5195832b0bdf4
 -- Terminology SHA-256: ff1d7804c13dac151cd475c427e743383b7070a117b1e2e0c264d54fa0df0609
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -970,7 +970,7 @@ theorem trace_failure :
 tag := "sol-C02-SWAP"
 %%%
 
-이 두 식에서는 어느 쪽을 먼저 읽어도 잎이 성공한다. 같은 두 값의 모양을 원래 피연산자 순서로 비교하므로 오류 쌍은 바뀌지 않는다. 성공 환경에서 교환한 합의 원소는 정수 덧셈의 순서만 달라 `S`와 같다. 두 자식이 모두 실패하고 그 오류가 다를 때에는 `competing`처럼 평가 순서가 결과에 나타난다. `swapAnswer`는 `S`처럼 `sumMatrix`로 정의해도 되고 원소 함수를 직접 적어 정의해도 된다. 어느 쪽이든 `rfl`이 두 변을 같은 행렬로 계산한다.
+이 두 식에서는 어느 쪽을 먼저 읽어도 잎이 성공한다. 같은 두 값의 모양을 원래 피연산자 순서로 비교하므로 오류 쌍은 바뀌지 않는다. 성공 환경에서 교환한 합의 원소는 정수 덧셈의 순서만 달라 `S`와 같다. 두 자식이 모두 실패하고 그 오류가 다를 때에는 `competing`처럼 평가 순서가 결과에 나타난다. `swapAnswer`를 `S`처럼 `sumMatrix`로 정의하거나, `addMatrices`가 만드는 순서대로 `B`의 원소를 먼저 더하는 원소 함수로 적으면 `rfl`이 두 변을 같은 행렬로 계산한다. `A`의 원소를 먼저 적으면 두 원소 함수는 `Int.add_comm`으로만 같으므로 `rfl`은 실패하고, `funext`와 `Int.add_comm`으로 증명해야 한다.
 
 ```lean -keep
 theorem order_E_A : evalRight ρA bigE = .ok S := rfl

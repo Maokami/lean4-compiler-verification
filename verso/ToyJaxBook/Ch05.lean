@@ -690,7 +690,29 @@ What this book has proved is that one translation of one small language is right
 
 There are three more things that we left out of scope. The first is cost. Theorem 5.3 speaks only about results, not about the number of instructions, running time or memory use. It is a fact that $`G(\mathrm{opt}(E))` has two fewer instructions than $`G(E)`, but the claim “optimization makes the run faster” can only be stated once a cost model is defined. The second is the representation of numbers. The matrix entries of this book are exact integers, and their addition is associative and commutative. Real accelerators use floating point, so changing the order of computation can change the value, and the very reason why the values on successful inputs agreed in §5.5 breaks down. The third is the model of the machine. The machine of this chapter has no registers and no memory addresses, and its stack has no length limit. To go down to a real machine, one must put each of these into the model and rebuild the theorems about translation.
 
-One more remark about the form of the theorems. Theorems 5.2 and 5.3 are equations, not implications, so they give conclusions in both directions. Not only does the code succeed when the source succeeds; it also follows that if the code ended with $`\mathrm{ok}(m::s)`, then the source succeeded with $`m`, because the result in the error case is not an $`\mathrm{ok}`. This statement is possible because both the source and the machine are given as deterministic functions. For a nondeterministic language, or a language with runs that do not terminate, the two directions must be proved separately, and the simulation techniques for this are beyond the scope of this book. Leroy's lectures and the CompCert paper mentioned above cover those techniques.
+One more remark about the form of the theorems. Theorems 5.2 and 5.3 are equations, not implications. For the generated code alone, Theorem 5.2 therefore gives conclusions in both directions. Not only does the code succeed when the source succeeds; it also follows that if the generated code ended with $`\mathrm{ok}(m::s)`, then the source succeeded with $`m`, because the result in the error case is not an $`\mathrm{ok}`. This statement is possible because both the source and the machine are given as deterministic functions. For a nondeterministic language, or a language with runs that do not terminate, the two directions must be proved separately, and the simulation techniques for this are beyond the scope of this book. Leroy's lectures and the CompCert paper mentioned above cover those techniques.
+
+```lean
+theorem compile_ok_source (ρ : Env) (e : Expr) (s : Stack) (m : Matrix)
+    (h : run ρ (compile e) s = .ok (m :: s)) : eval ρ e = .ok m := by
+  rw [compile_stack] at h
+  cases he : eval ρ e with
+  | error d => rw [he] at h; cases h
+  | ok m' => rw [he] at h; cases h; rfl
+```
+
+The reverse reading stops at the boundary of the generated code. Once a continuation $`k` runs, the final stack is the result of $`k`, and it need not show the source's value. In the examples below the source $`⟨D⟩` succeeds with $`D`, a 3×1 matrix, but after the continuation $`[\mathrm{transpose}]` the stack holds $`τ(D)`, a 1×3 matrix. Theorem 5.3 says how to compute the final result from the source's result, not how to recover the source's result from the final one.
+
+```lean
+example : run ρA (compile (.lit D) ++ [.transpose]) [] = .ok [transpose D] := rfl
+
+example : eval ρA (.lit D) = .ok D := rfl
+
+example : transpose D ≠ D := fun h => by
+  have rows := congrArg Matrix.rows h
+  revert rows
+  decide
+```
 
 Now let us return to the question posed at the start of the book. If we rewrite an expression that computes matrices and translate it into stack instructions, how do we prove that on success it passes the same matrix to the next instruction and on failure it reports the same first error? Theorem 5.3 states exactly that question. Each phrase of the question corresponds to a part of the theorem.
 
@@ -938,7 +960,7 @@ As in `rightFirst_wrong` of §5.5, apply the hypothesis to one input, compare ob
 tag := "C05-SCALE"
 %%%
 
-This extension adds $`a·e`, with an integer factor $`a`, to the source and the machine. It is homework for readers who keep following the scalar-multiplication thread. The extended source `SExpr` and `seval` come from Chapter 2, the traversal `sopt` from Chapter 3, and the extended instructions `ScaleInstr`, `stepScale` and `runScale` from Chapter 4. The extension of Theorem 4.3 (the Chapter 4 homework [C04-APPEND](chapter-04/index.html#C04-APPEND)) and the fact that `sopt` preserves values (it follows from `swalk_value` of the Chapter 3 homework [C03-SCALE](chapter-03/index.html#C03-SCALE) together with the local law of `scancel`) are results of earlier homework, so the starter file writes them as the propositions `ScaleAppend` and `SoptPreserves` and takes them as hypotheses. What this chapter owns is the new clause of the translation, $`G(a·e)=G(e)++[\mathrm{scale}\ a]`, and the new branches of Theorems 5.2 and 5.3.
+This extension adds $`a·e`, with an integer factor $`a`, to the source and the machine. It is homework for readers who keep following the scalar-multiplication thread. The extended source `SExpr` and `seval` come from Chapter 2, the traversal `sopt` from Chapter 3, and the extended instructions `ScaleInstr`, `stepScale` and `runScale` from Chapter 4. The extension of Theorem 4.3 (the Chapter 4 homework [C04-APPEND](chapter-04/index.html#C04-APPEND)) and the fact that `sopt` preserves values (it follows from `swalk_value` of the Chapter 3 homework [C03-SCALE](chapter-03/index.html#C03-SCALE) together with the local law of `scancel`) are results of earlier homework, so the starter file writes them as the propositions `ScaleAppend` and `SoptPreserves` and takes them as hypotheses. The solution at the end of the chapter also proves both, so the extended theorem finally holds without hypotheses. What this chapter owns is the new clause of the translation, $`G(a·e)=G(e)++[\mathrm{scale}\ a]`, and the new branches of Theorems 5.2 and 5.3.
 
 First fill in the new clause of `scompile`. The other four clauses are as in Definition 5.1, and the existing instructions are wrapped in `base`. Next prove the new branch of Theorem 5.2. The other branches are the same as in the proof in the main text. In the new branch, split into the case where the child fails and the case where it succeeds. Check that when the child succeeds, $`\mathrm{scale}\ a` runs only by the rule for a non-empty stack. Then obtain the extension of Theorem 5.3, `soptimized_after`, without a new induction. Follow the three lines of the `calc` in the main text, and write down which theorem each line uses. Finally, look at the factor 0. For $`x=D`, the code of $`0·(x+⟨B⟩)` does not produce a zero matrix. The extended machine uses the same stacks and errors, so read the result with `observeStack` from the main text. Fill in the result in `zeroOnD`, and write in one sentence at which rule it departs from the “computation that returns a zero matrix unconditionally” of the Chapter 2 homework.
 
@@ -1132,7 +1154,7 @@ theorem ready_needed :
 tag := "sol-C05-SCALE"
 %%%
 
-The new clause runs the child's code, which pushes a value, and then multiplies that single value by the factor. The new branch of Theorem 5.2 cuts between the child's code and $`[\mathrm{scale}\ a]` with `append`, and uses the child's induction hypothesis at the same stack $`s`. If the child fails, $`>>=` passes the error on unchanged. If it succeeds, $`\mathrm{scale}\ a` runs one step on $`m::s`. In the extension of Theorem 5.3, the first line uses the extension of Theorem 4.3 (`append`), the second the extension of Theorem 5.2 (`scompile_stack`), and the third the preservation of values by `sopt` (`preserve`). The code with factor 0 gives $`\mathrm{mismatch}(3×1,\,2×3)`, because the addition in the child fails first: $`\mathrm{scale}\ 0` runs only after the child's code has succeeded and pushed a value. A computation that returns a zero matrix unconditionally departs from Chapter 2's error rule for scalar multiplication (which passes on the child's error).
+The new clause runs the child's code, which pushes a value, and then multiplies that single value by the factor. The new branch of Theorem 5.2 cuts between the child's code and $`[\mathrm{scale}\ a]` with `append`, and uses the child's induction hypothesis at the same stack $`s`. If the child fails, $`>>=` passes the error on unchanged. If it succeeds, $`\mathrm{scale}\ a` runs one step on $`m::s`. In the extension of Theorem 5.3, the first line uses the extension of Theorem 4.3 (`append`), the second the extension of Theorem 5.2 (`scompile_stack`), and the third the preservation of values by `sopt` (`preserve`). The code with factor 0 gives $`\mathrm{mismatch}(3×1,\,2×3)`, because the addition in the child fails first: $`\mathrm{scale}\ 0` runs only after the child's code has succeeded and pushed a value. A computation that returns a zero matrix unconditionally departs from Chapter 2's error rule for scalar multiplication (which passes on the child's error). The last three theorems fill the two hypotheses. `scale_append_holds` repeats the induction of [C04-APPEND](chapter-04/index.html#C04-APPEND), and `sopt_preserves` first proves the local law of `scancel` and then preservation by structural induction, as `swalk_value` does in [C03-SCALE](chapter-03/index.html#C03-SCALE). With both, `soptimized_after_closed` holds without hypotheses.
 
 ```lean -keep
 def ScaleAppend : Prop :=
@@ -1211,6 +1233,58 @@ theorem zeroScaled_onA :
     observeStack (runScale ρA (scompile zeroScaled) []) =
       .ok [((2, 3), [[0, 0, 0], [0, 0, 0]])] := by
   decide
+
+theorem scale_append_holds : ScaleAppend := by
+  intro ρ first second stack
+  induction first generalizing stack with
+  | nil => rfl
+  | cons instr code ih =>
+    simp only [List.cons_append, runScale]
+    cases stepScale ρ instr stack with
+    | error reason => rfl
+    | ok next => exact ih next
+
+theorem sopt_preserves : SoptPreserves := by
+  intro ρ e
+  have law :
+      ∀ c, seval ρ (Chapter03.scancel c) = (seval ρ c).map Chapter01.transpose := by
+    intro c
+    cases c with
+    | trans d =>
+      change seval ρ d = ((seval ρ d).map Chapter01.transpose).map Chapter01.transpose
+      cases seval ρ d with
+      | error δ => rfl
+      | ok m =>
+        change Except.ok m = Except.ok (Chapter01.transpose (Chapter01.transpose m))
+        rw [Chapter01.transpose_twice]
+    | lit m => rfl
+    | var x => rfl
+    | add l r => rfl
+    | scale a e => rfl
+  induction e with
+  | lit m => rfl
+  | var x => rfl
+  | trans c ih =>
+    change seval ρ (Chapter03.scancel (Chapter03.swalk Chapter03.scancel c)) =
+      (seval ρ c).map Chapter01.transpose
+    rw [law]
+    change (seval ρ (sopt c)).map Chapter01.transpose = _
+    rw [ih]
+  | add l r ihL ihR =>
+    change seval ρ (.add (sopt l) (sopt r)) = _
+    simp only [seval]
+    rw [ihL, ihR]
+  | scale a c ih =>
+    change (seval ρ (sopt c)).map (Chapter01.scaleMatrix a) = _
+    rw [ih]
+    rfl
+
+theorem soptimized_after_closed (ρ : Env) (e : SExpr) (s : Stack) (k : List ScaleInstr) :
+    runScale ρ (scompile (sopt e) ++ k) s =
+      match seval ρ e with
+      | .ok m => runScale ρ k (m :: s)
+      | .error d => .error (.eval d) :=
+  soptimized_after scale_append_holds sopt_preserves ρ e s k
 ```
 
 ```lean -show

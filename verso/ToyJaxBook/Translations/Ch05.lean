@@ -1,4 +1,4 @@
--- English SHA-256: d2d8fb249b768b3cf0e253fcb7615c4aeae716b3cf0af5bb348f6f0a6a43fd9d
+-- English SHA-256: b62d4e69e39829846885c848e41132586719d3a993067fc0b68a5f0c56c48aea
 -- Terminology SHA-256: c2797e2aecb4a7955f73e9350697c14e935971f3ad9950f4d04ac62ab260609c
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -692,7 +692,29 @@ tag := "ch05-s7"
 
 범위 밖에 둔 것이 셋 더 있다. 첫째는 비용이다. 정리 5.3은 결과만 말하고 명령의 수, 실행 시간, 메모리 사용은 말하지 않는다. $`G(\mathrm{opt}(E))`가 $`G(E)`보다 명령이 둘 적은 것은 사실이지만, “최적화가 실행을 빠르게 한다”는 주장은 비용 모형을 정의해야 진술할 수 있다. 둘째는 수의 표현이다. 이 책의 행렬 원소는 정확한 정수이고 덧셈은 결합법칙과 교환법칙을 만족한다. 실제 가속기는 부동소수점을 쓰므로 계산 순서를 바꾸면 값이 달라질 수 있고, §5.5에서 성공하는 입력의 값이 같았던 근거부터 무너진다. 셋째는 기계의 모형이다. 이 장의 기계에는 레지스터도 메모리 주소도 없고, 스택은 길이 제한이 없다. 실제 기계로 내려가려면 그 각각을 모형에 넣고 번역의 정리를 다시 세워야 한다.
 
-정리의 모양에 대해서도 한 가지 적어 둔다. 정리 5.2와 5.3은 함의가 아니라 등식이다. 그래서 두 방향의 결론을 모두 준다. 소스가 성공하면 코드도 성공한다는 것뿐 아니라, 코드가 $`\mathrm{ok}(m::s)`로 끝났다면 소스가 $`m`으로 성공했다는 것도 따라 나온다. 오류 가지의 결과는 $`\mathrm{ok}`가 아니기 때문이다. 소스와 기계가 모두 결정적인 함수로 주어졌기에 가능한 진술이다. 비결정적인 언어나 끝나지 않는 실행이 있는 언어에서는 두 방향을 따로 증명해야 하며, 이를 위한 시뮬레이션 기법은 이 책의 범위를 넘는다. 앞에서 말한 Leroy의 강의와 CompCert 논문이 그 기법을 다룬다.
+정리의 모양에 대해서도 한 가지 적어 둔다. 정리 5.2와 5.3은 함의가 아니라 등식이다. 그래서 생성 코드만 놓고 보면 정리 5.2가 두 방향의 결론을 모두 준다. 소스가 성공하면 코드도 성공한다는 것뿐 아니라, 생성 코드가 $`\mathrm{ok}(m::s)`로 끝났다면 소스가 $`m`으로 성공했다는 것도 따라 나온다. 오류 가지의 결과는 $`\mathrm{ok}`가 아니기 때문이다. 소스와 기계가 모두 결정적인 함수로 주어졌기에 가능한 진술이다. 비결정적인 언어나 끝나지 않는 실행이 있는 언어에서는 두 방향을 따로 증명해야 하며, 이를 위한 시뮬레이션 기법은 이 책의 범위를 넘는다. 앞에서 말한 Leroy의 강의와 CompCert 논문이 그 기법을 다룬다.
+
+```lean
+theorem compile_ok_source (ρ : Env) (e : Expr) (s : Stack) (m : Matrix)
+    (h : run ρ (compile e) s = .ok (m :: s)) : eval ρ e = .ok m := by
+  rw [compile_stack] at h
+  cases he : eval ρ e with
+  | error d => rw [he] at h; cases h
+  | ok m' => rw [he] at h; cases h; rfl
+```
+
+거꾸로 읽기는 생성 코드의 경계에서 멈춘다. 후속 코드 $`k`가 실행되고 나면 마지막 스택은 $`k`의 결과이고, 소스의 값을 그대로 보여 주지 않을 수 있다. 아래 예에서 소스 $`⟨D⟩`는 3×1 행렬 $`D`로 성공하지만, 후속 코드 $`[\mathrm{transpose}]`를 지나면 스택에는 1×3 행렬 $`τ(D)`가 남는다. 정리 5.3은 소스의 결과에서 마지막 결과를 계산하는 법을 말할 뿐, 마지막 결과에서 소스의 결과를 되찾는 법을 말하지 않는다.
+
+```lean
+example : run ρA (compile (.lit D) ++ [.transpose]) [] = .ok [transpose D] := rfl
+
+example : eval ρA (.lit D) = .ok D := rfl
+
+example : transpose D ≠ D := fun h => by
+  have rows := congrArg Matrix.rows h
+  revert rows
+  decide
+```
 
 이제 책의 첫머리에 던진 질문으로 돌아가자. 행렬을 계산하는 식을 고쳐 쓰고 스택 명령으로 옮겨도, 성공하면 같은 행렬을 다음 명령에 넘기고 실패하면 같은 첫 오류를 보고한다는 것을 어떻게 증명할까? 정리 5.3이 그 질문을 그대로 진술한 것이다. 질문의 각 구절이 정리의 각 부분에 대응한다.
 
@@ -940,7 +962,7 @@ python3 check_exercise.py C05-REJECT MyC05Reject.lean
 tag := "C05-SCALE"
 %%%
 
-정수 배율 $`a`를 가진 $`a·e`를 소스와 기계에 더한 확장이다. 이어 푸는 독자를 위한 과제다. 확장 소스 `SExpr`와 `seval`은 2장, 순회 `sopt`는 3장, 확장 명령 `ScaleInstr`와 `stepScale`, `runScale`은 4장의 것을 쓴다. 정리 4.3의 확장(4장 과제 [C04-APPEND](chapter-04/index.html#C04-APPEND))과 `sopt`가 값을 보존한다는 사실(3장 과제 [C03-SCALE](chapter-03/index.html#C03-SCALE)의 `swalk_value`에 `scancel`의 국소 법칙을 더해 얻는다)은 앞 장 과제의 결과이므로, 시작 파일은 그 둘을 명제 `ScaleAppend`와 `SoptPreserves`로 적고 가정으로 받는다. 이 장이 소유하는 것은 번역의 새 절 $`G(a·e)=G(e)++[\mathrm{scale}\ a]`와 정리 5.2·5.3의 새 가지다.
+정수 배율 $`a`를 가진 $`a·e`를 소스와 기계에 더한 확장이다. 이어 푸는 독자를 위한 과제다. 확장 소스 `SExpr`와 `seval`은 2장, 순회 `sopt`는 3장, 확장 명령 `ScaleInstr`와 `stepScale`, `runScale`은 4장의 것을 쓴다. 정리 4.3의 확장(4장 과제 [C04-APPEND](chapter-04/index.html#C04-APPEND))과 `sopt`가 값을 보존한다는 사실(3장 과제 [C03-SCALE](chapter-03/index.html#C03-SCALE)의 `swalk_value`에 `scancel`의 국소 법칙을 더해 얻는다)은 앞 장 과제의 결과이므로, 시작 파일은 그 둘을 명제 `ScaleAppend`와 `SoptPreserves`로 적고 가정으로 받는다. 장 끝의 풀이는 두 명제도 증명하므로, 확장한 정리는 결국 가정 없이 성립한다. 이 장이 소유하는 것은 번역의 새 절 $`G(a·e)=G(e)++[\mathrm{scale}\ a]`와 정리 5.2·5.3의 새 가지다.
 
 먼저 `scompile`의 새 절을 채운다. 나머지 네 절은 정의 5.1과 같고, 기존 명령은 `base`로 감싼다. 다음으로 정리 5.2의 새 가지를 증명한다. 다른 가지는 본문의 증명과 같다. 새 가지에서는 자식이 실패할 때와 성공할 때를 나눈다. 자식이 성공하면 $`\mathrm{scale}\ a`는 스택이 비어 있지 않은 규칙으로만 실행된다는 것을 확인하라. 이어서 정리 5.3의 확장 `soptimized_after`를 새 귀납 없이 얻는다. 본문의 `calc` 세 줄을 따라가되, 각 줄이 어느 정리를 쓰는지 적어라. 마지막으로 배율 0을 본다. $`x=D`에서 $`0·(x+⟨B⟩)`의 코드는 영행렬을 내지 않는다. 확장 기계도 같은 스택과 오류를 쓰므로 본문의 `observeStack`으로 결과를 읽는다. 결과를 `zeroOnD`에 채우고, 2장 과제의 “무조건 영행렬로 돌려주는 계산”과 어느 규칙에서 어긋나는지 한 문장으로 적는다.
 
@@ -1134,7 +1156,7 @@ theorem ready_needed :
 tag := "sol-C05-SCALE"
 %%%
 
-새 절은 자식의 코드가 값을 올린 뒤 그 값 하나에 배율을 곱한다. 정리 5.2의 새 가지는 `append`로 자식 코드와 $`[\mathrm{scale}\ a]`를 자르고, 자식의 귀납가정을 같은 스택 $`s`에 쓴다. 자식이 실패하면 $`>>=`가 오류를 그대로 넘긴다. 성공하면 $`m::s` 위에서 $`\mathrm{scale}\ a`가 한 걸음 실행된다. 정리 5.3의 확장은 첫 줄이 정리 4.3의 확장(`append`), 둘째 줄이 정리 5.2의 확장(`scompile_stack`), 셋째 줄이 `sopt`의 보존(`preserve`)을 쓴다. 배율 0의 코드는 자식의 덧셈이 먼저 실패해 $`\mathrm{mismatch}(3×1,\,2×3)`을 낸다. $`\mathrm{scale}\ 0`은 자식 코드가 성공해 값을 올린 뒤에만 실행되기 때문이다. 무조건 영행렬을 내는 계산은 2장의 스칼라곱 오류 규칙(자식의 오류를 전달)과 어긋난다.
+새 절은 자식의 코드가 값을 올린 뒤 그 값 하나에 배율을 곱한다. 정리 5.2의 새 가지는 `append`로 자식 코드와 $`[\mathrm{scale}\ a]`를 자르고, 자식의 귀납가정을 같은 스택 $`s`에 쓴다. 자식이 실패하면 $`>>=`가 오류를 그대로 넘긴다. 성공하면 $`m::s` 위에서 $`\mathrm{scale}\ a`가 한 걸음 실행된다. 정리 5.3의 확장은 첫 줄이 정리 4.3의 확장(`append`), 둘째 줄이 정리 5.2의 확장(`scompile_stack`), 셋째 줄이 `sopt`의 보존(`preserve`)을 쓴다. 배율 0의 코드는 자식의 덧셈이 먼저 실패해 $`\mathrm{mismatch}(3×1,\,2×3)`을 낸다. $`\mathrm{scale}\ 0`은 자식 코드가 성공해 값을 올린 뒤에만 실행되기 때문이다. 무조건 영행렬을 내는 계산은 2장의 스칼라곱 오류 규칙(자식의 오류를 전달)과 어긋난다. 마지막 세 정리가 두 가정을 채운다. `scale_append_holds`는 [C04-APPEND](chapter-04/index.html#C04-APPEND)의 귀납을 되풀이하고, `sopt_preserves`는 `scancel`의 국소 법칙을 먼저 증명한 뒤 [C03-SCALE](chapter-03/index.html#C03-SCALE)의 `swalk_value`처럼 구조적 귀납으로 보존을 증명한다. 두 정리가 있으면 `soptimized_after_closed`가 가정 없이 성립한다.
 
 ```lean -keep
 def ScaleAppend : Prop :=
@@ -1213,6 +1235,58 @@ theorem zeroScaled_onA :
     observeStack (runScale ρA (scompile zeroScaled) []) =
       .ok [((2, 3), [[0, 0, 0], [0, 0, 0]])] := by
   decide
+
+theorem scale_append_holds : ScaleAppend := by
+  intro ρ first second stack
+  induction first generalizing stack with
+  | nil => rfl
+  | cons instr code ih =>
+    simp only [List.cons_append, runScale]
+    cases stepScale ρ instr stack with
+    | error reason => rfl
+    | ok next => exact ih next
+
+theorem sopt_preserves : SoptPreserves := by
+  intro ρ e
+  have law :
+      ∀ c, seval ρ (Chapter03.scancel c) = (seval ρ c).map Chapter01.transpose := by
+    intro c
+    cases c with
+    | trans d =>
+      change seval ρ d = ((seval ρ d).map Chapter01.transpose).map Chapter01.transpose
+      cases seval ρ d with
+      | error δ => rfl
+      | ok m =>
+        change Except.ok m = Except.ok (Chapter01.transpose (Chapter01.transpose m))
+        rw [Chapter01.transpose_twice]
+    | lit m => rfl
+    | var x => rfl
+    | add l r => rfl
+    | scale a e => rfl
+  induction e with
+  | lit m => rfl
+  | var x => rfl
+  | trans c ih =>
+    change seval ρ (Chapter03.scancel (Chapter03.swalk Chapter03.scancel c)) =
+      (seval ρ c).map Chapter01.transpose
+    rw [law]
+    change (seval ρ (sopt c)).map Chapter01.transpose = _
+    rw [ih]
+  | add l r ihL ihR =>
+    change seval ρ (.add (sopt l) (sopt r)) = _
+    simp only [seval]
+    rw [ihL, ihR]
+  | scale a c ih =>
+    change (seval ρ (sopt c)).map (Chapter01.scaleMatrix a) = _
+    rw [ih]
+    rfl
+
+theorem soptimized_after_closed (ρ : Env) (e : SExpr) (s : Stack) (k : List ScaleInstr) :
+    runScale ρ (scompile (sopt e) ++ k) s =
+      match seval ρ e with
+      | .ok m => runScale ρ k (m :: s)
+      | .error d => .error (.eval d) :=
+  soptimized_after scale_append_holds sopt_preserves ρ e s k
 ```
 
 ```lean -show

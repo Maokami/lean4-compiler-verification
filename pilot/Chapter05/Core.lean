@@ -237,6 +237,22 @@ theorem rightFirst_wrong :
 #guard observeStack (run ρD ([.push B] ++ (compile (opt bigE) ++ [.add])) []) ==
   .error (.eval (.shapeMismatch (3, 1) (2, 3)))
 
+theorem compile_ok_source (ρ : Env) (e : Expr) (s : Stack) (m : Matrix)
+    (h : run ρ (compile e) s = .ok (m :: s)) : eval ρ e = .ok m := by
+  rw [compile_stack] at h
+  cases he : eval ρ e with
+  | error d => rw [he] at h; cases h
+  | ok m' => rw [he] at h; cases h; rfl
+
+example : run ρA (compile (.lit D) ++ [.transpose]) [] = .ok [transpose D] := rfl
+
+example : eval ρA (.lit D) = .ok D := rfl
+
+example : transpose D ≠ D := fun h => by
+  have rows := congrArg Matrix.rows h
+  revert rows
+  decide
+
 #print axioms compile_stack
 #print axioms compile_no_underflow
 #print axioms optimized_after

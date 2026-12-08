@@ -185,6 +185,21 @@ CASES = [
     case("C02-SWAP", "correct, swapAnswer written as an entry function", passes=True,
          edits=[("def swapAnswer : Matrix := sumMatrix B A rfl rfl",
                  "def swapAnswer : Matrix := ⟨2, 3, fun i j => B.entry i j + A.entry i j⟩")]),
+    # rfl closes order_swap_A only when the entries add in the order addMatrices builds (B first).
+    case("C02-SWAP", "swapAnswer with A's entry first, closed by rfl",
+         [("def swapAnswer : Matrix := sumMatrix B A rfl rfl",
+           "def swapAnswer : Matrix := ⟨2, 3, fun i j => A.entry i j + B.entry i j⟩")],
+         ["order_swap_A"]),
+    case("C02-SWAP", "correct, A's entry first, proved with funext and Int.add_comm", passes=True,
+         edits=[("def swapAnswer : Matrix := sumMatrix B A rfl rfl",
+                 "def swapAnswer : Matrix := ⟨2, 3, fun i j => A.entry i j + B.entry i j⟩"),
+                ("theorem order_swap_A : evalRight ρA swapExpr = .ok swapAnswer := rfl",
+                 "theorem order_swap_A : evalRight ρA swapExpr = .ok swapAnswer := by\n"
+                 "  change Except.ok (Matrix.mk 2 3 (fun i j => B.entry i j + A.entry i j)) = _\n"
+                 "  unfold swapAnswer\n"
+                 "  congr 2\n"
+                 "  funext i j\n"
+                 "  exact Int.add_comm _ _")]),
     case("C02-BRANCH", "a failing child read as a success in the scale case",
          [("      exact .scaleError a ih", "      exact .scaleOk a ih")],
          ["in the application\n  SEvaluates.scaleOk a ih"]),
@@ -326,6 +341,15 @@ CASES = [
          [("  rw [run_append, ready]\n  change run ρ (compile (opt e) ++ k) prepared = _\n  rw [optimized_after, h]",
            "  rw [optimized_after, h]")],
          ["Did not find an occurrence of the pattern"], ["run_append, ready"]),
+    # The book's solution fills both hypotheses: the extended Theorem 5.3 holds unconditionally.
+    case("C05-SCALE", "the solution's closed theorem, pinned without hypotheses", passes=True,
+         edits=[("  soptimized_after scale_append_holds sopt_preserves ρ e s k",
+                 "  soptimized_after scale_append_holds sopt_preserves ρ e s k\n\n"
+                 "example : ∀ (ρ : Env) (e : SExpr) (s : Stack) (k : List ScaleInstr),\n"
+                 "    runScale ρ (scompile (sopt e) ++ k) s =\n"
+                 "      match seval ρ e with\n"
+                 "      | .ok m => runScale ρ k (m :: s)\n"
+                 "      | .error d => .error (.eval d) := soptimized_after_closed")]),
     case("C05-SCALE", "scale a placed before the child's code",
          [("  | .scale a e => scompile e ++ [.scale a]", "  | .scale a e => [.scale a] ++ scompile e")],
          ["scompile: scale a needs the value of the child on the stack"]),

@@ -20,7 +20,7 @@ Build a small tensor language, write an optimizer and a compiler, and prove that
 | 제2부 기계로 옮기기 · Part 2 Translating to a Machine | 4 | 스택 기계와 명령열 · A Stack Machine and Instruction Sequences |
 | | 5 | 코드 생성의 정확성 · Correctness of Code Generation |
 
-이전의 여섯 장판(값·타입·증명으로 시작해 6장 정확성 정리 합성으로 끝나던 판)은 더 이상 게시하지 않는다. 그 원고와 실습 ZIP은 병합 전 커밋 `ab8e664`에 있다. 개편판 한국어 원고의 초안 작업 공간 `redesign/`은 Verso 원고로 옮긴 뒤 지웠다([이행 설계](docs/redesign-verso-migration.ko.md)).
+이전의 여섯 장판(값·타입·증명으로 시작해 6장 정확성 정리 합성으로 끝나던 판)은 더 이상 게시하지 않는다. 그 원고와 학습자 프로젝트는 병합 전 커밋 `ab8e664`의 `verso/`와 `pilot/`에 있다. 옛 실습 파일만 필요하면 `git archive ab8e664 pilot LICENSE | tar -x -C 빈-폴더`로 꺼내 쓰고, 당시 `practice.zip` 자체가 필요하면 그 커밋을 checkout해 `python3 verso/build_site.py --out 새-폴더`로 사이트를 만든다(`새-폴더/practice.zip`). 개편판 한국어 원고의 초안 작업 공간 `redesign/`은 Verso 원고로 옮긴 뒤 지웠다([이행 설계](docs/redesign-verso-migration.ko.md)).
 
 ## 읽을 사람 · Who it is for
 

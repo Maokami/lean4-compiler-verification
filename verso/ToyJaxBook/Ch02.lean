@@ -968,7 +968,7 @@ theorem trace_failure :
 tag := "sol-C02-SWAP"
 %%%
 
-In these two expressions the leaves succeed whichever side is read first. The shapes of the same two values are compared in the original operand order, so the error pair does not change. In the successful environment the entries of the swapped sum differ from those of `S` only in the order of integer addition, so they are equal. When both children fail with different errors, the evaluation order shows in the result, as with `competing`. `swapAnswer` may be defined with `sumMatrix`, like `S`, or by writing its entry function directly; either way `rfl` computes both sides to the same matrix.
+In these two expressions the leaves succeed whichever side is read first. The shapes of the same two values are compared in the original operand order, so the error pair does not change. In the successful environment the entries of the swapped sum differ from those of `S` only in the order of integer addition, so they are equal. When both children fail with different errors, the evaluation order shows in the result, as with `competing`. If `swapAnswer` is defined with `sumMatrix`, like `S`, or by an entry function that adds in the order `addMatrices` builds, the entry of `B` first, then `rfl` computes both sides to the same matrix. If the entry of `A` comes first, the two entry functions agree only by `Int.add_comm`, so `rfl` fails and the proof needs `funext` and `Int.add_comm`.
 
 ```lean -keep
 theorem order_E_A : evalRight ρA bigE = .ok S := rfl
