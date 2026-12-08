@@ -212,7 +212,7 @@ class RenderAndWriteTests(unittest.TestCase):
 
 
 class ReconcileTests(unittest.TestCase):
-    ENV = {'TOY_JAX_WEEKLY': 'true', 'HAS_KEY': 'true'}
+    ENV = {'TOY_JAX_WEEKLY': 'true', 'HAS_KEY': 'true', 'GITHUB_EVENT_NAME': 'schedule'}
 
     def week(self, **changes):
         value = {'week_start': '2026-12-06', 'installed': True, 'ran': False, 'reconciled': False, 'overdue': True}
@@ -367,7 +367,8 @@ class ClosedPrRecoveryTests(unittest.TestCase):
                 patch.object(reconcile, 'decisions', return_value=iter([])), \
                 patch.object(reconcile, 'closed_pr_recoveries',
                              return_value=iter([(self.pr(9), True, 'why'), (self.pr(8), False, 'no')])), \
-                patch.dict(os.environ, {'RECONCILE_DRY_RUN': 'false'}, clear=True), redirect_stdout(StringIO()):
+                patch.dict(os.environ, {'RECONCILE_DRY_RUN': 'false', 'GITHUB_EVENT_NAME': 'workflow_dispatch'},
+                           clear=True), redirect_stdout(StringIO()):
             reconcile.main()
         self.assertEqual(calls, [(f'repos/{reconcile.REPO}/actions/workflows/reader-feedback-followup.yml/dispatches',
                                   {'ref': 'main', 'inputs': {'pull_request': '9', 'retry_failed': 'false',
@@ -375,6 +376,22 @@ class ClosedPrRecoveryTests(unittest.TestCase):
         # The followup's run-name gives the dispatch the receipt title the sweep reads.
         followup = (REPO_ROOT / '.github/workflows/reader-feedback-followup.yml').read_text()
         self.assertIn("format('Recover PR #{0} follow-up', github.event.inputs.pull_request)", followup)
+
+    def test_only_the_schedule_or_a_manual_run_requests_recovery(self):
+        for name in ('schedule', 'workflow_dispatch'):
+            self.assertTrue(reconcile.recovery_wakeup({'GITHUB_EVENT_NAME': name}), name)
+        # Same-repository runs can start from public events (issue comments, fork PR activity,
+        # triage or reader feedback they started), so none of them requests recovery.
+        for name in ('workflow_run', 'issues', 'issue_comment', 'pull_request', 'pull_request_target', None):
+            env = {'RECONCILE_DRY_RUN': 'false'} | ({'GITHUB_EVENT_NAME': name} if name else {})
+            self.assertFalse(reconcile.recovery_wakeup(env), name)
+            calls = []
+            with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append(a)), \
+                    patch.object(reconcile, 'decisions', return_value=iter([('maintenance.yml', 'k', True, 'due')])), \
+                    patch.object(reconcile, 'closed_pr_recoveries', return_value=iter([(self.pr(9), True, 'why')])), \
+                    patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()):
+                reconcile.main()
+            self.assertEqual(calls, [], name)
 
     def test_recovery_shares_the_pr_activity_concurrency_key(self):
         # The fast follow-up keys on head repository and branch; the recovery passes the same value.

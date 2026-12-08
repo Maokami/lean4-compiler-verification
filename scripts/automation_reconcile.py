@@ -64,6 +64,21 @@ def decisions(now, env, read_week=None):
             yield workflow, key, True, 'no rotation run by the deadline'
 
 
+def recovery_wakeup(env=os.environ):
+    """Whether this run may request recovery dispatches (DT's merge_wakeup rule).
+
+    Only the six-hourly schedule and a manual run qualify. Every other wake-up can
+    start from a public event: an issue comment, PR activity from a fork, or a
+    same-repository run that such an event started (triage, reader feedback,
+    their follow-ups). A run's own repository does not show where its chain began.
+    maintenance-status.yml already runs this job only on those two events; this
+    check keeps the rule if that condition is ever widened. This book has no
+    translation merging or verification recovery, so it covers the weekly review
+    and closed-PR recoveries.
+    """
+    return env.get('GITHUB_EVENT_NAME') in ('schedule', 'workflow_dispatch')
+
+
 def when(value):
     return datetime.fromisoformat(value.replace('Z', '+00:00'))
 
@@ -108,6 +123,10 @@ def closed_pr_recoveries(now, read=api, closed=None):
 
 def main():
     env = os.environ
+    if not recovery_wakeup(env):
+        print(json.dumps({'recovery': False, 'reason': f'{env.get("GITHUB_EVENT_NAME")} cannot request recovery'}))
+        summary('Reconciliation skipped: only the schedule or a manual run requests recovery.')
+        return
     dry_run = env.get('RECONCILE_DRY_RUN') == 'true'
     now = datetime.now(timezone.utc)
     lines = ['Weekly review reconciliation' + (' · dry run' if dry_run else '')]
