@@ -444,7 +444,8 @@ class DailySpendingTests(unittest.TestCase):
             gate = steps.index('Gate this attempt on the daily AI run cap')
             with self.subTest(workflow=workflow):
                 self.assertLess(gate, steps.index('Execute Claude Code CLI'))
-                self.assertIn(f'review_capacity.py {workflow} --gate', jobs['agent']['steps'][gate]['run'])
+                self.assertIn(f'textbook-gate/scripts/review_capacity.py" {workflow} --gate',
+                              jobs['agent']['steps'][gate]['run'])
                 self.assertEqual(jobs['agent']['needs'], 'activation')
                 # No other job may call the model: detection runs only after the agent job.
                 self.assertIn('agent', jobs['detection']['needs'])
