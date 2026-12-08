@@ -1,0 +1,10 @@
+{
+  "number": 1,
+  "title": "행렬 식과 값",
+  "module": "Redesign01",
+  "modules": ["Core", "Scale", "Examples"],
+  "audit": {"Core": "core", "Scale": "core", "Examples": "sheet"},
+  "numbered": ["정의 1.1", "정의 1.2", "정리 1.3"],
+  "sections": 8,
+  "sheets": ["Exercise", "Homework"]
+}

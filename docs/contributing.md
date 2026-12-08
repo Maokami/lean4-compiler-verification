@@ -10,6 +10,7 @@
 | 학습자 프로젝트, 시작 파일, 제출 판정 | `pilot/ChapterNN*`, `pilot/exercises/NN/`, `pilot/checks/NN/` | `python3 verso/check_learner.py` (책과 같은 선언, 과제 ID, 책 풀이가 판정을 통과) |
 | 시작 파일의 기대 출력, 제출 사례 | `tests/fixtures/lean/`, `tests/lean/check_chapterNN_release.py` | `tests/lean/check_pilot.py`, `tests/lean/check_submissions.py` |
 | 사이트 빌드, 의견 초안, 공개 배포 | `verso/build_site.py`, `verso/static/`, `tools/release_site.py`, `tools/public_pages.py`, `.github/workflows/book.yml` | `verso/tests`, `tests/`의 단위·브라우저 테스트 |
+| 개편판 다섯 장(한국어 원고, Lean 모듈, Exercise·Homework 시트와 풀이) | `redesign/` ([안내](../redesign/README.md), [장별 목표와 시작 경로](curriculum.ko.md)) | `python3 tools/redesign.py verify`(`sh tools/verify.sh`의 한 단계). 공개 사이트와 실습 ZIP에는 들어가지 않는다 |
 | 공개 실습 파일 목록 | `tools/practice-files.txt` | `verso/check_site.py`, `tools/release_site.py verify` |
 
 영어 원고 구조, 태그 규칙(`chNN-sK`, `CNN-X`, `sol-CNN-X`), 출력 경로는 [verso/README.md](../verso/README.md)에 있다.

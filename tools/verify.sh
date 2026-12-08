@@ -68,6 +68,9 @@ python3 tests/english_only_site.py "$work/english-only-site"
 python3 tests/english_only_site.py "$work/english-only-site-1" --chapter 1
 python3 tests/english_only_site.py "$work/english-only-site-all" --terminology
 
+step "Redesigned chapters (Korean draft, not published): Lean, manuscripts, sheets, contracts"
+python3 tools/redesign.py verify
+
 step "Unit tests (with the public build)"
 TOYJAX_TEST_SITE="$work/site" python3 -m unittest discover -s tests
 for edited in english-only-site english-only-site-1 english-only-site-all; do

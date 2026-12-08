@@ -1,0 +1,10 @@
+{
+  "number": 4,
+  "title": "스택 기계와 명령열",
+  "module": "Redesign04",
+  "modules": ["Core", "Examples", "Scale"],
+  "audit": {"Core": "core", "Examples": "sheet", "Scale": "core"},
+  "numbered": ["정의 4.1", "정의 4.2", "정리 4.3"],
+  "sections": 7,
+  "sheets": ["Exercise", "Homework"]
+}

@@ -4,9 +4,26 @@
 
 [1장 시작하기](https://maokami.github.io/lean4-compiler-verification/ko/chapter-01/index.html) · [Start Chapter 1](https://maokami.github.io/lean4-compiler-verification/chapter-01/index.html)
 
-작은 텐서 언어 Toy JAX에서 두 행렬을 더할 때, 최적화와 컴파일을 거친 프로그램도 같은 값이나 같은 오류를 낼까? 여섯 장에 걸쳐 Lean 4로 식의 의미를 정의하고, 최적화 함수를 작성한 뒤, 생성한 명령을 실행해 원래 식과 결과가 같음을 증명한다.
+작은 텐서 언어 Toy JAX에서 두 행렬을 더할 때, 최적화와 컴파일을 거친 프로그램도 같은 값이나 같은 오류를 낼까? 공개된 교재는 여섯 장에 걸쳐 Lean 4로 식의 의미를 정의하고, 최적화 함수를 작성한 뒤, 생성한 명령을 실행해 원래 식과 결과가 같음을 증명한다.
 
-Build a small tensor language, write an optimizer and a compiler, and prove that the compiled program preserves both values and errors. Start by running a Lean expression in Chapter 1. Each chapter pairs the compiler example with an independent workshop.
+Build a small tensor language, write an optimizer and a compiler, and prove that the compiled program preserves both values and errors. Start by running a Lean expression in Chapter 1. In the published edition each of the six chapters pairs the compiler example with an independent workshop.
+
+## 장 구성 · Chapters
+
+공개 사이트(위 링크)와 실습 ZIP은 현행판 여섯 장이다. 영어 원고 `verso/ToyJaxBook/ChNN.lean`이 정본이고 한국어판은 그 번역이다.
+
+| 장 | 현행판 · Published edition |
+|---|---|
+| 1 | 값, 타입, 증명 · Values, Types and Proofs |
+| 2 | 생성자, 함수, 오류 · Constructors, functions and errors |
+| 3 | 구조적 귀납 · Structural induction |
+| 4 | 의미를 보존하는 재작성 · Rewriting under a semantic invariant |
+| 5 | Except로 실행 이어가기 · Sequencing with Except |
+| 6 | 정확성 정리 합성 · Composing correctness theorems |
+
+저장소의 [`redesign/`](redesign/README.md)에는 같은 질문을 두 부 다섯 장으로 다시 쓴 개편판 한국어 원고가 있다. 한 식 $T(T(x+⟨B⟩))$를 따라가며 1장 행렬 식과 값, 2장 첫 오류의 평가, 3장 최적화와 의미 동치(제1부 식의 의미), 4장 스택 기계와 명령열, 5장 코드 생성의 정확성(제2부 기계로 옮기기)을 다룬다. 개편판은 공개 사이트와 실습 ZIP에 들어가지 않으며, 저장소 checkout에서 직접 빌드하고 렌더해 읽는다. 장별 목표, 원전, 시작 명령은 [개편판 안내](docs/curriculum.ko.md)에 있다.
+
+The repository also holds a five-chapter Korean redesign in [`redesign/`](redesign/README.md). It is not part of the public site or the practice ZIP; build and render it from a checkout as described in [docs/curriculum.ko.md](docs/curriculum.ko.md).
 
 ## 읽을 사람 · Who it is for
 
