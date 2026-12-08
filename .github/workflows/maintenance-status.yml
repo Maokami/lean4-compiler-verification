@@ -4,15 +4,12 @@ on:
     types: [opened, edited, reopened, closed, labeled, unlabeled]
   issue_comment:
     types: [created, edited, deleted]
-  pull_request_target:
-    branches: [main]
-    types: [opened, edited, reopened, closed, synchronize, ready_for_review, converted_to_draft]
   workflow_run:
-    workflows: [Verify textbook, Chapter maintenance, Continuous chapter review, Continuous reader feedback, Continuous Korean translation, Continuous issue and PR triage, Reader feedback checks and decisions, Check published textbook revision]
+    workflows: [PR activity, Verify textbook, Chapter maintenance, Continuous chapter review, Continuous reader feedback, Continuous Korean translation, Continuous issue and PR triage, Reader feedback checks and decisions, Check published textbook revision]
     types: [completed]
-  # Every six hours: this repository is private, so every job consumes Actions
-  # minutes. GitHub may delay or drop scheduled events; the event triggers above
-  # refresh the comment as well.
+  # Every six hours. GitHub may delay or drop scheduled events; the event
+  # triggers above refresh the comment as well. The reconcile job also recovers
+  # closed reader proposals whose PR activity signal never arrived.
   schedule:
     - cron: '43 */6 * * *'
   workflow_dispatch:

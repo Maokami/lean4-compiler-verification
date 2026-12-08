@@ -43,6 +43,8 @@ def proposal_fixture():
     return issue, comments, record, pull, files
 
 
+PR_ACTIVITY = '.github/workflows/pr-activity.yml'
+
 class ClosingIssuesTests(unittest.TestCase):
     def setUp(self):
         issue, comments, self.record, self.pr, self.files = proposal_fixture()
@@ -109,11 +111,12 @@ class ClosingIssuesTests(unittest.TestCase):
         return subprocess.CompletedProcess(command, 0)
 
     def run_plan(self, *, synchronize=False):
-        name = 'pull_request_target' if synchronize else 'workflow_run'
-        event = ({'number': self.pr['number'], 'action': 'synchronize'} if synchronize
-                 else {'workflow_run': {'name': 'Continuous reader feedback'}})
+        # synchronize: a PR activity run that pr_event resolved to this pull request.
+        event = ({'workflow_run': {'name': 'PR activity', 'path': PR_ACTIVITY, 'event': 'pull_request'}}
+                 if synchronize else {'workflow_run': {'name': 'Continuous reader feedback'}})
         self.event.write_text(json.dumps(event))
-        with patch.dict(os.environ, {'GITHUB_EVENT_NAME': name}):
+        with patch.dict(os.environ, {'GITHUB_EVENT_NAME': 'workflow_run',
+                                     'PR_NUMBER': str(self.pr['number']) if synchronize else ''}):
             actions.main()
 
     def add_record(self, kind, number, disposition, *, key=None):
@@ -438,7 +441,7 @@ class PlanTests(unittest.TestCase):
                        {'base': {'ref': 'other'}}, {'title': 'Ch02'}):
             self.assertFalse(actions.trusted_translation(pr | change))
 
-    def run_main(self, event_name, event, prs, statuses=()):
+    def run_main(self, event_name, event, prs, statuses=(), *, pr_number='', events=(), later_runs=0):
         writes = []
 
         def api(path, payload=None):
@@ -449,14 +452,20 @@ class PlanTests(unittest.TestCase):
                 return {'statuses': list(statuses)}
             if path.startswith(f'repos/{REPO}/pulls/'):
                 return prs[0]
+            if path.startswith(f'repos/{REPO}/actions/workflows/reader-feedback.lock.yml/runs?'):
+                return {'total_count': later_runs, 'workflow_runs': []}
             raise AssertionError(path)
+
+        def pages(path):
+            return list(events) if path.endswith('/events') else prs
         with TemporaryDirectory() as tmp:
             event_path, output = Path(tmp, 'event.json'), Path(tmp, 'output')
             event_path.write_text(json.dumps(event))
             with patch.dict(os.environ, {'GITHUB_EVENT_PATH': str(event_path), 'GITHUB_EVENT_NAME': event_name,
-                                         'GITHUB_OUTPUT': str(output), 'GITHUB_RUN_ID': '77'}), \
+                                         'GITHUB_OUTPUT': str(output), 'GITHUB_RUN_ID': '77',
+                                         'PR_NUMBER': pr_number}), \
                     patch.object(actions, 'api', side_effect=api), \
-                    patch.object(actions, 'pages', return_value=prs), \
+                    patch.object(actions, 'pages', side_effect=pages), \
                     patch.object(actions, 'blocked_proposals', return_value=[]), \
                     patch.object(actions, 'notify') as notify:
                 actions.main()
@@ -496,10 +505,42 @@ class PlanTests(unittest.TestCase):
                                           [self.bot_pr()], [{'context': 'Textbook verification', 'state': 'success'}])
         self.assertEqual((values['has_prs'], writes), ('false', []))
 
-    def test_decision_close_wakes_queue(self):
-        pr = self.bot_pr(state='closed')
-        values, _, _ = self.run_main('pull_request_target', {'number': 30, 'action': 'closed'}, [pr])
+    PR_EVENT = {'workflow_run': {'name': 'PR activity', 'path': PR_ACTIVITY, 'event': 'pull_request'}}
+
+    def test_decision_close_wakes_queue_once(self):
+        pr = self.bot_pr(state='closed', closed_at='2026-12-08T05:00:00Z')
+        values, _, notify = self.run_main('workflow_run', self.PR_EVENT, [pr], pr_number='30')
         self.assertEqual(values['wake_queue'], 'true')
+        notify.assert_called_once_with(pr)
+        # A feedback run after the close means the queue already resumed.
+        values, _, _ = self.run_main('workflow_run', self.PR_EVENT, [pr], pr_number='30', later_runs=1)
+        self.assertEqual(values['wake_queue'], 'false')
+        # Only a single named pull request (PR activity or a recovery dispatch) can resume it.
+        values, _, _ = self.run_main('workflow_run', {'workflow_run': {'name': 'Continuous reader feedback'}}, [pr])
+        self.assertEqual(values['wake_queue'], 'false')
+
+    def test_pr_number_must_be_a_number(self):
+        for bad in ('0', '30 ', '-1', 'x', '30;1'):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'PR_NUMBER'):
+                self.run_main('workflow_run', self.PR_EVENT, [self.bot_pr()], pr_number=bad)
+
+    def test_reopened_after_a_failed_check_retries_once(self):
+        failed = {'context': 'Textbook verification', 'state': 'failure', 'updated_at': '2026-12-08T05:00:00Z'}
+        reopened = [{'event': 'labeled', 'created_at': '2026-12-08T06:00:00Z'},
+                    {'event': 'reopened', 'created_at': '2026-12-08T05:30:00Z'}]
+        values, writes, _ = self.run_main('workflow_run', self.PR_EVENT, [self.bot_pr()], [failed],
+                                          pr_number='30', events=reopened)
+        self.assertEqual(values['has_prs'], 'true')
+        self.assertEqual(writes[0][1]['state'], 'pending')
+        # The retry rewrote the status; a later label or synchronize signal does not retry again.
+        rewritten = dict(failed, updated_at='2026-12-08T05:40:00Z')
+        values, writes, _ = self.run_main('workflow_run', self.PR_EVENT, [self.bot_pr()], [rewritten],
+                                          pr_number='30', events=reopened)
+        self.assertEqual((values['has_prs'], writes), ('false', []))
+        # Without a reopening, a failed check stays failed.
+        values, _, _ = self.run_main('workflow_run', self.PR_EVENT, [self.bot_pr()], [failed],
+                                     pr_number='30', events=reopened[:1])
+        self.assertEqual(values['has_prs'], 'false')
 
     def test_fallback_issue_fails_the_followup(self):
         with TemporaryDirectory() as tmp:

@@ -1,0 +1,14 @@
+name: PR activity
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, closed, synchronize, labeled, ready_for_review, converted_to_draft]
+permissions: {}
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # A wake-up signal only. Consumers read this run and the pull request from
+      # the GitHub API (scripts/pr_event.py); no file or output of this run is read.
+      - run: echo "PR activity"

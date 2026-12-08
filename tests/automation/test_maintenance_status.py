@@ -43,7 +43,14 @@ def run(run_id, created, *, title='Chapter maintenance · auto', event='schedule
 class StatusFactsTests(unittest.TestCase):
     def test_events_that_refresh(self):
         self.assertTrue(status.qualifies('schedule', {}))
-        self.assertTrue(status.qualifies('pull_request_target', {}))
+        # Pull request events arrive as PR activity runs, forks included; the dashboard reads only the API.
+        self.assertFalse(status.qualifies('pull_request_target', {}))
+        self.assertFalse(status.qualifies('pull_request', {}))
+        activity = {'workflow_run': {'name': 'PR activity', 'path': status.PR_ACTIVITY, 'event': 'pull_request',
+                                     'head_repository': {'full_name': 'reader/fork'}}}
+        self.assertTrue(status.qualifies('workflow_run', activity))
+        for change in ({'path': '.github/workflows/other.yml'}, {'event': 'push'}):
+            self.assertFalse(status.qualifies('workflow_run', {'workflow_run': activity['workflow_run'] | change}))
         self.assertFalse(status.qualifies('issue_comment', {'issue': {'number': status.DASHBOARD}}))
         self.assertTrue(status.qualifies('issues', {'issue': {'number': 2}}))
         own = {'workflow_run': {'name': 'Chapter maintenance', 'head_repository': {'full_name': status.REPO}}}
@@ -283,6 +290,7 @@ class ReconcileTests(unittest.TestCase):
         calls = []
         with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append((a, k))), \
                 patch.object(reconcile, 'weekly_runs', self.week()), \
+                patch.object(reconcile, 'closed_pr_recoveries', return_value=iter([])), \
                 patch.object(reconcile, 'datetime', wraps=datetime) as clock, \
                 patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()) as out:
             clock.now.return_value = SUNDAY + timedelta(days=2, hours=1)
@@ -297,6 +305,74 @@ class ReconcileTests(unittest.TestCase):
         self.assertEqual([c[0] for c in calls], [
             (f'repos/{status.REPO}/actions/workflows/maintenance.yml/dispatches', {'ref': 'main', 'inputs': {'chapter': 'auto'}}),
             (f'repos/{status.REPO}/actions/workflows/chapter-review.lock.yml/dispatches', {'ref': 'main', 'inputs': {'chapter': 'auto'}})])
+
+
+class ClosedPrRecoveryTests(unittest.TestCase):
+    NOW = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+
+    def pr(self, number, closed='2026-12-08T11:00:00Z', **changes):
+        value = {'number': number, 'user': {'login': 'github-actions[bot]'}, 'labels': [{'name': 'reader proposal'}],
+                 'state': 'closed', 'closed_at': closed, 'updated_at': closed, 'merged_at': None,
+                 'author_association': 'NONE', 'base': {'ref': 'main'},
+                 'head': {'repo': {'full_name': reconcile.REPO}}}
+        value.update(changes)
+        return value
+
+    def sweep(self, prs, runs=()):
+        reads = []
+
+        def read(path):
+            reads.append(path)
+            return {'workflow_runs': list(runs)}
+        return [(n, d) for n, d, _ in reconcile.closed_pr_recoveries(self.NOW, read, prs)], reads
+
+    def test_same_repository_and_fork_proposals_get_one_recovery(self):
+        fork = self.pr(8, user={'login': 'reader'}, merged_at='2026-12-08T11:00:00Z',
+                       head={'repo': {'full_name': 'reader/fork'}})
+        closed_unmerged = self.pr(7)
+        result, reads = self.sweep([self.pr(9, merged_at='2026-12-08T11:00:00Z'), fork, closed_unmerged])
+        self.assertEqual(result, [(9, True), (8, True), (7, True)])
+        self.assertEqual(reads[0], f'repos/{reconcile.REPO}/actions/workflows/reader-feedback-followup.yml/runs'
+                                   '?event=workflow_dispatch&created=%3E%3D2026-12-08T11:00:00Z&per_page=100')
+
+    def test_untrusted_recent_and_old_pull_requests_are_skipped(self):
+        untrusted = self.pr(6, labels=[])
+        fork_open_decision = self.pr(5, user={'login': 'reader'}, head={'repo': {'full_name': 'reader/fork'}})
+        recent = self.pr(4, closed='2026-12-08T11:55:00Z')
+        old = self.pr(3, closed='2026-11-30T11:00:00Z', updated_at='2026-12-08T10:00:00Z')
+        result, _ = self.sweep([untrusted, fork_open_decision, recent, old])
+        self.assertEqual(result, [(4, False)])
+        # The list is sorted by update time, so the sweep stops at the first PR older than 7 days.
+        stale = self.pr(2, closed='2026-11-30T11:00:00Z')
+        result, reads = self.sweep([stale, self.pr(1)])
+        self.assertEqual((result, reads), ([], []))
+
+    def test_receipts_stop_repeats_and_failures(self):
+        def receipt(number, conclusion, status='completed'):
+            return {'display_title': f'Recover PR #{number} follow-up', 'status': status, 'conclusion': conclusion}
+        cases = [
+            ([receipt(9, 'success')], False),
+            ([receipt(9, None, 'in_progress')], False),
+            ([receipt(9, 'failure')] * 3, False),
+            ([receipt(9, 'failure')] * 2, True),
+            ([receipt(10, 'success')], True),  # another PR's receipt
+        ]
+        for runs, dispatch in cases:
+            with self.subTest(runs=runs):
+                self.assertEqual(self.sweep([self.pr(9)], runs)[0], [(9, dispatch)])
+
+    def test_main_dispatches_the_named_recovery(self):
+        calls = []
+        with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append(a)), \
+                patch.object(reconcile, 'decisions', return_value=iter([])), \
+                patch.object(reconcile, 'closed_pr_recoveries', return_value=iter([(9, True, 'why'), (8, False, 'no')])), \
+                patch.dict(os.environ, {'RECONCILE_DRY_RUN': 'false'}, clear=True), redirect_stdout(StringIO()):
+            reconcile.main()
+        self.assertEqual(calls, [(f'repos/{reconcile.REPO}/actions/workflows/reader-feedback-followup.yml/dispatches',
+                                  {'ref': 'main', 'inputs': {'pull_request': '9', 'retry_failed': 'false'}})])
+        # The followup's run-name gives the dispatch the receipt title the sweep reads.
+        followup = (REPO_ROOT / '.github/workflows/reader-feedback-followup.yml').read_text()
+        self.assertIn("format('Recover PR #{0} follow-up', github.event.inputs.pull_request)", followup)
 
 
 class WorkflowTests(unittest.TestCase):

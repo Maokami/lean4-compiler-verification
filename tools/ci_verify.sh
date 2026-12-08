@@ -10,9 +10,9 @@ tools=${CI_TOOLS:?set CI_TOOLS to the directory of tools/install_ci_tools.sh}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-echo "== Pages workflow conditions"
-cp tests/test_pages_workflow.mjs "$tools/"
-node --test "$tools/test_pages_workflow.mjs"
+echo "== Pages and PR follow-up workflow conditions"
+cp tests/test_pages_workflow.mjs tests/test_pr_activity_workflow.mjs "$tools/"
+node --test "$tools/test_pages_workflow.mjs" "$tools/test_pr_activity_workflow.mjs"
 
 echo "== Repository checks"
 sh tools/verify.sh

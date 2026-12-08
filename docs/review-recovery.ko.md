@@ -55,7 +55,8 @@ GitHub의 `schedule` 이벤트는 부하가 클 때 지연되거나 누락될 �
 1. **같은 주의 보조 슬롯.** `Chapter maintenance`는 월 01:17, 월 13:47, 화 06:23 UTC에, `Continuous chapter review`는 월 02:37, 월 15:07, 화 07:53 UTC에 예약합니다. 회전 주는 일요일 00:00 UTC에 시작하므로 월–토 실행은 같은 장과 실습을 고릅니다. 첫 슬롯이 검토를 마치면 뒤 슬롯은 모델을 부르기 전에 끝납니다. 로컬 Qwen lane은 그 주의 실습에 대한 보관 결과(artifact)가 있으면 다운로드부터 건너뛰고, Claude 장 검토는 회전 실행에서 그 주의 장 하나만 후보로 삼아 그 입력이 이미 검토됐으면 다른 장으로 넘어가지 않고 끝납니다.
 2. **`chapter: auto` 수동 실행.** 두 워크플로 모두 Run workflow의 기본값이 `auto`이며 예약과 같은 주간 회전을 따릅니다. `Chapter maintenance`는 `rotation_date`(예: `2026-12-07`)로 지난주를 같은 규칙으로 다시 돌릴 수 있습니다. 장을 지정하면 회전과 무관하게 그 장을 검토합니다.
 3. **보정기.** **Refresh repository status**의 `reconcile` job(6시간마다 43분, 수동 실행 가능)이 화요일 12:00 UTC(마지막 슬롯 화 07:53과 지연 여유 뒤)까지 그 주에 실제로 검토한 회전 실행(`· auto` 실행 이름, Claude는 `agent` 작업 성공, Qwen은 `review` 작업 성공)이 없으면 `chapter=auto`로 dispatch합니다. 앞선 보정 요청이 검토 없이 끝났으면(예: 용량 보류) 24시간 뒤 다시 요청하며, 한 주에 두 번까지입니다. 장 검토 워크플로는 이 요청 주체 `github-actions[bot]`을 허용합니다. `Chapter maintenance`는 `TOY_JAX_WEEKLY=true`일 때만, Claude 장 검토는 키가 있고 `TEXTBOOK_AI_MODE=auto`일 때만 보정합니다.
-4. **사실 현황판.** [#8](https://github.com/Maokami/lean4-compiler-verification/issues/8)의 자동 현황 댓글에 두 워크플로의 이번 주 실행 여부, 마지막 예약 실행 시각, 누락 표시가 나옵니다.
+4. **닫힌 독자 제안의 후속 복구.** 같은 `reconcile` job이 최근 7일 안에 닫힌 독자 제안(`reader proposal`) PR마다, 닫힌 지 10분이 지났고 그 뒤 성공한 `Recover PR #N follow-up` 실행이 없으면 `reader-feedback-followup.yml`을 `pull_request=N`, `retry_failed=false`로 한 번 dispatch합니다. PR 신호(`PR activity`)가 오지 않았을 때 알림과 독자 의견 큐 재개를 맞추는 경로입니다. 실패가 3번이면 멈추므로, 그때는 run 로그를 보고 **Reader feedback checks and decisions → Run workflow**의 `pull_request`에 번호를 넣어 직접 실행합니다.
+5. **사실 현황판.** [#8](https://github.com/Maokami/lean4-compiler-verification/issues/8)의 자동 현황 댓글에 두 워크플로의 이번 주 실행 여부, 마지막 예약 실행 시각, 누락 표시가 나옵니다.
 
 직접 확인하려면 다음을 실행합니다.
 

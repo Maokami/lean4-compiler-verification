@@ -252,25 +252,39 @@ class FeedbackEventTests(unittest.TestCase):
         key = f.snapshot('issue', issue, [])['key']
         self.assertNotEqual(key, f.snapshot('issue', issue | {'body': 'changed'}, [])['key'])
 
+    CLOSED_PR = {'user': {'login': 'github-actions[bot]'}, 'labels': [{'name': 'reader proposal'}],
+                 'state': 'closed', 'closed_at': '2026-12-08T05:00:00Z', 'merged_at': None,
+                 'base': {'ref': 'main'}, 'head': {'repo': {'full_name': 'Maokami/lean4-compiler-verification'}}}
+
+    def releases(self, pr, later_runs=0):
+        calls = []
+
+        def api(path, *args, **kwargs):
+            calls.append(path)
+            return {'total_count': later_runs, 'workflow_runs': []}
+        with patch.object(actions, 'api', side_effect=api):
+            return actions.decision_releases_queue(pr), calls
+
     def test_decision_wakeup_cannot_form_a_workflow_loop(self):
-        pr = {'user': {'login': 'github-actions[bot]'}, 'labels': [{'name': f.LABEL}],
-              'state': 'closed', 'base': {'ref': 'main'},
-              'head': {'repo': {'full_name': f.REPO}}}
-        self.assertTrue(actions.decision_releases_queue('pull_request_target', {'action': 'closed'}, pr))
-        for name in ('workflow_run', 'workflow_dispatch'):
-            self.assertFalse(actions.decision_releases_queue(name, {'action': 'closed'}, pr))
-        for action in ('synchronize', 'reopened'):
-            self.assertFalse(actions.decision_releases_queue('pull_request_target', {'action': action}, pr))
+        pr = dict(self.CLOSED_PR, labels=[{'name': f.LABEL}], head={'repo': {'full_name': f.REPO}})
+        # A closed bot proposal resumes the queue until a feedback run starts after it closed.
+        released, calls = self.releases(pr)
+        self.assertTrue(released)
+        self.assertEqual(calls, [f'repos/{f.REPO}/actions/workflows/reader-feedback.lock.yml/runs'
+                                 '?created=%3E%3D2026-12-08T05:00:00Z&per_page=1'])
+        # A later signal for the same PR (label, synchronize, recovery) resumes nothing again.
+        self.assertFalse(self.releases(pr, later_runs=1)[0])
+        # Closing without merging resumes the queue as well.
+        self.assertTrue(self.releases(dict(pr, merged_at='2026-12-08T05:00:00Z'))[0])
         self.assertFalse(f.event_qualifies('workflow_run', self.decision()))
 
     def test_decision_wakeup_requires_same_repo_closed_bot_proposal(self):
-        pr = {'user': {'login': 'github-actions[bot]'}, 'labels': [{'name': f.LABEL}],
-              'state': 'closed', 'base': {'ref': 'main'},
-              'head': {'repo': {'full_name': f.REPO}}}
-        for change in ({'state': 'open'}, {'user': {'login': 'reader'}},
+        pr = dict(self.CLOSED_PR, labels=[{'name': f.LABEL}], head={'repo': {'full_name': f.REPO}})
+        for change in ({'state': 'open'}, {'closed_at': None}, {'user': {'login': 'reader'}},
                        {'head': {'repo': {'full_name': 'other/fork'}}}, {'base': {'ref': 'other'}}):
-            bad = dict(pr, **change)
-            self.assertFalse(actions.decision_releases_queue('pull_request_target', {'action': 'closed'}, bad))
+            released, calls = self.releases(dict(pr, **change))
+            self.assertFalse(released, change)
+            self.assertEqual(calls, [], change)
 
     def test_irrelevant_event_exits_before_any_api_or_ai(self):
         with patch.dict(f.os.environ, {'GITHUB_EVENT_NAME': 'issue_comment', 'GITHUB_EVENT_PATH': 'event.json', 'GITHUB_OUTPUT': ''}), \

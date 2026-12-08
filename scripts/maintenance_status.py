@@ -39,6 +39,7 @@ RECONCILE_RETRY_AFTER = timedelta(hours=24)
 PRODUCERS = {'Verify textbook', 'Chapter maintenance', 'Continuous chapter review', 'Continuous reader feedback',
              'Continuous Korean translation', 'Continuous issue and PR triage', 'Reader feedback checks and decisions',
              'Check published textbook revision'}
+PR_ACTIVITY = '.github/workflows/pr-activity.yml'
 STATES = {'pending': '대기 중', 'queued': '대기 중', 'waiting': '대기 중', 'in_progress': '진행 중',
           'success': '성공', 'failure': '실패', 'cancelled': '취소', 'skipped': '생략', 'timed_out': '시간 초과'}
 
@@ -48,11 +49,15 @@ def qualifies(name, event):
         return True
     if name == 'workflow_run':
         run = event.get('workflow_run', {})
+        # PR activity carries pull request events, forks included. The dashboard reads
+        # only the GitHub API, so the PR's own run is just a wake-up signal.
+        if run.get('path') == PR_ACTIVITY and run.get('event') == 'pull_request':
+            return True
         return (run.get('name') in PRODUCERS
                 and (run.get('head_repository') or {}).get('full_name') == REPO)
     if name in ('issues', 'issue_comment'):
         return event.get('issue', {}).get('number') != DASHBOARD
-    return name == 'pull_request_target'
+    return False
 
 
 def cell(value):

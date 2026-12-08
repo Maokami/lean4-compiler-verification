@@ -10,14 +10,17 @@
 | **Chapter maintenance** (`maintenance.yml`) | 월 01:17·월 13:47·화 06:23 UTC, 수동(`chapter=auto` 기본) | 로컬 Qwen3-4B로 실습 하나를 검토하고 `review.json` artifact(90일)를 남긴다. 아래 절 | API 비용 없음 · 최대 70분 |
 | **Continuous chapter review** (`chapter-review.md`) | 월 02:37·월 15:07·화 07:53 UTC, `main`의 장·실습 push, 수동 | Claude가 한 장을 검토해 finding이 있으면 `[Chapter review]` Issue 하나. [장 검토 AI](chapter-review.ko.md) | sonnet USD 0.50/24턴/20분/50 AIC · 하루 자동 1회 |
 | **Continuous reader feedback** (`reader-feedback.md`) | `textbook feedback` Issue·사람 댓글, 매일 예약, 수동 | 수정 PR `[Reader feedback]` 하나. [독자 의견 유지보수](feedback-maintenance.ko.md) | sonnet USD 0.70/35턴/20분/70 AIC · 하루 자동 1회 |
-| **Reader feedback checks and decisions** (`reader-feedback-followup.yml`) | 봇 PR 사건 | 봇 PR head를 PR CI와 같은 `sh tools/ci_verify.sh`(전체 검사, 공개판, 실습 ZIP 빌드, 브라우저 검사)로 검증해 commit status `Textbook verification` 기록, 원 Issue 알림 | AI 없음 |
+| **PR activity** (`pr-activity.yml`) | `main`으로 향하는 PR의 열기·편집·닫기·push·라벨·ready·draft | 깨우기 신호만(권한·비밀값·checkout 없음). 아래 세 워크플로가 이 실행의 완료로 깨어나 `scripts/pr_event.py`로 GitHub API에서 PR을 다시 확인한다 | AI 없음 |
+| **Reader feedback checks and decisions** (`reader-feedback-followup.yml`) | PR activity 완료, AI·게시 워크플로 완료, 닫힌 제안 복구 dispatch | 봇 PR head를 PR CI와 같은 `sh tools/ci_verify.sh`(전체 검사, 공개판, 실습 ZIP 빌드, 브라우저 검사)로 검증해 commit status `Textbook verification` 기록, 원 Issue 알림 | AI 없음 |
 | **Continuous Korean translation** (`korean-translation.md`) | 영어 장·용어 push, 매일 예약, 수동 | 한 장의 draft PR `[Korean translation]`. [한국어판 갱신](korean-translation.ko.md) | sonnet USD 0.70/45턴/30분/70 AIC · 하루 자동 1회 |
 | **Continuous PR revision** (`pr-revision.md`) | 소유자의 `/revise` 댓글, 현재 head의 Request changes | 같은 PR에 커밋 하나와 댓글 하나. [PR 보완 요청](pr-revisions.ko.md) | sonnet USD 0.70/40턴/25분/70 AIC · 요청마다 |
 | **Continuous issue and PR triage** (`maintenance-triage.md`) | 사람의 Issue·댓글·PR 사건, 수동 | #8 본문 교체. [Issue·PR 정리 현황](maintenance-triage.ko.md) | sonnet USD 0.20/16턴/10분/20 AIC · 하루 자동 2회 |
-| **Queue maintenance after PR changes** (`maintenance-dispatch.yml`) | 사람의 PR 열기·닫기·상태 변경 | triage dispatch | AI 없음 |
+| **Queue maintenance after PR changes** (`maintenance-dispatch.yml`) | PR activity 완료 중 사람의 PR 열기·닫기·다시 열기·draft 변경 | triage dispatch | AI 없음 |
 | **Verify maintenance dashboard publication** (`maintenance-publication.yml`) | AI 워크플로 완료 | triage가 실제로 #8을 갱신했는지 확인, 실패 시 복구 안내 | AI 없음 |
-| **Refresh repository status** (`maintenance-status.yml`) | Issue·PR 사건, 워크플로 완료, 6시간마다, 수동 | #8의 사실 댓글 갱신, 주간 검토 누락 보정 | AI 없음 |
+| **Refresh repository status** (`maintenance-status.yml`) | Issue 사건, PR activity와 워크플로 완료, 6시간마다, 수동 | #8의 사실 댓글 갱신, 주간 검토 누락 보정, 닫힌 독자 제안의 후속 복구 | AI 없음 |
 | **Check published textbook revision** (`pages-audit.yml`) | 매일 04:17 UTC, 수동 | Pages가 제공하는 파일과 `main` 빌드 대조 | AI 없음 |
+
+이 저장소는 `pull_request_target`을 쓰지 않는다(소유자 결정, 템플릿 v0.4.0의 `check_template_drift.py --strict`가 검사한다). PR 사건은 읽기 전용 `PR activity`가 깨우기 신호로만 남기고, 권한이 필요한 후속은 기본 브랜치 코드로 도는 `workflow_run`에서 실행한다. 후속은 그 실행이 만든 데이터를 읽지 않고 `scripts/pr_event.py`가 GitHub API의 run·PR·Issue 이벤트로 PR 하나를 확인한 뒤에만 움직인다. 판단은 이벤트 action이 아니라 PR의 현재 상태로 한다. 신호가 오지 않은 경우(처음 기여하는 포크의 승인 대기, 병합 충돌, PR에서 `pr-activity.yml`을 바꾼 경우)는 `reconcile`이 6시간마다 최근 7일 안에 닫힌 독자 제안마다 `Recover PR #N follow-up`을 한 번 dispatch해 알림과 큐 재개를 맞춘다. 설계는 `textbook-template`의 `docs/pull-request-target.ko.md`에 있다.
 
 AI 워크플로는 모두 GitHub Agentic Workflows(gh-aw) v1.2.2의 Markdown 원본(`.github/workflows/*.md`)과 컴파일된 `.lock.yml`이다. 신뢰된 기본 브랜치 Python 수집 단계 → 읽기 전용 Claude → Haiku 위협 검사 → 허용 경로·크기를 검사하는 쓰기 단계로 나뉜다. AI는 병합, 닫기, 라벨 변경, 승인을 할 수 없다. 키가 없으면 모든 AI 워크플로가 모델 호출 전에 멈추고 수동 경로를 요약에 남긴다. [자동 검토가 멈췄을 때](review-recovery.ko.md)
 
