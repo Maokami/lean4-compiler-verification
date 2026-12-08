@@ -39,3 +39,5 @@ for edit in "--chapter 3" "--chapter 1" "--terminology"; do
     node tests/test_stale_browser.cjs "$out"
 done
 python3 tools/release_site.py verify "$site"
+# The deploy job's first Pages step, run on this build with the same command line.
+python3 tools/public_pages.py check "$site" "$(sha256sum "$site/release.json" | cut -d' ' -f1)"

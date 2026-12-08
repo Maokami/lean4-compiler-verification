@@ -79,9 +79,9 @@ if __name__ == "__main__":
     local = commands.add_parser("check")
     local.add_argument("directory", type=Path)
     local.add_argument("manifest_digest")
-    check = commands.add_parser("smoke")
-    check.add_argument("source_commit")
-    check.add_argument("manifest_digest")
+    hosted = commands.add_parser("smoke")
+    hosted.add_argument("source_commit")
+    hosted.add_argument("manifest_digest")
     args = parser.parse_args()
     if args.mode == "check":
         check(args.directory, args.manifest_digest)
