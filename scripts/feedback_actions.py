@@ -5,6 +5,8 @@ import json
 import os
 import re
 import subprocess
+import sys
+import time
 
 from automation_common import BASE, FEEDBACK_LABEL, PUBLIC_RELEASE_URL, VERIFICATION_CONTEXT
 from reader_feedback import (REPO, api, automation_author, blocked_proposals, body_sources, iter_pages, pages,
@@ -211,6 +213,28 @@ def decision_releases_queue(pr):
     return runs.get('total_count', 0) == 0
 
 
+def resume_queue(number, *, sleep=time.sleep, attempts=18):
+    """Dispatch Continuous reader feedback once for a closed bot proposal.
+
+    Plans only read state, so the fast follow-up and the recovery of the same PR can
+    both plan a resumption. This step runs in a job serialized per PR (concurrency group
+    reader-feedback-resume-queue-pr-N): it checks again right before dispatching and then
+    waits until the dispatched run is listed, so the next job for that PR sees it.
+    """
+    pr = api(f'repos/{REPO}/pulls/{number}')
+    if not decision_releases_queue(pr):
+        print(f'PR #{number}: the queue already resumed after it closed, or it is not a closed bot proposal.')
+        return False
+    api(f'repos/{REPO}/actions/workflows/reader-feedback.lock.yml/dispatches', {'ref': BASE})
+    for _ in range(attempts):
+        sleep(10)
+        if not decision_releases_queue(pr):
+            print(f'PR #{number}: resumed the reader feedback queue.')
+            return True
+    raise RuntimeError(f'PR #{number}: the dispatched Continuous reader feedback run is not visible yet; '
+                       'check the Actions list before running this job again')
+
+
 def reopened_after(pr, existing):
     """The PR was reopened after its current Textbook verification status was written."""
     if not existing:
@@ -412,7 +436,11 @@ def main():
         out.write('matrix=' + json.dumps({'include': selected}) + '\n')
         out.write('has_prs=' + str(bool(selected)).lower() + '\n')
         out.write('wake_queue=' + str(wake_queue).lower() + '\n')
+        out.write('number=' + (number if wake_queue else '') + '\n')
 
 
 if __name__ == '__main__':
-    main()
+    if sys.argv[1:] == ['--resume-queue']:
+        resume_queue(pr_number() or sys.exit('PR_NUMBER is required'))
+    else:
+        main()

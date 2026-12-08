@@ -387,7 +387,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("context='Textbook verification'", by_name['status'])
         self.assertIn('ref: main', by_name['plan'])
         self.assertNotIn('matrix.sha', by_name['plan'])
-        self.assertIn('reader-feedback.lock.yml/dispatches', by_name['resume_queue'])
+        # The dispatch moved into feedback_actions.resume_queue, which rechecks it on main code.
+        self.assertIn('run: python3 scripts/feedback_actions.py --resume-queue', by_name['resume_queue'])
+        self.assertIn('ref: main', by_name['resume_queue'])
+        self.assertIn('reader-feedback.lock.yml/dispatches', (REPO_ROOT / 'scripts/feedback_actions.py').read_text())
         self.assertNotIn('curriculum-v1.2', text)
         self.assertNotIn(APP_SLUG, text)
 

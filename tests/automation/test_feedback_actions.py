@@ -519,6 +519,49 @@ class PlanTests(unittest.TestCase):
         values, _, _ = self.run_main('workflow_run', {'workflow_run': {'name': 'Continuous reader feedback'}}, [pr])
         self.assertEqual(values['wake_queue'], 'false')
 
+    def test_concurrent_plans_resume_the_queue_once(self):
+        # Review scenario: the fast follow-up (branch key) and the recovery (PR key) plan the
+        # same closed proposal before any Continuous reader feedback run exists. Both plans
+        # say wake_queue=true; the serialized resume step must dispatch only once.
+        pr = self.bot_pr(state='closed', closed_at='2026-12-08T05:00:00Z')
+        fast, _, _ = self.run_main('workflow_run', self.PR_EVENT, [pr], pr_number='30')
+        recovery, _, _ = self.run_main('workflow_dispatch', {'inputs': {'pull_request': '30', 'retry_failed': 'false'}},
+                                       [pr], pr_number='30')
+        self.assertEqual((fast['wake_queue'], recovery['wake_queue']), ('true', 'true'))
+        self.assertEqual((fast['number'], recovery['number']), ('30', '30'))
+        runs, dispatches, polls = [], [], []
+
+        def api(path, payload=None):
+            if path == f'repos/{REPO}/pulls/30':
+                return pr
+            if path.endswith('/reader-feedback.lock.yml/dispatches'):
+                dispatches.append(payload)
+                return None
+            if path.startswith(f'repos/{REPO}/actions/workflows/reader-feedback.lock.yml/runs?'):
+                polls.append(path)
+                # The dispatched run becomes visible only on the second look after dispatch.
+                if dispatches and len(polls) >= 3:
+                    runs.append({'id': 1})
+                return {'total_count': len(runs), 'workflow_runs': runs}
+            raise AssertionError(path)
+        with patch.object(actions, 'api', side_effect=api), patch('builtins.print'):
+            self.assertTrue(actions.resume_queue('30', sleep=lambda _: None))
+            self.assertFalse(actions.resume_queue('30', sleep=lambda _: None))
+        self.assertEqual(dispatches, [{'ref': 'main'}])
+
+    def test_resume_queue_fails_when_the_dispatched_run_never_appears(self):
+        pr = self.bot_pr(state='closed', closed_at='2026-12-08T05:00:00Z')
+
+        def api(path, payload=None):
+            if path == f'repos/{REPO}/pulls/30':
+                return pr
+            if path.endswith('/dispatches'):
+                return None
+            return {'total_count': 0, 'workflow_runs': []}
+        with patch.object(actions, 'api', side_effect=api), patch('builtins.print'), \
+                self.assertRaisesRegex(RuntimeError, 'not visible'):
+            actions.resume_queue('30', sleep=lambda _: None)
+
     def test_pr_number_must_be_a_number(self):
         for bad in ('0', '30 ', '-1', 'x', '30;1'):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'PR_NUMBER'):

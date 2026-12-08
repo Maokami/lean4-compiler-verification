@@ -21,9 +21,15 @@ on:
       pull_request:
         description: Pull request number to follow up (recovery of a missed PR activity)
         type: string
+      pr_head:
+        description: Head repository and branch of that pull request (owner/name:branch); only a concurrency key
+        type: string
 permissions: {}
+# A PR activity follow-up and a closed-PR recovery of the same pull request share
+# one group (head repository and branch), so their notices and queue dispatch
+# run one after the other and the second sees what the first did.
 concurrency:
-  group: reader-feedback-followup-${{ github.event.workflow_run.path == '.github/workflows/pr-activity.yml' && format('pr-{0}-{1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.head_branch) || github.event.inputs.pull_request && format('pr-{0}', github.event.inputs.pull_request) || github.event.workflow_run.id || github.run_id }}
+  group: reader-feedback-followup-${{ github.event.workflow_run.path == '.github/workflows/pr-activity.yml' && format('pr-{0}:{1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.head_branch) || github.event.inputs.pr_head && format('pr-{0}', github.event.inputs.pr_head) || github.event.inputs.pull_request && format('pr-{0}', github.event.inputs.pull_request) || github.event.workflow_run.id || github.run_id }}
   cancel-in-progress: false
 jobs:
   pr_event:
@@ -76,6 +82,7 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       has_prs: ${{ steps.plan.outputs.has_prs }}
       wake_queue: ${{ steps.plan.outputs.wake_queue }}
+      number: ${{ steps.plan.outputs.number }}
     steps:
       # Never check out a PR head in the privileged planning/notification job.
       # feedback_actions.py trusts only PRs authored by github-actions[bot] or the
@@ -93,18 +100,30 @@ jobs:
     needs: plan
     # pr_event is skipped for other events; a skipped ancestor would skip this job.
     if: "!cancelled() && needs.plan.result == 'success' && needs.plan.outputs.wake_queue == 'true'"
+    # The fast follow-up (keyed by head branch) and the recovery (keyed by PR) may both
+    # plan a resumption for the same PR. One job per PR at a time rechecks, dispatches and
+    # waits for the run to be listed, so the queue resumes once for that PR.
+    concurrency:
+      group: reader-feedback-resume-queue-pr-${{ needs.plan.outputs.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: write
+      contents: read
+      pull-requests: read
     steps:
       # Only a verified closed bot proposal reaches this isolated dispatch job.
       # workflow_dispatch can trigger a workflow using GITHUB_TOKEN; the
       # receiving workflow's intake still checks current content and open PRs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/reader-feedback.lock.yml/dispatches" \
-            --method POST -f ref=main
+          PR_NUMBER: ${{ needs.plan.outputs.number }}
+        run: python3 scripts/feedback_actions.py --resume-queue
   book:
     needs: plan
     if: "!cancelled() && needs.plan.result == 'success' && needs.plan.outputs.has_prs == 'true'"

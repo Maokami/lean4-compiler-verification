@@ -314,7 +314,7 @@ class ClosedPrRecoveryTests(unittest.TestCase):
         value = {'number': number, 'user': {'login': 'github-actions[bot]'}, 'labels': [{'name': 'reader proposal'}],
                  'state': 'closed', 'closed_at': closed, 'updated_at': closed, 'merged_at': None,
                  'author_association': 'NONE', 'base': {'ref': 'main'},
-                 'head': {'repo': {'full_name': reconcile.REPO}}}
+                 'head': {'ref': 'proposal', 'repo': {'full_name': reconcile.REPO}}}
         value.update(changes)
         return value
 
@@ -324,11 +324,11 @@ class ClosedPrRecoveryTests(unittest.TestCase):
         def read(path):
             reads.append(path)
             return {'workflow_runs': list(runs)}
-        return [(n, d) for n, d, _ in reconcile.closed_pr_recoveries(self.NOW, read, prs)], reads
+        return [(pr['number'], d) for pr, d, _ in reconcile.closed_pr_recoveries(self.NOW, read, prs)], reads
 
     def test_same_repository_and_fork_proposals_get_one_recovery(self):
         fork = self.pr(8, user={'login': 'reader'}, merged_at='2026-12-08T11:00:00Z',
-                       head={'repo': {'full_name': 'reader/fork'}})
+                       head={'ref': 'proposal', 'repo': {'full_name': 'reader/fork'}})
         closed_unmerged = self.pr(7)
         result, reads = self.sweep([self.pr(9, merged_at='2026-12-08T11:00:00Z'), fork, closed_unmerged])
         self.assertEqual(result, [(9, True), (8, True), (7, True)])
@@ -337,7 +337,7 @@ class ClosedPrRecoveryTests(unittest.TestCase):
 
     def test_untrusted_recent_and_old_pull_requests_are_skipped(self):
         untrusted = self.pr(6, labels=[])
-        fork_open_decision = self.pr(5, user={'login': 'reader'}, head={'repo': {'full_name': 'reader/fork'}})
+        fork_open_decision = self.pr(5, user={'login': 'reader'}, head={'ref': 'proposal', 'repo': {'full_name': 'reader/fork'}})
         recent = self.pr(4, closed='2026-12-08T11:55:00Z')
         old = self.pr(3, closed='2026-11-30T11:00:00Z', updated_at='2026-12-08T10:00:00Z')
         result, _ = self.sweep([untrusted, fork_open_decision, recent, old])
@@ -365,14 +365,24 @@ class ClosedPrRecoveryTests(unittest.TestCase):
         calls = []
         with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append(a)), \
                 patch.object(reconcile, 'decisions', return_value=iter([])), \
-                patch.object(reconcile, 'closed_pr_recoveries', return_value=iter([(9, True, 'why'), (8, False, 'no')])), \
+                patch.object(reconcile, 'closed_pr_recoveries',
+                             return_value=iter([(self.pr(9), True, 'why'), (self.pr(8), False, 'no')])), \
                 patch.dict(os.environ, {'RECONCILE_DRY_RUN': 'false'}, clear=True), redirect_stdout(StringIO()):
             reconcile.main()
         self.assertEqual(calls, [(f'repos/{reconcile.REPO}/actions/workflows/reader-feedback-followup.yml/dispatches',
-                                  {'ref': 'main', 'inputs': {'pull_request': '9', 'retry_failed': 'false'}})])
+                                  {'ref': 'main', 'inputs': {'pull_request': '9', 'retry_failed': 'false',
+                                                             'pr_head': f'{reconcile.REPO}:proposal'}})])
         # The followup's run-name gives the dispatch the receipt title the sweep reads.
         followup = (REPO_ROOT / '.github/workflows/reader-feedback-followup.yml').read_text()
         self.assertIn("format('Recover PR #{0} follow-up', github.event.inputs.pull_request)", followup)
+
+    def test_recovery_shares_the_pr_activity_concurrency_key(self):
+        # The fast follow-up keys on head repository and branch; the recovery passes the same value.
+        self.assertEqual(reconcile.pr_head(self.pr(9)), f'{reconcile.REPO}:proposal')
+        fork = self.pr(8, head={'ref': 'fix', 'repo': {'full_name': 'reader/fork'}})
+        self.assertEqual(reconcile.pr_head(fork), 'reader/fork:fix')
+        # A deleted fork leaves no head repository; the PR number still keeps the key per PR.
+        self.assertEqual(reconcile.pr_head(self.pr(7, head={'ref': 'fix', 'repo': None})), '#7')
 
 
 class WorkflowTests(unittest.TestCase):

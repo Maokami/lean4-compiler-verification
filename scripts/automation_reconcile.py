@@ -72,8 +72,14 @@ def recovery_title(number):
     return f'Recover PR #{number} follow-up'
 
 
+def pr_head(pr):
+    """The concurrency key that the PR activity follow-up of this PR uses."""
+    repo = (pr['head'].get('repo') or {}).get('full_name')
+    return f'{repo}:{pr["head"]["ref"]}' if repo else f'#{pr["number"]}'
+
+
 def closed_pr_recoveries(now, read=api, closed=None):
-    """Yield (number, dispatch, reason) for trusted proposals closed in the last seven days."""
+    """Yield (pr, dispatch, reason) for trusted proposals closed in the last seven days."""
     if closed is None:
         closed = iter_pages(f'repos/{REPO}/pulls?state=closed&base={BASE}&sort=updated&direction=desc')
     for pr in closed:
@@ -85,19 +91,19 @@ def closed_pr_recoveries(now, read=api, closed=None):
             continue
         number = pr['number']
         if now - when(pr['closed_at']) < GRACE:
-            yield number, False, 'closed less than 10 minutes ago; PR activity may still arrive'
+            yield pr, False, 'closed less than 10 minutes ago; PR activity may still arrive'
             continue
         runs = read(f'repos/{REPO}/actions/workflows/{FOLLOWUP}/runs?event=workflow_dispatch'
                     f'&created=%3E%3D{pr["closed_at"]}&per_page=100')['workflow_runs']
         receipts = [r for r in runs if r.get('display_title') == recovery_title(number)]
         if any(r.get('conclusion') == 'success' for r in receipts):
-            yield number, False, 'already recovered after it closed'
+            yield pr, False, 'already recovered after it closed'
         elif any(r.get('status') != 'completed' for r in receipts):
-            yield number, False, 'a recovery run is queued or running'
+            yield pr, False, 'a recovery run is queued or running'
         elif len(receipts) >= MAX_REQUESTS:
-            yield number, False, f'{len(receipts)} recovery runs failed; stopped'
+            yield pr, False, f'{len(receipts)} recovery runs failed; stopped'
         else:
-            yield number, True, 'no successful follow-up recovery since it closed'
+            yield pr, True, 'no successful follow-up recovery since it closed'
 
 
 def main():
@@ -113,11 +119,13 @@ def main():
             action = 'dispatched chapter=auto'
         lines.append(f'- `{key}` · {workflow} · {action} · {why}')
         print(json.dumps({'key': key, 'workflow': workflow, 'dispatch': dispatch, 'dry_run': dry_run, 'reason': why}))
-    for number, dispatch, why in closed_pr_recoveries(now):
+    for pr, dispatch, why in closed_pr_recoveries(now):
+        number = pr['number']
         action = 'dispatch follow-up' if dispatch else 'no action'
         if dispatch and not dry_run:
             api(f'repos/{REPO}/actions/workflows/{FOLLOWUP}/dispatches',
-                {'ref': BASE, 'inputs': {'pull_request': str(number), 'retry_failed': 'false'}})
+                {'ref': BASE, 'inputs': {'pull_request': str(number), 'retry_failed': 'false',
+                                         'pr_head': pr_head(pr)}})
             action = 'dispatched follow-up'
         lines.append(f'- PR #{number} · {FOLLOWUP} · {action} · {why}')
         print(json.dumps({'pull_request': number, 'dispatch': dispatch, 'dry_run': dry_run, 'reason': why}))

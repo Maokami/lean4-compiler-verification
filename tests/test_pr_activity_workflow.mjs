@@ -123,3 +123,32 @@ test('follow-up run names are the receipts reconcile reads', () => {
     assert.equal(name(contexts('workflow_dispatch', {}, {}, { inputs: { published_sha: 'a'.repeat(40) } })),
         'Reader feedback checks and decisions');
 });
+
+test('a PR activity follow-up and the recovery of the same PR share one concurrency group', () => {
+    const workflow = load('reader-feedback-followup.yml');
+    // A string with an embedded ${{ }} expression, as GitHub interpolates it.
+    const group = ctx => workflow.concurrency.group.replace(/\$\{\{([\s\S]*?)\}\}/g,
+        (_, expression) => evaluate(expression, ctx).coerceString());
+    const fork = { head_repository: { full_name: 'reader/fork' }, head_branch: 'fix' };
+    const fast = group(contexts('workflow_run', workflowRun(fork)));
+    // automation_reconcile.pr_head gives the same owner/name:branch value.
+    const recovery = group(contexts('workflow_dispatch', {}, {}, { inputs: { pull_request: '30', pr_head: 'reader/fork:fix' } }));
+    assert.equal(fast, 'reader-feedback-followup-pr-reader/fork:fix');
+    assert.equal(recovery, fast);
+    assert.notEqual(group(contexts('workflow_run', workflowRun({ head_branch: 'fix' }))), fast);
+    // The queue resumption itself is also serialized per PR, after a recheck.
+    const resume = workflow.jobs.resume_queue;
+    assert.equal(resume.concurrency.group, 'reader-feedback-resume-queue-pr-${{ needs.plan.outputs.number }}');
+    assert.equal(resume.concurrency['cancel-in-progress'], false);
+    assert.equal(resume.steps.at(-1).run, 'python3 scripts/feedback_actions.py --resume-queue');
+    assert.equal(workflow.jobs.plan.outputs.number, '${{ steps.plan.outputs.number }}');
+});
+
+test('no PR, issue or fork signal reaches the reconcile job', () => {
+    const job = load('maintenance-status.yml').jobs.reconcile;
+    for (const event_name of ['schedule', 'workflow_dispatch']) assert.equal(runs(job, contexts(event_name, {})), true, event_name);
+    for (const event_name of ['workflow_run', 'issues', 'issue_comment']) {
+        const ctx = contexts(event_name, workflowRun({ head_repository: { full_name: 'reader/fork' } }));
+        assert.equal(runs(job, ctx), false, event_name);
+    }
+});
