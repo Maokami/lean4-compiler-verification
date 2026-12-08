@@ -60,18 +60,24 @@ max-ai-credits: 70
 # Runs inside the agent job, before the model: re-running only the agent job
 # repeats this check (scripts/review_capacity.py --gate).
 steps:
-  - name: Check out the capacity gate
-    uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-    with:
-      ref: main
-      persist-credentials: false
-      sparse-checkout: scripts
-      path: .textbook-gate
+  # The gate comes from main through the API, not actions/checkout: a checkout step
+  # here makes gh-aw drop its default checkout of the repository (and of the PR
+  # branch), leaving the agent without the manuscript (run 47998875212).
+  - name: Fetch the capacity gate from main
+    env:
+      GH_TOKEN: ${{ github.token }}
+    run: |
+      gate="$RUNNER_TEMP/textbook-gate/scripts"
+      mkdir -p "$gate"
+      for name in review_capacity.py automation_common.py; do
+        gh api -H 'Accept: application/vnd.github.raw' \
+          "repos/$GITHUB_REPOSITORY/contents/scripts/$name?ref=main" > "$gate/$name"
+      done
   - name: Gate this attempt on the daily AI run cap
     env:
       GH_TOKEN: ${{ github.token }}
       TEXTBOOK_AI_MODE: ${{ vars.TEXTBOOK_AI_MODE }}
-    run: python3 .textbook-gate/scripts/review_capacity.py pr-revision --gate
+    run: python3 "$RUNNER_TEMP/textbook-gate/scripts/review_capacity.py" pr-revision --gate
 # One AI workflow runs at a time across the repository (scripts/review_capacity.py).
 concurrency:
   group: textbook-ai
