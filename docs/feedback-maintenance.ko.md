@@ -1,6 +1,6 @@
 # 독자 의견에서 교재 개정까지
 
-교재 정정은 원본 저장소 `Maokami/lean4-compiler-verification`의 `textbook feedback` 라벨 Issue로 받습니다. 원본 저장소는 private이므로 저장소 접근 권한이 있는 독자는 Issue 양식(`.github/ISSUE_TEMPLATE/correction.md`)으로 직접 쓰고, 관리자가 `textbook feedback` 라벨을 붙입니다. 양식에는 아직 라벨 지정이 없으므로 라벨이 붙기 전에는 자동 검토 대상이 아닙니다. 공개 사본 사이트의 독자 의견은 PL 교재와 함께 쓰는 사이트 접수 Worker가 접수 앱 `maokami-pl-reader-intake` 이름으로 같은 라벨 Issue를 만듭니다([사이트 독자 접수](reader-intake.ko.md)).
+교재 정정은 원본 저장소 `Maokami/lean4-compiler-verification`의 `textbook feedback` 라벨 Issue로 받습니다. 저장소는 public이므로 GitHub 계정이 있는 독자는 Issue 양식(`.github/ISSUE_TEMPLATE/correction.md`)으로 직접 씁니다. 양식이 `textbook feedback` 라벨을 붙이므로 바로 자동 검토 대상이 됩니다. 질문은 Discussions의 Q&A 범주로도 받습니다. 공개 사이트의 독자 의견은 PL 교재와 함께 쓰는 사이트 접수 Worker가 접수 앱 `maokami-pl-reader-intake` 이름으로 같은 라벨 Issue를 만듭니다([사이트 독자 접수](reader-intake.ko.md)).
 
 이 기능은 워크플로 PR이 기본 브랜치 `main`에 병합된 뒤에만 동작합니다.
 

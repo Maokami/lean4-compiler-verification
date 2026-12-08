@@ -8,6 +8,27 @@
 
 Build a small tensor language, write an optimizer and a compiler, and prove that the compiled program preserves both values and errors. Start by running a Lean expression in Chapter 1. Each chapter pairs the compiler example with an independent workshop.
 
+## 읽을 사람 · Who it is for
+
+Lean 4로 프로그램의 성질을 직접 증명해 보고 싶은 독자를 위한 책이다. 1장은 첫 Lean 파일을 실행하는 데서 시작하므로 Lean을 처음 쓰는 독자도 따라올 수 있다. 명세와 증명을 먼저 연습하고 싶다면 [명세와 증명의 기초편](https://maokami.github.io/lean4-dependent-types/)을 함께 볼 수 있다(선택).
+
+For readers who want to prove properties of programs in Lean 4. Chapter 1 starts by running a first Lean file, so no prior Lean experience is assumed. The [Lean 4 workbook on specifications and proofs](https://maokami.github.io/lean4-dependent-types/) is optional preparation.
+
+## 읽는 법 · How to read
+
+- 각 장은 개념을 소개한 바로 뒤에 그 개념을 연습하는 과제를 둔다. 힌트는 과제 아래에 접혀 있고 풀이는 장 끝에 모았다.
+- 영어판이 정본이다. 한국어판은 장별로 번역을 검토해 공개하며, 번역을 기다리는 장은 영어판으로 안내한다. 전문 용어는 [영한 용어집](https://maokami.github.io/lean4-compiler-verification-public/glossary/index.html)에서 찾는다.
+- 아래 실습으로 시작 파일과 검사기를 자기 컴퓨터에서 실행한다. 본문의 정의, 예, 기대 출력과 증명은 교재를 빌드할 때 Lean이 모두 검사한다.
+
+Each chapter places exercises right after the idea they practise; hints fold under each exercise and solutions close the chapter. The English edition is canonical; Korean chapters are published after translation review. Use the [glossary](https://maokami.github.io/lean4-compiler-verification-public/glossary/index.html) for Korean terms.
+
+## 질문과 정정 · Questions and corrections
+
+- [질문하기 · Ask a question](https://github.com/Maokami/lean4-compiler-verification/discussions/categories/q-a): GitHub Discussions Q&A. 장 페이지 끝 「질문과 의견」의 「독자 질문과 토론」에서 그 장의 질문과 장 토론을 읽고 답할 수 있다.
+- 장 페이지 끝 「질문과 의견」에서 문단을 골라 질문이나 정정 제안을 쓴다. 사이트 접수가 켜져 있으면 GitHub 계정 없이 보낼 수 있다. Choose a passage in the chapter's "Questions and feedback" panel to ask or suggest a correction, without a GitHub account when site intake is on.
+- [정정 제안 · Suggest a correction](https://github.com/Maokami/lean4-compiler-verification/issues/new?template=correction.md): GitHub 이슈 양식. 접수된 정정은 [독자 의견에서 교재 개정까지](docs/feedback-maintenance.ko.md)의 절차로 검토한다.
+- 직접 고치려면 [빌드·검증과 교정 안내](docs/contributing.md)를 따라 PR을 연다. To fix it yourself, follow the contributing guide and open a pull request.
+
 ## 실습 · Practice
 
 1. [실습 ZIP](https://maokami.github.io/lean4-compiler-verification-public/practice.zip)을 빈 폴더에 푼다. Extract the practice ZIP, or use a repository checkout. Both contain the same Lean project under `pilot/`.
@@ -24,12 +45,12 @@ Build a small tensor language, write an optimizer and a compiler, and prove that
 
 ## 교재 제작 · Contributing
 
-원고는 [Verso](verso/README.md)로 쓴다. 영어 장은 `verso/ToyJaxBook/ChNN.lean`, 한국어 장은 `verso/ToyJaxBook/Translations/ChNN.lean`, 학습자 프로젝트는 [`pilot/`](pilot/README.md)이다. private 저장소 checkout에서 elan, Python 3, Node 22.13 이상으로 실행한다.
+원고는 [Verso](verso/README.md)로 쓴다. 영어 장은 `verso/ToyJaxBook/ChNN.lean`, 한국어 장은 `verso/ToyJaxBook/Translations/ChNN.lean`, 학습자 프로젝트는 [`pilot/`](pilot/README.md)이다. 저장소 checkout에서 elan, Python 3, Node 22.13 이상으로 실행한다.
 
 ```sh
 sh tools/verify.sh                                  # 전체 검증 (CI의 Textbook verification과 같다)
 sh tools/verify.sh --automation-only                # Lean 빌드 없이 Python·Node 검사만
-python3 verso/build_site.py --out /tmp/toyjax-site  # 미리보기 (private 정정 양식 포함)
+python3 verso/build_site.py --out /tmp/toyjax-site  # 미리보기 (GitHub 정정 양식 포함)
 python3 tools/release_site.py build /tmp/toyjax-public && python3 tools/release_site.py verify /tmp/toyjax-public
 ```
 

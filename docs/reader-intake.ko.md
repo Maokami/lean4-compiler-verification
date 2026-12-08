@@ -1,6 +1,6 @@
 # 사이트 독자 접수
 
-공개 사본의 독자는 private 원본 저장소에 Issue를 쓸 수 없다. 이 교재는 새 Worker를 두지 않고 PL 교재의 접수 Worker `pl-reader-intake`, 같은 Turnstile 위젯, 접수 전용 앱 `maokami-pl-reader-intake`를 함께 쓴다. Worker 코드와 운영 문서는 PL 저장소 `reader-intake/worker.mjs`와 [`docs/reader-intake.ko.md`](https://github.com/Maokami/programming-languages/blob/curriculum-v1.2/docs/reader-intake.ko.md) 「다른 교재와 공유」 절이 원본이다. 이 교재를 공유 목록 `BOOKS`에 넣은 변경은 Maokami/programming-languages#116이다.
+사이트 접수는 GitHub 계정이 없는 독자도 장 페이지에서 의견을 보낼 수 있게 한다(저장소는 2026-12-08부터 public이라 계정이 있는 독자는 Issue 양식과 Discussions를 직접 쓸 수 있다). 이 교재는 새 Worker를 두지 않고 PL 교재의 접수 Worker `pl-reader-intake`, 같은 Turnstile 위젯, 접수 전용 앱 `maokami-pl-reader-intake`를 함께 쓴다. Worker 코드와 운영 문서는 PL 저장소 `reader-intake/worker.mjs`와 [`docs/reader-intake.ko.md`](https://github.com/Maokami/programming-languages/blob/curriculum-v1.2/docs/reader-intake.ko.md) 「다른 교재와 공유」 절이 원본이다. 이 교재를 공유 목록 `BOOKS`에 넣은 변경은 Maokami/programming-languages#116이다.
 
 ## 흐름
 
