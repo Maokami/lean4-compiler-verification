@@ -61,7 +61,12 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(m.DASHBOARD, 8)
         self.assertEqual(m.DASHBOARD_TITLE, '[Maintenance] 교재 운영 현황')
         dispatch = (ROOT / '.github/workflows/maintenance-dispatch.yml').read_text()
-        self.assertIn("if: github.event.sender.type == 'User'", dispatch)
+        # PR lifecycle arrives as PR activity; pr_event reads the PR from the API before any dispatch.
+        self.assertNotIn('pull_request_target', dispatch)
+        self.assertIn('workflows: [PR activity]', dispatch)
+        self.assertIn('run: python3 scripts/pr_event.py', dispatch)
+        self.assertIn("github.event.workflow_run.actor.type == 'User'", dispatch)
+        self.assertIn("needs.pr_event.outputs.state_change == 'true'", dispatch)
         self.assertIn('maintenance-triage.lock.yml/dispatches', dispatch)
         self.assertIn('--check-app-slug', dispatch)
         publication = (ROOT / '.github/workflows/maintenance-publication.yml').read_text()

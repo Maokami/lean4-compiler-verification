@@ -1,13 +1,44 @@
 name: Queue maintenance after PR changes
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, closed, ready_for_review, converted_to_draft]
+  workflow_run:
+    workflows: [PR activity]
+    types: [completed]
 permissions: {}
 jobs:
+  pr_event:
+    # GitHub records, not the PR's own run, identify the pull request.
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.path == '.github/workflows/pr-activity.yml' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      valid: ${{ steps.read.outputs.valid }}
+      number: ${{ steps.read.outputs.number }}
+      same_repo: ${{ steps.read.outputs.same_repo }}
+      state_change: ${{ steps.read.outputs.state_change }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          persist-credentials: false
+      - id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 scripts/pr_event.py
   dispatch:
+    needs: pr_event
     # Human PR lifecycle only; automation PR events never wake the paid triage.
-    if: github.event.sender.type == 'User'
+    # Same activities as before (opened, reopened, closed, ready, draft), now
+    # read from the pull request's own issue events by pr_event.
+    if: >-
+      needs.pr_event.outputs.valid == 'true' &&
+      needs.pr_event.outputs.state_change == 'true' &&
+      github.event.workflow_run.actor.type == 'User'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

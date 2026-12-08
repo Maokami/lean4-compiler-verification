@@ -8,13 +8,27 @@ exercise or chapter that the missed slot would have reviewed.
 
 A dispatch by github-actions[bot] that did not lead to a review (for example a
 capacity hold) may be repeated after 24 hours, at most twice a week.
+
+It also recovers the follow-up of closed reader proposals. PR events reach
+reader-feedback-followup.yml only through the PR activity workflow, which may
+not run (a fork awaiting approval, a merge conflict, an edited or deleted
+pr-activity.yml). Each trusted proposal closed in the last seven days gets one
+`Recover PR #N follow-up` dispatch after a grace period; notices and the queue
+resumption decide from current state, so a normal signal plus a recovery does
+not repeat them.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 
-from automation_common import BASE, REPO, api, rotation_week, summary, week_start
+from automation_common import BASE, REPO, api, iter_pages, rotation_week, summary, week_start
 from maintenance_status import WEEKLY, weekly_runs
+from reader_feedback import trusted_proposal
+
+FOLLOWUP = 'reader-feedback-followup.yml'
+RECOVERY_WINDOW = timedelta(days=7)
+GRACE = timedelta(minutes=10)
+MAX_REQUESTS = 3
 
 
 def enabled(workflow, env):
@@ -50,8 +64,69 @@ def decisions(now, env, read_week=None):
             yield workflow, key, True, 'no rotation run by the deadline'
 
 
+def recovery_wakeup(env=os.environ):
+    """Whether this run may request recovery dispatches (DT's merge_wakeup rule).
+
+    Only the six-hourly schedule and a manual run qualify. Every other wake-up can
+    start from a public event: an issue comment, PR activity from a fork, or a
+    same-repository run that such an event started (triage, reader feedback,
+    their follow-ups). A run's own repository does not show where its chain began.
+    maintenance-status.yml already runs this job only on those two events; this
+    check keeps the rule if that condition is ever widened. This book has no
+    translation merging or verification recovery, so it covers the weekly review
+    and closed-PR recoveries.
+    """
+    return env.get('GITHUB_EVENT_NAME') in ('schedule', 'workflow_dispatch')
+
+
+def when(value):
+    return datetime.fromisoformat(value.replace('Z', '+00:00'))
+
+
+def recovery_title(number):
+    return f'Recover PR #{number} follow-up'
+
+
+def pr_head(pr):
+    """The concurrency key that the PR activity follow-up of this PR uses."""
+    repo = (pr['head'].get('repo') or {}).get('full_name')
+    return f'{repo}:{pr["head"]["ref"]}' if repo else f'#{pr["number"]}'
+
+
+def closed_pr_recoveries(now, read=api, closed=None):
+    """Yield (pr, dispatch, reason) for trusted proposals closed in the last seven days."""
+    if closed is None:
+        closed = iter_pages(f'repos/{REPO}/pulls?state=closed&base={BASE}&sort=updated&direction=desc')
+    for pr in closed:
+        if pr.get('updated_at') and now - when(pr['updated_at']) > RECOVERY_WINDOW:
+            break  # Sorted by update time; anything older closed earlier still.
+        if not pr.get('closed_at') or now - when(pr['closed_at']) > RECOVERY_WINDOW:
+            continue
+        if not trusted_proposal(pr):
+            continue
+        number = pr['number']
+        if now - when(pr['closed_at']) < GRACE:
+            yield pr, False, 'closed less than 10 minutes ago; PR activity may still arrive'
+            continue
+        runs = read(f'repos/{REPO}/actions/workflows/{FOLLOWUP}/runs?event=workflow_dispatch'
+                    f'&created=%3E%3D{pr["closed_at"]}&per_page=100')['workflow_runs']
+        receipts = [r for r in runs if r.get('display_title') == recovery_title(number)]
+        if any(r.get('conclusion') == 'success' for r in receipts):
+            yield pr, False, 'already recovered after it closed'
+        elif any(r.get('status') != 'completed' for r in receipts):
+            yield pr, False, 'a recovery run is queued or running'
+        elif len(receipts) >= MAX_REQUESTS:
+            yield pr, False, f'{len(receipts)} recovery runs failed; stopped'
+        else:
+            yield pr, True, 'no successful follow-up recovery since it closed'
+
+
 def main():
     env = os.environ
+    if not recovery_wakeup(env):
+        print(json.dumps({'recovery': False, 'reason': f'{env.get("GITHUB_EVENT_NAME")} cannot request recovery'}))
+        summary('Reconciliation skipped: only the schedule or a manual run requests recovery.')
+        return
     dry_run = env.get('RECONCILE_DRY_RUN') == 'true'
     now = datetime.now(timezone.utc)
     lines = ['Weekly review reconciliation' + (' · dry run' if dry_run else '')]
@@ -63,6 +138,16 @@ def main():
             action = 'dispatched chapter=auto'
         lines.append(f'- `{key}` · {workflow} · {action} · {why}')
         print(json.dumps({'key': key, 'workflow': workflow, 'dispatch': dispatch, 'dry_run': dry_run, 'reason': why}))
+    for pr, dispatch, why in closed_pr_recoveries(now):
+        number = pr['number']
+        action = 'dispatch follow-up' if dispatch else 'no action'
+        if dispatch and not dry_run:
+            api(f'repos/{REPO}/actions/workflows/{FOLLOWUP}/dispatches',
+                {'ref': BASE, 'inputs': {'pull_request': str(number), 'retry_failed': 'false',
+                                         'pr_head': pr_head(pr)}})
+            action = 'dispatched follow-up'
+        lines.append(f'- PR #{number} · {FOLLOWUP} · {action} · {why}')
+        print(json.dumps({'pull_request': number, 'dispatch': dispatch, 'dry_run': dry_run, 'reason': why}))
     summary('\n'.join(lines))
 
 
