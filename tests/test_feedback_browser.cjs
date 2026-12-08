@@ -21,7 +21,7 @@ const CURRENT_KO = JSON.parse(execFileSync('python3', [join(__dirname, 'site_sta
     .map(n => `ko/chapter-${String(n).padStart(2, '0')}/index.html`);
 assert.ok(existsSync(join(site, 'release.json')), `not a built site: ${site}`);
 const commit = JSON.parse(readFileSync(join(site, 'release.json'), 'utf8')).source_commit;
-const SITE_URL = 'https://maokami.github.io/lean4-compiler-verification-public/';
+const SITE_URL = 'https://maokami.github.io/lean4-compiler-verification/';
 const ISSUE_FORM = 'https://github.com/Maokami/lean4-compiler-verification/issues/new?template=correction.md';
 const ENDPOINT = 'https://pl-reader-intake.example.workers.dev/submit';
 const SITEKEY = 'test-sitekey-0123';

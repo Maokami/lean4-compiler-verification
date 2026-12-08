@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REPO = os.environ.get('GITHUB_REPOSITORY', 'Maokami/lean4-compiler-verification')
 BASE = 'main'
-PUBLIC_RELEASE_URL = 'https://maokami.github.io/lean4-compiler-verification-public/release.json'
+PUBLIC_RELEASE_URL = 'https://maokami.github.io/lean4-compiler-verification/release.json'
 
 # The dashboard issue was created by the owner; automation never creates it.
 DASHBOARD = 8

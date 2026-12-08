@@ -29,17 +29,17 @@
 
 1. PR의 원래 의견 링크, 판단 근거, **Files changed**를 확인합니다.
 2. **Textbook verification** 검사가 초록색인지 확인합니다. 봇이 연 PR에는 **Reader feedback checks and decisions**가 PR 커밋을 읽기 전용으로 받아 PR CI와 같은 `sh tools/ci_verify.sh`(전체 검사, 공개판 빌드, 실습 ZIP 빌드, 브라우저 검사)를 실행하고 같은 이름의 commit status를 남깁니다. 두 경로의 검사 범위가 같습니다. 실패하면 merge하지 말고 수정 요청을 남깁니다.
-3. 관리자가 **Merge pull request** 또는 **Squash and merge**로 병합합니다. 교재 변경을 공개 사본에 게시하는 일은 병합 뒤 **Verify textbook**의 deploy job이 합니다.
+3. 관리자가 **Merge pull request** 또는 **Squash and merge**로 병합합니다. 교재 변경을 공개 사이트에 게시하는 일은 병합 뒤 **Verify textbook**의 deploy job이 합니다.
 4. **거부:** PR 댓글에 이유를 쓰고 **Comment and close pull request**를 누릅니다. 원래 Issue의 봇 댓글에 결정 기록 링크가 갱신됩니다. 원래 독자의 글은 자동으로 닫거나 삭제하지 않습니다.
 5. **다시 논의:** 거부한 PR을 Reopen하거나 원래 Issue에 새 설명을 추가합니다. 새 사람 댓글이나 본문 변경은 다음 자동 검토 대상입니다.
 
-원래 Issue에는 봇 댓글 하나가 제안 생성, 승인, 거부, 공개 사본 게시 완료를 구분해 갱신됩니다. 병합만으로 게시 완료라고 표시하지 않습니다. 게시 완료는 `public-book` 배포가 성공하고 그 리비전이 병합 커밋을 포함할 때만 표시합니다.
+원래 Issue에는 봇 댓글 하나가 제안 생성, 승인, 거부, 공개 사이트 게시 완료를 구분해 갱신됩니다. 병합만으로 게시 완료라고 표시하지 않습니다. 게시 완료는 `github-pages` 배포가 성공하고 그 리비전이 병합 커밋을 포함할 때만 표시합니다.
 
 신뢰된 후속 작업은 같은 저장소의 열린 자동 생성 독자 의견 PR에서 `change`로 기록된 Issue를 찾아 본문 끝의 관리 블록에 `Closes #번호`를 넣습니다. `no-change`·`needs-discussion` 기록과 본문에 출처로만 언급된 Issue는 넣지 않습니다. 검토 뒤 Issue 본문이나 사람 댓글이 바뀌었으면 연결에서 빼고 그 사실을 블록에 적습니다. 관리자가 PR을 병합하면 GitHub가 연결된 Issue를 닫습니다. 게시가 실패해 수정된 교재를 볼 수 없으면 원래 Issue를 **Reopen issue**로 다시 엽니다.
 
 정정 요청 일부만 해결한 경우, 병합 전에 PR 본문에서 `<!-- reader-closes:start -->`부터 `<!-- reader-closes:end -->`까지의 블록 전체를 지웁니다. 바로 앞의 `<!-- reader-closes:managed -->`는 남겨야 후속 작업이 블록을 다시 넣지 않습니다. 본문의 다른 위치에 해당 Issue의 closing keyword가 있으면 지우고, 출처만 남기려면 `Refs #번호`를 씁니다.
 
-사람이 작성한 교재 PR이나 게시를 확인한 뒤 Issue를 닫고 싶은 제안은 `Refs #번호`로 출처를 남기고, 전체 요청을 해결했다면 관리자가 열린 Issue에 `close after publication` 라벨을 붙일 수 있습니다(라벨은 관리자가 필요할 때 만듭니다). 승인한 PR의 커밋이 성공한 공개 사본 배포에 포함되고, 배포된 검토 기록이 모두 `change`이고, 현재 제목·본문·사람 댓글이 검토 당시와 같을 때만 닫습니다. 병합 뒤 다시 열린 Issue는 이 경로에서 닫지 않습니다.
+사람이 작성한 교재 PR이나 게시를 확인한 뒤 Issue를 닫고 싶은 제안은 `Refs #번호`로 출처를 남기고, 전체 요청을 해결했다면 관리자가 열린 Issue에 `close after publication` 라벨을 붙일 수 있습니다. 승인한 PR의 커밋이 성공한 공개 사이트 배포에 포함되고, 배포된 검토 기록이 모두 `change`이고, 현재 제목·본문·사람 댓글이 검토 당시와 같을 때만 닫습니다. 병합 뒤 다시 열린 Issue는 이 경로에서 닫지 않습니다.
 
 AI가 PR 본문의 연결 표식을 빠뜨려도 변경된 `feedback/reviews/<key>.json`을 데이터로 읽어 원래 의견과 연결하고 중복 검토를 막습니다. 파일명과 키가 같은지, 출처가 이 저장소의 Issue인지 검증하며 PR 코드를 실행하지 않습니다.
 

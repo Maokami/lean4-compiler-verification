@@ -523,7 +523,7 @@ class PlanTests(unittest.TestCase):
 
     def test_a_superseded_deploy_does_not_announce_an_unserved_merge(self):
         # Main commits A then B: A's deploy job sees B, skips its push, and still records a
-        # successful public-book deployment of A. Pages keeps serving the previous commit P.
+        # successful github-pages deployment of A. Pages keeps serving the previous commit P.
         A, B, P, merge = 'a' * 40, 'b' * 40, 'f' * 40, '9' * 40
         pr = self.bot_pr(state='closed', merged_at='2026-12-07T10:00:00Z', merge_commit_sha=merge)
         contains = {(merge, A): 'identical', (merge, B): 'behind', (merge, P): 'behind'}
@@ -602,9 +602,9 @@ class PlanTests(unittest.TestCase):
         with patch.object(actions, 'iter_pages', return_value=iter([{'id': 5, 'sha': 'e' * 40}])) as deployments, \
                 patch.object(actions, 'api', side_effect=api):
             self.assertEqual(actions.published_head(), 'e' * 40)
-        self.assertIn('environment=public-book', deployments.call_args.args[0])
+        self.assertIn('environment=github-pages', deployments.call_args.args[0])
         book = (REPO_ROOT / '.github/workflows/book.yml').read_text()
-        self.assertIn('name: public-book', book)
+        self.assertIn('name: github-pages', book)
         self.assertTrue(book.startswith(f'name: {actions.PUBLISH_WORKFLOW}\n'))
 
 

@@ -31,10 +31,6 @@ class PublicPagesTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.remote = self.root / "remote.git"
-        subprocess.run(
-            ["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True
-        )
         self.site = self.root / pages.PROJECT
         self.source = self.root / "private"
         self.source.mkdir()
@@ -62,132 +58,15 @@ class PublicPagesTest(unittest.TestCase):
     def digest(self):
         return hashlib.sha256((self.site / "release.json").read_bytes()).hexdigest()
 
-    def test_publish_retry_and_rejected_push_preserve_public_history(self):
-        pages.publish(self.site, str(self.remote), self.digest())
-        first = git(self.remote, "rev-parse", "main")
-        self.assertEqual(git(self.remote, "rev-list", "--parents", "main"), first)
-        names = git(self.remote, "ls-tree", "-r", "--name-only", "main").splitlines()
-        self.assertEqual(names, self.names)
-        self.assertIn("chapter-01/index.html", names)
-        self.assertIn("pilot/Chapter01/First.lean", names)
-        for private_object in [
-            self.sha,
-            git(self.source, "rev-parse", "HEAD:private-notes"),
-        ]:
-            missing = subprocess.run(
-                ["git", "-C", self.remote, "cat-file", "-e", private_object],
-                capture_output=True,
-                check=False,
-            )
-            self.assertNotEqual(missing.returncode, 0)
-        for name in names:
-            blob = subprocess.check_output(
-                ["git", "-C", self.remote, "show", f"main:{name}"]
-            )
-            self.assertEqual(blob, (self.site / name).read_bytes(), name)
-        pages.publish(self.site, str(self.remote), self.digest())
-        self.assertEqual(git(self.remote, "rev-parse", "main"), first)
-
-        original = (self.site / "index.html").read_bytes()
-        (self.source / "private-notes").write_text("Private change B")
-        git(self.source, "commit", "-qam", "Private source B")
-        second_source = git(self.source, "rev-parse", "HEAD")
-        with (self.site / "index.html").open("ab") as stream:
-            stream.write(b"\n")
-        self.seal()
+    def test_check_accepts_only_the_verified_build(self):
+        pages.check(self.site, self.digest())
         with self.assertRaisesRegex(ValueError, "digest"):
-            pages.publish(self.site, str(self.remote), "0" * 64)
-        (self.site / ".env").touch()
-        with self.assertRaisesRegex(ValueError, "inventory"):
-            pages.publish(self.site, str(self.remote), self.digest())
-        (self.site / ".env").unlink()
-        hook = self.remote / "hooks/pre-receive"
-        hook.write_text("#!/bin/sh\nexit 1\n")
-        hook.chmod(0o755)
-        with self.assertRaises(subprocess.CalledProcessError):
-            pages.publish(self.site, str(self.remote), self.digest())
-        self.assertEqual(git(self.remote, "rev-parse", "main"), first)
-
-        hook.unlink()
-        pages.publish(self.site, str(self.remote), self.digest())
-        second = git(self.remote, "rev-parse", "main")
-        self.assertEqual(git(self.remote, "rev-parse", "main^"), first)
-        self.assertEqual(
-            json.loads(git(self.remote, "show", "main:release.json"))["source_commit"],
-            second_source,
-        )
-        git(self.source, "revert", "--no-edit", "HEAD")
-        revert = git(self.source, "rev-parse", "HEAD")
-        (self.site / "index.html").write_bytes(original)
-        self.seal()
-        pages.publish(self.site, str(self.remote), self.digest())
-        self.assertEqual(git(self.remote, "rev-parse", "main^"), second)
-        self.assertEqual(
-            git(self.remote, "diff", "--name-only", first, "main"), "release.json"
-        )
-        self.assertEqual(
-            json.loads(git(self.remote, "show", "main:release.json"))["source_commit"],
-            revert,
-        )
-
-    def test_concurrent_public_commit_survives_a_late_push(self):
-        pages.publish(self.site, str(self.remote), self.digest())
-        editor = self.root / "editor"
-        subprocess.run(["git", "clone", "-q", self.remote, editor], check=True)
-        with (editor / "index.html").open("ab") as stream:
-            stream.write(b"\n<!-- concurrent public edit -->\n")
-        git(editor, "config", "user.name", "Editor")
-        git(editor, "config", "user.email", "editor@example.invalid")
-        git(editor, "commit", "-qam", "Concurrent public edit")
-        competing = git(editor, "rev-parse", "HEAD")
-        with (self.site / "index.html").open("ab") as stream:
-            stream.write(b"\n")
-        self.seal()
-        check_output = subprocess.check_output
-
-        def advance_before_push(command, **kwargs):
-            if command[3:4] == ["push"]:
-                subprocess.run(
-                    ["git", "-C", editor, "push", "origin", "main"], check=True
-                )
-            return check_output(command, **kwargs)
-
-        with (
-            patch.object(subprocess, "check_output", side_effect=advance_before_push),
-            self.assertRaises(subprocess.CalledProcessError) as rejected,
-        ):
-            pages.publish(self.site, str(self.remote), self.digest())
-        self.assertIn("push", rejected.exception.cmd)
-        self.assertEqual(git(self.remote, "rev-parse", "main"), competing)
-
-    def test_file_changed_after_directory_check_is_not_pushed(self):
-        def change_after_verify(site):
-            release.verify(site)
-            (site / "chapter-01/index.html").write_bytes(b"unverified content")
-
-        with (
-            patch.object(pages, "verify", side_effect=change_after_verify),
-            self.assertRaisesRegex(ValueError, "artifact changed.*chapter-01/index.html"),
-        ):
-            pages.publish(self.site, str(self.remote), self.digest())
-        self.assertEqual(git(self.remote, "for-each-ref"), "")
-
-    def test_private_git_index_cannot_add_paths_to_public_tree(self):
-        # Simulate a caller with its own index and object directory in the environment.
-        index = self.root / "private-index"
-        env = {
-            "GIT_INDEX_FILE": str(index),
-            "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(self.source / ".git/objects"),
-        }
-        with patch.dict(os.environ, env):
-            git(self.source, "read-tree", "HEAD")
-            saved_index = index.read_bytes()
-            pages.publish(self.site, str(self.remote), self.digest())
-            names = git(
-                self.remote, "ls-tree", "-r", "--name-only", "main"
-            ).splitlines()
-            self.assertEqual(names, self.names)
-            self.assertEqual(index.read_bytes(), saved_index)
+            pages.check(self.site, "0" * 64)
+        # A file changed after the verify job sealed the build is refused.
+        digest = self.digest()
+        (self.site / "index.html").write_text("changed after verification")
+        with self.assertRaisesRegex(ValueError, "release manifest mismatch: index.html"):
+            pages.check(self.site, digest)
 
     def test_served_project_path_sha_and_bilingual_bytes(self):
         server = http.server.ThreadingHTTPServer(
@@ -197,12 +76,11 @@ class PublicPagesTest(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(server.shutdown)
-        project_path = "/lean4-compiler-verification-public/"
+        project_path = "/lean4-compiler-verification/"
         self.assertEqual(urlsplit(pages.SITE_URL).path, project_path)
         base = f"http://127.0.0.1:{server.server_port}{project_path}"
         pages.smoke(base, self.sha, self.digest())
-        pages.publish(self.site, str(self.remote), self.digest())
-        pages.audit(self.remote.as_uri(), base)
+        pages.audit(base)
         with self.assertRaisesRegex(ValueError, "source_commit"):
             pages.smoke(base, "1" * 40, self.digest())
         with self.assertRaisesRegex(ValueError, "digest"):
@@ -236,20 +114,19 @@ class PublicPagesTest(unittest.TestCase):
         (self.site / "ko/chapter-01/index.html").write_bytes(b"stale response")
         with self.assertRaisesRegex(ValueError, "ko/chapter-01/"):
             pages.smoke(base, self.sha, self.digest())
-        drift = self.root / "unapproved"
-        subprocess.run(["git", "clone", "-q", self.remote, drift], check=True)
-        (drift / "unlisted.txt").write_text("unexpected file")
-        git(drift, "add", "unlisted.txt")
-        git(
-            drift,
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=test@example.invalid",
-            "commit",
-            "-qm",
-            "Unexpected public change",
+
+    def test_audit_requires_the_release_of_the_current_checkout(self):
+        server = http.server.ThreadingHTTPServer(
+            ("127.0.0.1", 0), partial(QuietHTTP, directory=self.root)
         )
-        git(drift, "push", "origin", "main")
-        with self.assertRaisesRegex(ValueError, "inventory"):
-            pages.audit(self.remote.as_uri(), base)
+        self.addCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_port}/{pages.PROJECT}/"
+        pages.audit(base)
+        # A newer main commit that Pages does not serve yet fails the audit.
+        (self.source / "private-notes").write_text("Private source B")
+        git(self.source, "commit", "-qam", "Private source B")
+        with self.assertRaisesRegex(ValueError, "source_commit"):
+            pages.audit(base)

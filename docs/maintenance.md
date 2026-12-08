@@ -6,7 +6,7 @@
 
 | 워크플로 | 시작 | 하는 일과 출력 | 한도 |
 |---|---|---|---|
-| **Verify textbook** (`book.yml`) | push, PR, 수동 | 필수 검사 이름 `Textbook verification`인 검증 job과 공개 사본 게시(`main` push와 `main`의 수동 실행) | – |
+| **Verify textbook** (`book.yml`) | push, PR, 수동 | 필수 검사 이름 `Textbook verification`인 검증 job과 GitHub Pages 게시(`main` push와 `main`의 수동 실행, `PAGES_ENABLED=true`일 때) | – |
 | **Chapter maintenance** (`maintenance.yml`) | 월 01:17·월 13:47·화 06:23 UTC, 수동(`chapter=auto` 기본) | 로컬 Qwen3-4B로 실습 하나를 검토하고 `review.json` artifact(90일)를 남긴다. 아래 절 | API 비용 없음 · 최대 70분 |
 | **Continuous chapter review** (`chapter-review.md`) | 월 02:37·월 15:07·화 07:53 UTC, `main`의 장·실습 push, 수동 | Claude가 한 장을 검토해 finding이 있으면 `[Chapter review]` Issue 하나. [장 검토 AI](chapter-review.ko.md) | sonnet USD 0.50/24턴/20분/50 AIC · 하루 자동 1회 |
 | **Continuous reader feedback** (`reader-feedback.md`) | `textbook feedback` Issue·사람 댓글, 매일 예약, 수동 | 수정 PR `[Reader feedback]` 하나. [독자 의견 유지보수](feedback-maintenance.ko.md) | sonnet USD 0.70/35턴/20분/70 AIC · 하루 자동 1회 |
@@ -17,7 +17,7 @@
 | **Queue maintenance after PR changes** (`maintenance-dispatch.yml`) | 사람의 PR 열기·닫기·상태 변경 | triage dispatch | AI 없음 |
 | **Verify maintenance dashboard publication** (`maintenance-publication.yml`) | AI 워크플로 완료 | triage가 실제로 #8을 갱신했는지 확인, 실패 시 복구 안내 | AI 없음 |
 | **Refresh repository status** (`maintenance-status.yml`) | Issue·PR 사건, 워크플로 완료, 6시간마다, 수동 | #8의 사실 댓글 갱신, 주간 검토 누락 보정 | AI 없음 |
-| **Check published textbook revision** (`pages-audit.yml`) | 매일 04:17 UTC, 수동 | 공개 사본과 `main` 대조 | AI 없음 |
+| **Check published textbook revision** (`pages-audit.yml`) | 매일 04:17 UTC, 수동 | Pages가 제공하는 파일과 `main` 빌드 대조 | AI 없음 |
 
 AI 워크플로는 모두 GitHub Agentic Workflows(gh-aw) v1.2.2의 Markdown 원본(`.github/workflows/*.md`)과 컴파일된 `.lock.yml`이다. 신뢰된 기본 브랜치 Python 수집 단계 → 읽기 전용 Claude → Haiku 위협 검사 → 허용 경로·크기를 검사하는 쓰기 단계로 나뉜다. AI는 병합, 닫기, 라벨 변경, 승인을 할 수 없다. 키가 없으면 모든 AI 워크플로가 모델 호출 전에 멈추고 수동 경로를 요약에 남긴다. [자동 검토가 멈췄을 때](review-recovery.ko.md)
 
@@ -76,6 +76,7 @@ run 요약의 `no_findings`는 선택한 자료에서 모델이 제안을 내지
 | Variable + Secret | `TEXTBOOK_APP_CLIENT_ID`, `TEXTBOOK_APP_PRIVATE_KEY` | PL 교재와 함께 쓰는 App `maokami-pl-textbook`. 아래 절 | client ID 변수는 설정됨. private key는 소유자가 등록한다. 둘 중 하나라도 없으면 기본 Actions 토큰을 쓰고, 봇 PR 검증은 후속 워크플로의 commit status로 대신한다 |
 | Variable | `READER_INTAKE_ENDPOINT`, `READER_INTAKE_SITEKEY` | PL과 함께 쓰는 사이트 접수 Worker([사이트 독자 접수](reader-intake.ko.md)) | 미설정 = 접수 버튼 없이 초안 복사만. Worker가 이 교재를 받게 된 뒤 PL과 같은 값으로 설정한다 |
 | Variable | `DISCUSSIONS_REPO_ID`, `DISCUSSIONS_CATEGORY_ID`, `DISCUSSIONS_CHAPTER_CATEGORY_ID` | 장 페이지의 독자 질문(Q&A)과 giscus 장 토론(General). DT 교재와 같은 이름 | **설정됨(2026-12-08).** 셋 중 하나라도 비면 패널을 만들지 않는다. giscus 앱의 Repository access에 이 저장소가 있어야 한다(추가됨) |
+| Pages + Variable | Settings → Pages Source **GitHub Actions**, `PAGES_ENABLED` | `book.yml` deploy job과 `pages-audit.yml`의 게시 관문 | 소유자가 Pages를 켜고 `true`로 설정한다. 없으면 검증만 하고 게시하지 않는다 |
 | Secret | `COPILOT_GITHUB_TOKEN` | lock이 참조하지만 Claude 엔진에는 필요 없음 | 등록하지 않는다 |
 | Label | `textbook feedback`, `reader proposal`, `chapter review`, `translation: retry` | 수집과 결정 기록의 키 | 생성됨 |
 | Issue | #8 `[Maintenance] 교재 운영 현황` | 상태판. 번호와 제목이 코드에 고정됨(`scripts/automation_common.py`) | 생성됨. 제목을 바꾸면 상태판 쓰기가 실패한다 |

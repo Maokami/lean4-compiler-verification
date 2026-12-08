@@ -104,7 +104,7 @@ class StatusFactsTests(unittest.TestCase):
             raise URLError('offline')
         self.assertEqual(status.public_release('a' * 40, offline)['state'], 'unavailable')
         self.assertEqual(status.PUBLIC_RELEASE_URL,
-                         'https://maokami.github.io/lean4-compiler-verification-public/release.json')
+                         'https://maokami.github.io/lean4-compiler-verification/release.json')
 
     def test_translation_fallback_reads_headers_when_translation_py_fails(self):
         with TemporaryDirectory() as tmp:
@@ -156,7 +156,7 @@ class RenderAndWriteTests(unittest.TestCase):
         body = status.render(data(), SUNDAY + timedelta(days=2))
         self.assertTrue(body.startswith(status.MARKER))
         self.assertIn('**누락**', body)
-        self.assertIn('공개 사본 `ddddddd`', body)
+        self.assertIn('공개 사이트 `ddddddd`', body)
         self.assertIn('&#91;링크&#93;(x)', body)
         self.assertIn('Textbook verification 통과', body)
         self.assertIn('`aaaaaaaaaaaa`', body)

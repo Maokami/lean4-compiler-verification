@@ -1,4 +1,4 @@
-"""Checks of tools/release_site.py, the gate between a build and the public mirror.
+"""Checks of tools/release_site.py, the gate between a build and the public site.
 
 InventoryTest uses a small stand-in site and needs no Lean. PublicEditionTest
 mutates a copy of a real public build; tools/verify.sh builds one and passes it
@@ -20,7 +20,7 @@ import release_site as release
 import site_states
 
 COMMIT = "c" * 40
-SITE_URL = "https://maokami.github.io/lean4-compiler-verification-public/"
+SITE_URL = "https://maokami.github.io/lean4-compiler-verification/"
 BUILT = os.environ.get("TOYJAX_TEST_SITE")
 
 

@@ -66,19 +66,22 @@ test('the verification job keeps its check name and pinned actions', () => {
 
 test('only a gated main push or manual run can upload or enter the Pages deployment job', t => {
     const upload = onlyAction('actions/upload-artifact', 'verify');
-    const deploy = jobs.deploy.steps.find(step => step.id === 'publish');
+    const deploy = onlyAction('actions/deploy-pages', 'deploy');
+    const pagesUpload = onlyAction('actions/upload-pages-artifact', 'deploy');
     const download = onlyAction('actions/download-artifact', 'deploy');
     assert.equal(download.with['artifact-ids'], '${{ needs.verify.outputs.artifact }}');
     assert.equal(jobs.verify.outputs.artifact, '${{ steps.upload.outputs.artifact-id }}');
-    assert.deepEqual(jobs.deploy.permissions, { actions: 'read', contents: 'read' });
+    // Pages receives exactly the downloaded, re-checked build of the verify job.
+    assert.equal(pagesUpload.with.path, download.with.path);
+    assert.equal(deploy.id, 'deployment');
+    assert.deepEqual(jobs.deploy.permissions, { actions: 'read', contents: 'read', pages: 'write', 'id-token': 'write' });
     assert.deepEqual(workflow.permissions, { contents: 'read' });
     assert.equal(jobs.verify.permissions, undefined);
     assert.equal(jobs.verify.environment, undefined);
-    assert.equal(jobs.deploy.environment.name, 'public-book');
-    assert.equal(jobs.deploy.environment.url, 'https://maokami.github.io/lean4-compiler-verification-public/');
-    assert.ok(!JSON.stringify(jobs.verify).includes('secrets.'));
-    assert.deepEqual(jobs.deploy.steps.filter(step => JSON.stringify(step).includes('secrets.')), [deploy]);
-    assert.equal(deploy.env.BOOK_PUBLIC_DEPLOY_KEY, '${{ secrets.BOOK_PUBLIC_DEPLOY_KEY }}');
+    assert.equal(jobs.deploy.environment.name, 'github-pages');
+    assert.equal(jobs.deploy.environment.url, '${{ steps.deployment.outputs.page_url }}');
+    // The repository's own Pages needs no deploy key or other secret.
+    assert.ok(!readFileSync('.github/workflows/book.yml', 'utf8').includes('secrets.'));
     const dir = mkdtempSync(join(tmpdir(), 'pages-gate-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     const output = join(dir, 'github-output');
@@ -87,11 +90,11 @@ test('only a gated main push or manual run can upload or enter the Pages deploym
         for (const ref of ['refs/pull/1/merge', 'refs/heads/main', 'refs/heads/topic']) {
             for (const repository of ['1484306040', '1']) {
                 for (const enabled of ['true', 'false', '']) {
-                    const context = { github: { event_name: event, ref }, vars: { BOOK_PUBLIC_PAGES_ENABLED: enabled } };
+                    const context = { github: { event_name: event, ref }, vars: { PAGES_ENABLED: enabled } };
                     writeFileSync(output, '');
                     execFileSync('sh', ['-ec', gate.run], { env: {
                         ...process.env, GITHUB_OUTPUT: output, GITHUB_EVENT_NAME: event, GITHUB_REF: ref,
-                        GITHUB_REPOSITORY_ID: repository, BOOK_PUBLIC_PAGES_ENABLED: evaluate(gate.env.BOOK_PUBLIC_PAGES_ENABLED, context),
+                        GITHUB_REPOSITORY_ID: repository, PAGES_ENABLED: evaluate(gate.env.PAGES_ENABLED, context),
                     } });
                     const [, publish] = /^publish=(true|false)\n$/.exec(readFileSync(output, 'utf8'));
                     context.steps = { gate: { outputs: { publish } }, head: { outputs: { current: 'true' } } };
@@ -112,22 +115,23 @@ test('only a gated main push or manual run can upload or enter the Pages deploym
 
 test('the write job rechecks the event, branch and switch after a positive upstream output', () => {
     const context = { github: { event_name: 'pull_request', ref: 'refs/heads/main' },
-        vars: { BOOK_PUBLIC_PAGES_ENABLED: 'true' }, needs: { verify: { outputs: { publish: 'true' } } } };
+        vars: { PAGES_ENABLED: 'true' }, needs: { verify: { outputs: { publish: 'true' } } } };
     assert.equal(runs(jobs.deploy, context), false);
     context.github = { event_name: 'push', ref: 'refs/heads/topic' };
     assert.equal(runs(jobs.deploy, context), false);
     context.github.ref = 'refs/heads/main';
-    context.vars.BOOK_PUBLIC_PAGES_ENABLED = 'false';
+    context.vars.PAGES_ENABLED = 'false';
     assert.equal(runs(jobs.deploy, context), false);
 });
 
 
-test('a delayed source revision never reaches the public key or hosted check', t => {
+test('a delayed source revision never reaches Pages or the hosted check', t => {
     const dir = mkdtempSync(join(tmpdir(), 'pages-head-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     const head = jobs.deploy.steps.find(step => step.id === 'head');
-    const publisher = jobs.deploy.steps.find(step => step.id === 'publish');
-    const smoke = jobs.deploy.steps.find(step => step.run?.includes('public_pages.py smoke'));
+    const guarded = jobs.deploy.steps.slice(jobs.deploy.steps.indexOf(head) + 1);
+    assert.deepEqual(guarded.map(step => step.uses?.split('@')[0] ?? step.run.match(/public_pages\.py (\w+)/)[1]),
+        ['check', 'actions/upload-pages-artifact', 'actions/deploy-pages', 'smoke']);
     const gh = join(dir, 'gh');
     writeFileSync(gh, '#!/bin/sh\nprintf "%s\\n" "$LATEST"\n');
     chmodSync(gh, 0o700);
@@ -140,8 +144,7 @@ test('a delayed source revision never reaches the public key or hosted check', t
             GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: join(dir, 'summary') } });
         const current = readFileSync(output, 'utf8').trim().replace(/^current=/, '');
         const context = { steps: { head: { outputs: { current } } } };
-        assert.equal(runs(publisher, context), allowed);
-        assert.equal(runs(smoke, context), allowed);
+        for (const step of guarded) assert.equal(runs(step, context), allowed);
     }
     assert.match(readFileSync(join(dir, 'summary'), 'utf8'), /Superseded by B/);
 });
@@ -149,7 +152,7 @@ test('a delayed source revision never reaches the public key or hosted check', t
 test('public Pages workflow steps', async t => {
     const dir = mkdtempSync(join(tmpdir(), 'pages-transport-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
-    const publisher = jobs.deploy.steps.find(step => step.id === 'publish');
+    const checker = jobs.deploy.steps.find(step => step.run?.includes('public_pages.py check'));
     const smoke = jobs.deploy.steps.at(-1);
     const audit = parse(readFileSync('.github/workflows/pages-audit.yml', 'utf8')).jobs.audit;
     const trusted = 'a'.repeat(64);
@@ -165,10 +168,7 @@ test('public Pages workflow steps', async t => {
 set -eu
 printf '%s\\n' "$@" >> "$ARGV"
 case "$2" in
-  publish)
-    $GIT_SSH_COMMAND -G github.com > "$SSH_CONFIG"
-    known=$(awk '$1 == "userknownhostsfile" { print $2 }' "$SSH_CONFIG")
-    ssh-keygen -F github.com -f "$known" | ssh-keygen -lf - > "$FINGERPRINT" ;;
+  check) test -f "$3/release.json" ;;
   smoke) test "$3" = "$SERVED_SHA" ;;
   audit) exit "$AUDIT_RESULT" ;;
   *) exit 2 ;;
@@ -177,24 +177,17 @@ esac
     writeFileSync(join(dir, 'sleep'), '#!/bin/sh\nexit 0\n');
     for (const exe of ['sleep', 'python3']) chmodSync(join(dir, exe), 0o700);
     const env = { ...process.env, PATH: dir + ':' + process.env.PATH, RUNNER_TEMP: dir, GITHUB_SHA: sha,
-        ARGV: join(dir, 'args'), SSH_CONFIG: join(dir, 'config'), FINGERPRINT: join(dir, 'fingerprint') };
+        ARGV: join(dir, 'args') };
     function runStep(step, overrides) {
         writeFileSync(env.ARGV, '');
         const result = spawnSync('bash', ['-ec', step.run], { env: { ...env, ...overrides }, encoding: 'utf8' });
         assert.ifError(result.error);
         return { code: result.status, stderr: result.stderr, args: readFileSync(env.ARGV, 'utf8').trim().split('\n') };
     }
-    await t.test('publish passes the build digest and pins the GitHub SSH key', () => {
-        const published = runStep(publisher, { EXPECTED_MANIFEST: evaluate(publisher.env.EXPECTED_MANIFEST, { needs }),
-            BOOK_PUBLIC_DEPLOY_KEY: 'fixture' });
-        assert.equal(published.code, 0, published.stderr);
-        assert.deepEqual(published.args, ['tools/public_pages.py', 'publish', download, trusted]);
-        const config = readFileSync(env.SSH_CONFIG, 'utf8');
-        assert.match(config, /^stricthostkeychecking (yes|true)$/m);
-        assert.match(config, /^globalknownhostsfile \/dev\/null$/m);
-        assert.match(config, /^userknownhostsfile \S+$/m);
-        const fingerprints = readFileSync(env.FINGERPRINT, 'utf8').trim().split('\n');
-        assert.deepEqual(fingerprints.map(line => line.split(' ')[1]), ['SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU']);
+    await t.test('check re-verifies the downloaded build against the verify job digest', () => {
+        const checked = runStep(checker, { EXPECTED_MANIFEST: evaluate(checker.env.EXPECTED_MANIFEST, { needs }) });
+        assert.equal(checked.code, 0, checked.stderr);
+        assert.deepEqual(checked.args, ['tools/public_pages.py', 'check', download, trusted]);
     });
     await t.test('smoke passes the build digest and fails when the hosted SHA stays stale', () => {
         const expected = ['tools/public_pages.py', 'smoke', sha, trusted];
@@ -209,7 +202,7 @@ esac
     });
     await t.test('the enabled audit propagates its exit status', () => {
         const check = audit.steps.at(-1);
-        assert.equal(runs(audit, { github: { repository_id: '1484306040' }, vars: { BOOK_PUBLIC_PAGES_ENABLED: 'true' } }), true);
+        assert.equal(runs(audit, { github: { repository_id: '1484306040' }, vars: { PAGES_ENABLED: 'true' } }), true);
         for (const code of [0, 1]) {
             const result = runStep(check, { AUDIT_RESULT: String(code) });
             assert.deepEqual(result.args, ['tools/public_pages.py', 'audit']);

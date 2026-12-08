@@ -13,9 +13,9 @@ from reader_feedback import (REPO, api, automation_author, blocked_proposals, bo
 CONTEXT = VERIFICATION_CONTEXT
 CLOSE_LABEL = 'close after publication'
 # The deploy job of the "Verify textbook" workflow publishes to this environment.
-PUBLIC_ENVIRONMENT = 'public-book'
+PUBLIC_ENVIRONMENT = 'github-pages'
 PUBLISH_WORKFLOW = 'Verify textbook'
-PUBLIC_SITE = 'https://maokami.github.io/lean4-compiler-verification-public/'
+PUBLIC_SITE = 'https://maokami.github.io/lean4-compiler-verification/'
 TRANSLATION_PREFIX = '[Korean translation]'
 CLOSES_MANAGED = '<!-- reader-closes:managed -->'
 CLOSES_START = '<!-- reader-closes:start -->'
@@ -146,7 +146,7 @@ def sync_closing_block(pr, numbers, changed):
 
 
 def published_head():
-    """The revision of the latest successful deployment of the public mirror."""
+    """The revision of the latest successful Pages deployment."""
     for deployment in iter_pages(f'repos/{REPO}/deployments?environment={PUBLIC_ENVIRONMENT}'):
         statuses = api(f'repos/{REPO}/deployments/{deployment["id"]}/statuses?per_page=1')
         if statuses and statuses[0]['state'] == 'success':
@@ -155,10 +155,10 @@ def published_head():
 
 
 def served_revision(fetch=None):
-    """The source commit that the public mirror serves now, or None.
+    """The source commit that the public site serves now, or None.
 
-    A deploy job that finds a newer main commit skips its push but still ends with
-    a successful environment deployment, so readers are told only about commits
+    A deploy job that finds a newer main commit skips its deployment but still ends
+    as a successful environment deployment, so readers are told only about commits
     that the served release.json contains.
     """
     from urllib.request import Request, urlopen
@@ -243,7 +243,7 @@ def notification(pr, published=False, record=None, revision=None):
     elif pr.get('merged_at') and disposition == 'needs-discussion':
         state = '검토 완료 · 원래 글에서 추가 논의를 기다립니다.'
     elif published:
-        state = '교재에 반영되었습니다. 공개 사본 게시가 완료되었습니다.'
+        state = '교재에 반영되었습니다. 공개 사이트 게시가 완료되었습니다.'
     elif pr.get('merged_at'):
         state = '관리자가 승인했습니다. 교재 게시를 기다립니다.'
     elif pr['state'] == 'closed':

@@ -1,6 +1,6 @@
 name: Verify textbook
 # Branch pushes are verified through their pull request; verifying the same
-# commit for push and pull_request doubled private Actions minutes.
+# commit for push and pull_request doubled the Actions runs.
 on:
   push:
     branches: [main]
@@ -54,7 +54,7 @@ jobs:
           sha256sum site/release.json | cut -d' ' -f1 | sed 's/^/manifest=/' >> "$GITHUB_OUTPUT"
       - id: gate
         env:
-          BOOK_PUBLIC_PAGES_ENABLED: ${{ vars.BOOK_PUBLIC_PAGES_ENABLED }}
+          PAGES_ENABLED: ${{ vars.PAGES_ENABLED }}
         run: sh tools/pages-eligible.sh >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: steps.gate.outputs.publish == 'true'
@@ -70,18 +70,21 @@ jobs:
 
   deploy:
     needs: verify
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.verify.outputs.publish == 'true' && vars.BOOK_PUBLIC_PAGES_ENABLED == 'true'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.verify.outputs.publish == 'true' && vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # GitHub Pages of this repository (Settings → Pages → Source: GitHub Actions).
     environment:
-      name: public-book
-      url: https://maokami.github.io/lean4-compiler-verification-public/
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     concurrency:
       group: textbook-pages
       queue: max
     permissions:
       actions: read
       contents: read
+      pages: write
+      id-token: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -109,23 +112,18 @@ jobs:
           else
             echo "Superseded by $latest" >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Update the public reader repository
+      - name: Check the downloaded edition against the verified manifest
         if: steps.head.outputs.current == 'true'
-        id: publish
         env:
-          BOOK_PUBLIC_DEPLOY_KEY: ${{ secrets.BOOK_PUBLIC_DEPLOY_KEY }}
           EXPECTED_MANIFEST: ${{ needs.verify.outputs.manifest }}
-        run: |
-          set -euo pipefail
-          test -n "$BOOK_PUBLIC_DEPLOY_KEY"
-          umask 077
-          keys=$(mktemp -d)
-          trap 'rm -rf "$keys"' EXIT
-          printf '%s\n' "$BOOK_PUBLIC_DEPLOY_KEY" > "$keys/key"
-          unset BOOK_PUBLIC_DEPLOY_KEY
-          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$keys/known_hosts"
-          export GIT_SSH_COMMAND="ssh -F /dev/null -i $keys/key -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile=$keys/known_hosts"
-          python3 tools/public_pages.py publish "$RUNNER_TEMP/reader-edition" "$EXPECTED_MANIFEST"
+        run: python3 tools/public_pages.py check "$RUNNER_TEMP/reader-edition" "$EXPECTED_MANIFEST"
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        if: steps.head.outputs.current == 'true'
+        with:
+          path: ${{ runner.temp }}/reader-edition
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+        if: steps.head.outputs.current == 'true'
+        id: deployment
       - name: Wait for the public Pages edition
         if: steps.head.outputs.current == 'true'
         env:

@@ -24,7 +24,7 @@ class PagesGateTest(unittest.TestCase):
                         "GITHUB_EVENT_NAME": event,
                         "GITHUB_REF": ref,
                         "GITHUB_REPOSITORY_ID": repo,
-                        "BOOK_PUBLIC_PAGES_ENABLED": enabled,
+                        "PAGES_ENABLED": enabled,
                     },
                 )
                 allowed = event in ("push", "workflow_dispatch") and (ref, repo, enabled) == (

@@ -40,8 +40,8 @@ PRACTICE_LIST = REPO / 'tools' / 'practice-files.txt'
 ISSUE_FORM = 'https://github.com/Maokami/lean4-compiler-verification/issues/new?template=correction.md'
 ISSUE_LIST = 'https://github.com/Maokami/lean4-compiler-verification/issues'
 DISCUSSIONS = 'https://github.com/Maokami/lean4-compiler-verification/discussions'
-SITE_URL = 'https://maokami.github.io/lean4-compiler-verification-public/'
-# Readers of the public copy cannot open the private repository, so they keep a local draft.
+SITE_URL = 'https://maokami.github.io/lean4-compiler-verification/'
+# The public edition keeps a local draft (or the intake Worker); other builds open the issue form.
 DESTINATIONS = ('issue', 'copy')
 # The reader intake Worker (docs/reader-intake.ko.md). Both values come from the environment.
 INTAKE_ENDPOINT = re.compile(r'https://pl-reader-intake\.[a-z0-9-]+\.workers\.dev/submit')
@@ -420,7 +420,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--out', required=True, type=Path, help='fresh output directory')
     parser.add_argument('--public', action='store_true', default=os.environ.get('TOYJAX_PUBLIC') == '1',
-                        help='build the public copy: feedback stays a local draft (also TOYJAX_PUBLIC=1)')
+                        help='build the public edition: feedback stays a local draft (also TOYJAX_PUBLIC=1)')
     parser.add_argument('--site-url', default=SITE_URL, help='canonical site root used in passage links')
     args = parser.parse_args()
     try:
