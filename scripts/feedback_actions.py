@@ -364,6 +364,42 @@ def trusted_origin(event_name, run):
             and (run.get('triggering_actor') or {}).get('login') == owner)
 
 
+RECOVERY_TITLE = 'Recover missing textbook verification'
+RECOVERY_LIMIT = 3
+
+
+def recovery_receipts(runs):
+    """The reconciler's verification recoveries: bot dispatches of this follow-up with their run name."""
+    return [r for r in runs if r.get('event') == 'workflow_dispatch'
+            and (r.get('actor') or {}).get('login') == 'github-actions[bot]'
+            and r.get('display_title') == RECOVERY_TITLE]
+
+
+def recent_recoveries(read=None):
+    read = read or api
+    runs = read(f'repos/{REPO}/actions/workflows/reader-feedback-followup.yml/runs'
+                '?event=workflow_dispatch&per_page=100')['workflow_runs']
+    return recovery_receipts(runs)
+
+
+def failed_recoveries(sha, receipts, read=None):
+    """Failed recovery runs that wrote a Textbook verification status on this head SHA.
+
+    A run belongs to a head only when its status there names the run (target_url), so
+    failures of runs that verified other PRs never count. automation_reconcile.py stops
+    requesting recoveries for a head at RECOVERY_LIMIT, and main() does not rebuild that
+    head from any automatic run either; a push (new head) or a manual retry does.
+    """
+    read = read or api
+    failed = {str(r['id']) for r in receipts if r.get('conclusion') != 'success' and r.get('id') is not None}
+    if len(failed) < RECOVERY_LIMIT:
+        return len(failed)
+    prefix = f'https://github.com/{REPO}/actions/runs/'
+    mine = {s['target_url'].removeprefix(prefix) for s in read(f'repos/{REPO}/commits/{sha}/statuses?per_page=100')
+            if s.get('context') == CONTEXT and (s.get('target_url') or '').startswith(prefix)}
+    return len(failed & mine)
+
+
 def pr_number():
     """PR_NUMBER names one pull request: pr_event's result or a recovery dispatch input."""
     value = os.environ.get('PR_NUMBER', '')
@@ -530,6 +566,7 @@ def main():
     # paid queue is left to the fast path and to scheduled or manual recoveries.
     may_resume = not (event_name == 'workflow_dispatch' and inputs.get('resume_queue', 'true') != 'true')
     verify = trusted_origin(event_name, run)
+    receipts = None  # verification recoveries, read once when a head needs the limit check
     selected = []
     wake_queue = False
     for pr in proposals:
@@ -563,6 +600,15 @@ def main():
                  or (bool(number) and reopened_after(pr, existing)))
         if not needs_book_check(existing, retry=retry):
             continue
+        # A head without any status has no recovery attempt of its own. With one (a stale
+        # pending), the reconciler may have stopped it; another PR's recovery must not
+        # rebuild it again. A manual retry_failed run still does.
+        if existing and not retry:
+            receipts = recent_recoveries() if receipts is None else receipts
+            if failed_recoveries(pr['head']['sha'], receipts) >= RECOVERY_LIMIT:
+                print(f'PR #{pr["number"]}: {RECOVERY_LIMIT} recoveries of this head failed; '
+                      'push a fix or run this workflow with retry_failed.')
+                continue
         selected.append({'number': pr['number'], 'sha': pr['head']['sha'], 'base': pr['base']['sha']})
         api(f'repos/{REPO}/statuses/{pr["head"]["sha"]}', {'state': 'pending', 'context': CONTEXT,
             'description': 'Verifying the proposed textbook revision',

@@ -10,6 +10,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import sys
 import unittest
 from unittest.mock import patch
@@ -17,6 +18,7 @@ from unittest.mock import patch
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / 'scripts'))
 import automation_reconcile as reconcile  # noqa: E402
+import feedback_actions as actions  # noqa: E402
 
 REPO = reconcile.REPO
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
@@ -29,7 +31,7 @@ def proposal(number=40, sha='c' * 40, updated='2026-12-13T10:00:00Z', **changes)
     value = {'number': number, 'state': 'open', 'title': '[Reader feedback] [Chapter 02] Fix notation',
              'user': {'login': 'github-actions[bot]'}, 'labels': [{'name': 'reader proposal'}],
              'author_association': 'NONE', 'updated_at': updated, 'created_at': updated,
-             'base': {'ref': 'main'}, 'head': {'ref': 'reader-feedback/x', 'sha': sha, 'repo': {'full_name': REPO}}}
+             'base': {'ref': 'main', 'sha': BASE_SHA}, 'head': {'ref': 'reader-feedback/x', 'sha': sha, 'repo': {'full_name': REPO}}}
     value.update(changes)
     return value
 
@@ -199,6 +201,67 @@ class ReconcileMainTests(unittest.TestCase):
         self.assertIn("github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' && "
                       "!github.event.inputs.published_sha && github.event.inputs.retry_failed == 'false' && "
                       f"'{reconcile.VERIFY_TITLE}'", followup)
+
+
+
+class RecoveryFollowUpTests(unittest.TestCase):
+    """The follow-up that a recovery dispatch starts applies the same per-head limit."""
+
+    # PR A: three recoveries wrote statuses on its head and failed; its last status is a stale
+    # pending. PR B: new, no status. Codex review of 5f950ee: the reconciler skipped A but
+    # requested a recovery for B, and the follow-up rebuilt A a fourth time.
+    FAILED = [receipt('failure', created=f'2026-12-13T0{h}:00:00Z', run_id=700 + h) for h in (7, 8, 9)]
+    A = proposal(38, sha='a' * 40, updated='2026-12-13T06:00:00Z')
+    B = proposal(40, sha='c' * 40, updated='2026-12-13T10:00:00Z')
+    A_STATUSES = [verification('pending', r['id']) for r in reversed(FAILED)]
+
+    def plan(self, retry_failed='false', actor='github-actions[bot]'):
+        writes = []
+
+        def api(path, payload=None):
+            if payload is not None:
+                writes.append(path)
+                return {}
+            if path == FOLLOWUP_RUNS:
+                return {'workflow_runs': self.FAILED}
+            if path.endswith('/status'):
+                return {'statuses': self.A_STATUSES[:1] if '/' + 'a' * 40 + '/' in path else []}
+            if path.endswith('/statuses?per_page=100'):
+                return self.A_STATUSES if '/' + 'a' * 40 + '/' in path else []
+            if path.startswith(f'repos/{REPO}/actions/runs/'):
+                return {'status': 'completed'}
+            raise AssertionError(path)
+        with TemporaryDirectory() as tmp:
+            event_path, output = Path(tmp, 'event.json'), Path(tmp, 'output')
+            event_path.write_text(json.dumps({'inputs': {'retry_failed': retry_failed}}))
+            with patch.dict(os.environ, {'GITHUB_EVENT_PATH': str(event_path), 'GITHUB_EVENT_NAME': 'workflow_dispatch',
+                                         'GITHUB_OUTPUT': str(output), 'GITHUB_RUN_ID': '77', 'PR_NUMBER': '',
+                                         'GITHUB_ACTOR': actor}), \
+                    patch.object(actions, 'api', side_effect=api), \
+                    patch.object(actions, 'pages', return_value=[self.A, self.B]), \
+                    patch.object(actions, 'notify'), redirect_stdout(StringIO()):
+                actions.main()
+            values = dict(line.split('=', 1) for line in output.read_text().splitlines())
+        return [item['number'] for item in json.loads(values['matrix'])['include']], writes
+
+    def test_the_reconciler_requests_a_recovery_for_b_only(self):
+        dispatch, why, _ = verdict([self.A, self.B], self.FAILED, {'a' * 40: self.A_STATUSES})
+        self.assertTrue(dispatch)
+        self.assertIn('PR #40', why)
+
+    def test_that_recovery_builds_b_and_leaves_the_stopped_head_of_a(self):
+        built, writes = self.plan()
+        self.assertEqual(built, [40])
+        self.assertEqual(writes, [f'repos/{REPO}/statuses/{"c" * 40}'])
+
+    def test_a_manual_retry_still_rebuilds_a(self):
+        built, _ = self.plan(retry_failed='true', actor='Maokami')
+        self.assertEqual(built, [38, 40])
+
+    def test_a_new_head_of_a_is_built(self):
+        pushed = self.A | {'head': self.A['head'] | {'sha': 'f' * 40}}
+        with patch.object(self, 'A', pushed):
+            self.assertEqual(self.plan()[0], [38, 40])
 
 
 if __name__ == '__main__':

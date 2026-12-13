@@ -29,7 +29,8 @@ import json
 import os
 
 from automation_common import BASE, REPO, VERIFICATION_CONTEXT, api, iter_pages, rotation_week, summary, week_start
-from feedback_actions import needs_book_check, trusted_translation
+from feedback_actions import (RECOVERY_LIMIT, RECOVERY_TITLE as VERIFY_TITLE, failed_recoveries, needs_book_check,
+                              recovery_receipts, trusted_translation)
 from maintenance_status import WEEKLY, weekly_runs
 from reader_feedback import automation_author, trusted_proposal
 
@@ -37,7 +38,6 @@ FOLLOWUP = 'reader-feedback-followup.yml'
 RECOVERY_WINDOW = timedelta(days=7)
 GRACE = timedelta(minutes=10)
 MAX_REQUESTS = 3
-VERIFY_TITLE = 'Recover missing textbook verification'
 
 
 def enabled(workflow, env):
@@ -138,22 +138,6 @@ def closed_pr_recoveries(now, read=api, closed=None, *, resume=True):
             yield pr, True, 'no successful follow-up recovery since it closed'
 
 
-def bot_dispatch(run):
-    """A workflow_dispatch that github-actions[bot] sent: a receipt of this reconciler."""
-    return run.get('event') == 'workflow_dispatch' and (run.get('actor') or {}).get('login') == 'github-actions[bot]'
-
-
-def failed_attempts(sha, receipts, read=api):
-    """Failed recovery runs that wrote a Textbook verification status on this head SHA."""
-    failed = {str(r['id']) for r in receipts if r.get('conclusion') != 'success' and r.get('id') is not None}
-    if len(failed) < MAX_REQUESTS:
-        return len(failed)
-    prefix = f'https://github.com/{REPO}/actions/runs/'
-    mine = {s['target_url'].removeprefix(prefix) for s in read(f'repos/{REPO}/commits/{sha}/statuses?per_page=100')
-            if s.get('context') == VERIFICATION_CONTEXT and (s.get('target_url') or '').startswith(prefix)}
-    return len(failed & mine)
-
-
 def verification_recovery(now, read=api, opened=None, runs=None):
     """Return (dispatch, reason) for one `Recover missing textbook verification` run.
 
@@ -171,7 +155,7 @@ def verification_recovery(now, read=api, opened=None, runs=None):
         opened = iter_pages(f'repos/{REPO}/pulls?state=open&base={BASE}&per_page=100')
     if runs is None:
         runs = read(f'repos/{REPO}/actions/workflows/{FOLLOWUP}/runs?event=workflow_dispatch&per_page=100')['workflow_runs']
-    receipts = [r for r in runs if bot_dispatch(r) and r.get('display_title') == VERIFY_TITLE]
+    receipts = recovery_receipts(runs)
     if any(r.get('status') != 'completed' for r in receipts):
         return False, 'a verification recovery is queued or running'
     stopped = []
@@ -182,7 +166,7 @@ def verification_recovery(now, read=api, opened=None, runs=None):
         if now - when(pr['updated_at']) < GRACE:
             continue  # Its own follow-up may still start the verification.
         sha = pr['head']['sha']
-        if failed_attempts(sha, receipts, read) >= MAX_REQUESTS:
+        if failed_recoveries(sha, receipts, read) >= RECOVERY_LIMIT:
             stopped.append(pr['number'])
             continue
         since = [r for r in receipts if r['created_at'] >= pr['updated_at']]
@@ -194,7 +178,7 @@ def verification_recovery(now, read=api, opened=None, runs=None):
         elif not any(r.get('conclusion') == 'success' for r in since):
             return True, f'PR #{pr["number"]} has no verification'
     if stopped:
-        return False, (f'{MAX_REQUESTS} verification recoveries of the current head failed for '
+        return False, (f'{RECOVERY_LIMIT} verification recoveries of the current head failed for '
                        + ', '.join(f'PR #{n}' for n in stopped) + '; stopped for them')
     return False, 'every open bot PR has a verification or is too recent'
 
