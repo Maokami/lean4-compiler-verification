@@ -13,15 +13,18 @@ from urllib.parse import quote
 
 BASE = 'main'
 PRODUCER = '.github/workflows/pr-activity.yml'
+LIFECYCLE_CONSUMER = 'maintenance-dispatch.yml'
 STATE_EVENTS = {'closed', 'reopened', 'ready_for_review', 'convert_to_draft'}
 WINDOW = timedelta(minutes=3)
 SKEW = timedelta(seconds=5)
 
 
-def api(path, paginate=False):
+def api(path, paginate=False, collection=None):
     command = ['gh', 'api', path] + (['--paginate', '--slurp'] if paginate else [])
     data = json.loads(subprocess.check_output(command, text=True))
-    return [item for page in data for item in page] if paginate else data
+    if not paginate:
+        return data
+    return [item for page in data for item in (page[collection] if collection else page)]
 
 
 def when(value):
@@ -92,19 +95,35 @@ def runs_after(repo, run, moment):
 
 
 def superseded(candidate, later, pr, *, by=None):
-    """A push reached the PR before this run finished (or before `by` if given),
-    so its follow-ups could not resolve it: a later run of another head commit
-    (not the merge commit) was created before that deadline.
-    """
-    other_head = [r for r in later if r['head_sha'] not in (candidate['head_sha'], pr.get('merge_commit_sha'))]
-    if not other_head:
+    """Check current resolvability, or whether a later head existed at `by`."""
+    if by is None:
+        # Producer completion says nothing about whether its consumer had a
+        # chance to resolve the PR before the head moved.
+        return candidate['head_sha'] not in (pr['head']['sha'], pr.get('merge_commit_sha'))
+    return any(r['head_sha'] not in (candidate['head_sha'], pr.get('merge_commit_sha'))
+               and when(r['created_at']) <= by for r in later)
+
+
+def lifecycle_dispatched(repo, candidate, pushed_at):
+    """Check for a successful dispatch from a consumer created by the push time."""
+    workflow_ref = os.environ.get('GITHUB_WORKFLOW_REF', '')
+    workflow = workflow_ref.partition('@')[0].rsplit('/', 1)[-1]
+    if workflow != LIFECYCLE_CONSUMER or candidate.get('conclusion') != 'success':
         return False
-    if by is not None:
-        return any(when(r['created_at']) <= by for r in other_head)
-    if candidate.get('status') != 'completed':
-        return True
-    done = when(candidate['updated_at'])
-    return any(when(r['created_at']) <= done for r in other_head)
+    title = f'PR activity run {candidate["id"]}'
+    created = quote(f'{candidate["created_at"]}..{pushed_at}', safe='')
+    consumers = api(f'repos/{repo}/actions/workflows/{workflow}/runs?event=workflow_run'
+                    f'&created={created}&per_page=100', paginate=True, collection='workflow_runs')
+    for consumer in consumers:
+        if consumer['display_title'] != title:
+            continue
+        jobs = api(f'repos/{repo}/actions/runs/{consumer["id"]}/jobs?filter=all&per_page=100',
+                   paginate=True, collection='jobs')
+        # pr_event can claim ownership before the push and dispatch can finish after it.
+        if any(job['name'] == 'dispatch' and job['conclusion'] == 'success' and job.get('completed_at')
+               for job in jobs):
+            return True
+    return False
 
 
 def deferred(index, runs, pr):
@@ -128,11 +147,18 @@ def owner(runs, run, pr):
 
     A failed run, a run superseded by a push, or a run that finished while an earlier
     unsuperseded run was still in progress (and therefore deferred) hands the event to
-    the next run of the same head, once. An earlier unsuperseded run that is still running
+    the next eligible run of the current head. An earlier unsuperseded run that is still running
     keeps the event undecided until it completes or a push supersedes it.
+    A successful consumer dispatch keeps its existing ownership even if it finished after the push.
     """
     for index, candidate in enumerate(runs):
         if superseded(candidate, runs[index + 1:], pr):
+            if candidate['id'] != run['id']:
+                pushed_at = next((later['created_at'] for later in runs[index + 1:]
+                                  if later['head_sha'] not in (candidate['head_sha'], pr.get('merge_commit_sha'))),
+                                 run['created_at'])
+                if lifecycle_dispatched(run['repository']['full_name'], candidate, pushed_at):
+                    return candidate
             continue
         if candidate['id'] == run['id']:
             return candidate
@@ -150,8 +176,7 @@ def state_change(repo, run, pr):
     rewrite pr-activity.yml, so the activity is read from GitHub records instead: each
     lifecycle event near the run belongs to one PR activity run of the PR's head (see
     owner()). A label run shortly after an opening is therefore not a state change, a
-    push right after an opening takes over the opening once, and one lifecycle event
-    wakes triage at most once.
+    push right after an opening can carry that opening on the new head.
     """
     start = when(run['created_at'])
     times = [pr['created_at']] + ([pr['closed_at']] if pr.get('closed_at') else [])

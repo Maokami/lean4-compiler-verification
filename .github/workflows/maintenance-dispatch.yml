@@ -1,4 +1,5 @@
 name: Queue maintenance after PR changes
+run-name: PR activity run ${{ github.event.workflow_run.id }}
 on:
   workflow_run:
     workflows: [PR activity]
