@@ -21,6 +21,26 @@ CORRECTION = {
 }
 
 
+MANAGED_EXTRAS = {
+    "verso-translated": {
+        ".devcontainer/devcontainer.json",
+        ".devcontainer/setup.sh",
+        "verso/polish.py",
+        "verso/lean_playground.py",
+        "verso/lean_sources_ui.py",
+        "verso/lean-playground.json",
+        "verso/static/textbook-ui.css",
+        "verso/static/lean-playground.css",
+        "verso/static/lean-playground.js",
+    },
+    "static-pages": set(),
+    "html-split": {
+        "tools/pages/polish.py",
+        "tools/pages/textbook-ui.css",
+    },
+}
+
+
 def require(condition, field):
     if not condition:
         raise ValueError(field)
@@ -40,7 +60,7 @@ def managed(profile):
         ".github/CODEOWNERS",
         ".github/pull_request_template.md",
         CORRECTION[profile],
-    }
+    } | MANAGED_EXTRAS[profile]
 
 
 def regular(root, name):
