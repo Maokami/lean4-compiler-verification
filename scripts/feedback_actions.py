@@ -491,6 +491,9 @@ def main():
         proposals = pages(f'repos/{REPO}/pulls?state={"closed" if is_publish else "open"}')
     # A closed-PR recovery acts only on a closing; a PR reopened meanwhile has its own signals.
     closed_recovery = event_name == 'workflow_dispatch' and bool(inputs.get('pull_request'))
+    # A recovery that a public wake-up requested only recovers the notice; resuming the
+    # paid queue is left to the fast path and to scheduled or manual recoveries.
+    may_resume = not (event_name == 'workflow_dispatch' and inputs.get('resume_queue', 'true') != 'true')
     selected = []
     wake_queue = False
     for pr in proposals:
@@ -514,7 +517,7 @@ def main():
             continue
         if not translation:
             notify(pr)
-        wake_queue = wake_queue or (bool(number) and decision_releases_queue(pr))
+        wake_queue = wake_queue or (bool(number) and may_resume and decision_releases_queue(pr))
         if not automation_author(pr) or pr['state'] != 'open' or (pr['head'].get('repo') or {}).get('full_name') != REPO:
             continue
         statuses = api(f'repos/{REPO}/commits/{pr["head"]["sha"]}/status')['statuses']

@@ -116,6 +116,11 @@ test('follow-up run names are the receipts reconcile reads', () => {
     const runName = load('reader-feedback-followup.yml')['run-name'];
     const name = ctx => evaluate(runName, ctx).coerceString();
     assert.equal(name(contexts('workflow_dispatch', {}, {}, { inputs: { pull_request: '30' } })), 'Recover PR #30 follow-up');
+    // A recovery that a public wake-up requested can only recover the notice; its receipt has another name.
+    assert.equal(name(contexts('workflow_dispatch', {}, {}, { inputs: { pull_request: '30', resume_queue: 'true' } })),
+        'Recover PR #30 follow-up');
+    assert.equal(name(contexts('workflow_dispatch', {}, {}, { inputs: { pull_request: '30', resume_queue: 'false' } })),
+        'Recover PR #30 notice');
     assert.equal(name(contexts('workflow_run', workflowRun({ head_repository: { full_name: 'reader/fork' } }))),
         'PR activity (reader/fork) - Fix chapter 2');
     assert.equal(name(contexts('workflow_run', workflowRun({ name: 'Verify textbook', path: '.github/workflows/book.yml' }))),
@@ -147,7 +152,7 @@ test('a PR activity follow-up and the recovery of the same PR share one concurre
 });
 
 test('every wake-up reaches the reconcile job, which recovers closed proposals', () => {
-    // Template v0.4.1: closed-PR recovery runs on every event; automation_reconcile.review_wakeup
+    // Template v0.4.1: closed-PR recovery runs on every event; automation_reconcile.paid_wakeup
     // limits the weekly review request to the schedule and a manual run.
     const job = load('maintenance-status.yml').jobs.reconcile;
     assert.equal(job.if, undefined);

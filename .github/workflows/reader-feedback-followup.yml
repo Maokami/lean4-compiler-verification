@@ -1,5 +1,5 @@
 name: Reader feedback checks and decisions
-run-name: "${{ github.event_name == 'workflow_dispatch' && github.event.inputs.pull_request && format('Recover PR #{0} follow-up', github.event.inputs.pull_request) || github.event.workflow_run.path == '.github/workflows/pr-activity.yml' && format('PR activity ({0}) - {1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.display_title) || 'Reader feedback checks and decisions' }}"
+run-name: "${{ github.event_name == 'workflow_dispatch' && github.event.inputs.pull_request && github.event.inputs.resume_queue == 'false' && format('Recover PR #{0} notice', github.event.inputs.pull_request) || github.event_name == 'workflow_dispatch' && github.event.inputs.pull_request && format('Recover PR #{0} follow-up', github.event.inputs.pull_request) || github.event.workflow_run.path == '.github/workflows/pr-activity.yml' && format('PR activity ({0}) - {1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.display_title) || 'Reader feedback checks and decisions' }}"
 on:
   # Pull requests opened with GITHUB_TOKEN do not start pull_request CI. This
   # workflow verifies bot proposals from trusted default-branch code instead and
@@ -24,6 +24,10 @@ on:
       pr_head:
         description: Head repository and branch of that pull request (owner/name:branch); only a concurrency key
         type: string
+      resume_queue:
+        description: Let that recovery resume the reader feedback queue (false for a notice-only recovery)
+        type: boolean
+        default: true
 permissions: {}
 # A PR activity follow-up and a closed-PR recovery of the same pull request share
 # one group (head repository and branch), so their notices and queue dispatch

@@ -631,6 +631,18 @@ class PlanTests(unittest.TestCase):
         with patch.dict(os.environ, {'PR_NUMBER': ''}), self.assertRaisesRegex(ValueError, 'PR_NUMBER'):
             actions.cli(['--resume-queue'])
 
+    def test_notice_only_recovery_never_resumes_the_queue(self):
+        # A recovery requested from a public wake-up (resume_queue=false) still notifies
+        # but plans no queue resumption; the scheduled recovery or the fast path does that.
+        pr = self.bot_pr(state='closed', closed_at='2026-12-08T05:00:00Z')
+        notice = {'inputs': {'pull_request': '30', 'retry_failed': 'false', 'resume_queue': 'false'}}
+        values, _, notify = self.run_main('workflow_dispatch', notice, [pr], pr_number='30')
+        self.assertEqual((values['wake_queue'], values['number']), ('false', ''))
+        notify.assert_called_once_with(pr)
+        full = {'inputs': {'pull_request': '30', 'retry_failed': 'false', 'resume_queue': 'true'}}
+        values, _, _ = self.run_main('workflow_dispatch', full, [pr], pr_number='30')
+        self.assertEqual((values['wake_queue'], values['number']), ('true', '30'))
+
     def test_pr_number_must_be_a_number(self):
         for bad in ('0', '30 ', '-1', 'x', '30;1'):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'PR_NUMBER'):

@@ -173,6 +173,29 @@ class PrEventTests(unittest.TestCase):
         with patch.object(pr_event, 'api', Fake(opening, [moved], producer_runs=[opening, push])):
             self.assertEqual(pr_event.outputs(REPO, '6')['valid'], 'false')
 
+    def test_push_after_the_opening_run_finished_is_the_documented_gap(self):
+        # Review of a2dba42 (template v0.4.1's remaining boundary, docs/maintenance.md): the
+        # opening run finished at 00:00:45 and a push run was created at 00:00:46, before the
+        # opening run's consumer read the PR. The opening run was not superseded (the push came
+        # after it finished), so it stays the owner; its consumer sees the moved head and cannot
+        # resolve the PR, and the push run does not take the opening over. Neither requests
+        # triage. This book has no daily triage: the next human issue or comment event, or a
+        # manual triage run, catches up. Changing this outcome must update docs/maintenance.md.
+        opened = '2026-12-08T00:00:40Z'
+        opening = run(id=6, created_at='2026-12-08T00:00:41Z', updated_at='2026-12-08T00:00:45Z')
+        push = run(id=7, head_sha=OTHER, created_at='2026-12-08T00:00:46Z', updated_at='2026-12-08T00:01:10Z')
+        moved = pull(created_at=opened, head={'sha': OTHER, 'repo': {'id': 1, 'full_name': REPO}})
+        with patch.object(pr_event, 'api', Fake(opening, [moved], producer_runs=[opening, push])):
+            result = pr_event.outputs(REPO, '6')
+        self.assertEqual((result['valid'], result['state_change']), ('false', 'false'))
+        with patch.object(pr_event, 'api', Fake(push, [moved], producer_runs=[opening, push])):
+            result = pr_event.outputs(REPO, '7')
+        self.assertEqual((result['valid'], result['state_change']), ('true', 'false'))
+        # Had the opening run's consumer read the PR before the push, it would have carried it.
+        at_open = pull(created_at=opened)
+        with patch.object(pr_event, 'api', Fake(opening, [at_open], producer_runs=[opening])):
+            self.assertEqual(pr_event.outputs(REPO, '6')['state_change'], 'true')
+
     def test_an_opening_is_carried_by_one_run_only(self):
         opened = '2026-12-08T00:00:40Z'
         opening = run(id=6, created_at='2026-12-08T00:00:41Z', updated_at='2026-12-08T00:00:45Z')
