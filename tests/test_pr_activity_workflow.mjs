@@ -158,6 +158,33 @@ test('follow-up run names are the receipts reconcile reads', () => {
         'Reader feedback checks and decisions');
 });
 
+test('a follow-up of a public-event producer is titled as notices only (issue #38)', () => {
+    // Real completed runs of this repository (tests/fixtures/workflow_run, see test_public_origin.py).
+    const fixture = name => JSON.parse(readFileSync(`tests/fixtures/workflow_run/${name}.json`, 'utf8'));
+    const workflow = load('reader-feedback-followup.yml');
+    const title = run => {
+        const ctx = contexts('workflow_run', run);
+        ctx.github.repository_owner = 'Maokami';
+        return [evaluate(workflow['run-name'], ctx).coerceString(), runs(workflow.jobs.plan, ctx)];
+    };
+    const notices = 'Reader feedback notices (public event)';
+    const checks = 'Reader feedback checks and decisions';
+    // Notices still go out: plan runs, and feedback_actions.trusted_origin() selects no PR to verify.
+    assert.deepEqual(title(fixture('reader-feedback-issue-comment-by-bot')), [notices, true]);
+    assert.deepEqual(title(fixture('pr-revision-issue-comment-by-bot')), [notices, true]);
+    const owner = fixture('reader-feedback-issue-by-owner');
+    assert.deepEqual(title(owner), [checks, true]);
+    const reader = { login: 'reader', type: 'User' };
+    assert.equal(title({ ...owner, actor: reader, triggering_actor: reader })[0], notices);
+    // An owner re-run of a reader's run stays public.
+    assert.equal(title({ ...owner, actor: reader })[0], notices);
+    for (const event of ['push', 'schedule', 'workflow_dispatch']) {
+        assert.equal(title({ ...fixture('reader-feedback-issue-comment-by-bot'), event })[0], checks, event);
+    }
+    // PR activity keeps its own title; pr_event names the one PR it may act on.
+    assert.equal(title(workflowRun({ actor: reader, triggering_actor: reader }))[0], 'PR activity (Maokami/lean4-compiler-verification) - Fix chapter 2');
+});
+
 test('a PR activity follow-up and the recovery of the same PR share one concurrency group', () => {
     const workflow = load('reader-feedback-followup.yml');
     // A string with an embedded ${{ }} expression, as GitHub interpolates it.

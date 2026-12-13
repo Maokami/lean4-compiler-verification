@@ -43,7 +43,7 @@
 
 AI가 PR 본문의 연결 표식을 빠뜨려도 변경된 `feedback/reviews/<key>.json`을 데이터로 읽어 원래 의견과 연결하고 중복 검토를 막습니다. 파일명과 키가 같은지, 출처가 이 저장소의 Issue인지 검증하며 PR 코드를 실행하지 않습니다.
 
-교재 App이 연 PR에는 일반 `pull_request` CI도 시작됩니다. App 설정이 없어 기본 Actions 토큰으로 연 PR은 일반 CI가 시작되지 않으므로 위 후속 검사만 **Textbook verification**을 남깁니다. PR 코드는 비밀이 없는 읽기 전용 빌드 작업에서만 실행하고, 알림과 검사 상태 쓰기는 신뢰된 기본 브랜치의 별도 작업에서 합니다. 같은 커밋의 빌드가 실행 중이면 중복 빌드를 만들지 않고, 실패한 빌드는 새 독자 댓글만으로 반복 재시도하지 않습니다. 수정 커밋을 올리거나 **Reader feedback checks and decisions → Run workflow**로 재시도합니다.
+교재 App이 연 PR에는 일반 `pull_request` CI도 시작됩니다. App 설정이 없어 기본 Actions 토큰으로 연 PR은 일반 CI가 시작되지 않으므로 위 후속 검사만 **Textbook verification**을 남깁니다. PR 코드는 비밀이 없는 읽기 전용 빌드 작업에서만 실행하고, 알림과 검사 상태 쓰기는 신뢰된 기본 브랜치의 별도 작업에서 합니다. 같은 커밋의 빌드가 실행 중이면 중복 빌드를 만들지 않고, 실패한 빌드는 새 독자 댓글만으로 반복 재시도하지 않습니다. 누구나 쓰는 Issue·댓글에서 시작한 후속(실행 이름 `Reader feedback notices (public event)`)은 알림만 보내고 빌드를 시작하지 않습니다. 그런 PR의 첫 검증은 6시간마다 도는 **Refresh repository status**의 검증 복구(`Recover missing textbook verification`)나 `main` push 뒤 후속이 시작하며, 바로 필요하면 **Reader feedback checks and decisions → Run workflow**로 시작합니다. 수정 커밋을 올리거나 **Reader feedback checks and decisions → Run workflow**로 재시도합니다.
 
 ## 운영과 확인
 

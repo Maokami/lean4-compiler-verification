@@ -1,5 +1,5 @@
 name: Reader feedback checks and decisions
-run-name: "${{ github.event_name == 'workflow_dispatch' && github.event.inputs.pull_request && github.event.inputs.resume_queue == 'false' && format('Recover PR #{0} notice', github.event.inputs.pull_request) || github.event_name == 'workflow_dispatch' && github.event.inputs.pull_request && format('Recover PR #{0} follow-up', github.event.inputs.pull_request) || github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' && !github.event.inputs.published_sha && github.event.inputs.retry_failed == 'false' && 'Recover missing textbook verification' || github.event.workflow_run.path == '.github/workflows/pr-activity.yml' && format('PR activity ({0}) - {1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.display_title) || 'Reader feedback checks and decisions' }}"
+run-name: "${{ github.event_name == 'workflow_dispatch' && github.event.inputs.pull_request && github.event.inputs.resume_queue == 'false' && format('Recover PR #{0} notice', github.event.inputs.pull_request) || github.event_name == 'workflow_dispatch' && github.event.inputs.pull_request && format('Recover PR #{0} follow-up', github.event.inputs.pull_request) || github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' && !github.event.inputs.published_sha && github.event.inputs.retry_failed == 'false' && 'Recover missing textbook verification' || github.event.workflow_run.path == '.github/workflows/pr-activity.yml' && format('PR activity ({0}) - {1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.display_title) || github.event_name == 'workflow_run' && !(github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch' || (github.event.workflow_run.actor.login == github.repository_owner && github.event.workflow_run.triggering_actor.login == github.repository_owner)) && 'Reader feedback notices (public event)' || 'Reader feedback checks and decisions' }}"
 on:
   # Pull requests opened with GITHUB_TOKEN do not start pull_request CI. This
   # workflow verifies bot proposals from trusted default-branch code instead and
@@ -29,6 +29,12 @@ on:
         type: boolean
         default: true
 permissions: {}
+# A producer run started by a public event (an Issue or comment from anyone, or a
+# non-owner /revise) only sends notices (issue #38): it is titled "Reader feedback
+# notices (public event)" and feedback_actions.trusted_origin() keeps it from
+# verifying open automation PRs. Pushes, schedules, dispatches (write access) and
+# runs the owner started and triggered keep the default title. The scheduled or
+# manual reconcile recovers verification ("Recover missing textbook verification").
 # A PR activity follow-up and a closed-PR recovery of the same pull request share
 # one group (head repository and branch), so their notices and queue dispatch
 # run one after the other and the second sees what the first did.
