@@ -1,7 +1,9 @@
+import json
 import subprocess
 import sys
-from pathlib import Path
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -36,19 +38,29 @@ def pull(number=5, **changes):
 
 
 class Fake:
-    def __init__(self, run_value, pulls, events=(), commit_pulls=None, head_pulls=None, producer_runs=None):
+    def __init__(self, run_value, pulls, events=(), commit_pulls=None, head_pulls=None,
+                 producer_runs=None, consumers=(), jobs=None):
         self.run, self.pulls, self.events = run_value, {p['number']: p for p in pulls}, list(events)
         self.commit_pulls, self.head_pulls = commit_pulls, head_pulls
         # PR activity runs of the head branch; by default only the run under test.
         self.producer_runs = [run_value] if producer_runs is None else producer_runs
+        self.consumers, self.jobs = consumers, jobs or {}
         self.paths = []
 
-    def __call__(self, path, paginate=False):
+    def __call__(self, path, paginate=False, collection=None):
         self.paths.append(path)
         if path == f'repos/{REPO}/actions/runs/{self.run["id"]}':
             return self.run
         if path.startswith(f'repos/{REPO}/actions/workflows/pr-activity.yml/runs?'):
             return {'workflow_runs': self.producer_runs}
+        if path.startswith(f'repos/{REPO}/actions/workflows/maintenance-dispatch.yml/runs?'):
+            if not paginate or collection != 'workflow_runs':
+                raise AssertionError(path)
+            return self.consumers
+        if path.endswith('/jobs?filter=all&per_page=100'):
+            if not paginate or collection != 'jobs':
+                raise AssertionError(path)
+            return self.jobs[int(path.split('/')[-2])]
         if '/commits/' in path:
             if self.commit_pulls is None:
                 raise subprocess.CalledProcessError(1, 'gh')
@@ -58,6 +70,18 @@ class Fake:
         if '/issues/' in path:
             return self.events
         return self.pulls[int(path.rsplit('/', 1)[1])]
+
+    def check_output(self, command, *, text):
+        _, _, path, *options = command
+        if options != ['--paginate', '--slurp']:
+            return json.dumps(self(path))
+        if '/actions/workflows/' in path:
+            collection = 'workflow_runs'
+        elif '/jobs?' in path:
+            collection = 'jobs'
+        else:
+            return json.dumps([self(path, paginate=True)])
+        return json.dumps([{collection: []}, {collection: self(path, paginate=True, collection=collection)}])
 
 
 def outputs(fake):
@@ -173,39 +197,54 @@ class PrEventTests(unittest.TestCase):
         with patch.object(pr_event, 'api', Fake(opening, [moved], producer_runs=[opening, push])):
             self.assertEqual(pr_event.outputs(REPO, '6')['valid'], 'false')
 
-    def test_push_after_the_opening_run_finished_is_the_documented_gap(self):
-        # Review of a2dba42 (template v0.4.1's remaining boundary, docs/maintenance.md): the
-        # opening run finished at 00:00:45 and a push run was created at 00:00:46, before the
-        # opening run's consumer read the PR. The opening run was not superseded (the push came
-        # after it finished), so it stays the owner; its consumer sees the moved head and cannot
-        # resolve the PR, and the push run does not take the opening over. Neither requests
-        # triage. This book has no daily triage: the next human issue or comment event, or a
-        # manual triage run, catches up. Changing this outcome must update docs/maintenance.md.
+    @patch.dict('os.environ', {'GITHUB_WORKFLOW_REF': f'{REPO}/.github/workflows/maintenance-dispatch.yml@refs/heads/main'})
+    def test_push_hands_over_opening_only_without_a_prior_dispatch_receipt(self):
         opened = '2026-12-08T00:00:40Z'
         opening = run(id=6, created_at='2026-12-08T00:00:41Z', updated_at='2026-12-08T00:00:45Z')
-        push = run(id=7, head_sha=OTHER, created_at='2026-12-08T00:00:46Z', updated_at='2026-12-08T00:01:10Z')
+        push = run(id=7, head_sha=OTHER, created_at='2026-12-08T00:00:50Z', updated_at='2026-12-08T00:01:10Z')
         moved = pull(created_at=opened, head={'sha': OTHER, 'repo': {'id': 1, 'full_name': REPO}})
-        with patch.object(pr_event, 'api', Fake(opening, [moved], producer_runs=[opening, push])):
+        runs = [opening, push]
+        with patch.object(pr_event, 'api', Fake(opening, [moved], producer_runs=runs)):
             result = pr_event.outputs(REPO, '6')
         self.assertEqual((result['valid'], result['state_change']), ('false', 'false'))
-        with patch.object(pr_event, 'api', Fake(push, [moved], producer_runs=[opening, push])):
-            result = pr_event.outputs(REPO, '7')
-        self.assertEqual((result['valid'], result['state_change']), ('true', 'false'))
-        # Had the opening run's consumer read the PR before the push, it would have carried it.
-        at_open = pull(created_at=opened)
-        with patch.object(pr_event, 'api', Fake(opening, [at_open], producer_runs=[opening])):
-            self.assertEqual(pr_event.outputs(REPO, '6')['state_change'], 'true')
+
+        consumer = {'id': 60, 'display_title': 'PR activity run 6'}
+        receipt = {'name': 'dispatch', 'conclusion': 'success', 'completed_at': '2026-12-08T00:00:49Z'}
+        for description, title, jobs, expected in (
+            ('consumer has yet to run', consumer, [], 'true'),
+            ('dispatch finished at :55', consumer, [receipt | {'completed_at': '2026-12-08T00:00:55Z'}], 'true'),
+            ('dispatch failed', consumer, [receipt | {'conclusion': 'failure'}], 'true'),
+            ('dispatch still running', consumer, [receipt | {'completed_at': None}], 'true'),
+            ('only identification succeeded', consumer, [receipt | {'name': 'pr_event'}], 'true'),
+            ('other producer', consumer | {'display_title': 'PR activity run 66'}, [receipt], 'true'),
+            ('dispatch succeeded at :49', consumer, [receipt], 'false'),
+            ('dispatch succeeded in the push second', consumer, [receipt | {'completed_at': push['created_at']}], 'false'),
+        ):
+            with self.subTest(description=description):
+                fake = Fake(push, [moved], producer_runs=runs, consumers=[title], jobs={60: jobs})
+                with tempfile.TemporaryDirectory() as temp:
+                    output = Path(temp) / 'output'
+                    env = {'GITHUB_REPOSITORY': REPO, 'RUN_ID': '7', 'GITHUB_OUTPUT': str(output)}
+                    with (patch.dict('os.environ', env),
+                          patch.object(pr_event.subprocess, 'check_output', side_effect=fake.check_output),
+                          patch('builtins.print')):
+                        pr_event.main()
+                    result = dict(line.split('=', 1) for line in output.read_text().splitlines())
+                    self.assertEqual((result['valid'], result['state_change']), ('true', expected))
+                self.assertIn(
+                    f'repos/{REPO}/actions/workflows/maintenance-dispatch.yml/runs?event=workflow_run'
+                    '&created=2026-12-08T00%3A00%3A41Z..2026-12-08T00%3A00%3A50Z&per_page=100',
+                    fake.paths,
+                )
 
     def test_an_opening_is_carried_by_one_run_only(self):
         opened = '2026-12-08T00:00:40Z'
         opening = run(id=6, created_at='2026-12-08T00:00:41Z', updated_at='2026-12-08T00:00:45Z')
         push = run(id=7, head_sha=OTHER, created_at='2026-12-08T00:00:50Z', updated_at='2026-12-08T00:01:10Z')
-        # The opening run finished before the push: it resolved and carried the opening.
+        # The opening consumer can still resolve the PR while the opening head is current.
         with patch.object(pr_event, 'api', Fake(opening, [pull(created_at=opened)], producer_runs=[opening])):
             self.assertEqual(pr_event.outputs(REPO, '6')['state_change'], 'true')
         moved = pull(created_at=opened, head={'sha': OTHER, 'repo': {'id': 1, 'full_name': REPO}})
-        with patch.object(pr_event, 'api', Fake(push, [moved], producer_runs=[opening, push])):
-            self.assertEqual(pr_event.outputs(REPO, '7')['state_change'], 'false')
         # Reversed completion order (CV #28): the push run finishes first while the
         # opening run of head SHA is still running. The opening run is already superseded
         # and can never resolve the moved PR, so the push run carries the opening once;
