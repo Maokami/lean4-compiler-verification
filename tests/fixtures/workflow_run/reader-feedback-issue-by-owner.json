@@ -1,0 +1,27 @@
+{
+  "actor": {
+    "login": "Maokami",
+    "type": "User"
+  },
+  "conclusion": "success",
+  "created_at": "2026-12-13T09:50:42Z",
+  "display_title": "Continuous reader feedback",
+  "event": "issues",
+  "head_branch": "main",
+  "head_repository": {
+    "full_name": "Maokami/lean4-compiler-verification"
+  },
+  "head_sha": "19b50277e942ac990991c0ec28b036d9438c711e",
+  "id": 49094890947,
+  "name": "Continuous reader feedback",
+  "path": ".github/workflows/reader-feedback.lock.yml",
+  "repository": {
+    "full_name": "Maokami/lean4-compiler-verification"
+  },
+  "run_attempt": 1,
+  "status": "completed",
+  "triggering_actor": {
+    "login": "Maokami",
+    "type": "User"
+  }
+}

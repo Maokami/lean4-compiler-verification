@@ -112,6 +112,28 @@ test('follow-up planning: PR activity, other producers and dispatches', () => {
     }
 });
 
+test('completed runs are identified by workflow file, not by workflow_run.name', () => {
+    // workflow_run.name carries the producer's run-name, like display_title (template v0.5.1,
+    // actions/runner#4141), so a run name equal to a workflow name proves nothing.
+    const plan = load('reader-feedback-followup.yml').jobs.plan;
+    const named = (path, changes = {}) => contexts('workflow_run', workflowRun({ path, head_branch: 'main', ...changes }));
+    assert.equal(runs(plan, named('.github/workflows/book.yml', { name: 'Verify textbook', event: 'pull_request' })), false);
+    assert.equal(runs(plan, named('.github/workflows/book.yml', { name: 'Docs', display_title: 'Docs', event: 'pull_request' })), false);
+    assert.equal(runs(plan, named('.github/workflows/book.yml', { name: 'Docs', display_title: 'Docs', event: 'push' })), true);
+    // A PR revision run checks out the PR branch; only that workflow file may run off main.
+    const revision = { name: 'Continuous PR revision', display_title: 'Continuous PR revision', event: 'workflow_dispatch',
+        head_branch: 'proposal' };
+    assert.equal(runs(plan, named('.github/workflows/pr-revision.lock.yml', revision)), true);
+    assert.equal(runs(plan, named('.github/workflows/reader-feedback.lock.yml', revision)), false);
+    const verify = load('maintenance-publication.yml').jobs.verify;
+    const triage = changes => contexts('workflow_run', workflowRun({ name: 'Continuous issue and PR triage',
+        display_title: 'Continuous issue and PR triage', path: '.github/workflows/maintenance-triage.lock.yml',
+        event: 'workflow_dispatch', head_branch: 'main', ...changes }));
+    assert.equal(runs(verify, triage()), true);
+    assert.equal(runs(verify, triage({ path: '.github/workflows/reader-feedback.lock.yml' })), false);
+    assert.equal(runs(verify, triage({ conclusion: 'failure' })), false);
+});
+
 test('follow-up run names are the receipts reconcile reads', () => {
     const runName = load('reader-feedback-followup.yml')['run-name'];
     const name = ctx => evaluate(runName, ctx).coerceString();
@@ -127,6 +149,40 @@ test('follow-up run names are the receipts reconcile reads', () => {
         'Reader feedback checks and decisions');
     assert.equal(name(contexts('workflow_dispatch', {}, {}, { inputs: { published_sha: 'a'.repeat(40) } })),
         'Reader feedback checks and decisions');
+    // automation_reconcile.verification_recovery dispatches as github-actions[bot] with retry_failed=false.
+    const bot = inputs => { const ctx = contexts('workflow_dispatch', {}, {}, { inputs }); ctx.github.actor = 'github-actions[bot]'; return ctx; };
+    assert.equal(name(bot({ retry_failed: 'false' })), 'Recover missing textbook verification');
+    assert.equal(name(bot({ retry_failed: 'true' })), 'Reader feedback checks and decisions');
+    assert.equal(name(bot({ retry_failed: 'false', pull_request: '30' })), 'Recover PR #30 follow-up');
+    assert.equal(name(contexts('workflow_dispatch', {}, {}, { inputs: { retry_failed: 'false' } })),
+        'Reader feedback checks and decisions');
+});
+
+test('a follow-up of a public-event producer is titled as notices only (issue #38)', () => {
+    // Real completed runs of this repository (tests/fixtures/workflow_run, see test_public_origin.py).
+    const fixture = name => JSON.parse(readFileSync(`tests/fixtures/workflow_run/${name}.json`, 'utf8'));
+    const workflow = load('reader-feedback-followup.yml');
+    const title = run => {
+        const ctx = contexts('workflow_run', run);
+        ctx.github.repository_owner = 'Maokami';
+        return [evaluate(workflow['run-name'], ctx).coerceString(), runs(workflow.jobs.plan, ctx)];
+    };
+    const notices = 'Reader feedback notices (public event)';
+    const checks = 'Reader feedback checks and decisions';
+    // Notices still go out: plan runs, and feedback_actions.trusted_origin() selects no PR to verify.
+    assert.deepEqual(title(fixture('reader-feedback-issue-comment-by-bot')), [notices, true]);
+    assert.deepEqual(title(fixture('pr-revision-issue-comment-by-bot')), [notices, true]);
+    const owner = fixture('reader-feedback-issue-by-owner');
+    assert.deepEqual(title(owner), [checks, true]);
+    const reader = { login: 'reader', type: 'User' };
+    assert.equal(title({ ...owner, actor: reader, triggering_actor: reader })[0], notices);
+    // An owner re-run of a reader's run stays public.
+    assert.equal(title({ ...owner, actor: reader })[0], notices);
+    for (const event of ['push', 'schedule', 'workflow_dispatch']) {
+        assert.equal(title({ ...fixture('reader-feedback-issue-comment-by-bot'), event })[0], checks, event);
+    }
+    // PR activity keeps its own title; pr_event names the one PR it may act on.
+    assert.equal(title(workflowRun({ actor: reader, triggering_actor: reader }))[0], 'PR activity (Maokami/lean4-compiler-verification) - Fix chapter 2');
 });
 
 test('a PR activity follow-up and the recovery of the same PR share one concurrency group', () => {
@@ -156,7 +212,18 @@ test('every wake-up reaches the reconcile job, which recovers closed proposals',
     // limits the weekly review request to the schedule and a manual run.
     const job = load('maintenance-status.yml').jobs.reconcile;
     assert.equal(job.if, undefined);
-    assert.deepEqual(job.permissions, { actions: 'write', contents: 'read' });
+    // It reads open bot PRs and their Textbook verification status to recover a missing one.
+    assert.deepEqual(job.permissions, { actions: 'write', contents: 'read', 'pull-requests': 'read', statuses: 'read' });
+    // Independent review of c8cf6a7: a public wake-up must not replace a pending scheduled or
+    // manual reconcile, the only one that requests verification recovery.
+    const workflow = load('maintenance-status.yml');
+    assert.equal(workflow.concurrency, undefined);
+    const group = event_name => job.concurrency.group.replace(/\$\{\{([\s\S]*?)\}\}/g,
+        (_, expression) => evaluate(expression, { github: { event_name } }).coerceString());
+    for (const event of ['schedule', 'workflow_dispatch']) assert.equal(group(event), 'maintenance-reconcile-trusted', event);
+    for (const event of ['issues', 'issue_comment', 'workflow_run']) assert.equal(group(event), 'maintenance-reconcile-public', event);
+    assert.equal(job.concurrency['cancel-in-progress'], false);
+    assert.equal(workflow.jobs.refresh.concurrency.group, 'maintenance-live-status');
 });
 
 test('a finished follow-up cannot replace a waiting App triage dispatch', () => {

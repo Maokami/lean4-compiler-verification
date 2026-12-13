@@ -19,6 +19,13 @@ MANAGED = '<!-- reader-closes:managed -->'
 START = '<!-- reader-closes:start -->'
 END = '<!-- reader-closes:end -->'
 REPO = feedback.REPO
+# Completed producer runs as workflow_run carries them: name equals the run-name
+# (display_title), and only path names the workflow file (template v0.5.1).
+READER_RUN = {'name': 'Continuous reader feedback', 'display_title': 'Continuous reader feedback',
+              'path': '.github/workflows/reader-feedback.lock.yml', 'event': 'schedule'}
+TRANSLATION_RUN = {'name': 'Continuous Korean translation', 'display_title': 'Continuous Korean translation',
+                   'path': '.github/workflows/korean-translation.lock.yml', 'event': 'schedule'}
+PUBLISH_RUN = {'name': 'Verify textbook', 'display_title': 'Verify textbook', 'path': '.github/workflows/book.yml'}
 
 
 def proposal_fixture():
@@ -113,7 +120,7 @@ class ClosingIssuesTests(unittest.TestCase):
     def run_plan(self, *, synchronize=False):
         # synchronize: a PR activity run that pr_event resolved to this pull request.
         event = ({'workflow_run': {'name': 'PR activity', 'path': PR_ACTIVITY, 'event': 'pull_request'}}
-                 if synchronize else {'workflow_run': {'name': 'Continuous reader feedback'}})
+                 if synchronize else {'workflow_run': READER_RUN})
         self.event.write_text(json.dumps(event))
         with patch.dict(os.environ, {'GITHUB_EVENT_NAME': 'workflow_run',
                                      'PR_NUMBER': str(self.pr['number']) if synchronize else ''}):
@@ -480,7 +487,7 @@ class PlanTests(unittest.TestCase):
         return pr
 
     def test_bot_proposal_gets_a_pending_status_and_a_build(self):
-        values, writes, notify = self.run_main('workflow_run', {'workflow_run': {'name': 'Continuous reader feedback'}},
+        values, writes, notify = self.run_main('workflow_run', {'workflow_run': READER_RUN},
                                                [self.bot_pr()])
         self.assertEqual(json.loads(values['matrix']), {'include': [{'number': 30, 'sha': 'c' * 40, 'base': 'b' * 40}]})
         self.assertEqual(values['has_prs'], 'true')
@@ -492,16 +499,16 @@ class PlanTests(unittest.TestCase):
 
     def test_translation_draft_is_built_but_not_notified(self):
         pr = self.bot_pr(labels=[], title='[Korean translation] Ch03')
-        values, _, notify = self.run_main('workflow_run', {'workflow_run': {'name': 'Continuous Korean translation'}}, [pr])
+        values, _, notify = self.run_main('workflow_run', {'workflow_run': TRANSLATION_RUN}, [pr])
         self.assertEqual(values['has_prs'], 'true')
         notify.assert_not_called()
 
     def test_human_and_fork_prs_are_not_built_and_success_is_not_rebuilt(self):
         for pr in (self.bot_pr(user={'login': 'Maokami'}, author_association='OWNER'),
                    self.bot_pr(head={'repo': {'full_name': 'reader/fork'}, 'sha': 'c' * 40})):
-            values, writes, _ = self.run_main('workflow_run', {'workflow_run': {'name': 'Continuous reader feedback'}}, [pr])
+            values, writes, _ = self.run_main('workflow_run', {'workflow_run': READER_RUN}, [pr])
             self.assertEqual((values['has_prs'], writes), ('false', []))
-        values, writes, _ = self.run_main('workflow_run', {'workflow_run': {'name': 'Continuous reader feedback'}},
+        values, writes, _ = self.run_main('workflow_run', {'workflow_run': READER_RUN},
                                           [self.bot_pr()], [{'context': 'Textbook verification', 'state': 'success'}])
         self.assertEqual((values['has_prs'], writes), ('false', []))
 
@@ -511,12 +518,12 @@ class PlanTests(unittest.TestCase):
         pr = self.bot_pr(state='closed', closed_at='2026-12-08T05:00:00Z')
         values, _, notify = self.run_main('workflow_run', self.PR_EVENT, [pr], pr_number='30')
         self.assertEqual(values['wake_queue'], 'true')
-        notify.assert_called_once_with(pr)
+        notify.assert_called_once_with(pr, sync_closing=True)
         # A feedback run after the close means the queue already resumed.
         values, _, _ = self.run_main('workflow_run', self.PR_EVENT, [pr], pr_number='30', later_runs=1)
         self.assertEqual(values['wake_queue'], 'false')
         # Only a single named pull request (PR activity or a recovery dispatch) can resume it.
-        values, _, _ = self.run_main('workflow_run', {'workflow_run': {'name': 'Continuous reader feedback'}}, [pr])
+        values, _, _ = self.run_main('workflow_run', {'workflow_run': READER_RUN}, [pr])
         self.assertEqual(values['wake_queue'], 'false')
 
     @staticmethod
@@ -616,7 +623,7 @@ class PlanTests(unittest.TestCase):
                                'pr_head': f'{REPO}:reader-feedback/30'}}
         values, _, notify = self.run_main('workflow_dispatch', recovery, [pr], pr_number='30')
         self.assertEqual((values['wake_queue'], values['number']), ('true', '30'))
-        notify.assert_called_once_with(pr)
+        notify.assert_called_once_with(pr, sync_closing=True)
         posts, statuses = [], []
         with patch.object(actions, 'api', side_effect=self.queue_api(pr, posts, statuses,
                                                                      dispatch={'workflow_run_id': 904})), \
@@ -638,7 +645,7 @@ class PlanTests(unittest.TestCase):
         notice = {'inputs': {'pull_request': '30', 'retry_failed': 'false', 'resume_queue': 'false'}}
         values, _, notify = self.run_main('workflow_dispatch', notice, [pr], pr_number='30')
         self.assertEqual((values['wake_queue'], values['number']), ('false', ''))
-        notify.assert_called_once_with(pr)
+        notify.assert_called_once_with(pr, sync_closing=True)
         full = {'inputs': {'pull_request': '30', 'retry_failed': 'false', 'resume_queue': 'true'}}
         values, _, _ = self.run_main('workflow_dispatch', full, [pr], pr_number='30')
         self.assertEqual((values['wake_queue'], values['number']), ('true', '30'))
@@ -669,14 +676,14 @@ class PlanTests(unittest.TestCase):
     def test_fallback_issue_fails_the_followup(self):
         with TemporaryDirectory() as tmp:
             event_path = Path(tmp, 'event.json')
-            event_path.write_text(json.dumps({'workflow_run': {'name': 'Continuous reader feedback'}}))
+            event_path.write_text(json.dumps({'workflow_run': READER_RUN}))
             with patch.dict(os.environ, {'GITHUB_EVENT_PATH': str(event_path), 'GITHUB_EVENT_NAME': 'workflow_run'}), \
                     patch.object(actions, 'blocked_proposals', return_value=[{'html_url': 'fallback-17'}]):
                 with self.assertRaisesRegex(RuntimeError, 'fallback-17'):
                     actions.main()
 
     def test_publication_requires_the_current_public_deployment(self):
-        event = {'workflow_run': {'name': 'Verify textbook', 'head_sha': 'a' * 40, 'head_branch': 'main', 'event': 'push'}}
+        event = {'workflow_run': PUBLISH_RUN | {'head_sha': 'a' * 40, 'head_branch': 'main', 'event': 'push'}}
         with TemporaryDirectory() as tmp:
             event_path = Path(tmp, 'event.json')
             event_path.write_text(json.dumps(event))
@@ -694,7 +701,7 @@ class PlanTests(unittest.TestCase):
         contains = {(merge, A): 'identical', (merge, B): 'behind', (merge, P): 'behind'}
 
         def run(served):
-            event = {'workflow_run': {'name': 'Verify textbook', 'head_sha': A, 'head_branch': 'main', 'event': 'push'}}
+            event = {'workflow_run': PUBLISH_RUN | {'head_sha': A, 'head_branch': 'main', 'event': 'push'}}
             def api(path, payload=None):
                 if '/compare/' in path:
                     base, head = path.rsplit('/compare/', 1)[1].split('...')
@@ -724,7 +731,7 @@ class PlanTests(unittest.TestCase):
         served, merge_a, merge_b = 'b' * 40, '7' * 40, '8' * 40
         first = self.bot_pr(number=31, state='closed', merged_at='2026-12-07T10:00:00Z', merge_commit_sha=merge_a)
         second = self.bot_pr(number=32, state='closed', merged_at='2026-12-07T11:00:00Z', merge_commit_sha=merge_b)
-        event = {'workflow_run': {'name': 'Verify textbook', 'head_sha': served, 'head_branch': 'main', 'event': 'push'}}
+        event = {'workflow_run': PUBLISH_RUN | {'head_sha': served, 'head_branch': 'main', 'event': 'push'}}
         missing = subprocess.CalledProcessError(1, ['gh'], stderr='gh: Not Found (HTTP 404)')
         with TemporaryDirectory() as tmp:
             event_path = Path(tmp, 'event.json')
@@ -770,7 +777,9 @@ class PlanTests(unittest.TestCase):
         self.assertIn('environment=github-pages', deployments.call_args.args[0])
         book = (REPO_ROOT / '.github/workflows/book.yml').read_text()
         self.assertIn('name: github-pages', book)
-        self.assertTrue(book.startswith(f'name: {actions.PUBLISH_WORKFLOW}\n'))
+        self.assertEqual(actions.PUBLISH_WORKFLOW, '.github/workflows/book.yml')
+        self.assertTrue(book.startswith('name: Verify textbook\n'))
+        self.assertIn('Verify textbook', (REPO_ROOT / '.github/workflows/reader-feedback-followup.yml').read_text())
 
 
 if __name__ == '__main__':

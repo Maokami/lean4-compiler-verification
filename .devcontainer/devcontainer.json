@@ -1,0 +1,30 @@
+{
+  "name": "ToyJaxBook (Lean 4)",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "4gb",
+    "storage": "16gb"
+  },
+  "remoteEnv": {
+    "PATH": "${containerEnv:HOME}/.elan/bin:${containerEnv:PATH}"
+  },
+  "updateContentCommand": "bash .devcontainer/setup.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "leanprover.lean4"
+      ],
+      "settings": {
+        "editor.unicodeHighlight.nonBasicASCII": false,
+        "editor.unicodeHighlight.ambiguousCharacters": false,
+        "files.trimTrailingWhitespace": true
+      }
+    },
+    "codespaces": {
+      "openFiles": [
+        "verso/ToyJaxBook.lean"
+      ]
+    }
+  }
+}

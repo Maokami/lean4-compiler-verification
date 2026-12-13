@@ -53,12 +53,26 @@ class StatusFactsTests(unittest.TestCase):
             self.assertFalse(status.qualifies('workflow_run', {'workflow_run': activity['workflow_run'] | change}))
         self.assertFalse(status.qualifies('issue_comment', {'issue': {'number': status.DASHBOARD}}))
         self.assertTrue(status.qualifies('issues', {'issue': {'number': 2}}))
-        own = {'workflow_run': {'name': 'Chapter maintenance', 'head_repository': {'full_name': status.REPO}}}
+        own = {'workflow_run': {'name': 'Chapter maintenance · auto', 'display_title': 'Chapter maintenance · auto',
+                                'path': '.github/workflows/maintenance.yml', 'head_repository': {'full_name': status.REPO}}}
         self.assertTrue(status.qualifies('workflow_run', own))
-        fork = {'workflow_run': {'name': 'Verify textbook', 'head_repository': {'full_name': 'someone/fork'}}}
+        fork = {'workflow_run': {'name': 'Verify textbook', 'path': '.github/workflows/book.yml',
+                                 'head_repository': {'full_name': 'someone/fork'}}}
         self.assertFalse(status.qualifies('workflow_run', fork))
-        self.assertFalse(status.qualifies('workflow_run', {'workflow_run': {'name': 'Other', 'head_repository': {
-            'full_name': status.REPO}}}))
+        self.assertFalse(status.qualifies('workflow_run', {'workflow_run': {
+            'name': 'Verify textbook', 'path': '.github/workflows/other.yml', 'head_repository': {'full_name': status.REPO}}}))
+
+    def test_producers_are_identified_by_path_not_by_run_name(self):
+        # workflow_run.name carries the producer's run-name (template v0.5.1, actions/runner#4141):
+        # these completed runs never matched the workflow names before.
+        for path, title in (('.github/workflows/chapter-review.lock.yml', 'Continuous chapter review · auto'),
+                            ('.github/workflows/maintenance.yml', 'Chapter maintenance · 03'),
+                            ('.github/workflows/reader-feedback-followup.yml',
+                             f'PR activity ({status.REPO}) - Fix chapter 2'),
+                            ('.github/workflows/reader-feedback-followup.yml', 'Recover PR #30 follow-up'),
+                            ('.github/workflows/reader-feedback-followup.yml', 'Reader feedback notices (public event)')):
+            run = {'name': title, 'display_title': title, 'path': path, 'head_repository': {'full_name': status.REPO}}
+            self.assertTrue(status.qualifies('workflow_run', {'workflow_run': run}), title)
 
     def test_verification_combines_bot_status_and_check_run(self):
         status_ok = [{'context': 'Textbook verification', 'state': 'success'}]
@@ -290,7 +304,8 @@ class ReconcileTests(unittest.TestCase):
         calls = []
         with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append((a, k))), \
                 patch.object(reconcile, 'weekly_runs', self.week()), \
-                patch.object(reconcile, 'closed_pr_recoveries', return_value=iter([])), \
+                patch.object(reconcile, 'verification_recovery', return_value=(False, 'stub')), \
+                    patch.object(reconcile, 'closed_pr_recoveries', return_value=iter([])), \
                 patch.object(reconcile, 'datetime', wraps=datetime) as clock, \
                 patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()) as out:
             clock.now.return_value = SUNDAY + timedelta(days=2, hours=1)
@@ -300,7 +315,7 @@ class ReconcileTests(unittest.TestCase):
     def test_dry_run_never_dispatches_and_real_run_dispatches_auto_on_main(self):
         calls, report = self.run_main(self.ENV | {'RECONCILE_DRY_RUN': 'true'})
         self.assertEqual(calls, [])
-        self.assertTrue(all(item['dry_run'] and item['dispatch'] for item in report))
+        self.assertTrue(all(item['dry_run'] and item['dispatch'] for item in report if 'key' in item))
         calls, _ = self.run_main(self.ENV | {'RECONCILE_DRY_RUN': 'false'})
         self.assertEqual([c[0] for c in calls], [
             (f'repos/{status.REPO}/actions/workflows/maintenance.yml/dispatches', {'ref': 'main', 'inputs': {'chapter': 'auto'}}),
@@ -365,7 +380,8 @@ class ClosedPrRecoveryTests(unittest.TestCase):
         calls = []
         with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append(a)), \
                 patch.object(reconcile, 'decisions', return_value=iter([])), \
-                patch.object(reconcile, 'closed_pr_recoveries',
+                patch.object(reconcile, 'verification_recovery', return_value=(False, 'stub')), \
+                    patch.object(reconcile, 'closed_pr_recoveries',
                              return_value=iter([(self.pr(9), True, 'why'), (self.pr(8), False, 'no')])), \
                 patch.dict(os.environ, {'RECONCILE_DRY_RUN': 'false', 'GITHUB_EVENT_NAME': 'workflow_dispatch'},
                            clear=True), redirect_stdout(StringIO()):
@@ -383,6 +399,7 @@ class ClosedPrRecoveryTests(unittest.TestCase):
             calls = []
             with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append(a)), \
                     patch.object(reconcile, 'decisions', return_value=iter([('maintenance.yml', 'k', True, 'due')])), \
+                    patch.object(reconcile, 'verification_recovery', return_value=(False, 'stub')), \
                     patch.object(reconcile, 'closed_pr_recoveries', return_value=iter([(self.pr(9), True, 'why')])), \
                     patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()):
                 reconcile.main()
@@ -412,6 +429,7 @@ class ClosedPrRecoveryTests(unittest.TestCase):
                                      resume=reconcile.paid_wakeup(env))
             with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append(a)), \
                     patch.object(reconcile, 'decisions', return_value=iter([])), \
+                    patch.object(reconcile, 'verification_recovery', return_value=(False, 'stub')), \
                     patch.object(reconcile, 'closed_pr_recoveries', side_effect=lambda now, **k: sweep(now)), \
                     patch.object(reconcile, 'datetime', wraps=reconcile.datetime) as clock, \
                     patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()):

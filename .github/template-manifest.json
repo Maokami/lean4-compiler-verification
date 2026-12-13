@@ -2,7 +2,15 @@
   "files": {
     ".copier-answers.yml": {
       "mode": "100644",
-      "sha256": "5c2eda2a152ba59ec0fdd731a3717d8e10578521c0550d5875736428c41ba3a5"
+      "sha256": "96e34799c1f142422eeccd28ec1696089f4ffa89857940ec72d85f95d93b336d"
+    },
+    ".devcontainer/devcontainer.json": {
+      "mode": "100644",
+      "sha256": "d70f49077fd6699b3b4133e38fb8eb3e67c8363517756eca43bf85ef68cd607f"
+    },
+    ".devcontainer/setup.sh": {
+      "mode": "100644",
+      "sha256": "e9462dd7abc10d2acb78d2e1759cf75ea1b085dec7b1cbe9018dc8da043a18fe"
     },
     ".github/CODEOWNERS": {
       "mode": "100644",
@@ -18,15 +26,43 @@
     },
     ".github/check_template_drift.py": {
       "mode": "100644",
-      "sha256": "5e882d94ed0510f70908616b419188d54f57f7db754e78b470ec74f51457e78d"
+      "sha256": "9c6d4c00f8575fc86c52945cc3e5b4c19bb6c524f11715ba0330f0135e7a3b05"
     },
     ".github/pull_request_template.md": {
       "mode": "100644",
       "sha256": "4f1e32ea306f403788d341b370ca80377556adaef34eea8b1c42253afc9d81c4"
+    },
+    "verso/lean-playground.json": {
+      "mode": "100644",
+      "sha256": "9f00dc6fa7815793173a02af57fb233333f5603b8bd2e7fdc80e21f0f8f9d971"
+    },
+    "verso/lean_playground.py": {
+      "mode": "100644",
+      "sha256": "ea432e809fd4af1747ca9d5f07d96d0f620e50bbb5b3167f291c8ee02acdddfa"
+    },
+    "verso/lean_sources_ui.py": {
+      "mode": "100644",
+      "sha256": "3bc1a890322732220b33fe76ea4c217b4366d917f300fa3633dd160ebdfe4157"
+    },
+    "verso/polish.py": {
+      "mode": "100644",
+      "sha256": "0e44431ceb2893b58978cb47d9af24c7388e29aa7800eabd6cc09e5f03c665a5"
+    },
+    "verso/static/lean-playground.css": {
+      "mode": "100644",
+      "sha256": "19abe739a4322d761947613691362c644567ab9a6df49c2f55509e9b0d5e406a"
+    },
+    "verso/static/lean-playground.js": {
+      "mode": "100644",
+      "sha256": "2ed13713a51f2c561f018f82f30360645011f74d89d7c4878fcdf131d4718275"
+    },
+    "verso/static/textbook-ui.css": {
+      "mode": "100644",
+      "sha256": "09cdf2c3684da6514fd6468b6819ad53b1748dfc406f5e4342d1d0c671cf002c"
     }
   },
   "profile": "verso-translated",
   "schema_version": 1,
-  "template_commit": "33f22003cc38d16ea4f4bb9fd6d424c52630b570",
-  "template_tag": "v0.4.1"
+  "template_commit": "37a8670d1821279e1360e2b17faf85e2fa38b6db",
+  "template_tag": "v0.5.1"
 }

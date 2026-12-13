@@ -18,7 +18,11 @@ CLOSE_LABEL = 'close after publication'
 PUBLIC_ENVIRONMENT = 'github-pages'
 QUEUE = 'reader-feedback.lock.yml'
 QUEUE_RECEIPT_CONTEXT = 'Reader feedback queue'
-PUBLISH_WORKFLOW = 'Verify textbook'
+# Completed runs are identified by workflow file: workflow_run.name carries the
+# producer's run-name, like display_title (template v0.5.1, actions/runner#4141).
+PUBLISH_WORKFLOW = '.github/workflows/book.yml'
+READER_FEEDBACK_WORKFLOW = '.github/workflows/reader-feedback.lock.yml'
+PR_ACTIVITY_WORKFLOW = '.github/workflows/pr-activity.yml'
 PUBLIC_SITE = 'https://maokami.github.io/lean4-compiler-verification/'
 TRANSLATION_PREFIX = '[Korean translation]'
 CLOSES_MANAGED = '<!-- reader-closes:managed -->'
@@ -335,6 +339,67 @@ def reopened_after(pr, existing):
     return bool(reopened) and max(reopened) > existing.get('updated_at', '')
 
 
+TRUSTED_PRODUCER_EVENTS = ('push', 'schedule', 'workflow_dispatch')
+
+
+def trusted_origin(event_name, run):
+    """Whether the chain that woke this follow-up started from a trusted source (issue #38).
+
+    Continuous reader feedback and Continuous PR revision run for an Issue or a
+    comment from anyone, so their completion only sends notices: it must not start
+    the verification of open automation PRs, which runs their build on a runner
+    and writes a status. Pushes, schedules and dispatches need write access; a run
+    that the repository owner started and triggered is also trusted. A PR activity
+    run names one PR that pr_event.py has checked. The run-name of
+    reader-feedback-followup.yml applies the same rule ("Reader feedback notices
+    (public event)"), and the scheduled or manual reconcile recovers the
+    verification that such a follow-up leaves out.
+    """
+    if event_name != 'workflow_run' or run.get('path') == PR_ACTIVITY_WORKFLOW:
+        return True
+    if run.get('event') in TRUSTED_PRODUCER_EVENTS:
+        return True
+    owner = REPO.split('/')[0]
+    return ((run.get('actor') or {}).get('login') == owner
+            and (run.get('triggering_actor') or {}).get('login') == owner)
+
+
+RECOVERY_TITLE = 'Recover missing textbook verification'
+RECOVERY_LIMIT = 3
+
+
+def recovery_receipts(runs):
+    """The reconciler's verification recoveries: bot dispatches of this follow-up with their run name."""
+    return [r for r in runs if r.get('event') == 'workflow_dispatch'
+            and (r.get('actor') or {}).get('login') == 'github-actions[bot]'
+            and r.get('display_title') == RECOVERY_TITLE]
+
+
+def recent_recoveries(read=None):
+    read = read or api
+    runs = read(f'repos/{REPO}/actions/workflows/reader-feedback-followup.yml/runs'
+                '?event=workflow_dispatch&per_page=100')['workflow_runs']
+    return recovery_receipts(runs)
+
+
+def failed_recoveries(sha, receipts, read=None):
+    """Failed recovery runs that wrote a Textbook verification status on this head SHA.
+
+    A run belongs to a head only when its status there names the run (target_url), so
+    failures of runs that verified other PRs never count. automation_reconcile.py stops
+    requesting recoveries for a head at RECOVERY_LIMIT, and main() does not rebuild that
+    head from any automatic run either; a push (new head) or a manual retry does.
+    """
+    read = read or api
+    failed = {str(r['id']) for r in receipts if r.get('conclusion') != 'success' and r.get('id') is not None}
+    if len(failed) < RECOVERY_LIMIT:
+        return len(failed)
+    prefix = f'https://github.com/{REPO}/actions/runs/'
+    mine = {s['target_url'].removeprefix(prefix) for s in read(f'repos/{REPO}/commits/{sha}/statuses?per_page=100')
+            if s.get('context') == CONTEXT and (s.get('target_url') or '').startswith(prefix)}
+    return len(failed & mine)
+
+
 def pr_number():
     """PR_NUMBER names one pull request: pr_event's result or a recovery dispatch input."""
     value = os.environ.get('PR_NUMBER', '')
@@ -415,10 +480,16 @@ class CorrectionWithdrawn(Exception):
     """The published tree no longer holds this proposal's review record (a later revert)."""
 
 
-def notify(pr, published=False, revision=None):
+def notify(pr, published=False, revision=None, *, sync_closing=True):
+    """Update the source Issues' notice; before publication also sync the PR's closing links.
+
+    sync_closing=False (a follow-up of a public-event producer) updates only the Issue
+    comments: the managed "Closes #N" block of the PR body, which closes Issues when the
+    PR is merged, changes only from trusted runs.
+    """
     marker = f'<!-- reader-proposal: {pr["number"]} -->'
     records = proposal_records(pr)
-    if not published:
+    if not published and sync_closing:
         # Reconcile links before the separate notification lookups can fail.
         refs = closing_refs(pr, records)
         if refs is not None:
@@ -461,13 +532,13 @@ def main():
     with open(os.environ['GITHUB_EVENT_PATH']) as event_file:
         event = json.load(event_file)
     event_name = os.environ['GITHUB_EVENT_NAME']
-    if event.get('workflow_run', {}).get('name') == 'Continuous reader feedback':
+    if event.get('workflow_run', {}).get('path') == READER_FEEDBACK_WORKFLOW:
         blocked = blocked_proposals()
         if blocked:
             raise RuntimeError('PR creation did not complete; resolve and close fallback issues: '
                                + ', '.join(i['html_url'] for i in blocked))
     run = event.get('workflow_run', {})
-    is_publish = run.get('name') == PUBLISH_WORKFLOW
+    is_publish = run.get('path') == PUBLISH_WORKFLOW
     revision = run.get('head_sha')
     inputs = event.get('inputs') or {}
     if is_publish and revision != published_head():
@@ -494,6 +565,8 @@ def main():
     # A recovery that a public wake-up requested only recovers the notice; resuming the
     # paid queue is left to the fast path and to scheduled or manual recoveries.
     may_resume = not (event_name == 'workflow_dispatch' and inputs.get('resume_queue', 'true') != 'true')
+    verify = trusted_origin(event_name, run)
+    receipts = None  # verification recoveries, read once when a head needs the limit check
     selected = []
     wake_queue = False
     for pr in proposals:
@@ -516,9 +589,10 @@ def main():
                 print(f'PR #{pr["number"]}: {withdrawn} is not in the published revision; no publication notice.')
             continue
         if not translation:
-            notify(pr)
+            notify(pr, sync_closing=verify)
         wake_queue = wake_queue or (bool(number) and may_resume and decision_releases_queue(pr))
-        if not automation_author(pr) or pr['state'] != 'open' or (pr['head'].get('repo') or {}).get('full_name') != REPO:
+        if (not verify or not automation_author(pr) or pr['state'] != 'open'
+                or (pr['head'].get('repo') or {}).get('full_name') != REPO):
             continue
         statuses = api(f'repos/{REPO}/commits/{pr["head"]["sha"]}/status')['statuses']
         existing = next((s for s in statuses if s['context'] == CONTEXT), None)
@@ -526,6 +600,15 @@ def main():
                  or (bool(number) and reopened_after(pr, existing)))
         if not needs_book_check(existing, retry=retry):
             continue
+        # A head without any status has no recovery attempt of its own. With one (a stale
+        # pending), the reconciler may have stopped it; another PR's recovery must not
+        # rebuild it again. A manual retry_failed run still does.
+        if existing and not retry:
+            receipts = recent_recoveries() if receipts is None else receipts
+            if failed_recoveries(pr['head']['sha'], receipts) >= RECOVERY_LIMIT:
+                print(f'PR #{pr["number"]}: {RECOVERY_LIMIT} recoveries of this head failed; '
+                      'push a fix or run this workflow with retry_failed.')
+                continue
         selected.append({'number': pr['number'], 'sha': pr['head']['sha'], 'base': pr['base']['sha']})
         api(f'repos/{REPO}/statuses/{pr["head"]["sha"]}', {'state': 'pending', 'context': CONTEXT,
             'description': 'Verifying the proposed textbook revision',

@@ -16,14 +16,23 @@ pr-activity.yml). Each trusted proposal closed in the last seven days gets one
 `Recover PR #N follow-up` dispatch after a grace period; notices and the queue
 resumption decide from current state, so a normal signal plus a recovery does
 not repeat them.
+
+From the schedule and a manual run only, it also recovers the verification of
+open bot pull requests (template v0.4.1's needs_followup). Follow-ups whose
+producer started from a public event only send notices, so a bot PR that an
+Issue-triggered reader feedback run opened is verified here: one
+`Recover missing textbook verification` dispatch (retry_failed=false) when an
+open bot PR has no `Textbook verification` status or a stale pending one.
 """
 from datetime import datetime, timedelta, timezone
 import json
 import os
 
-from automation_common import BASE, REPO, api, iter_pages, rotation_week, summary, week_start
+from automation_common import BASE, REPO, VERIFICATION_CONTEXT, api, iter_pages, rotation_week, summary, week_start
+from feedback_actions import (RECOVERY_LIMIT, RECOVERY_TITLE as VERIFY_TITLE, failed_recoveries, needs_book_check,
+                              recovery_receipts, trusted_translation)
 from maintenance_status import WEEKLY, weekly_runs
-from reader_feedback import trusted_proposal
+from reader_feedback import automation_author, trusted_proposal
 
 FOLLOWUP = 'reader-feedback-followup.yml'
 RECOVERY_WINDOW = timedelta(days=7)
@@ -71,11 +80,11 @@ def paid_wakeup(env=os.environ):
     start from a public event: an issue comment, PR activity from a fork, or a
     same-repository run that such an event started (triage, reader feedback,
     their follow-ups). A run's own repository does not show where its chain began,
-    so those wake-ups never request paid AI work. This book has no translation
-    merging or verification recovery; the rule guards the weekly review dispatch
-    and the reader feedback queue resumption of a closed-PR recovery. Closed-PR
-    recoveries run on every wake-up, but from other wake-ups only for the notice
-    (resume_queue=false).
+    so those wake-ups never request paid AI work or bot PR verification. This book
+    has no translation merging; the rule guards the weekly review dispatch, the
+    verification recovery of open bot PRs and the reader feedback queue
+    resumption of a closed-PR recovery. Closed-PR recoveries run on every
+    wake-up, but from other wake-ups only for the notice (resume_queue=false).
     """
     return env.get('GITHUB_EVENT_NAME') in ('schedule', 'workflow_dispatch')
 
@@ -129,6 +138,51 @@ def closed_pr_recoveries(now, read=api, closed=None, *, resume=True):
             yield pr, True, 'no successful follow-up recovery since it closed'
 
 
+def verification_recovery(now, read=api, opened=None, runs=None):
+    """Return (dispatch, reason) for one `Recover missing textbook verification` run.
+
+    An open same-repository bot proposal or translation draft needs it when its head
+    has no `Textbook verification` status and no successful recovery ran since the
+    PR last changed, or when its status is a stale pending one. A failing status
+    is not retried (retry_failed=false). A recovery attempt belongs to a PR head
+    only when that run wrote a `Textbook verification` status on the head SHA
+    (its target_url names the run). Three failed attempts that belong to a head
+    stop the requests for that PR until its head changes; failures of runs that
+    verified other PRs, or that skipped this one while its own verification ran,
+    never count against it.
+    """
+    if opened is None:
+        opened = iter_pages(f'repos/{REPO}/pulls?state=open&base={BASE}&per_page=100')
+    if runs is None:
+        runs = read(f'repos/{REPO}/actions/workflows/{FOLLOWUP}/runs?event=workflow_dispatch&per_page=100')['workflow_runs']
+    receipts = recovery_receipts(runs)
+    if any(r.get('status') != 'completed' for r in receipts):
+        return False, 'a verification recovery is queued or running'
+    stopped = []
+    for pr in opened:
+        if (not automation_author(pr) or (pr['head'].get('repo') or {}).get('full_name') != REPO
+                or pr['base']['ref'] != BASE or not (trusted_proposal(pr) or trusted_translation(pr))):
+            continue
+        if now - when(pr['updated_at']) < GRACE:
+            continue  # Its own follow-up may still start the verification.
+        sha = pr['head']['sha']
+        if failed_recoveries(sha, receipts, read) >= RECOVERY_LIMIT:
+            stopped.append(pr['number'])
+            continue
+        since = [r for r in receipts if r['created_at'] >= pr['updated_at']]
+        statuses = read(f'repos/{REPO}/commits/{sha}/status')['statuses']
+        existing = next((s for s in statuses if s['context'] == VERIFICATION_CONTEXT), None)
+        if existing:
+            if needs_book_check(existing):
+                return True, f'PR #{pr["number"]} has a stale pending verification'
+        elif not any(r.get('conclusion') == 'success' for r in since):
+            return True, f'PR #{pr["number"]} has no verification'
+    if stopped:
+        return False, (f'{RECOVERY_LIMIT} verification recoveries of the current head failed for '
+                       + ', '.join(f'PR #{n}' for n in stopped) + '; stopped for them')
+    return False, 'every open bot PR has a verification or is too recent'
+
+
 def main():
     env = os.environ
     dry_run = env.get('RECONCILE_DRY_RUN') == 'true'
@@ -147,6 +201,19 @@ def main():
             action = 'dispatched chapter=auto'
         lines.append(f'- `{key}` · {workflow} · {action} · {why}')
         print(json.dumps({'key': key, 'workflow': workflow, 'dispatch': dispatch, 'dry_run': dry_run, 'reason': why}))
+    if paid:
+        dispatch, why = verification_recovery(now)
+        action = 'dispatch retry_failed=false' if dispatch else 'no action'
+        if dispatch and not dry_run:
+            api(f'repos/{REPO}/actions/workflows/{FOLLOWUP}/dispatches',
+                {'ref': BASE, 'inputs': {'retry_failed': 'false'}})
+            action = 'dispatched retry_failed=false'
+        lines.append(f'- open bot PR verification · {FOLLOWUP} · {action} · {why}')
+        print(json.dumps({'workflow': FOLLOWUP, 'verification_recovery': True, 'dispatch': dispatch,
+                          'dry_run': dry_run, 'reason': why}))
+    else:
+        lines.append(f'- open bot PR verification · {env.get("GITHUB_EVENT_NAME")} cannot request it; '
+                     'only the schedule or a manual run does')
     for pr, dispatch, why in closed_pr_recoveries(now, resume=paid):
         number = pr['number']
         action = ('dispatch follow-up' if paid else 'dispatch notice-only follow-up') if dispatch else 'no action'

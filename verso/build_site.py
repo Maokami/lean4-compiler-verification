@@ -382,10 +382,19 @@ def manifest(site, commit):
     }
 
 
+# Template v0.5.0 manages these files in static/ (verso/Main.lean copies the whole
+# directory), but no page of this book uses them yet: the UI, mobile and Lean
+# Playground adoption is a later step (PM item 213). Keep them out of the public
+# site until then, so the published files stay those that check_site.STATIC lists.
+UNADOPTED_TEMPLATE_ASSETS = ('textbook-ui.css', 'lean-playground.css', 'lean-playground.js')
+
+
 def render_english(work):
     subprocess.run(['lake', 'build'], cwd=ROOT, check=True)
     subprocess.run(['lake', 'exe', 'textbook', '--output', str(work / 'english')], cwd=ROOT, check=True)
     stage = work / 'english' / 'html-multi'
+    for name in UNADOPTED_TEMPLATE_ASSETS:
+        (stage / 'static' / name).unlink(missing_ok=True)
     for page in [stage / 'index.html', *stage.glob('*/index.html')]:
         # Let readers zoom on phones.
         page.write_text(page.read_text().replace(', minimum-scale=1, maximum-scale=1', ''))
