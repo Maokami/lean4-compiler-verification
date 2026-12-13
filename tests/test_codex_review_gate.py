@@ -54,8 +54,9 @@ class CodexReviewGateTests(unittest.TestCase):
     def test_workflow_contract(self):
         workflow = yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         self.assertEqual(set(workflow["on"]), {
-            "pull_request", "pull_request_review", "issue_comment", "workflow_dispatch",
+            "pull_request", "pull_request_review", "issue_comment", "workflow_dispatch", "schedule",
         })
+        self.assertEqual(workflow["on"]["schedule"], [{"cron": "*/30 * * * *"}])
         self.assertEqual(workflow["jobs"]["publish"]["permissions"]["statuses"], "write")
         for job in workflow["jobs"].values():
             for step in job["steps"]:
@@ -244,3 +245,35 @@ class CodexReviewGateTests(unittest.TestCase):
                   patch.object(self.gate, "refresh") as refresh):
                 self.gate.main()
                 refresh.assert_not_called()
+
+    def test_scheduled_refresh_reconciles_status_without_reposting_unchanged_results(self):
+        repo, number = "owner/repo", 5
+        failure = "Unresolved Codex review findings"
+        success = "Codex review completed on current HEAD"
+        posted = {"context": "Codex review", "state": "failure", "description": failure}
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        event = Path(temp.name) / "event.json"
+        event.write_text('{"schedule": "*/30 * * * *"}', encoding="utf-8")
+        env = {"GITHUB_EVENT_PATH": str(event), "GITHUB_REPOSITORY": repo,
+               "GITHUB_EVENT_NAME": "schedule", "REQUESTED_PR": str(number)}
+        for name, resolved, previous, latest, expected in (
+            ("unchanged failure", False, [posted], PR, None),
+            ("resolved thread", True, [posted], PR, ("success", success)),
+            ("changed state", False, [posted | {"state": "pending"}], PR, ("failure", failure)),
+            ("changed description", False, [posted | {"description": "Previous failure"}], PR, ("failure", failure)),
+            ("missing status", True, [], PR, ("success", success)),
+            ("head changed", True, [posted], PR | {"headRefOid": OLD}, None),
+        ):
+            statuses = [{"statuses": [posted | {"context": "Other check"}]}, {"statuses": previous}]
+            responses = [graphql_pr(PR), connection_page("comments", [comment()]),
+                         connection_page("reviewThreads", [thread(resolved=resolved)]), statuses, graphql_pr(latest)]
+            with (self.subTest(name=name), patch.dict(os.environ, env),
+                  patch.object(self.gate, "api", side_effect=responses) as api,
+                  patch.object(self.gate, "publish") as publish):
+                self.gate.main()
+                api.assert_any_call(f"repos/{repo}/commits/{HEAD}/status?per_page=100", "--paginate", "--slurp")
+                if expected is None:
+                    publish.assert_not_called()
+                else:
+                    publish.assert_called_once_with(repo, number, HEAD, *expected)

@@ -6,6 +6,8 @@ on:
     types: [created, edited]
   pull_request_review:
     types: [submitted, edited, dismissed]
+  schedule:
+    - cron: '*/30 * * * *'
   workflow_dispatch:
     inputs:
       pr_number:
@@ -16,8 +18,9 @@ permissions: {}
 jobs:
   open_prs:
     if: >-
-      github.event_name == 'workflow_dispatch' && !inputs.pr_number &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && !inputs.pr_number &&
+       github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -74,7 +77,9 @@ jobs:
 
       - id: evaluate
         name: Evaluate and publish from the default branch
-        if: github.event_name == 'issue_comment' || github.event_name == 'workflow_dispatch'
+        if: >-
+          github.event_name == 'issue_comment' || github.event_name == 'workflow_dispatch' ||
+          github.event_name == 'schedule'
         env:
           REQUESTED_PR: ${{ inputs.pr_number || matrix.pr_number }}
         shell: python
@@ -232,10 +237,17 @@ jobs:
               return decision(False, pr["headRefOid"], pr["author"], comments, threads, reviewed)
 
           def publish_if_current(repo, number, pr, state, description):
+              head = pr["headRefOid"]
+              if os.environ.get("GITHUB_EVENT_NAME") == "schedule":
+                  # Keep periodic refreshes from exhausting the commit status quota.
+                  status_pages = api(f"repos/{repo}/commits/{head}/status?per_page=100", "--paginate", "--slurp")
+                  if any(status["context"] == CONTEXT and (status["state"], status["description"]) == (state, description)
+                         for page in status_pages for status in page["statuses"]):
+                      return
               latest = pull_request(repo, number)
-              if (latest["state"] == "OPEN" and latest["headRefOid"] == pr["headRefOid"]
+              if (latest["state"] == "OPEN" and latest["headRefOid"] == head
                       and latest["isDraft"] == pr["isDraft"]):
-                  publish(repo, number, latest["headRefOid"], state, description)
+                  publish(repo, number, head, state, description)
               else:
                   print(f"::notice::PR #{number} changed during evaluation. Its newer event will refresh the status.")
 
@@ -252,13 +264,13 @@ jobs:
 
           def main():
               repo = os.environ["GITHUB_REPOSITORY"]
-              event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-              if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+              if os.environ["GITHUB_EVENT_NAME"] in ("workflow_dispatch", "schedule"):
                   requested = os.environ["REQUESTED_PR"].strip()
                   if not re.fullmatch(r"[1-9][0-9]*", requested):
                       raise SystemExit("pr_number must be a positive pull request number")
                   refresh(repo, int(requested))
               else:
+                  event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
                   pr = event.get("pull_request") or event.get("issue")
                   if pr:
                       refresh(repo, pr["number"])
