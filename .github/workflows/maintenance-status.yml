@@ -46,12 +46,15 @@ jobs:
 
   reconcile:
     # Every wake-up recovers closed reader proposals; only the schedule and a manual
-    # run may request the weekly review (automation_reconcile.review_wakeup).
+    # run may request the weekly review or the verification of open bot PRs
+    # (automation_reconcile.paid_wakeup).
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
       contents: read
+      pull-requests: read
+      statuses: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

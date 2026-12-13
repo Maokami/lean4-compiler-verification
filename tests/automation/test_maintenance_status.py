@@ -304,7 +304,8 @@ class ReconcileTests(unittest.TestCase):
         calls = []
         with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append((a, k))), \
                 patch.object(reconcile, 'weekly_runs', self.week()), \
-                patch.object(reconcile, 'closed_pr_recoveries', return_value=iter([])), \
+                patch.object(reconcile, 'verification_recovery', return_value=(False, 'stub')), \
+                    patch.object(reconcile, 'closed_pr_recoveries', return_value=iter([])), \
                 patch.object(reconcile, 'datetime', wraps=datetime) as clock, \
                 patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()) as out:
             clock.now.return_value = SUNDAY + timedelta(days=2, hours=1)
@@ -314,7 +315,7 @@ class ReconcileTests(unittest.TestCase):
     def test_dry_run_never_dispatches_and_real_run_dispatches_auto_on_main(self):
         calls, report = self.run_main(self.ENV | {'RECONCILE_DRY_RUN': 'true'})
         self.assertEqual(calls, [])
-        self.assertTrue(all(item['dry_run'] and item['dispatch'] for item in report))
+        self.assertTrue(all(item['dry_run'] and item['dispatch'] for item in report if 'key' in item))
         calls, _ = self.run_main(self.ENV | {'RECONCILE_DRY_RUN': 'false'})
         self.assertEqual([c[0] for c in calls], [
             (f'repos/{status.REPO}/actions/workflows/maintenance.yml/dispatches', {'ref': 'main', 'inputs': {'chapter': 'auto'}}),
@@ -379,7 +380,8 @@ class ClosedPrRecoveryTests(unittest.TestCase):
         calls = []
         with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append(a)), \
                 patch.object(reconcile, 'decisions', return_value=iter([])), \
-                patch.object(reconcile, 'closed_pr_recoveries',
+                patch.object(reconcile, 'verification_recovery', return_value=(False, 'stub')), \
+                    patch.object(reconcile, 'closed_pr_recoveries',
                              return_value=iter([(self.pr(9), True, 'why'), (self.pr(8), False, 'no')])), \
                 patch.dict(os.environ, {'RECONCILE_DRY_RUN': 'false', 'GITHUB_EVENT_NAME': 'workflow_dispatch'},
                            clear=True), redirect_stdout(StringIO()):
@@ -397,6 +399,7 @@ class ClosedPrRecoveryTests(unittest.TestCase):
             calls = []
             with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append(a)), \
                     patch.object(reconcile, 'decisions', return_value=iter([('maintenance.yml', 'k', True, 'due')])), \
+                    patch.object(reconcile, 'verification_recovery', return_value=(False, 'stub')), \
                     patch.object(reconcile, 'closed_pr_recoveries', return_value=iter([(self.pr(9), True, 'why')])), \
                     patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()):
                 reconcile.main()
@@ -426,6 +429,7 @@ class ClosedPrRecoveryTests(unittest.TestCase):
                                      resume=reconcile.paid_wakeup(env))
             with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append(a)), \
                     patch.object(reconcile, 'decisions', return_value=iter([])), \
+                    patch.object(reconcile, 'verification_recovery', return_value=(False, 'stub')), \
                     patch.object(reconcile, 'closed_pr_recoveries', side_effect=lambda now, **k: sweep(now)), \
                     patch.object(reconcile, 'datetime', wraps=reconcile.datetime) as clock, \
                     patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()):

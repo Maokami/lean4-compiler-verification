@@ -149,6 +149,13 @@ test('follow-up run names are the receipts reconcile reads', () => {
         'Reader feedback checks and decisions');
     assert.equal(name(contexts('workflow_dispatch', {}, {}, { inputs: { published_sha: 'a'.repeat(40) } })),
         'Reader feedback checks and decisions');
+    // automation_reconcile.verification_recovery dispatches as github-actions[bot] with retry_failed=false.
+    const bot = inputs => { const ctx = contexts('workflow_dispatch', {}, {}, { inputs }); ctx.github.actor = 'github-actions[bot]'; return ctx; };
+    assert.equal(name(bot({ retry_failed: 'false' })), 'Recover missing textbook verification');
+    assert.equal(name(bot({ retry_failed: 'true' })), 'Reader feedback checks and decisions');
+    assert.equal(name(bot({ retry_failed: 'false', pull_request: '30' })), 'Recover PR #30 follow-up');
+    assert.equal(name(contexts('workflow_dispatch', {}, {}, { inputs: { retry_failed: 'false' } })),
+        'Reader feedback checks and decisions');
 });
 
 test('a PR activity follow-up and the recovery of the same PR share one concurrency group', () => {
@@ -178,7 +185,8 @@ test('every wake-up reaches the reconcile job, which recovers closed proposals',
     // limits the weekly review request to the schedule and a manual run.
     const job = load('maintenance-status.yml').jobs.reconcile;
     assert.equal(job.if, undefined);
-    assert.deepEqual(job.permissions, { actions: 'write', contents: 'read' });
+    // It reads open bot PRs and their Textbook verification status to recover a missing one.
+    assert.deepEqual(job.permissions, { actions: 'write', contents: 'read', 'pull-requests': 'read', statuses: 'read' });
 });
 
 test('a finished follow-up cannot replace a waiting App triage dispatch', () => {
