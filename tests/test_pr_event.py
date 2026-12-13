@@ -208,14 +208,17 @@ class PrEventTests(unittest.TestCase):
             result = pr_event.outputs(REPO, '6')
         self.assertEqual((result['valid'], result['state_change']), ('false', 'false'))
 
-        consumer = {'id': 60, 'display_title': 'PR activity run 6'}
+        consumer = {'id': 60, 'display_title': 'PR activity run 6', 'created_at': '2026-12-08T00:00:46Z'}
         receipt = {'name': 'dispatch', 'conclusion': 'success', 'completed_at': '2026-12-08T00:00:49Z'}
+        before_push = {'name': 'pr_event', 'conclusion': 'success', 'completed_at': '2026-12-08T00:00:48Z'}
         for description, title, jobs, expected in (
             ('consumer has yet to run', consumer, [], 'true'),
-            ('dispatch finished at :55', consumer, [receipt | {'completed_at': '2026-12-08T00:00:55Z'}], 'true'),
+            ('dispatch succeeded after push', consumer,
+             [before_push, receipt | {'completed_at': '2026-12-08T00:00:55Z'}], 'false'),
             ('dispatch failed', consumer, [receipt | {'conclusion': 'failure'}], 'true'),
-            ('dispatch still running', consumer, [receipt | {'completed_at': None}], 'true'),
-            ('only identification succeeded', consumer, [receipt | {'name': 'pr_event'}], 'true'),
+            ('dispatch skipped', consumer, [receipt | {'conclusion': 'skipped'}], 'true'),
+            ('dispatch still running', consumer, [receipt | {'conclusion': None, 'completed_at': None}], 'true'),
+            ('only identification succeeded', consumer, [before_push], 'true'),
             ('other producer', consumer | {'display_title': 'PR activity run 66'}, [receipt], 'true'),
             ('dispatch succeeded at :49', consumer, [receipt], 'false'),
             ('dispatch succeeded in the push second', consumer, [receipt | {'completed_at': push['created_at']}], 'false'),

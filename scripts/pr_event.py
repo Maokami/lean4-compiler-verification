@@ -105,7 +105,7 @@ def superseded(candidate, later, pr, *, by=None):
 
 
 def lifecycle_dispatched(repo, candidate, pushed_at):
-    """Check the downstream job of this consumer before the candidate head moved."""
+    """Check for a successful dispatch from a consumer created by the push time."""
     workflow_ref = os.environ.get('GITHUB_WORKFLOW_REF', '')
     workflow = workflow_ref.partition('@')[0].rsplit('/', 1)[-1]
     if workflow != LIFECYCLE_CONSUMER or candidate.get('conclusion') != 'success':
@@ -119,8 +119,9 @@ def lifecycle_dispatched(repo, candidate, pushed_at):
             continue
         jobs = api(f'repos/{repo}/actions/runs/{consumer["id"]}/jobs?filter=all&per_page=100',
                    paginate=True, collection='jobs')
+        # pr_event can claim ownership before the push and dispatch can finish after it.
         if any(job['name'] == 'dispatch' and job['conclusion'] == 'success' and job.get('completed_at')
-               and when(job['completed_at']) <= when(pushed_at) for job in jobs):
+               for job in jobs):
             return True
     return False
 
@@ -148,7 +149,7 @@ def owner(runs, run, pr):
     unsuperseded run was still in progress (and therefore deferred) hands the event to
     the next eligible run of the current head. An earlier unsuperseded run that is still running
     keeps the event undecided until it completes or a push supersedes it.
-    A consumer job that succeeded before a push keeps its existing ownership.
+    A successful consumer dispatch keeps its existing ownership even if it finished after the push.
     """
     for index, candidate in enumerate(runs):
         if superseded(candidate, runs[index + 1:], pr):
