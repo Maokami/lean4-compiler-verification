@@ -21,6 +21,7 @@ import automation_reconcile as reconcile  # noqa: E402
 REPO = reconcile.REPO
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
 BASE_SHA = 'b' * 40
+RUN_IDS = iter(range(1000, 100000))
 FOLLOWUP_RUNS = f'repos/{REPO}/actions/workflows/reader-feedback-followup.yml/runs?event=workflow_dispatch&per_page=100'
 
 
@@ -33,8 +34,9 @@ def proposal(number=40, sha='c' * 40, updated='2026-12-13T10:00:00Z', **changes)
     return value
 
 
-def receipt(conclusion='success', status='completed', created='2026-12-13T11:00:00Z', head_sha=BASE_SHA, **changes):
-    value = {'display_title': reconcile.VERIFY_TITLE, 'event': 'workflow_dispatch', 'status': status,
+def receipt(conclusion='success', status='completed', created='2026-12-13T11:00:00Z', head_sha=BASE_SHA, run_id=None,
+            **changes):
+    value = {'id': run_id or next(RUN_IDS), 'display_title': reconcile.VERIFY_TITLE, 'event': 'workflow_dispatch', 'status': status,
              'conclusion': conclusion, 'created_at': created, 'head_sha': head_sha,
              'actor': {'login': 'github-actions[bot]'}}
     value.update(changes)
@@ -42,7 +44,11 @@ def receipt(conclusion='success', status='completed', created='2026-12-13T11:00:
 
 
 def verdict(prs, runs=(), statuses=None):
-    """Run verification_recovery against fixed API answers; statuses maps head SHA to its statuses."""
+    """Run verification_recovery against fixed API answers.
+
+    statuses maps a head SHA to its Textbook verification statuses, newest first; the
+    combined status shows the newest.
+    """
     statuses = statuses or {}
     reads = []
 
@@ -53,7 +59,9 @@ def verdict(prs, runs=(), statuses=None):
         if path == f'repos/{REPO}/commits/main':
             return {'sha': BASE_SHA}
         if path.startswith(f'repos/{REPO}/commits/') and path.endswith('/status'):
-            return {'statuses': statuses.get(path.split('/')[-2], [])}
+            return {'statuses': statuses.get(path.split('/')[-2], [])[:1]}
+        if path.startswith(f'repos/{REPO}/commits/') and path.endswith('/statuses?per_page=100'):
+            return statuses.get(path.split('/')[-2], [])  # every status, newest first
         if path.startswith(f'repos/{REPO}/actions/runs/'):
             return {'status': 'completed'}
         raise AssertionError(path)
@@ -108,8 +116,7 @@ class VerificationRecoveryTests(unittest.TestCase):
             ([receipt()], False),  # recovered after the PR last changed
             ([receipt(created='2026-12-13T09:00:00Z')], True),  # before the PR changed
             ([receipt(None, 'in_progress')], False),
-            ([receipt('failure')] * 3, False),  # stopped for this PR since it last changed
-            ([receipt('failure', created='2026-12-13T09:00:00Z')] * 3, True),  # failed before it changed
+            ([receipt('failure') for _ in range(3)], True),  # failures of runs that never verified this head
             ([receipt('failure')] * 2, True),
             ([receipt(actor={'login': 'Maokami'})], True),  # a person's dispatch is no receipt
             ([receipt(display_title='Reader feedback checks and decisions')], True),
@@ -119,21 +126,36 @@ class VerificationRecoveryTests(unittest.TestCase):
                 self.assertEqual(verdict([proposal()], runs)[0], expected)
 
     def test_earlier_failures_do_not_block_a_new_pull_request(self):
-        # Independent review of c8cf6a7: three recoveries failed for older proposals on the
+        # Independent review of c8cf6a7: three recoveries failed for an older proposal on the
         # same main commit; a proposal opened afterwards still gets its first verification.
-        failed = [receipt('failure', created=f'2026-12-13T0{h}:00:00Z') for h in (7, 8, 9)]
+        failed = [receipt('failure', created=f'2026-12-13T0{h}:00:00Z', run_id=500 + h) for h in (7, 8, 9)]
         old = proposal(38, sha='d' * 40, updated='2026-12-13T06:00:00Z')
         new = proposal(40, sha='c' * 40, updated='2026-12-13T10:00:00Z')
-        dispatch, why, reads = verdict([old, new], failed)
+        mine = {'d' * 40: [verification('pending', r['id']) for r in reversed(failed)]}
+        dispatch, why, reads = verdict([old, new], failed, mine)
         self.assertTrue(dispatch)
         self.assertIn('#40', why)
-        self.assertIn(f'repos/{REPO}/commits/{"c" * 40}/status', reads)
         self.assertNotIn(f'repos/{REPO}/commits/{"d" * 40}/status', reads)
-        # The older PR alone stays stopped, and the reason names it.
-        dispatch, why, _ = verdict([old], failed)
+        # The older PR, whose own head the three runs tried, stays stopped, and the reason names it.
+        dispatch, why, _ = verdict([old], failed, mine)
         self.assertFalse(dispatch)
         self.assertIn('PR #38', why)
 
+    def test_failures_count_only_for_the_head_they_tried(self):
+        # Fix check of 8b62eac: PR #41's own verification (run 7) was running, so three
+        # recoveries that failed on PR #40 skipped it. Run 7 then ended without a final
+        # status. The stale pending of #41 is still recovered: those failures are not its own.
+        failed = [receipt('failure', created=f'2026-12-13T1{m}:00:00Z', run_id=600 + m) for m in (0, 1, 2)]
+        skipped = proposal(41, sha='e' * 40, updated='2026-12-13T09:30:00Z')
+        dispatch, why, reads = verdict([skipped], failed, {'e' * 40: [verification('pending', 7)]})
+        self.assertTrue(dispatch)
+        self.assertIn('PR #41 has a stale pending verification', why)
+        self.assertIn(f'repos/{REPO}/commits/{"e" * 40}/statuses?per_page=100', reads)
+        # Had those three runs written statuses on #41's head, they would stop it.
+        tried = {'e' * 40: [verification('pending', r['id']) for r in reversed(failed)] + [verification('pending', 7)]}
+        self.assertFalse(verdict([skipped], failed, tried)[0])
+        # A push gives a new head, which none of them tried.
+        self.assertTrue(verdict([skipped | {'head': skipped['head'] | {'sha': 'f' * 40}}], failed, tried)[0])
 
 class ReconcileMainTests(unittest.TestCase):
     def run_main(self, event, dry_run='false', recovery=(True, 'PR #40 has no verification')):

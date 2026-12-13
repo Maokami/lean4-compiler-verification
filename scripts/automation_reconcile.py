@@ -143,16 +143,29 @@ def bot_dispatch(run):
     return run.get('event') == 'workflow_dispatch' and (run.get('actor') or {}).get('login') == 'github-actions[bot]'
 
 
+def failed_attempts(sha, receipts, read=api):
+    """Failed recovery runs that wrote a Textbook verification status on this head SHA."""
+    failed = {str(r['id']) for r in receipts if r.get('conclusion') != 'success' and r.get('id') is not None}
+    if len(failed) < MAX_REQUESTS:
+        return len(failed)
+    prefix = f'https://github.com/{REPO}/actions/runs/'
+    mine = {s['target_url'].removeprefix(prefix) for s in read(f'repos/{REPO}/commits/{sha}/statuses?per_page=100')
+            if s.get('context') == VERIFICATION_CONTEXT and (s.get('target_url') or '').startswith(prefix)}
+    return len(failed & mine)
+
+
 def verification_recovery(now, read=api, opened=None, runs=None):
     """Return (dispatch, reason) for one `Recover missing textbook verification` run.
 
     An open same-repository bot proposal or translation draft needs it when its head
     has no `Textbook verification` status and no successful recovery ran since the
     PR last changed, or when its status is a stale pending one. A failing status
-    is not retried (retry_failed=false). Three failed recoveries since a PR last
-    changed (a push moves updated_at) stop the requests for that PR only: one
-    recovery run verifies every PR that needs it, so earlier failures on the same
-    main commit must not keep a newer PR from its first verification.
+    is not retried (retry_failed=false). A recovery attempt belongs to a PR head
+    only when that run wrote a `Textbook verification` status on the head SHA
+    (its target_url names the run). Three failed attempts that belong to a head
+    stop the requests for that PR until its head changes; failures of runs that
+    verified other PRs, or that skipped this one while its own verification ran,
+    never count against it.
     """
     if opened is None:
         opened = iter_pages(f'repos/{REPO}/pulls?state=open&base={BASE}&per_page=100')
@@ -168,11 +181,12 @@ def verification_recovery(now, read=api, opened=None, runs=None):
             continue
         if now - when(pr['updated_at']) < GRACE:
             continue  # Its own follow-up may still start the verification.
-        since = [r for r in receipts if r['created_at'] >= pr['updated_at']]
-        if sum(r.get('conclusion') != 'success' for r in since) >= MAX_REQUESTS:
+        sha = pr['head']['sha']
+        if failed_attempts(sha, receipts, read) >= MAX_REQUESTS:
             stopped.append(pr['number'])
             continue
-        statuses = read(f'repos/{REPO}/commits/{pr["head"]["sha"]}/status')['statuses']
+        since = [r for r in receipts if r['created_at'] >= pr['updated_at']]
+        statuses = read(f'repos/{REPO}/commits/{sha}/status')['statuses']
         existing = next((s for s in statuses if s['context'] == VERIFICATION_CONTEXT), None)
         if existing:
             if needs_book_check(existing):
@@ -180,8 +194,8 @@ def verification_recovery(now, read=api, opened=None, runs=None):
         elif not any(r.get('conclusion') == 'success' for r in since):
             return True, f'PR #{pr["number"]} has no verification'
     if stopped:
-        return False, (f'{MAX_REQUESTS} verification recoveries failed since '
-                       + ', '.join(f'PR #{n}' for n in stopped) + ' last changed; stopped for them')
+        return False, (f'{MAX_REQUESTS} verification recoveries of the current head failed for '
+                       + ', '.join(f'PR #{n}' for n in stopped) + '; stopped for them')
     return False, 'every open bot PR has a verification or is too recent'
 
 
