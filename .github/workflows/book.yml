@@ -117,6 +117,7 @@ jobs:
         if: steps.head.outputs.current == 'true'
         env:
           EXPECTED_MANIFEST: ${{ needs.verify.outputs.manifest }}
+          LEAN_PLAYGROUND_URL: ${{ vars.LEAN_PLAYGROUND_URL }}
         run: python3 tools/public_pages.py check "$RUNNER_TEMP/reader-edition" "$EXPECTED_MANIFEST"
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         if: steps.head.outputs.current == 'true'

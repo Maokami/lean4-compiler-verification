@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from public_site import ROOT, seal, write_site
+import public_pages as pages
 import release_site as release
 import site_states
 
@@ -123,6 +124,26 @@ class InventoryTest(unittest.TestCase):
             release.build(self.site)
         self.assertEqual((self.site / "release.json").read_bytes(), before)
         self.verify()
+
+
+class PublicPagesPlaygroundTest(unittest.TestCase):
+    def test_public_pages_check_requires_matching_playground_url(self):
+        pg_url = "https://plbook-lean.duckdns.org"
+        head = release.source_commit()
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "site"
+            write_site(site, head)
+            (site / "index.html").write_text(
+                (site / "index.html").read_text() + f'<a href="{pg_url}/#project=ToyJaxBook">Run</a>'
+            )
+            seal(site, head)
+            digest = release.hashlib.sha256((site / "release.json").read_bytes()).hexdigest()
+            with patch.object(release, "check_starters"), patch.object(release.check_site, "check"):
+                with patch.dict(os.environ, {"LEAN_PLAYGROUND_URL": ""}, clear=False):
+                    with self.assertRaisesRegex(ValueError, "unapproved external link"):
+                        pages.check(site, digest)
+                with patch.dict(os.environ, {"LEAN_PLAYGROUND_URL": pg_url}, clear=False):
+                    pages.check(site, digest)
 
 
 class ReaderEntryTest(unittest.TestCase):

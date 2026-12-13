@@ -16,7 +16,7 @@ file := "chapter-05"
 
 *Prerequisites.* Chapter 3 optimizer soundness (`opt_equiv`) and Chapter 4 sequential execution (`run_append`).
 
-*Next.* Try the scalar-multiple homework across all five chapters, or explore the full Lean 4 modules in the Playground.
+*Next.* Try the scalar-multiple homework across all five chapters, or browse the full Lean 4 modules in the source viewer and GitHub Codespaces.
 :::
 
 *Lean 4* · [ToyJaxBook.Core.Ch05](lean/Ch05.html) (compiler correctness) · [All Lean sources](lean/index.html)

@@ -47,6 +47,8 @@ test('the verification job keeps its check name and pinned actions', () => {
     for (const name of ['DISCUSSIONS_REPO_ID', 'DISCUSSIONS_CATEGORY_ID', 'DISCUSSIONS_CHAPTER_CATEGORY_ID', 'LEAN_PLAYGROUND_URL']) {
         assert.equal(site.env[name], '${{ vars.' + name + ' }}', name);
     }
+    const deployChecker = jobs.deploy.steps.find(step => step.run?.includes('public_pages.py check'));
+    assert.equal(deployChecker.env.LEAN_PLAYGROUND_URL, site.env.LEAN_PLAYGROUND_URL, 'deploy check LEAN_PLAYGROUND_URL');
     const script = readFileSync('tools/ci_verify.sh', 'utf8');
     for (const command of ['sh tools/verify.sh', 'python3 tools/release_site.py build "$site"',
                            'node tests/test_release_browser.cjs "$site"', 'node tests/test_feedback_browser.cjs "$site"',
@@ -168,6 +170,7 @@ test('public Pages workflow steps', async t => {
     writeFileSync(join(dir, 'python3'), `#!/bin/sh
 set -eu
 printf '%s\\n' "$@" >> "$ARGV"
+printf '%s\\n' "\${LEAN_PLAYGROUND_URL:-}" > "$PG_ENV"
 case "$2" in
   check) test -f "$3/release.json" ;;
   smoke) test "$3" = "$SERVED_SHA" ;;
@@ -178,17 +181,65 @@ esac
     writeFileSync(join(dir, 'sleep'), '#!/bin/sh\nexit 0\n');
     for (const exe of ['sleep', 'python3']) chmodSync(join(dir, exe), 0o700);
     const env = { ...process.env, PATH: dir + ':' + process.env.PATH, RUNNER_TEMP: dir, GITHUB_SHA: sha,
-        ARGV: join(dir, 'args') };
+        ARGV: join(dir, 'args'), PG_ENV: join(dir, 'pg-env') };
     function runStep(step, overrides) {
         writeFileSync(env.ARGV, '');
+        writeFileSync(env.PG_ENV, '');
         const result = spawnSync('bash', ['-ec', step.run], { env: { ...env, ...overrides }, encoding: 'utf8' });
         assert.ifError(result.error);
-        return { code: result.status, stderr: result.stderr, args: readFileSync(env.ARGV, 'utf8').trim().split('\n') };
+        return {
+            code: result.status, stderr: result.stderr,
+            args: readFileSync(env.ARGV, 'utf8').trim().split('\n'),
+            playgroundUrl: readFileSync(env.PG_ENV, 'utf8').trim(),
+        };
     }
-    await t.test('check re-verifies the downloaded build against the verify job digest', () => {
-        const checked = runStep(checker, { EXPECTED_MANIFEST: evaluate(checker.env.EXPECTED_MANIFEST, { needs }) });
+    await t.test('check re-verifies the downloaded build against the verify job digest and forwards LEAN_PLAYGROUND_URL', () => {
+        const pgUrl = 'https://plbook-lean.duckdns.org';
+        const checked = runStep(checker, {
+            EXPECTED_MANIFEST: evaluate(checker.env.EXPECTED_MANIFEST, { needs }),
+            LEAN_PLAYGROUND_URL: evaluate(checker.env.LEAN_PLAYGROUND_URL, { vars: { LEAN_PLAYGROUND_URL: pgUrl } }),
+        });
         assert.equal(checked.code, 0, checked.stderr);
         assert.deepEqual(checked.args, ['tools/public_pages.py', 'check', download, trusted]);
+        assert.equal(checked.playgroundUrl, pgUrl);
+    });
+    await t.test('deploy check environment accepts an active Playground site only when LEAN_PLAYGROUND_URL matches', () => {
+        const pgUrl = 'https://plbook-lean.duckdns.org';
+        const deployPgEnv = evaluate(checker.env.LEAN_PLAYGROUND_URL, { vars: { LEAN_PLAYGROUND_URL: pgUrl } });
+        assert.equal(deployPgEnv, pgUrl);
+        const probe = `
+import hashlib, os, sys, tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, "tests")
+sys.path.insert(0, "tools")
+sys.path.insert(0, "verso")
+from public_site import seal, write_site
+import public_pages as pages
+import release_site as release
+
+with tempfile.TemporaryDirectory() as tmp:
+    site = Path(tmp) / "site"
+    commit = release.source_commit()
+    write_site(site, commit)
+    index = site / "index.html"
+    index.write_text(index.read_text() + '<a href="${pgUrl}/#project=ToyJaxBook">Run</a>')
+    seal(site, commit)
+    digest = hashlib.sha256((site / "release.json").read_bytes()).hexdigest()
+    with patch.object(release, "check_starters"), patch.object(release.check_site, "check"):
+        pages.check(site, digest)
+`;
+        const withoutUrl = spawnSync('python3', ['-c', probe], {
+            env: { ...process.env, LEAN_PLAYGROUND_URL: '' }, encoding: 'utf8',
+        });
+        assert.notEqual(withoutUrl.status, 0, 'deploy check must reject active Playground links when LEAN_PLAYGROUND_URL is unset');
+        assert.match(withoutUrl.stderr, /unapproved external link/);
+
+        const withUrl = spawnSync('python3', ['-c', probe], {
+            env: { ...process.env, LEAN_PLAYGROUND_URL: deployPgEnv }, encoding: 'utf8',
+        });
+        assert.equal(withUrl.status, 0, withUrl.stderr);
     });
     await t.test('smoke passes the build digest and fails when the hosted SHA stays stale', () => {
         const expected = ['tools/public_pages.py', 'smoke', sha, trusted];

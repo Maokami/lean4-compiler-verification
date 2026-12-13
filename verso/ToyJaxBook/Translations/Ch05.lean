@@ -1,4 +1,4 @@
--- English SHA-256: 2cde1358f723712278db470592b93c6393f071d2fc8c5c3faaf10192920f337a
+-- English SHA-256: 4093f4ef26ab8d56a071556bbf902cc0ee45c00167c160d1397ab3ac7e6fbb87
 -- Terminology SHA-256: c2797e2aecb4a7955f73e9350697c14e935971f3ad9950f4d04ac62ab260609c
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -18,7 +18,7 @@ file := "chapter-05"
 
 *선수 지식.* 3장의 최적화기 건전성(`opt_equiv`)과 4장의 순차 실행 정리(`run_append`).
 
-*이어지는 내용.* 다섯 장에 걸친 스칼라곱 과제를 풀어 보거나 전체 Lean 4 모듈을 Playground에서 직접 실행해 볼 수 있다.
+*이어지는 내용.* 다섯 장에 걸친 스칼라곱 과제를 풀어 보거나 전체 Lean 4 모듈 소스를 열람하고 GitHub Codespaces에서 직접 확인해 볼 수 있다.
 :::
 
 *Lean 4* · [ToyJaxBook.Core.Ch05](lean/Ch05.html) (컴파일러 정확성) · [전체 Lean 소스](lean/index.html)
