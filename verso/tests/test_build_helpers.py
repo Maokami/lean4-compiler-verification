@@ -223,5 +223,20 @@ class LinkTest(unittest.TestCase):
         self.assertIn('href="ko/chapter-01/index.html">한국어</a>', result)
 
 
+
+class StaticAssetTest(unittest.TestCase):
+    def test_every_static_file_is_published_or_held_back(self):
+        # verso/Main.lean copies verso/static whole. The public inventory allows only
+        # check_site.STATIC, so a template-managed file that no page uses yet is removed
+        # after rendering (template v0.5.0; the adoption is a later step, PM item 213).
+        static = Path(__file__).resolve().parents[1] / 'static'
+        names = {p.name for p in static.iterdir() if p.is_file()}
+        self.assertEqual(names, set(check_site.STATIC) | set(build_site.UNADOPTED_TEMPLATE_ASSETS))
+        self.assertFalse(set(check_site.STATIC) & set(build_site.UNADOPTED_TEMPLATE_ASSETS))
+        drift = (Path(__file__).resolve().parents[2] / '.github/check_template_drift.py').read_text()
+        for name in build_site.UNADOPTED_TEMPLATE_ASSETS:
+            self.assertIn(f'"verso/static/{name}"', drift)
+
+
 if __name__ == '__main__':
     unittest.main()
