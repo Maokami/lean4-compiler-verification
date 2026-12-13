@@ -64,17 +64,17 @@ def decisions(now, env, read_week=None):
             yield workflow, key, True, 'no rotation run by the deadline'
 
 
-def recovery_wakeup(env=os.environ):
-    """Whether this run may request recovery dispatches (DT's merge_wakeup rule).
+def review_wakeup(env=os.environ):
+    """Whether this run may request the weekly review (template v0.4.1's merge_wakeup rule).
 
     Only the six-hourly schedule and a manual run qualify. Every other wake-up can
     start from a public event: an issue comment, PR activity from a fork, or a
     same-repository run that such an event started (triage, reader feedback,
-    their follow-ups). A run's own repository does not show where its chain began.
-    maintenance-status.yml already runs this job only on those two events; this
-    check keeps the rule if that condition is ever widened. This book has no
-    translation merging or verification recovery, so it covers the weekly review
-    and closed-PR recoveries.
+    their follow-ups). A run's own repository does not show where its chain began,
+    so those wake-ups never request paid AI work. This book has no translation
+    merging or verification recovery; the weekly review dispatch is the request
+    this rule guards. Closed-PR recoveries run on every wake-up: their follow-up
+    decides from current state and resumes nothing twice.
     """
     return env.get('GITHUB_EVENT_NAME') in ('schedule', 'workflow_dispatch')
 
@@ -123,14 +123,14 @@ def closed_pr_recoveries(now, read=api, closed=None):
 
 def main():
     env = os.environ
-    if not recovery_wakeup(env):
-        print(json.dumps({'recovery': False, 'reason': f'{env.get("GITHUB_EVENT_NAME")} cannot request recovery'}))
-        summary('Reconciliation skipped: only the schedule or a manual run requests recovery.')
-        return
     dry_run = env.get('RECONCILE_DRY_RUN') == 'true'
     now = datetime.now(timezone.utc)
     lines = ['Weekly review reconciliation' + (' · dry run' if dry_run else '')]
-    for workflow, key, dispatch, why in decisions(now, env):
+    if not review_wakeup(env):
+        lines.append(f'- weekly review · {env.get("GITHUB_EVENT_NAME")} cannot request it; '
+                     'only the schedule or a manual run does')
+        print(json.dumps({'weekly_review': False, 'reason': f'{env.get("GITHUB_EVENT_NAME")} cannot request it'}))
+    for workflow, key, dispatch, why in (decisions(now, env) if review_wakeup(env) else ()):
         action = 'dispatch chapter=auto' if dispatch else 'no action'
         if dispatch and not dry_run:
             api(f'repos/{REPO}/actions/workflows/{workflow}/dispatches',

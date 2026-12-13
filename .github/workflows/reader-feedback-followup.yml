@@ -101,8 +101,10 @@ jobs:
     # pr_event is skipped for other events; a skipped ancestor would skip this job.
     if: "!cancelled() && needs.plan.result == 'success' && needs.plan.outputs.wake_queue == 'true'"
     # The fast follow-up (keyed by head branch) and the recovery (keyed by PR) may both
-    # plan a resumption for the same PR. One job per PR at a time rechecks, dispatches and
-    # waits for the run to be listed, so the queue resumes once for that PR.
+    # plan a resumption for the same PR. One job per PR at a time rechecks and dispatches.
+    # A commit-status receipt (Reader feedback queue) on the PR head, written as pending
+    # before the POST and promoted to success after it, keeps a delayed run listing or a
+    # lost response from causing a second dispatch.
     concurrency:
       group: reader-feedback-resume-queue-pr-${{ needs.plan.outputs.number }}
       cancel-in-progress: false
@@ -112,6 +114,7 @@ jobs:
       actions: write
       contents: read
       pull-requests: read
+      statuses: write
     steps:
       # Only a verified closed bot proposal reaches this isolated dispatch job.
       # workflow_dispatch can trigger a workflow using GITHUB_TOKEN; the

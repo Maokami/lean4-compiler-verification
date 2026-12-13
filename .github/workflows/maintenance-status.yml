@@ -8,8 +8,8 @@ on:
     workflows: [PR activity, Verify textbook, Chapter maintenance, Continuous chapter review, Continuous reader feedback, Continuous Korean translation, Continuous issue and PR triage, Reader feedback checks and decisions, Check published textbook revision]
     types: [completed]
   # Every six hours. GitHub may delay or drop scheduled events; the event
-  # triggers above refresh the comment as well. The reconcile job also recovers
-  # closed reader proposals whose PR activity signal never arrived.
+  # triggers above refresh the comment and recover closed reader proposals whose
+  # PR activity signal never arrived as well.
   schedule:
     - cron: '43 */6 * * *'
   workflow_dispatch:
@@ -45,8 +45,8 @@ jobs:
         run: python3 scripts/maintenance_status.py
 
   reconcile:
-    # Only timers and manual runs reconcile; other events only refresh the comment.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # Every wake-up recovers closed reader proposals; only the schedule and a manual
+    # run may request the weekly review (automation_reconcile.review_wakeup).
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -377,21 +377,26 @@ class ClosedPrRecoveryTests(unittest.TestCase):
         followup = (REPO_ROOT / '.github/workflows/reader-feedback-followup.yml').read_text()
         self.assertIn("format('Recover PR #{0} follow-up', github.event.inputs.pull_request)", followup)
 
-    def test_only_the_schedule_or_a_manual_run_requests_recovery(self):
-        for name in ('schedule', 'workflow_dispatch'):
-            self.assertTrue(reconcile.recovery_wakeup({'GITHUB_EVENT_NAME': name}), name)
-        # Same-repository runs can start from public events (issue comments, fork PR activity,
-        # triage or reader feedback they started), so none of them requests recovery.
-        for name in ('workflow_run', 'issues', 'issue_comment', 'pull_request', 'pull_request_target', None):
-            env = {'RECONCILE_DRY_RUN': 'false'} | ({'GITHUB_EVENT_NAME': name} if name else {})
-            self.assertFalse(reconcile.recovery_wakeup(env), name)
+    def test_only_the_schedule_or_a_manual_run_requests_the_weekly_review(self):
+        def run(env):
             calls = []
             with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append(a)), \
                     patch.object(reconcile, 'decisions', return_value=iter([('maintenance.yml', 'k', True, 'due')])), \
                     patch.object(reconcile, 'closed_pr_recoveries', return_value=iter([(self.pr(9), True, 'why')])), \
                     patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()):
                 reconcile.main()
-            self.assertEqual(calls, [], name)
+            return [path.rsplit('/', 2)[-2] for path, *_ in calls]
+        for name in ('schedule', 'workflow_dispatch'):
+            self.assertTrue(reconcile.review_wakeup({'GITHUB_EVENT_NAME': name}), name)
+            self.assertEqual(run({'RECONCILE_DRY_RUN': 'false', 'GITHUB_EVENT_NAME': name}),
+                             ['maintenance.yml', 'reader-feedback-followup.yml'], name)
+        # Same-repository runs can start from public events (issue comments, fork PR activity,
+        # triage or reader feedback they started), so none of them requests the paid review.
+        # Closed-PR recovery still runs on every wake-up (template v0.4.1), with pr_head.
+        for name in ('workflow_run', 'issues', 'issue_comment', 'pull_request', 'pull_request_target', None):
+            env = {'RECONCILE_DRY_RUN': 'false'} | ({'GITHUB_EVENT_NAME': name} if name else {})
+            self.assertFalse(reconcile.review_wakeup(env), name)
+            self.assertEqual(run(env), ['reader-feedback-followup.yml'], name)
 
     def test_recovery_shares_the_pr_activity_concurrency_key(self):
         # The fast follow-up keys on head repository and branch; the recovery passes the same value.

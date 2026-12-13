@@ -141,14 +141,30 @@ test('a PR activity follow-up and the recovery of the same PR share one concurre
     assert.equal(resume.concurrency.group, 'reader-feedback-resume-queue-pr-${{ needs.plan.outputs.number }}');
     assert.equal(resume.concurrency['cancel-in-progress'], false);
     assert.equal(resume.steps.at(-1).run, 'python3 scripts/feedback_actions.py --resume-queue');
+    // The step records its commit-status receipt on the PR head (template v0.4.1, DT #75).
+    assert.deepEqual(resume.permissions, { actions: 'write', contents: 'read', 'pull-requests': 'read', statuses: 'write' });
     assert.equal(workflow.jobs.plan.outputs.number, '${{ steps.plan.outputs.number }}');
 });
 
-test('no PR, issue or fork signal reaches the reconcile job', () => {
+test('every wake-up reaches the reconcile job, which recovers closed proposals', () => {
+    // Template v0.4.1: closed-PR recovery runs on every event; automation_reconcile.review_wakeup
+    // limits the weekly review request to the schedule and a manual run.
     const job = load('maintenance-status.yml').jobs.reconcile;
-    for (const event_name of ['schedule', 'workflow_dispatch']) assert.equal(runs(job, contexts(event_name, {})), true, event_name);
-    for (const event_name of ['workflow_run', 'issues', 'issue_comment']) {
-        const ctx = contexts(event_name, workflowRun({ head_repository: { full_name: 'reader/fork' } }));
-        assert.equal(runs(job, ctx), false, event_name);
+    assert.equal(job.if, undefined);
+    assert.deepEqual(job.permissions, { actions: 'write', contents: 'read' });
+});
+
+test('a finished follow-up cannot replace a waiting App triage dispatch', () => {
+    // PL #121: a default-branch PR activity follow-up woke triage by workflow_run and replaced
+    // the App's waiting workflow_dispatch in one concurrency group. Here triage has no
+    // workflow_run trigger, and queue: max keeps every waiting run instead of replacing it.
+    for (const name of ['maintenance-triage.md', 'maintenance-triage.lock.yml']) {
+        const text = readFileSync(`.github/workflows/${name}`, 'utf8');
+        const doc = name.endsWith('.md') ? parse(text.split(/^---$/m)[1]) : parse(text);
+        assert.equal(doc.on.workflow_run, undefined, name);
+        assert.deepEqual(Object.keys(doc.on).filter(key => !['roles', 'permissions', 'steps'].includes(key)).sort(),
+            ['issue_comment', 'issues', 'workflow_dispatch'], name);
+        assert.equal(doc.concurrency.queue, 'max', name);
+        assert.equal(doc.concurrency['cancel-in-progress'], false, name);
     }
 });

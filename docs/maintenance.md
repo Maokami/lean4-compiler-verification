@@ -20,17 +20,22 @@
 | **Refresh repository status** (`maintenance-status.yml`) | Issue 사건, PR activity와 워크플로 완료, 6시간마다, 수동 | #8의 사실 댓글 갱신, 주간 검토 누락 보정, 닫힌 독자 제안의 후속 복구 | AI 없음 |
 | **Check published textbook revision** (`pages-audit.yml`) | 매일 04:17 UTC, 수동 | Pages가 제공하는 파일과 `main` 빌드 대조 | AI 없음 |
 
-이 저장소는 `pull_request_target`을 쓰지 않는다(소유자 결정, 템플릿 v0.4.0의 `check_template_drift.py --strict`가 검사한다). PR 사건은 읽기 전용 `PR activity`가 깨우기 신호로만 남기고, 권한이 필요한 후속은 기본 브랜치 코드로 도는 `workflow_run`에서 실행한다. 후속은 그 실행이 만든 데이터를 읽지 않고 `scripts/pr_event.py`가 GitHub API의 run·PR·Issue 이벤트로 PR 하나를 확인한 뒤에만 움직인다. 판단은 이벤트 action이 아니라 PR의 현재 상태로 한다. 열기·닫기·다시 열기·draft 변경은 PR의 Issue 이벤트마다 그 뒤 처음 생성된 같은 head 저장소·브랜치의 PR activity 실행 하나에만 짝지으므로, 직후의 라벨·push 신호는 triage를 다시 요청하지 않는다. 같은 PR의 빠른 후속과 복구는 head 저장소·브랜치로 같은 동시성 그룹(`pr_head`)에 들고, 큐 재개는 PR마다 한 job이 dispatch 직전에 다시 확인한 뒤 새 실행이 목록에 보일 때까지 기다린다. 신호가 오지 않은 경우(처음 기여하는 포크의 승인 대기, 병합 충돌, PR에서 `pr-activity.yml`을 바꾼 경우)는 `reconcile`이 6시간마다 최근 7일 안에 닫힌 독자 제안마다 `Recover PR #N follow-up`을 한 번 dispatch해 알림과 큐 재개를 맞춘다. 설계는 `textbook-template`의 `docs/pull-request-target.ko.md`에 있다.
+이 저장소는 `pull_request_target`을 쓰지 않는다(소유자 결정, 템플릿 v0.4.0부터 `check_template_drift.py --strict`가 검사한다. 현재 판은 v0.4.1). PR 사건은 읽기 전용 `PR activity`가 깨우기 신호로만 남기고, 권한이 필요한 후속은 기본 브랜치 코드로 도는 `workflow_run`에서 실행한다. 후속은 그 실행이 만든 데이터를 읽지 않고 `scripts/pr_event.py`가 GitHub API의 run·PR·Issue 이벤트로 PR 하나를 확인한 뒤에만 움직인다. 후보 PR은 기준 브랜치, head 저장소, head 브랜치, head 또는 병합 커밋이 run과 모두 맞아야 한다. 판단은 이벤트 action이 아니라 PR의 현재 상태로 한다. 설계는 `textbook-template`의 `docs/pull-request-target.ko.md`에 있다.
 
-복구 요청의 진입은 다음과 같다. 같은 저장소의 `workflow_run`이라도 공개 댓글이나 포크 PR 활동에서 시작한 연쇄일 수 있어 실행의 저장소만으로는 출발점을 알 수 없으므로, 보정기는 예약과 수동 실행에서만 dispatch를 요청한다(`automation_reconcile.recovery_wakeup`, DT의 `merge_wakeup`과 같은 판단).
+- **상태 사건의 소유 run(v0.4.1, #28).** 열기·닫기·다시 열기·draft 변경은 사건마다 같은 head 저장소·브랜치의 PR activity 실행 하나만 싣는다. 사건 뒤 실행을 오래된 순서로 보며, 앞 실행이 실패했거나, 끝나기 전에 다른 head 커밋의 push 실행이 생겼거나(`superseded`), 미완료 앞 실행 때문에 보류하고 끝났으면(`deferred`) 다음 실행에 넘긴다. push에 밀리지 않은 앞 실행이 아직 돌고 있으면 뒤 실행은 사건을 가져가지 않는다. 그래서 직후의 라벨 신호는 triage를 다시 요청하지 않고, 열자마자 push해도 완료 순서와 무관하게 열기가 정확히 한 번 triage를 깨운다. 앞 실행이 끝난 뒤 그 후속이 PR을 읽기 전 몇 초 사이의 push는 남은 경계이고 일일 triage가 따라잡는다.
+- **같은 PR 후속의 직렬화.** 빠른 후속과 닫힌 PR 복구는 head 저장소·브랜치로 같은 동시성 그룹(`pr_head`)에 든다. 큐 재개는 PR마다 한 job(`reader-feedback-resume-queue-pr-N`)이 dispatch 직전에 다시 확인한다. POST 전에 PR head 커밋 상태 `Reader feedback queue`에 `pending`(`Resuming after <closed_at>`)을 쓰고, 수락되면 `success`(`Resumed after <closed_at>`)로 바꾼다. 명확한 HTTP 4xx 거절만 `error`로 정리해 재시도를 허용한다. 응답 유실이나 수락 뒤 영수증 쓰기 실패에서는 `pending`이 남아 두 번째 POST를 막는다. `closed_at` 뒤 큐를 실제로 점검한 `workflow_dispatch`·`schedule` 실행도 재개로 센다. 다른 PR의 댓글로 생긴 실행은 세지 않는다. 다시 열었다 닫으면 `closed_at`이 바뀌어 한 번 더 재개한다.
+- **닫힌 PR 복구.** 신호가 오지 않은 경우(처음 기여하는 포크의 승인 대기, 병합 충돌, PR에서 `pr-activity.yml`을 바꾼 경우)는 `reconcile`이 최근 7일 안에 닫힌 독자 제안마다 `Recover PR #N follow-up`을 `pr_head`와 함께 한 번 dispatch해 알림과 큐 재개를 맞춘다. 그 사이 다시 열린 PR은 복구 후속이 건너뛴다.
+- **triage 대기열.** PR 사건의 triage는 `maintenance-dispatch.yml`이 App 토큰으로 dispatch한다. triage에는 `workflow_run` 트리거가 없고 `queue: max`로 기다리는 실행을 교체하지 않으므로, PR activity 후속의 완료가 대기 중인 triage dispatch를 취소하지 않는다(PL #121에서 본 회귀).
 
-| 깨우는 사건 | 대시보드 갱신(`refresh`) | 보정기(`reconcile`: 주간 검토 보정, 닫힌 제안 복구) | 병합·검증 복구 |
-|---|---|---|---|
-| 6시간마다 예약(`schedule`) | 갱신 | 요청 | 이 교재에는 없음(번역 자동 병합 없음) |
-| 수동 실행(`workflow_dispatch`) | 갱신 | 요청(`dry_run` 기본값 참) | 없음 |
-| Issue·댓글 사건 | 갱신 | 요청 안 함 | 없음 |
-| PR activity(같은 저장소·포크) | 갱신 | 요청 안 함 | 없음 |
-| 같은 저장소 워크플로 완료(triage, 독자 의견, followup 등) | 갱신 | 요청 안 함 | 없음 |
+보정기의 요청 범위는 다음과 같다. 같은 저장소의 `workflow_run`이라도 공개 댓글이나 포크 PR 활동에서 시작한 연쇄일 수 있어 실행의 저장소만으로는 출발점을 알 수 없다. 그래서 유료 AI를 부르는 주간 검토 보정은 예약과 수동 실행에서만 요청한다(`automation_reconcile.review_wakeup`, 템플릿 v0.4.1의 `merge_wakeup`과 같은 판단). 닫힌 제안 복구는 현재 상태로 판단하고 같은 재개를 반복하지 않으므로 모든 사건에서 돈다.
+
+| 깨우는 사건 | 대시보드 갱신(`refresh`) | 주간 검토 보정 | 닫힌 제안 복구 | 병합·검증 복구 |
+|---|---|---|---|---|
+| 6시간마다 예약(`schedule`) | 갱신 | 요청 | 요청 | 이 교재에는 없음(번역 자동 병합 없음) |
+| 수동 실행(`workflow_dispatch`) | 갱신 | 요청(`dry_run` 기본값 참) | 요청(`dry_run` 기본값 참) | 없음 |
+| Issue·댓글 사건 | 갱신 | 요청 안 함 | 요청 | 없음 |
+| PR activity(같은 저장소·포크) | 갱신 | 요청 안 함 | 요청 | 없음 |
+| 같은 저장소 워크플로 완료(triage, 독자 의견, followup 등) | 갱신 | 요청 안 함 | 요청 | 없음 |
 
 AI 워크플로는 모두 GitHub Agentic Workflows(gh-aw) v1.2.2의 Markdown 원본(`.github/workflows/*.md`)과 컴파일된 `.lock.yml`이다. 신뢰된 기본 브랜치 Python 수집 단계 → 읽기 전용 Claude → Haiku 위협 검사 → 허용 경로·크기를 검사하는 쓰기 단계로 나뉜다. AI는 병합, 닫기, 라벨 변경, 승인을 할 수 없다. 키가 없으면 모든 AI 워크플로가 모델 호출 전에 멈추고 수동 경로를 요약에 남긴다. [자동 검토가 멈췄을 때](review-recovery.ko.md)
 
