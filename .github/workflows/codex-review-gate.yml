@@ -49,7 +49,7 @@ jobs:
     permissions:
       contents: read # Read this workflow from the default branch on PR events.
       statuses: write
-      pull-requests: read
+      pull-requests: write
       issues: read
     strategy:
       fail-fast: false
@@ -88,6 +88,7 @@ jobs:
           import os
           import re
           import subprocess
+          from datetime import datetime
           from pathlib import Path
 
           CONTEXT = "Codex review"
@@ -131,14 +132,37 @@ jobs:
               pullRequest(number: $number) {
                 reviewThreads(first: 100, after: $cursor) {
                   pageInfo { hasNextPage endCursor }
-                  nodes {
-                    isResolved
-                    isOutdated
-                    comments(first: 1) { nodes { author { __typename login } } }
-                  }
+                  nodes { ...ReviewThreadEvidence }
                 }
               }
             }
+          }
+          """
+          THREAD_FIELDS = """
+          fragment ReviewThreadEvidence on PullRequestReviewThread {
+            id
+            isResolved
+            isOutdated
+            comments(first: 20) {
+              totalCount
+              pageInfo { hasNextPage }
+              nodes { author { __typename login } createdAt originalCommit { oid } }
+            }
+          }
+          """
+          THREAD_BY_ID_QUERY = """
+          query($id: ID!) {
+            node(id: $id) {
+              ... on PullRequestReviewThread {
+                ...ReviewThreadEvidence
+                pullRequest { state isDraft headRefOid }
+              }
+            }
+          }
+          """
+          RESOLVE_MUTATION = """
+          mutation($id: ID!) {
+            resolveReviewThread(input: {threadId: $id}) { thread { isResolved } }
           }
           """
 
@@ -154,29 +178,30 @@ jobs:
               marked = [comment for comment in comments
                         if is_codex(comment["author"]) and MARKER in comment["body"]]
               if not marked:
-                  return {}
+                  return {}, None
               latest = max(reversed(marked), key=lambda comment: (comment["updatedAt"], comment["lastEditedAt"] or ""))
               # A rejected edit must not restore an older successful summary.
               if latest["editor"] is not None and not is_codex(latest["editor"]):
-                  return {}
+                  return {}, None
               match = SUMMARY.search(latest["body"])
               if not match:
-                  return {}
+                  return {}, None
               try:
                   payload = json.loads(match[1])
               except ValueError:
-                  return {}
+                  return {}, None
               review = payload.get("code_review") if isinstance(payload, dict) else None
-              return review if isinstance(review, dict) else {}
+              return (review, latest["updatedAt"]) if isinstance(review, dict) else ({}, None)
 
           def codex_thread(thread):
-              return any(is_codex(comment["author"]) for comment in thread["comments"]["nodes"])
+              nodes = thread["comments"]["nodes"]
+              return bool(nodes and is_codex(nodes[0]["author"]))
 
           def decision(draft, head, author, comments, threads, has_codex_review):
               if draft:
                   return "pending", "Draft PR: mark ready for Codex review"
               codex_threads = [thread for thread in threads if codex_thread(thread)]
-              summary = latest_summary(comments)
+              summary, _ = latest_summary(comments)
               unresolved = summary.get("has_unresolved_findings")
               if unresolved is True or any(not t["isResolved"] and not t["isOutdated"] for t in codex_threads):
                   return "failure", "Unresolved Codex review findings"
@@ -211,7 +236,51 @@ jobs:
                   cursor = ["-f", f'cursor={page["pageInfo"]["endCursor"]}']
 
           def review_threads(repo, number):
-              return pull_request_nodes(repo, number, THREAD_QUERY, "reviewThreads")
+              return pull_request_nodes(repo, number, THREAD_QUERY + THREAD_FIELDS, "reviewThreads")
+
+          def eligible_thread(thread, head, reviewed_at):
+              if thread["isResolved"] or thread["isOutdated"] or not codex_thread(thread):
+                  return False
+              comments = thread["comments"]
+              nodes = comments["nodes"]
+              if (comments["totalCount"] > len(nodes) or comments["pageInfo"]["hasNextPage"]
+                      or not all(is_codex(comment["author"]) for comment in nodes)):
+                  return False
+              first = nodes[0]
+              original = (first.get("originalCommit") or {}).get("oid")
+              created_at = first.get("createdAt")
+              return (bool(original and original != head and created_at)
+                      and datetime.fromisoformat(created_at.replace("Z", "+00:00")) < reviewed_at)
+
+          def current_pr(pr, head, draft):
+              return pr["state"] == "OPEN" and pr["headRefOid"] == head and pr["isDraft"] is draft
+
+          def resolve_old_threads(head, comments, threads):
+              summary, updated_at = latest_summary(comments)
+              if (not updated_at or summary.get("commit_sha") != head or summary.get("status") != "completed"
+                      or summary.get("has_any_findings") is not False
+                      or summary.get("has_unresolved_findings") is not False):
+                  return
+              reviewed_at = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
+              for thread in threads:
+                  if not eligible_thread(thread, head, reviewed_at):
+                      continue
+                  thread_id = f'id={thread["id"]}'
+                  try:
+                      # Recheck the head and replies in case they changed after the ReviewThreads read.
+                      fresh = api("graphql", "-f", f"query={THREAD_BY_ID_QUERY + THREAD_FIELDS}", "-f", thread_id)
+                      node = (fresh.get("data") or {}).get("node")
+                      if (fresh.get("errors") or not node or not current_pr(node["pullRequest"], head, False)
+                              or not eligible_thread(node, head, reviewed_at)):
+                          continue
+                      result = api("graphql", "-f", f"query={RESOLVE_MUTATION}", "-f", thread_id)
+                      resolution = (result.get("data") or {}).get("resolveReviewThread") or {}
+                      if not result.get("errors") and (resolution.get("thread") or {}).get("isResolved") is True:
+                          thread["isResolved"] = True
+                          continue
+                  except (subprocess.CalledProcessError, ValueError, KeyError, TypeError):
+                      pass
+                  print("::warning::Could not confirm automatic resolution of a Codex review thread.")
 
           def publish(repo, number, head, state, description):
               command = ["gh", "api", "--method", "POST", f"repos/{repo}/statuses/{head}",
@@ -231,6 +300,7 @@ jobs:
                   return decision(True, pr["headRefOid"], pr["author"], [], [], False)
               comments = pull_request_nodes(repo, number, COMMENT_QUERY, "comments")
               threads = review_threads(repo, number)
+              resolve_old_threads(pr["headRefOid"], comments, threads)
               reviewed = is_automation(pr["author"]) and any(
                   is_codex(review["user"]) for review in pages(f"repos/{repo}/pulls/{number}/reviews?per_page=100")
               )
@@ -245,8 +315,7 @@ jobs:
                          for page in status_pages for status in page["statuses"]):
                       return
               latest = pull_request(repo, number)
-              if (latest["state"] == "OPEN" and latest["headRefOid"] == head
-                      and latest["isDraft"] == pr["isDraft"]):
+              if current_pr(latest, head, pr["isDraft"]):
                   publish(repo, number, head, state, description)
               else:
                   print(f"::notice::PR #{number} changed during evaluation. Its newer event will refresh the status.")

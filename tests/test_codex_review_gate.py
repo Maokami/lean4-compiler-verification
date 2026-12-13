@@ -26,8 +26,9 @@ def load_gate():
     return gate
 
 
-def comment(commit=HEAD, status="completed", unresolved=False, **fields):
-    payload = {"code_review": {"commit_sha": commit, "status": status, "has_unresolved_findings": unresolved}}
+def comment(commit=HEAD, status="completed", unresolved=False, *, any_findings=False, **fields):
+    payload = {"code_review": {"commit_sha": commit, "status": status, "has_unresolved_findings": unresolved,
+                               "has_any_findings": any_findings}}
     return {"author": CODEX, "editor": None, "body": f"<!-- codex-review-state:v1 {json.dumps(payload)} -->",
             "updatedAt": "2026-12-13T00:01:00Z", "lastEditedAt": None} | fields
 
@@ -41,15 +42,113 @@ def connection_page(connection, nodes, cursor=None):
     return graphql_pr({connection: page})
 
 
-def thread(*, resolved=False, outdated=False, author=CODEX):
-    return {"isResolved": resolved, "isOutdated": outdated,
-            "comments": {"nodes": [{"author": author}]}}
+def thread(*, resolved=False, outdated=False, author=CODEX, original=OLD,
+           created="2026-12-13T00:00:00Z", replies=(), count=None, has_next=False, thread_id="PRRT_test"):
+    first = {"author": author, "createdAt": created, "originalCommit": {"oid": original} if original else None}
+    nodes = [first, *({"author": reply} for reply in replies)]
+    return {"id": thread_id, "isResolved": resolved, "isOutdated": outdated,
+            "comments": {"nodes": nodes, "totalCount": len(nodes) if count is None else count,
+                         "pageInfo": {"hasNextPage": has_next}}}
 
 
 class CodexReviewGateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.gate = load_gate()
+
+    def refresh_threads(self, summaries, threads, *, fresh=None, mutation=None, pr=PR):
+        mutations = []
+
+        def response(*args):
+            query = args[2]
+            if "resolveReviewThread" in query:
+                mutations.append(args)
+                if isinstance(mutation, subprocess.CalledProcessError):
+                    raise mutation
+                if mutation is not None:
+                    return mutation
+                return {"data": {"resolveReviewThread": {"thread": {"isResolved": True}}}}
+            if "node(id:" in query:
+                row = next(row for row in threads if args[-1] == f'id={row["id"]}')
+                return {"data": {"node": (row | {"pullRequest": pr}) if fresh is None else fresh}}
+            if "reviewThreads(" in query:
+                return connection_page("reviewThreads", threads)
+            if "comments(first:" in query:
+                return connection_page("comments", summaries)
+            return graphql_pr(pr)
+
+        with (patch.dict(os.environ, {"GITHUB_EVENT_NAME": "issue_comment"}),
+              patch.object(self.gate.subprocess, "check_output", side_effect=lambda args, **_: json.dumps(response(*args[2:]))),
+              patch.object(self.gate, "publish") as publish,
+              patch("builtins.print") as log):
+            self.gate.refresh("owner/repo", 5)
+        publish.assert_called_once()
+        self.assertEqual(publish.call_args.args[:3], ("owner/repo", 5, HEAD))
+        return [args[-1] for args in mutations], publish.call_args.args[3], log
+
+    def test_auto_resolves_only_eligible_old_threads_and_publishes_success_immediately(self):
+        threads = [thread(replies=(CODEX,)), thread(thread_id="PRRT_other")]
+        mutations, state, _ = self.refresh_threads([comment(editor=CODEX)], threads)
+        self.assertEqual(mutations, ["id=PRRT_test", "id=PRRT_other"])
+        self.assertEqual(state, "success")
+        mutations, state, _ = self.refresh_threads([comment()], [*threads, thread(original=HEAD, thread_id="PRRT_head")])
+        self.assertEqual(mutations, ["id=PRRT_test", "id=PRRT_other"])
+        self.assertEqual(state, "failure")
+
+    def test_auto_resolve_safety_conditions(self):
+        marker = comment()
+        target = thread()
+        for name, summary, candidate, pr, expected in (
+            ("draft", marker, target, PR | {"isDraft": True}, "pending"),
+            ("old summary", comment(OLD), target, PR, "failure"),
+            ("incomplete review", comment(status="in_progress"), target, PR, "failure"),
+            ("summary has unresolved findings", comment(unresolved=True), target, PR, "failure"),
+            ("summary has findings", comment(any_findings=True), target, PR, "failure"),
+            ("missing any-findings flag", comment(body=marker["body"].replace(', "has_any_findings": false', "")),
+             target, PR, "failure"),
+            ("missing unresolved flag", comment(body=marker["body"].replace(', "has_unresolved_findings": false', "")),
+             target, PR, "failure"),
+            ("human editor", comment(editor=HUMAN), target, PR, "failure"),
+            ("human author", comment(author=HUMAN), target, PR, "failure"),
+            ("current head thread", marker, thread(original=HEAD), PR, "failure"),
+            ("missing original commit", marker, thread(original=None), PR, "failure"),
+            ("equal timestamp", marker, thread(created=marker["updatedAt"]), PR, "failure"),
+            ("newer thread", marker, thread(created="2026-12-13T00:02:00Z"), PR, "failure"),
+            ("human reply", marker, thread(replies=(HUMAN,)), PR, "failure"),
+            ("unknown reply author", marker, thread(replies=(None,)), PR, "failure"),
+            ("other bot reply", marker, thread(replies=(CODEX | {"login": "other-bot"},)), PR, "failure"),
+            ("human first with Codex reply", marker, thread(author=HUMAN, replies=(CODEX,)), PR, "success"),
+            ("truncated comment count", marker, thread(count=2), PR, "failure"),
+            ("another comment page", marker, thread(has_next=True), PR, "failure"),
+            ("already resolved", marker, thread(resolved=True), PR, "success"),
+            ("outdated", marker, thread(outdated=True), PR, "success"),
+        ):
+            with self.subTest(name=name):
+                ids, state, _ = self.refresh_threads([summary], [candidate], pr=pr)
+                self.assertEqual(ids, [])
+                self.assertEqual(state, expected)
+
+    def test_auto_resolve_rechecks_head_and_human_replies_before_mutation(self):
+        for fresh in (thread() | {"pullRequest": PR | {"headRefOid": OLD}},
+                      thread() | {"pullRequest": PR | {"isDraft": True}},
+                      thread(replies=(HUMAN,)) | {"pullRequest": PR},
+                      {}):
+            with self.subTest(fresh=fresh):
+                ids, state, _ = self.refresh_threads([comment()], [thread()], fresh=fresh)
+                self.assertEqual(ids, [])
+                self.assertEqual(state, "failure")
+
+    def test_auto_resolve_keeps_thread_open_without_confirmed_mutation(self):
+        errors = [{"message": "Resource not accessible by integration"}]
+        for result in (subprocess.CalledProcessError(1, ["gh", "api", "graphql"], stderr="HTTP 403"),
+                       {"data": {"resolveReviewThread": {"thread": {"isResolved": False}}}},
+                       {"errors": errors},
+                       {"errors": errors, "data": {"resolveReviewThread": {"thread": {"isResolved": True}}}}):
+            with self.subTest(result=result):
+                mutations, state, log = self.refresh_threads([comment()], [thread()], mutation=result)
+                self.assertEqual(mutations, ["id=PRRT_test"])
+                self.assertEqual(state, "failure")
+                self.assertIn("::warning::", str(log.call_args_list))
 
     def test_workflow_contract(self):
         workflow = yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
@@ -58,6 +157,7 @@ class CodexReviewGateTests(unittest.TestCase):
         })
         self.assertEqual(workflow["on"]["schedule"], [{"cron": "*/30 * * * *"}])
         self.assertEqual(workflow["jobs"]["publish"]["permissions"]["statuses"], "write")
+        self.assertEqual(workflow["jobs"]["publish"]["permissions"]["pull-requests"], "write")
         for job in workflow["jobs"].values():
             for step in job["steps"]:
                 self.assertNotIn("uses", step)
@@ -267,7 +367,8 @@ class CodexReviewGateTests(unittest.TestCase):
         ):
             statuses = [{"statuses": [posted | {"context": "Other check"}]}, {"statuses": previous}]
             responses = [graphql_pr(PR), connection_page("comments", [comment()]),
-                         connection_page("reviewThreads", [thread(resolved=resolved)]), statuses, graphql_pr(latest)]
+                             connection_page("reviewThreads", [thread(resolved=resolved, original=HEAD)]),
+                         statuses, graphql_pr(latest)]
             with (self.subTest(name=name), patch.dict(os.environ, env),
                   patch.object(self.gate, "api", side_effect=responses) as api,
                   patch.object(self.gate, "publish") as publish):
