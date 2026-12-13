@@ -11,6 +11,16 @@ tag := "ch02"
 file := "chapter-02"
 %%%
 
+:::chapterGuide
+*In this chapter.* Extend expressions with matrix addition, define eight first-error evaluation rules as an inductive predicate, and prove they correspond to the recursive evaluator `eval`.
+
+*Prerequisites.* Chapter 1 matrices, shapes, transposition, and equality proofs with `rfl` and `rw`.
+
+*Next.* Chapter 3 defines semantic equivalence and proves that a double-transpose optimizer preserves both values and first errors.
+:::
+
+*Lean 4* · [ToyJaxBook.Core.Ch02](lean/Ch02.html) (errors and derivations) · [All Lean sources](lean/index.html)
+
 In Chapter 1, substituting $`x=A` into the double transpose $`T(T(x))` gave back $`A`. This time we put an addition in that place and form $`T(T(x+⟨B⟩))`. If $`B` has the same shape as $`A`, the inner sum can be computed. If we substitute the column vector $`D` for $`x`, so that both the rows and the columns disagree, what does the outer transpose receive? If the two sides of a larger expression fail with different errors, which one is the result of the whole expression?
 
 If the value function of Chapter 1 is an idealized calculator, the evaluation rules of this chapter are its receipt. The receipt records the matrix or error obtained when the calculation ends, and also which results of subexpressions were needed to obtain it. We read the receipt from the bottom up to check the result, and then prove that the evaluation function can always produce the same receipt. By the end of the chapter you can write the success or failure of an expression with addition as a derivation tree, translate the rules into an inductive predicate in Lean, and prove that they agree with the evaluation function.
@@ -475,6 +485,12 @@ theorem evaluates_iff {ρ : Env} {e : Expr} {R : Result} :
     Evaluates ρ e R ↔ eval ρ e = R := by
   exact ⟨Evaluates.toEval, fun h => h ▸ eval_has_derivation ρ e⟩
 ```
+
+:::disclosure
+Lean 4 formalization · `Chapter02.evaluates_iff`
+
+The companion module `ToyJaxBook.Core.Ch02` proves the correspondence between `Evaluates` and `eval` in `evaluates_iff`. [View full proof](lean/Ch02.html#evaluates_iff).
+:::
 
 ## Two corollaries
 %%%

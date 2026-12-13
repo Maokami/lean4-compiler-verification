@@ -10,6 +10,16 @@ tag := "ch01"
 file := "chapter-01"
 %%%
 
+:::chapterGuide
+*In this chapter.* Define matrices, shapes, transposition, and the simplest interpreter for literal, variable, and transpose expressions, then prove that two transposes cancel for every input.
+
+*Prerequisites.* Basic familiarity with integer indices and functions; no prior Lean 4 experience is assumed.
+
+*Next.* Chapter 2 adds matrix addition, shape-mismatch errors, and inductive evaluation rules.
+:::
+
+*Lean 4* · [ToyJaxBook.Core.Ch01](lean/Ch01.html) (values and transpose) · [All Lean sources](lean/index.html)
+
 Suppose a compiler receives the expression $`T(T(x))`. Here $`T` means “transpose” and $`x` is the name of an input whose value is not yet known. If the input is the matrix $`A` with the two rows $`[−2, −1, 0]` and $`[1, 2, 3]`, transposition produces the three rows $`[−2, 1]`, $`[−1, 2]` and $`[0, 3]`, and transposing once more gives back $`A`. May the compiler, then, delete both copies of $`T` before it sees the input? What if it deletes only one? A check that succeeds on one input proves nothing about other inputs, and testing a few inputs can let a wrong transformation pass by accident. To answer the question we must first set up two separate things: the expression, and the value that the expression produces.
 
 This book proves that an expression computing with matrices keeps its value when it is rewritten and when it is translated into stack instructions. Chapter 1 builds the smallest piece of that story. There are only three kinds of expression: literals, names and transposition. A single function reads these expressions and produces their values. It is the simplest possible interpreter: it takes an expression and an input and returns a value. Chapter 2 adds addition, so that this function may fail to produce a value, and Chapter 3 builds an optimizer that rewrites expressions on top of this interpreter. By the end of this chapter you should be able to do two things: tell an expression apart from its value, and explain, by following a single coordinate, why two transpositions can be deleted for every input.
@@ -453,6 +463,12 @@ theorem value_trans_trans (ρ : Env) (e : Expr) :
     value ρ (.trans (.trans e)) = value ρ e := by
   rw [value_trans, value_trans, transpose_twice]
 ```
+
+:::disclosure
+Lean 4 formalization · `Chapter01.value_trans_trans`
+
+The companion module `ToyJaxBook.Core.Ch01` proves `value_trans_trans` for every environment and expression. [View full proof](lean/Ch01.html#value_trans_trans).
+:::
 
 Let us follow how each step changes the goal. In the goal, Lean displays `.trans (.trans e)` as `e.trans.trans`. It is the same expression.
 

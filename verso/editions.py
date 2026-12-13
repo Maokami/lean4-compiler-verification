@@ -18,6 +18,7 @@ PARTS = (
 # the glossary and the license page are published once, in English.
 REFERENCES = (
     ('practice', 'Practice files', '실습 파일'),
+    ('lean', 'Lean 4 sources', 'Lean 4 소스'),
     ('glossary', 'Glossary', '영한 용어집'),
     ('licenses', 'Licenses', '라이선스'),
 )

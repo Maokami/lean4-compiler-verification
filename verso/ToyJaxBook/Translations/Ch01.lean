@@ -1,5 +1,5 @@
--- English SHA-256: 49ae47fdec2cd40ab91fd90317f6600373a8a595af9d7025ab1455dd156dda4b
--- Terminology SHA-256: e350b24b3f68ddecb0d628e27464bdbbb2bf37012810806055724ce1597522da
+-- English SHA-256: 1ddb4cc310b8c1f18622b48612c034d78487993666d95990d29424ca1d88a54c
+-- Terminology SHA-256: 9a8cb765be343c346fd1744841415084922bafe631d803c3fd13a07866c68a6a
 import VersoManual
 import ToyJaxBook.Disclosure
 
@@ -11,6 +11,16 @@ open Verso.Genre.Manual.InlineLean
 tag := "ch01"
 file := "chapter-01"
 %%%
+
+:::chapterGuide
+*이 장에서.* 행렬·모양·전치와 리터럴·변수·전치 식을 위한 가장 단순한 인터프리터를 정의하고, 모든 입력에 대해 두 번의 전치가 상쇄됨을 증명한다.
+
+*선수 지식.* 정수 인덱스와 함수에 대한 기초 이해만으로 충분하며 Lean 4 사전 경험은 필요하지 않다.
+
+*이어지는 내용.* 2장은 행렬 덧셈과 모양 불일치 오류, 귀납적 평가 규칙을 더한다.
+:::
+
+*Lean 4* · [ToyJaxBook.Core.Ch01](lean/Ch01.html) (값과 전치) · [전체 Lean 소스](lean/index.html)
 
 컴파일러가 식 $`T(T(x))`를 받았다고 하자. $`T`는 전치하라는 뜻이고 $`x`는 아직 값이 정해지지 않은 입력의 이름이다. 입력이 두 행 $`[−2, −1, 0]`, $`[1, 2, 3]`으로 이루어진 행렬 $`A`라면 전치는 세 행 $`[−2, 1]`, $`[−1, 2]`, $`[0, 3]`을 만들고, 한 번 더 전치하면 $`A`로 돌아온다. 그렇다면 컴파일러는 입력을 보기 전에 $`T` 두 개를 지워도 될까? 하나만 지우면 어떨까? 입력 하나에서 맞았다는 확인은 다른 입력에 대한 증명이 아니고, 입력 몇 개로 시험하다가는 틀린 변환이 우연히 통과하기도 한다. 이 질문에 답하려면 먼저 ‘식’과 ‘식이 내는 값’을 따로 세워야 한다.
 
@@ -455,6 +465,12 @@ theorem value_trans_trans (ρ : Env) (e : Expr) :
     value ρ (.trans (.trans e)) = value ρ e := by
   rw [value_trans, value_trans, transpose_twice]
 ```
+
+:::disclosure
+Lean 4 형식화 · `Chapter01.value_trans_trans`
+
+동반 모듈 `ToyJaxBook.Core.Ch01`은 모든 환경과 식에 대해 `value_trans_trans`를 증명한다. [전체 증명 보기](lean/Ch01.html#value_trans_trans).
+:::
 
 각 줄이 목표를 어떻게 바꾸는지 따라가자. Lean은 `.trans (.trans e)`를 목표에서 `e.trans.trans`로 보여 준다. 같은 식이다.
 

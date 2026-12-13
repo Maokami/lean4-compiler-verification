@@ -1,5 +1,5 @@
--- English SHA-256: 29934dc357e42f2416da65687b311607d6850575c6429af4ebd5195832b0bdf4
--- Terminology SHA-256: ff1d7804c13dac151cd475c427e743383b7070a117b1e2e0c264d54fa0df0609
+-- English SHA-256: 86209974b0f40aa2548cbbd94326ebf8f147c0df5f6a1e4a6f21b86b9e7a0fd9
+-- Terminology SHA-256: a6f61349619b8ed0799e353349a301ef4d638a61e87ba2b955e3345bc950581c
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch01
@@ -12,6 +12,16 @@ open Verso.Genre.Manual.InlineLean
 tag := "ch02"
 file := "chapter-02"
 %%%
+
+:::chapterGuide
+*이 장에서.* 행렬 덧셈으로 식을 확장하고, 여덟 가지 첫 오류 평가 규칙을 귀납 술어로 정의한 뒤 재귀 평가기 `eval`과의 대응을 증명한다.
+
+*선수 지식.* 1장의 행렬·모양·전치와 `rfl`, `rw`를 이용한 등식 증명.
+
+*이어지는 내용.* 3장은 의미 동치를 정의하고 두 번 전치를 지우는 최적화기가 값과 첫 오류를 모두 보존함을 증명한다.
+:::
+
+*Lean 4* · [ToyJaxBook.Core.Ch02](lean/Ch02.html) (오류와 유도) · [전체 Lean 소스](lean/index.html)
 
 1장에서 전치를 두 번 한 $`T(T(x))`에 $`x=A`를 넣으면 $`A`가 돌아왔다. 이번에는 그 자리에 덧셈을 넣어 $`T(T(x+⟨B⟩))`를 만든다. $`B`가 $`A`와 같은 모양이면 안쪽에서 합을 구할 수 있다. $`x`에 열벡터 $`D`를 넣어서 행과 열이 모두 어긋나면 바깥 전치는 무엇을 받는가? 더 큰 식의 양쪽에서 서로 다른 오류가 난다면 어느 쪽이 식 전체의 결과인가?
 
@@ -477,6 +487,12 @@ theorem evaluates_iff {ρ : Env} {e : Expr} {R : Result} :
     Evaluates ρ e R ↔ eval ρ e = R := by
   exact ⟨Evaluates.toEval, fun h => h ▸ eval_has_derivation ρ e⟩
 ```
+
+:::disclosure
+Lean 4 형식화 · `Chapter02.evaluates_iff`
+
+동반 모듈 `ToyJaxBook.Core.Ch02`는 `Evaluates`와 `eval`의 대응을 `evaluates_iff`로 증명한다. [전체 증명 보기](lean/Ch02.html#evaluates_iff).
+:::
 
 ## 따름 결과 두 개
 %%%

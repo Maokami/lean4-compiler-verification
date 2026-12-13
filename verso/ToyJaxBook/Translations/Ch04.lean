@@ -1,5 +1,5 @@
--- English SHA-256: 8a729536047b3190496a21e2676a6b7f5711c390a3fea7c8438771196ce39c27
--- Terminology SHA-256: 6ad9ae3c2a24146a6c027f45c66e24879779c82a5c36e43397b5cfdcd4eee42a
+-- English SHA-256: 184a06e3d55c1c82cffa054fb646602584f1c2b11384a9a0bf1f43a831657f48
+-- Terminology SHA-256: 4504fa9a57d313d6b76841da66a4e274718343c73e4c4199a2cd8939ec36ac7e
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch03
@@ -12,6 +12,16 @@ open Verso.Genre.Manual.InlineLean
 tag := "ch04"
 file := "chapter-04"
 %%%
+
+:::chapterGuide
+*이 장에서.* 스택 기계와 한 걸음 전이를 정의하고, 비어 있지 않은 스택 위에서 명령열을 추적한 뒤 시작 스택을 일반화해 순차 실행 정리 `run_append`를 증명한다.
+
+*선수 지식.* 3장의 식과 의미 동치, 그리고 목록에 대한 기초 귀납.
+
+*이어지는 내용.* 5장은 코드 생성 함수 `compile`을 정의하고 최적화와 후속 코드를 포함한 종단 간 정확성을 증명한다.
+:::
+
+*Lean 4* · [ToyJaxBook.Core.Ch04](lean/Ch04.html) (스택 기계와 실행) · [전체 Lean 소스](lean/index.html)
 
 3장에서 $`E=T(T(x+⟨B⟩))`를 $`x+⟨B⟩`로 접었다. 정리 3.6으로 접기 전과 뒤의 값과 첫 오류가 같음을 알았다. 식을 읽던 평가기는 덧셈의 왼쪽에서 $`x`의 값을 구하고, 그 값을 가진 채 오른쪽으로 내려가 $`B`를 읽었다. 평가기가 나무를 오르내리는 계산기라면, 이 장의 기계는 한 줄씩 읽고 계산 도중의 값을 책상 위에 차곡차곡 쌓는 계산기다. $`x`를 읽은 뒤 다음 줄로 넘어가면 그 값은 어디에 있을까? 덧셈을 끝낸 다음 줄은 무엇을 받아야 할까? 이 두 질문에 답하려면, 우선 기계가 명령 하나를 실행할 때 어떤 값을 꺼내고 무엇을 남기는지 정해야 한다.
 
@@ -381,6 +391,12 @@ theorem run_append (ρ : Env) (first second : List Instr) (stack : Stack) :
     | error reason => rfl
     | ok next => exact ih next
 ```
+
+:::disclosure
+Lean 4 형식화 · `Chapter04.run_append`
+
+동반 모듈 `ToyJaxBook.Core.Ch04`는 이어 붙인 명령열의 순차 실행을 `run_append`로 증명한다. [전체 증명 보기](lean/Ch04.html#run_append).
+:::
 
 산문의 경우와 Lean의 줄을 맞춰 읽으면 `ih`가 필요한 자리가 한 곳임을 볼 수 있다. `simp only`의 역할은 덧셈의 모양을 계산하는 데 있지 않다. 아직 어떤 명령인지 모르는 `instr`를 그대로 둔 채 `step ρ instr stack`이 두 식에서 같다는 사실을 드러낸다. 그래서 `cases step ρ instr stack` 다음에 명령 종류별로 네 가지를 다시 증명할 필요가 없다.
 

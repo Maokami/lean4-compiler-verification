@@ -11,6 +11,16 @@ tag := "ch04"
 file := "chapter-04"
 %%%
 
+:::chapterGuide
+*In this chapter.* Define a stack machine and its one-step transitions, trace instruction sequences on non-empty stacks, and prove the sequential execution theorem `run_append` by generalizing the initial stack.
+
+*Prerequisites.* Chapter 3 expressions and semantic equivalence, plus basic list induction.
+
+*Next.* Chapter 5 defines code generation `compile` and proves end-to-end correctness with optimization and continuations.
+:::
+
+*Lean 4* · [ToyJaxBook.Core.Ch04](lean/Ch04.html) (stack machine and runs) · [All Lean sources](lean/index.html)
+
 In Chapter 3 we folded $`E=T(T(x+⟨B⟩))` to $`x+⟨B⟩`. Theorem 3.6 told us that the two expressions have the same value and the same first error. The evaluator that read the expression found the value of $`x` on the left of the addition, then carried that value down the right side to read $`B`. If the evaluator is a calculator that climbs up and down a tree, the machine in this chapter is a calculator that reads one line at a time and piles the values it is still working with on a desk. After the machine reads $`x` and moves to the next line, where is that value? What must the line after the addition receive? To answer these two questions we first have to fix what the machine takes and what it leaves behind when it executes one instruction.
 
 This chapter opens Part 2. So far we have studied one source language, the expressions; now we build the target language they will be translated into, sequences of machine instructions. By the end of this chapter you can define the execution of a stack machine that piles up matrices, both as rules on paper and as Lean functions, use it to predict the stack or the error that an instruction sequence leaves, and prove by induction with a generalized initial stack the sequential execution theorem, which says that splitting an instruction sequence in two and running the parts one after the other gives the same result.
@@ -379,6 +389,12 @@ theorem run_append (ρ : Env) (first second : List Instr) (stack : Stack) :
     | error reason => rfl
     | ok next => exact ih next
 ```
+
+:::disclosure
+Lean 4 formalization · `Chapter04.run_append`
+
+The companion module `ToyJaxBook.Core.Ch04` proves sequential execution of appended instruction sequences in `run_append`. [View full proof](lean/Ch04.html#run_append).
+:::
 
 Reading the cases of the prose proof alongside the Lean lines shows that `ih` is needed in only one place. The role of `simp only` is not to compute the shapes of an addition. It leaves `instr`, whose kind is not yet known, as it is and exposes the fact that `step ρ instr stack` is the same in both expressions. So after `cases step ρ instr stack` there is no need to prove four cases again, one for each kind of instruction.
 

@@ -128,7 +128,7 @@ class InventoryTest(unittest.TestCase):
 class ReaderEntryTest(unittest.TestCase):
     """README and the pilot guide send readers to pages that every build contains."""
     ROUTES = {"index.html", "ko/index.html", "practice/index.html", "ko/practice/index.html",
-              "practice.zip", "glossary/index.html", "licenses/index.html",
+              "practice.zip", "lean/index.html", "glossary/index.html", "licenses/index.html",
               *(f"{edition}chapter-{n:02}/index.html" for edition in ("", "ko/") for n in CHAPTERS)}
 
     def links(self, path):

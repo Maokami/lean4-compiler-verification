@@ -1,4 +1,4 @@
--- English SHA-256: b62d4e69e39829846885c848e41132586719d3a993067fc0b68a5f0c56c48aea
+-- English SHA-256: 2cde1358f723712278db470592b93c6393f071d2fc8c5c3faaf10192920f337a
 -- Terminology SHA-256: c2797e2aecb4a7955f73e9350697c14e935971f3ad9950f4d04ac62ab260609c
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -12,6 +12,16 @@ open Verso.Genre.Manual.InlineLean
 tag := "ch05"
 file := "chapter-05"
 %%%
+
+:::chapterGuide
+*이 장에서.* 코드 생성 함수 `compile`을 정의하고 임의의 시작 스택에 대한 스택 보존을 증명한 뒤, 최적화와 순차 실행을 결합해 임의의 후속 코드에 대한 컴파일러 정확성을 증명한다.
+
+*선수 지식.* 3장의 최적화기 건전성(`opt_equiv`)과 4장의 순차 실행 정리(`run_append`).
+
+*이어지는 내용.* 다섯 장에 걸친 스칼라곱 과제를 풀어 보거나 전체 Lean 4 모듈을 Playground에서 직접 실행해 볼 수 있다.
+:::
+
+*Lean 4* · [ToyJaxBook.Core.Ch05](lean/Ch05.html) (컴파일러 정확성) · [전체 Lean 소스](lean/index.html)
 
 4장에서는 접은 식 $`x+⟨B⟩`를 사람이 손으로 명령 $`[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add}]`로 옮기고 시작 스택 $`[D]`에서 실행했다. 세 명령이 끝나자 스택은 $`[S,D]`였고, 저장해 둔 $`D`는 한 번도 읽히지 않았다. 시작 스택이 $`[B]`일 때도 세 명령은 $`[S,B]`를 남겼고, 그 뒤에 붙인 $`\mathrm{add}`에서야 $`B`가 피연산자가 되었다. 이제 호출자가 이 세 명령을 자기 코드 한가운데에 끼운다고 하자. 호출자는 행렬 $`D`를 스택에 저장해 두었고, $`E`의 값을 받으면 그것을 전치하려 한다. 실행할 명령은 $`[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add},\ \mathrm{transpose}]`이고 시작 스택은 $`[D]`다. $`x`에 $`A`를 넣으면 저장해 둔 $`D`는 끝까지 제자리에 남을까? $`x`에 $`D`를 넣으면 호출자의 $`\mathrm{transpose}`는 실행될까? 4장의 계산이 이 두 질문에 답할 재료를 이미 주지만, 그것은 사람이 $`E` 하나를 보고 고른 세 명령에 대한 답이다. 더 어려운 질문은 그다음이다. 명령을 사람이 손으로 쓰지 않고 함수가 식에서 만들어 낸다면, 그 함수가 어떤 식에 대해서도, 호출자가 어떤 스택을 저장해 두고 뒤에 어떤 명령을 붙이더라도 소스가 약속한 값과 첫 오류를 지킨다는 것을 어떻게 증명할까?
 
@@ -429,6 +439,12 @@ theorem optimized_after (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
         rw [opt_equiv e ρ]
         cases eval ρ e <;> rfl
 ```
+
+:::disclosure
+Lean 4 형식화 · `Chapter05.optimized_after`
+
+동반 모듈 `ToyJaxBook.Core.Ch05`는 최적화와 임의의 후속 코드를 포함한 컴파일러 정확성을 `optimized_after`로 증명한다. [전체 증명 보기](lean/Ch05.html#optimized_after).
+:::
 
 첫 줄의 근거는 정리 4.3을 그대로 적용한 항 `run_append ρ _ k s`다. 둘째 줄은 `rw [compile_stack]`가 왼쪽의 실행을 정리 5.2의 `match`로 바꾸면 양변이 같아져 끝난다. 셋째 줄은 `opt_equiv e ρ`, 곧 정리 3.6을 환경 `ρ`에 적용한 등식 `eval ρ (opt e) = eval ρ e`로 `match`의 대상을 바꾸고, 소스의 결과로 나눈 두 가지를 `rfl`로 닫는다. 정의 3.1의 $`≈`가 “모든 $`ρ`에 대해”로 시작하므로 `opt_equiv e`에 환경 `ρ`를 넘기면 그 환경의 등식이 된다.
 

@@ -1,8 +1,8 @@
 .reader-feedback, .feedback-composer { --ink:#203f47; --tint:#edf5f2; --line:#becdc8; }
-/* "Questions and feedback", laid out as the PL textbook's study panel (composer.css there). */
-.study {margin:3rem 0 1rem;font:400 1rem/1.5 system-ui,sans-serif;border:0;border-top:2px solid var(--ink);border-radius:0;background:transparent;padding:1.25rem 0;color:var(--ink)}
-.study #study-together {font-size:1.25rem;margin:0 0 .65rem;scroll-margin-top:5rem}
+/* "Questions and feedback", styled on top of textbook-ui.css's Tier-4 .study card. */
+.study #study-together {scroll-margin-top:5rem}
 .study p {margin:.4rem 0}
+.study-actions[hidden] {display:none}
 .study-actions:not([hidden]) {display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin-bottom:.8rem}
 .study-actions [data-compose] {font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:.45rem;color:var(--ink);background:#fff;padding:.48rem .8rem;text-decoration:none}
 .study-actions [data-compose]:hover {background:var(--tint)}

@@ -1,5 +1,5 @@
--- English SHA-256: d6d707a72104c41a234aa448f7c52e71d1371985f717190c5997e9fdce36ccd4
--- Terminology SHA-256: 62ccacc5471d79b2fc7327359927b9fcb3b230cabf112216e31f8102cc168886
+-- English SHA-256: 107a86be892d6da2cd16dd5e0c0239da714ad76a19212b9037ff322ba7f0fcf0
+-- Terminology SHA-256: 2378f2c23fc18ad151f70cb789cc19d2bf77be3d29b3b79bd4a2ae9b0169b484
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch02
@@ -12,6 +12,16 @@ open Verso.Genre.Manual.InlineLean
 tag := "ch03"
 file := "chapter-03"
 %%%
+
+:::chapterGuide
+*이 장에서.* 값과 첫 오류에 대한 의미 동치를 정의하고, 쌍 제거 재작성 규칙의 건전성을 보인 뒤 한 번의 순회로 동작하는 최적화기 `opt`가 의미를 보존하고 인접한 쌍을 모두 없앰을 검증한다.
+
+*선수 지식.* 2장의 평가 규칙, `eval`, 그리고 식에 대한 구조적 귀납.
+
+*이어지는 내용.* 4장은 컴파일러의 목적지가 되는 스택 기계와 명령열을 도입한다.
+:::
+
+*Lean 4* · [ToyJaxBook.Core.Ch03](lean/Ch03.html) (재작성과 최적화기) · [전체 Lean 소스](lean/index.html)
 
 2장에서 계산한 식 $`E=T(T(x+⟨B⟩))`를 다시 보자. $`x`에 행렬 $`A`를 넣으면 $`E`는 합 $`S=A+B`를 두 번 뒤집어 $`S`를 돌려준다. $`x`에 $`D`를 넣으면 안쪽 덧셈이 모양이 맞지 않아 실패하고, 그 오류가 두 전치를 그대로 지나 나온다. 바깥의 $`T` 두 개를 지운 $`x+⟨B⟩`는 두 입력에서 똑같이 행동한다. 그러면 컴파일러는 입력을 보기 전에 $`E`를 $`x+⟨B⟩`로 바꿔도 될까? 일반적으로 $`T(T(e))`를 $`e`로 지워도 될까? 값이 같다는 것만으로는 부족하다. 덧셈이 실패하는 입력에서는 같은 오류까지 나와야 하고, 지우는 자리가 더 큰 덧셈 속에 들어 있어도 같은 말이 성립해야 한다.
 
@@ -726,6 +736,12 @@ theorem walk_equiv (f : Expr → Expr) (law : ∀ c, f c ≈ .trans c) (e : Expr
 theorem opt_equiv (e : Expr) : opt e ≈ e :=
   walk_equiv cancelPair cancelPair_equiv e
 ```
+
+:::disclosure
+Lean 4 형식화 · `Chapter03.opt_equiv`
+
+동반 모듈 `ToyJaxBook.Core.Ch03`은 최적화기의 의미 보존을 `opt_equiv`로 증명한다. [전체 증명 보기](lean/Ch03.html#opt_equiv).
+:::
 
 이상이 마디 하나의 국소 법칙을 순회로 나무 전체에 올리고 다시 최적화기로 올리는 구조다. 같은 구조는 5장에서 다시 쓰인다. 최적화한 식을 번역해 실행해도 원래 식의 결과가 유지된다는 정리가 `opt_equiv`를 쓴다.
 
