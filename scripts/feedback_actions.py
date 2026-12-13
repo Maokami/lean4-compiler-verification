@@ -18,7 +18,11 @@ CLOSE_LABEL = 'close after publication'
 PUBLIC_ENVIRONMENT = 'github-pages'
 QUEUE = 'reader-feedback.lock.yml'
 QUEUE_RECEIPT_CONTEXT = 'Reader feedback queue'
-PUBLISH_WORKFLOW = 'Verify textbook'
+# Completed runs are identified by workflow file: workflow_run.name carries the
+# producer's run-name, like display_title (template v0.5.1, actions/runner#4141).
+PUBLISH_WORKFLOW = '.github/workflows/book.yml'
+READER_FEEDBACK_WORKFLOW = '.github/workflows/reader-feedback.lock.yml'
+PR_ACTIVITY_WORKFLOW = '.github/workflows/pr-activity.yml'
 PUBLIC_SITE = 'https://maokami.github.io/lean4-compiler-verification/'
 TRANSLATION_PREFIX = '[Korean translation]'
 CLOSES_MANAGED = '<!-- reader-closes:managed -->'
@@ -461,13 +465,13 @@ def main():
     with open(os.environ['GITHUB_EVENT_PATH']) as event_file:
         event = json.load(event_file)
     event_name = os.environ['GITHUB_EVENT_NAME']
-    if event.get('workflow_run', {}).get('name') == 'Continuous reader feedback':
+    if event.get('workflow_run', {}).get('path') == READER_FEEDBACK_WORKFLOW:
         blocked = blocked_proposals()
         if blocked:
             raise RuntimeError('PR creation did not complete; resolve and close fallback issues: '
                                + ', '.join(i['html_url'] for i in blocked))
     run = event.get('workflow_run', {})
-    is_publish = run.get('name') == PUBLISH_WORKFLOW
+    is_publish = run.get('path') == PUBLISH_WORKFLOW
     revision = run.get('head_sha')
     inputs = event.get('inputs') or {}
     if is_publish and revision != published_head():

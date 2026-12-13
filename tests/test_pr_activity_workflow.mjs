@@ -112,6 +112,28 @@ test('follow-up planning: PR activity, other producers and dispatches', () => {
     }
 });
 
+test('completed runs are identified by workflow file, not by workflow_run.name', () => {
+    // workflow_run.name carries the producer's run-name, like display_title (template v0.5.1,
+    // actions/runner#4141), so a run name equal to a workflow name proves nothing.
+    const plan = load('reader-feedback-followup.yml').jobs.plan;
+    const named = (path, changes = {}) => contexts('workflow_run', workflowRun({ path, head_branch: 'main', ...changes }));
+    assert.equal(runs(plan, named('.github/workflows/book.yml', { name: 'Verify textbook', event: 'pull_request' })), false);
+    assert.equal(runs(plan, named('.github/workflows/book.yml', { name: 'Docs', display_title: 'Docs', event: 'pull_request' })), false);
+    assert.equal(runs(plan, named('.github/workflows/book.yml', { name: 'Docs', display_title: 'Docs', event: 'push' })), true);
+    // A PR revision run checks out the PR branch; only that workflow file may run off main.
+    const revision = { name: 'Continuous PR revision', display_title: 'Continuous PR revision', event: 'workflow_dispatch',
+        head_branch: 'proposal' };
+    assert.equal(runs(plan, named('.github/workflows/pr-revision.lock.yml', revision)), true);
+    assert.equal(runs(plan, named('.github/workflows/reader-feedback.lock.yml', revision)), false);
+    const verify = load('maintenance-publication.yml').jobs.verify;
+    const triage = changes => contexts('workflow_run', workflowRun({ name: 'Continuous issue and PR triage',
+        display_title: 'Continuous issue and PR triage', path: '.github/workflows/maintenance-triage.lock.yml',
+        event: 'workflow_dispatch', head_branch: 'main', ...changes }));
+    assert.equal(runs(verify, triage()), true);
+    assert.equal(runs(verify, triage({ path: '.github/workflows/reader-feedback.lock.yml' })), false);
+    assert.equal(runs(verify, triage({ conclusion: 'failure' })), false);
+});
+
 test('follow-up run names are the receipts reconcile reads', () => {
     const runName = load('reader-feedback-followup.yml')['run-name'];
     const name = ctx => evaluate(runName, ctx).coerceString();

@@ -36,9 +36,13 @@ WEEKLY_DEADLINE = timedelta(days=2, hours=12)
 # Reconciler dispatches per rotation week and the wait between them.
 RECONCILE_LIMIT = 2
 RECONCILE_RETRY_AFTER = timedelta(hours=24)
-PRODUCERS = {'Verify textbook', 'Chapter maintenance', 'Continuous chapter review', 'Continuous reader feedback',
-             'Continuous Korean translation', 'Continuous issue and PR triage', 'Reader feedback checks and decisions',
-             'Check published textbook revision'}
+# Producers by workflow file. A completed run's workflow_run.name carries its
+# run-name (chapter maintenance, chapter review and the reader follow-up set one),
+# so only the path identifies the workflow (template v0.5.1, actions/runner#4141).
+PRODUCER_PATHS = {f'.github/workflows/{name}' for name in (
+    'book.yml', 'maintenance.yml', 'chapter-review.lock.yml', 'reader-feedback.lock.yml',
+    'korean-translation.lock.yml', 'maintenance-triage.lock.yml', 'reader-feedback-followup.yml',
+    'pages-audit.yml')}
 PR_ACTIVITY = '.github/workflows/pr-activity.yml'
 STATES = {'pending': '대기 중', 'queued': '대기 중', 'waiting': '대기 중', 'in_progress': '진행 중',
           'success': '성공', 'failure': '실패', 'cancelled': '취소', 'skipped': '생략', 'timed_out': '시간 초과'}
@@ -53,7 +57,7 @@ def qualifies(name, event):
         # only the GitHub API, so the PR's own run is just a wake-up signal.
         if run.get('path') == PR_ACTIVITY and run.get('event') == 'pull_request':
             return True
-        return (run.get('name') in PRODUCERS
+        return (run.get('path') in PRODUCER_PATHS
                 and (run.get('head_repository') or {}).get('full_name') == REPO)
     if name in ('issues', 'issue_comment'):
         return event.get('issue', {}).get('number') != DASHBOARD
