@@ -214,6 +214,16 @@ test('every wake-up reaches the reconcile job, which recovers closed proposals',
     assert.equal(job.if, undefined);
     // It reads open bot PRs and their Textbook verification status to recover a missing one.
     assert.deepEqual(job.permissions, { actions: 'write', contents: 'read', 'pull-requests': 'read', statuses: 'read' });
+    // Independent review of c8cf6a7: a public wake-up must not replace a pending scheduled or
+    // manual reconcile, the only one that requests verification recovery.
+    const workflow = load('maintenance-status.yml');
+    assert.equal(workflow.concurrency, undefined);
+    const group = event_name => job.concurrency.group.replace(/\$\{\{([\s\S]*?)\}\}/g,
+        (_, expression) => evaluate(expression, { github: { event_name } }).coerceString());
+    for (const event of ['schedule', 'workflow_dispatch']) assert.equal(group(event), 'maintenance-reconcile-trusted', event);
+    for (const event of ['issues', 'issue_comment', 'workflow_run']) assert.equal(group(event), 'maintenance-reconcile-public', event);
+    assert.equal(job.concurrency['cancel-in-progress'], false);
+    assert.equal(workflow.jobs.refresh.concurrency.group, 'maintenance-live-status');
 });
 
 test('a finished follow-up cannot replace a waiting App triage dispatch', () => {

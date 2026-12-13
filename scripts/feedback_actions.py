@@ -444,10 +444,16 @@ class CorrectionWithdrawn(Exception):
     """The published tree no longer holds this proposal's review record (a later revert)."""
 
 
-def notify(pr, published=False, revision=None):
+def notify(pr, published=False, revision=None, *, sync_closing=True):
+    """Update the source Issues' notice; before publication also sync the PR's closing links.
+
+    sync_closing=False (a follow-up of a public-event producer) updates only the Issue
+    comments: the managed "Closes #N" block of the PR body, which closes Issues when the
+    PR is merged, changes only from trusted runs.
+    """
     marker = f'<!-- reader-proposal: {pr["number"]} -->'
     records = proposal_records(pr)
-    if not published:
+    if not published and sync_closing:
         # Reconcile links before the separate notification lookups can fail.
         refs = closing_refs(pr, records)
         if refs is not None:
@@ -546,7 +552,7 @@ def main():
                 print(f'PR #{pr["number"]}: {withdrawn} is not in the published revision; no publication notice.')
             continue
         if not translation:
-            notify(pr)
+            notify(pr, sync_closing=verify)
         wake_queue = wake_queue or (bool(number) and may_resume and decision_releases_queue(pr))
         if (not verify or not automation_author(pr) or pr['state'] != 'open'
                 or (pr['head'].get('repo') or {}).get('full_name') != REPO):

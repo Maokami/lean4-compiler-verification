@@ -46,7 +46,7 @@ def bot_pr(**changes):
     return pr
 
 
-def plan(run, prs, event_name='workflow_run'):
+def plan(run, prs, event_name='workflow_run', notify_for_real=False):
     """Run feedback_actions.main() for a completed producer run; return outputs, writes and notices."""
     writes = []
 
@@ -65,7 +65,7 @@ def plan(run, prs, event_name='workflow_run'):
                 patch.object(actions, 'api', side_effect=api), \
                 patch.object(actions, 'pages', return_value=prs), \
                 patch.object(actions, 'blocked_proposals', return_value=[]), \
-                patch.object(actions, 'notify') as notify:
+                patch.object(actions, 'notify', wraps=actions.notify if notify_for_real else None) as notify:
             actions.main()
         values = dict(line.split('=', 1) for line in output.read_text().splitlines())
     return values, writes, notify
@@ -87,6 +87,20 @@ class PublicOriginTests(unittest.TestCase):
                 self.assertEqual(json.loads(values['matrix']), {'include': []})
                 self.assertEqual(writes, [])  # no pending Textbook verification status
                 notify.assert_called_once()
+
+    def test_a_public_notice_leaves_the_closing_links_of_the_pr_alone(self):
+        # Independent review of c8cf6a7: the notice of a public-event follow-up synced the
+        # managed "Closes #N" block of the bot PR body, which closes Issues on merge.
+        # Only trusted runs change it; the Issue comments are still updated.
+        def run(name):
+            with patch.object(actions, 'proposal_records', return_value=[]), \
+                    patch.object(actions, 'closing_refs', return_value=([21], [21])) as refs, \
+                    patch.object(actions, 'sync_closing_block') as sync:
+                plan(fixture(name), [bot_pr()], notify_for_real=True)
+            return refs.call_count, sync.call_count
+        for name in PUBLIC:
+            self.assertEqual(run(name), (0, 0), name)
+        self.assertEqual(run('reader-feedback-issue-by-owner'), (1, 1))
 
     def test_a_public_issue_event_is_public_too(self):
         # A reader's Issue (event issues, actor and triggering actor the reader).

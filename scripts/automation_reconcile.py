@@ -149,8 +149,10 @@ def verification_recovery(now, read=api, opened=None, runs=None):
     An open same-repository bot proposal or translation draft needs it when its head
     has no `Textbook verification` status and no successful recovery ran since the
     PR last changed, or when its status is a stale pending one. A failing status
-    is not retried (retry_failed=false). Three failed recoveries on the same base
-    tip stop the requests until main moves.
+    is not retried (retry_failed=false). Three failed recoveries since a PR last
+    changed (a push moves updated_at) stop the requests for that PR only: one
+    recovery run verifies every PR that needs it, so earlier failures on the same
+    main commit must not keep a newer PR from its first verification.
     """
     if opened is None:
         opened = iter_pages(f'repos/{REPO}/pulls?state=open&base={BASE}&per_page=100')
@@ -159,23 +161,27 @@ def verification_recovery(now, read=api, opened=None, runs=None):
     receipts = [r for r in runs if bot_dispatch(r) and r.get('display_title') == VERIFY_TITLE]
     if any(r.get('status') != 'completed' for r in receipts):
         return False, 'a verification recovery is queued or running'
-    base_sha = read(f'repos/{REPO}/commits/{BASE}')['sha']
-    failed = sum(r.get('conclusion') != 'success' and r.get('head_sha') == base_sha for r in receipts)
-    if failed >= MAX_REQUESTS:
-        return False, f'{failed} verification recoveries failed on this base; stopped'
+    stopped = []
     for pr in opened:
         if (not automation_author(pr) or (pr['head'].get('repo') or {}).get('full_name') != REPO
                 or pr['base']['ref'] != BASE or not (trusted_proposal(pr) or trusted_translation(pr))):
             continue
         if now - when(pr['updated_at']) < GRACE:
             continue  # Its own follow-up may still start the verification.
+        since = [r for r in receipts if r['created_at'] >= pr['updated_at']]
+        if sum(r.get('conclusion') != 'success' for r in since) >= MAX_REQUESTS:
+            stopped.append(pr['number'])
+            continue
         statuses = read(f'repos/{REPO}/commits/{pr["head"]["sha"]}/status')['statuses']
         existing = next((s for s in statuses if s['context'] == VERIFICATION_CONTEXT), None)
         if existing:
             if needs_book_check(existing):
                 return True, f'PR #{pr["number"]} has a stale pending verification'
-        elif not any(r.get('conclusion') == 'success' and r['created_at'] >= pr['updated_at'] for r in receipts):
+        elif not any(r.get('conclusion') == 'success' for r in since):
             return True, f'PR #{pr["number"]} has no verification'
+    if stopped:
+        return False, (f'{MAX_REQUESTS} verification recoveries failed since '
+                       + ', '.join(f'PR #{n}' for n in stopped) + ' last changed; stopped for them')
     return False, 'every open bot PR has a verification or is too recent'
 
 

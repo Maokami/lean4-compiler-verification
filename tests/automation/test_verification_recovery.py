@@ -108,8 +108,8 @@ class VerificationRecoveryTests(unittest.TestCase):
             ([receipt()], False),  # recovered after the PR last changed
             ([receipt(created='2026-12-13T09:00:00Z')], True),  # before the PR changed
             ([receipt(None, 'in_progress')], False),
-            ([receipt('failure')] * 3, False),  # stopped on this base tip
-            ([receipt('failure', head_sha='a' * 40)] * 3, True),  # main moved since
+            ([receipt('failure')] * 3, False),  # stopped for this PR since it last changed
+            ([receipt('failure', created='2026-12-13T09:00:00Z')] * 3, True),  # failed before it changed
             ([receipt('failure')] * 2, True),
             ([receipt(actor={'login': 'Maokami'})], True),  # a person's dispatch is no receipt
             ([receipt(display_title='Reader feedback checks and decisions')], True),
@@ -117,6 +117,22 @@ class VerificationRecoveryTests(unittest.TestCase):
         for runs, expected in cases:
             with self.subTest(runs=runs):
                 self.assertEqual(verdict([proposal()], runs)[0], expected)
+
+    def test_earlier_failures_do_not_block_a_new_pull_request(self):
+        # Independent review of c8cf6a7: three recoveries failed for older proposals on the
+        # same main commit; a proposal opened afterwards still gets its first verification.
+        failed = [receipt('failure', created=f'2026-12-13T0{h}:00:00Z') for h in (7, 8, 9)]
+        old = proposal(38, sha='d' * 40, updated='2026-12-13T06:00:00Z')
+        new = proposal(40, sha='c' * 40, updated='2026-12-13T10:00:00Z')
+        dispatch, why, reads = verdict([old, new], failed)
+        self.assertTrue(dispatch)
+        self.assertIn('#40', why)
+        self.assertIn(f'repos/{REPO}/commits/{"c" * 40}/status', reads)
+        self.assertNotIn(f'repos/{REPO}/commits/{"d" * 40}/status', reads)
+        # The older PR alone stays stopped, and the reason names it.
+        dispatch, why, _ = verdict([old], failed)
+        self.assertFalse(dispatch)
+        self.assertIn('PR #38', why)
 
 
 class ReconcileMainTests(unittest.TestCase):

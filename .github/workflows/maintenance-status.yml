@@ -19,11 +19,16 @@ on:
         type: boolean
         default: true
 permissions: {}
-concurrency:
-  group: maintenance-live-status
-  cancel-in-progress: false
+# No workflow-level group: in one group a newer run replaces the pending one, so a
+# reader's comment could cancel a waiting scheduled run and with it the only
+# requests for the weekly review and the open bot PR verification. Each job
+# serializes itself instead.
 jobs:
   refresh:
+    # A replaced pending refresh loses nothing: the newer run reads the same state.
+    concurrency:
+      group: maintenance-live-status
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -47,7 +52,11 @@ jobs:
   reconcile:
     # Every wake-up recovers closed reader proposals; only the schedule and a manual
     # run may request the weekly review or the verification of open bot PRs
-    # (automation_reconcile.paid_wakeup).
+    # (automation_reconcile.paid_wakeup). Schedule and manual runs queue in their own
+    # group, so a public wake-up never replaces a pending trusted reconcile.
+    concurrency:
+      group: maintenance-reconcile-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'trusted' || 'public' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

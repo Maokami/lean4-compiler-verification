@@ -518,7 +518,7 @@ class PlanTests(unittest.TestCase):
         pr = self.bot_pr(state='closed', closed_at='2026-12-08T05:00:00Z')
         values, _, notify = self.run_main('workflow_run', self.PR_EVENT, [pr], pr_number='30')
         self.assertEqual(values['wake_queue'], 'true')
-        notify.assert_called_once_with(pr)
+        notify.assert_called_once_with(pr, sync_closing=True)
         # A feedback run after the close means the queue already resumed.
         values, _, _ = self.run_main('workflow_run', self.PR_EVENT, [pr], pr_number='30', later_runs=1)
         self.assertEqual(values['wake_queue'], 'false')
@@ -623,7 +623,7 @@ class PlanTests(unittest.TestCase):
                                'pr_head': f'{REPO}:reader-feedback/30'}}
         values, _, notify = self.run_main('workflow_dispatch', recovery, [pr], pr_number='30')
         self.assertEqual((values['wake_queue'], values['number']), ('true', '30'))
-        notify.assert_called_once_with(pr)
+        notify.assert_called_once_with(pr, sync_closing=True)
         posts, statuses = [], []
         with patch.object(actions, 'api', side_effect=self.queue_api(pr, posts, statuses,
                                                                      dispatch={'workflow_run_id': 904})), \
@@ -645,7 +645,7 @@ class PlanTests(unittest.TestCase):
         notice = {'inputs': {'pull_request': '30', 'retry_failed': 'false', 'resume_queue': 'false'}}
         values, _, notify = self.run_main('workflow_dispatch', notice, [pr], pr_number='30')
         self.assertEqual((values['wake_queue'], values['number']), ('false', ''))
-        notify.assert_called_once_with(pr)
+        notify.assert_called_once_with(pr, sync_closing=True)
         full = {'inputs': {'pull_request': '30', 'retry_failed': 'false', 'resume_queue': 'true'}}
         values, _, _ = self.run_main('workflow_dispatch', full, [pr], pr_number='30')
         self.assertEqual((values['wake_queue'], values['number']), ('true', '30'))
