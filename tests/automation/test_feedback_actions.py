@@ -453,7 +453,7 @@ class PlanTests(unittest.TestCase):
             if path.startswith(f'repos/{REPO}/pulls/'):
                 return prs[0]
             if path.startswith(f'repos/{REPO}/actions/workflows/reader-feedback.lock.yml/runs?'):
-                return {'total_count': later_runs, 'workflow_runs': []}
+                return {'workflow_runs': [self.queue_run(path)] * later_runs}
             raise AssertionError(path)
 
         def pages(path):
@@ -519,48 +519,129 @@ class PlanTests(unittest.TestCase):
         values, _, _ = self.run_main('workflow_run', {'workflow_run': {'name': 'Continuous reader feedback'}}, [pr])
         self.assertEqual(values['wake_queue'], 'false')
 
+    @staticmethod
+    def queue_run(path):
+        event = 'schedule' if 'event=schedule' in path else 'workflow_dispatch'
+        return {'event': event, 'status': 'completed', 'conclusion': 'success',
+                'head_branch': 'main', 'head_repository': {'full_name': REPO}}
+
+    def queue_api(self, pr, posts, statuses, *, dispatch=None, runs=(), fail_success_receipt=False):
+        """GitHub as the resume step sees it: the PR, its commit statuses, queue runs and dispatches."""
+        sha = pr['head']['sha']
+
+        def api(path, payload=None):
+            if path == f'repos/{REPO}/pulls/{pr["number"]}':
+                return pr
+            if path == f'repos/{REPO}/commits/{sha}/status':
+                return {'statuses': list(statuses)}
+            if path == f'repos/{REPO}/statuses/{sha}' and payload is not None:
+                if fail_success_receipt and payload['state'] == 'success':
+                    raise subprocess.CalledProcessError(1, 'gh', stderr='HTTP 502')
+                statuses[:] = [s for s in statuses if s['context'] != payload['context']] + [dict(payload)]
+                return payload
+            if path.startswith(f'repos/{REPO}/actions/workflows/reader-feedback.lock.yml/runs?'):
+                return {'workflow_runs': list(runs)}
+            if path == f'repos/{REPO}/actions/workflows/reader-feedback.lock.yml/dispatches':
+                posts.append(payload)
+                return dispatch(len(posts)) if callable(dispatch) else dispatch
+            raise AssertionError(path)
+        return api
+
     def test_concurrent_plans_resume_the_queue_once(self):
         # Review scenario: the fast follow-up (branch key) and the recovery (PR key) plan the
         # same closed proposal before any Continuous reader feedback run exists. Both plans
-        # say wake_queue=true; the serialized resume step must dispatch only once.
+        # say wake_queue=true; the serialized resume step must dispatch only once, even when
+        # the dispatched run is never listed (DT #75): the receipt blocks the second POST.
         pr = self.bot_pr(state='closed', closed_at='2026-12-08T05:00:00Z')
         fast, _, _ = self.run_main('workflow_run', self.PR_EVENT, [pr], pr_number='30')
         recovery, _, _ = self.run_main('workflow_dispatch', {'inputs': {'pull_request': '30', 'retry_failed': 'false'}},
                                        [pr], pr_number='30')
         self.assertEqual((fast['wake_queue'], recovery['wake_queue']), ('true', 'true'))
         self.assertEqual((fast['number'], recovery['number']), ('30', '30'))
-        runs, dispatches, polls = [], [], []
+        for dispatch in (None, {'workflow_run_id': 901, 'html_url': f'https://github.com/{REPO}/actions/runs/901'}):
+            with self.subTest(dispatch=dispatch):
+                posts, statuses = [], []
+                with patch.object(actions, 'api', side_effect=self.queue_api(pr, posts, statuses, dispatch=dispatch)), \
+                        patch.dict(os.environ, {'GITHUB_RUN_ID': '77'}), patch('builtins.print'):
+                    self.assertTrue(actions.resume_queue('30', sleep=lambda _: None, attempts=2))
+                    self.assertFalse(actions.resume_queue('30', sleep=lambda _: None, attempts=2))
+                self.assertEqual(posts, [{'ref': 'main', 'return_run_details': True}])
+                receipt = statuses[-1]
+                self.assertEqual((receipt['context'], receipt['state']), ('Reader feedback queue', 'success'))
+                self.assertTrue(receipt['description'].startswith('Resumed after 2026-12-08T05:00:00Z'))
+                # Reopened and closed again: a new closed_at resumes the queue once more.
+                with patch.object(actions, 'api', side_effect=self.queue_api(
+                        dict(pr, closed_at='2026-12-08T07:00:00Z'), posts, statuses, dispatch=dispatch)), \
+                        patch.dict(os.environ, {'GITHUB_RUN_ID': '78'}), patch('builtins.print'):
+                    self.assertTrue(actions.resume_queue('30', sleep=lambda _: None, attempts=2))
+                self.assertEqual(len(posts), 2)
 
-        def api(path, payload=None):
-            if path == f'repos/{REPO}/pulls/30':
-                return pr
-            if path.endswith('/reader-feedback.lock.yml/dispatches'):
-                dispatches.append(payload)
-                return None
-            if path.startswith(f'repos/{REPO}/actions/workflows/reader-feedback.lock.yml/runs?'):
-                polls.append(path)
-                # The dispatched run becomes visible only on the second look after dispatch.
-                if dispatches and len(polls) >= 3:
-                    runs.append({'id': 1})
-                return {'total_count': len(runs), 'workflow_runs': runs}
-            raise AssertionError(path)
-        with patch.object(actions, 'api', side_effect=api), patch('builtins.print'):
-            self.assertTrue(actions.resume_queue('30', sleep=lambda _: None))
-            self.assertFalse(actions.resume_queue('30', sleep=lambda _: None))
-        self.assertEqual(dispatches, [{'ref': 'main'}])
-
-    def test_resume_queue_fails_when_the_dispatched_run_never_appears(self):
+    def test_resume_queue_keeps_the_pending_marker_unless_github_rejects(self):
         pr = self.bot_pr(state='closed', closed_at='2026-12-08T05:00:00Z')
+        # The POST was accepted but the success receipt could not be written: the pending
+        # marker written before the POST keeps the next serialized job from posting again.
+        for label, kwargs in [
+            ('receipt write failed', {'dispatch': {'workflow_run_id': 902}, 'fail_success_receipt': True}),
+            ('response lost', {'dispatch': lambda _: (_ for _ in ()).throw(
+                subprocess.CalledProcessError(1, 'gh', stderr='connection reset'))}),
+        ]:
+            with self.subTest(label=label):
+                posts, statuses = [], []
+                with patch.object(actions, 'api', side_effect=self.queue_api(pr, posts, statuses, **kwargs)), \
+                        patch.dict(os.environ, {'GITHUB_RUN_ID': '77'}), patch('builtins.print'):
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        actions.resume_queue('30', sleep=lambda _: None, attempts=1)
+                    self.assertFalse(actions.resume_queue('30', sleep=lambda _: None, attempts=1))
+                self.assertEqual(len(posts), 1)
+                self.assertEqual(statuses[-1]['state'], 'pending')
+        # An explicit HTTP 4xx rejection clears the marker to error, so a later job retries.
+        posts, statuses = [], []
 
-        def api(path, payload=None):
-            if path == f'repos/{REPO}/pulls/30':
-                return pr
-            if path.endswith('/dispatches'):
-                return None
-            return {'total_count': 0, 'workflow_runs': []}
-        with patch.object(actions, 'api', side_effect=api), patch('builtins.print'), \
-                self.assertRaisesRegex(RuntimeError, 'not visible'):
-            actions.resume_queue('30', sleep=lambda _: None)
+        def reject_first(count):
+            if count == 1:
+                raise subprocess.CalledProcessError(1, 'gh', stderr='HTTP 422 Unprocessable Entity')
+            return {'workflow_run_id': 903}
+        with patch.object(actions, 'api', side_effect=self.queue_api(pr, posts, statuses, dispatch=reject_first)), \
+                patch.dict(os.environ, {'GITHUB_RUN_ID': '77'}), patch('builtins.print'):
+            with self.assertRaises(subprocess.CalledProcessError):
+                actions.resume_queue('30', sleep=lambda _: None, attempts=1)
+            self.assertEqual(statuses[-1]['state'], 'error')
+            self.assertTrue(actions.resume_queue('30', sleep=lambda _: None, attempts=1))
+        self.assertEqual(len(posts), 2)
+        self.assertEqual(statuses[-1]['description'], 'Resumed after 2026-12-08T05:00:00Z (run 903)')
+
+    def test_closed_pr_recovery_plans_and_resumes_once_but_skips_a_reopened_pr(self):
+        pr = self.bot_pr(state='closed', closed_at='2026-12-08T05:00:00Z')
+        recovery = {'inputs': {'pull_request': '30', 'retry_failed': 'false',
+                               'pr_head': f'{REPO}:reader-feedback/30'}}
+        values, _, notify = self.run_main('workflow_dispatch', recovery, [pr], pr_number='30')
+        self.assertEqual((values['wake_queue'], values['number']), ('true', '30'))
+        notify.assert_called_once_with(pr)
+        posts, statuses = [], []
+        with patch.object(actions, 'api', side_effect=self.queue_api(pr, posts, statuses,
+                                                                     dispatch={'workflow_run_id': 904})), \
+                patch.dict(os.environ, {'GITHUB_RUN_ID': '77', 'PR_NUMBER': values['number']}), patch('builtins.print'):
+            actions.cli(['--resume-queue'])
+        self.assertEqual(len(posts), 1)
+        # Reopened while the recovery waited: no notice, no verification, no queue resumption.
+        reopened = self.bot_pr()
+        values, writes, notify = self.run_main('workflow_dispatch', recovery, [reopened], pr_number='30')
+        self.assertEqual((values['has_prs'], values['wake_queue'], writes), ('false', 'false', []))
+        notify.assert_not_called()
+        with patch.dict(os.environ, {'PR_NUMBER': ''}), self.assertRaisesRegex(ValueError, 'PR_NUMBER'):
+            actions.cli(['--resume-queue'])
+
+    def test_notice_only_recovery_never_resumes_the_queue(self):
+        # A recovery requested from a public wake-up (resume_queue=false) still notifies
+        # but plans no queue resumption; the scheduled recovery or the fast path does that.
+        pr = self.bot_pr(state='closed', closed_at='2026-12-08T05:00:00Z')
+        notice = {'inputs': {'pull_request': '30', 'retry_failed': 'false', 'resume_queue': 'false'}}
+        values, _, notify = self.run_main('workflow_dispatch', notice, [pr], pr_number='30')
+        self.assertEqual((values['wake_queue'], values['number']), ('false', ''))
+        notify.assert_called_once_with(pr)
+        full = {'inputs': {'pull_request': '30', 'retry_failed': 'false', 'resume_queue': 'true'}}
+        values, _, _ = self.run_main('workflow_dispatch', full, [pr], pr_number='30')
+        self.assertEqual((values['wake_queue'], values['number']), ('true', '30'))
 
     def test_pr_number_must_be_a_number(self):
         for bad in ('0', '30 ', '-1', 'x', '30;1'):

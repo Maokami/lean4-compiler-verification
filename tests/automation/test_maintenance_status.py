@@ -372,26 +372,64 @@ class ClosedPrRecoveryTests(unittest.TestCase):
             reconcile.main()
         self.assertEqual(calls, [(f'repos/{reconcile.REPO}/actions/workflows/reader-feedback-followup.yml/dispatches',
                                   {'ref': 'main', 'inputs': {'pull_request': '9', 'retry_failed': 'false',
-                                                             'pr_head': f'{reconcile.REPO}:proposal'}})])
+                                                             'pr_head': f'{reconcile.REPO}:proposal',
+                                                             'resume_queue': 'true'}})])
         # The followup's run-name gives the dispatch the receipt title the sweep reads.
         followup = (REPO_ROOT / '.github/workflows/reader-feedback-followup.yml').read_text()
         self.assertIn("format('Recover PR #{0} follow-up', github.event.inputs.pull_request)", followup)
 
-    def test_only_the_schedule_or_a_manual_run_requests_recovery(self):
-        for name in ('schedule', 'workflow_dispatch'):
-            self.assertTrue(reconcile.recovery_wakeup({'GITHUB_EVENT_NAME': name}), name)
-        # Same-repository runs can start from public events (issue comments, fork PR activity,
-        # triage or reader feedback they started), so none of them requests recovery.
-        for name in ('workflow_run', 'issues', 'issue_comment', 'pull_request', 'pull_request_target', None):
-            env = {'RECONCILE_DRY_RUN': 'false'} | ({'GITHUB_EVENT_NAME': name} if name else {})
-            self.assertFalse(reconcile.recovery_wakeup(env), name)
+    def test_only_the_schedule_or_a_manual_run_requests_the_weekly_review(self):
+        def run(env):
             calls = []
             with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append(a)), \
                     patch.object(reconcile, 'decisions', return_value=iter([('maintenance.yml', 'k', True, 'due')])), \
                     patch.object(reconcile, 'closed_pr_recoveries', return_value=iter([(self.pr(9), True, 'why')])), \
                     patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()):
                 reconcile.main()
-            self.assertEqual(calls, [], name)
+            return [path.rsplit('/', 2)[-2] for path, *_ in calls]
+        for name in ('schedule', 'workflow_dispatch'):
+            self.assertTrue(reconcile.paid_wakeup({'GITHUB_EVENT_NAME': name}), name)
+            self.assertEqual(run({'RECONCILE_DRY_RUN': 'false', 'GITHUB_EVENT_NAME': name}),
+                             ['maintenance.yml', 'reader-feedback-followup.yml'], name)
+        # Same-repository runs can start from public events (issue comments, fork PR activity,
+        # triage or reader feedback they started), so none of them requests the paid review.
+        # Closed-PR recovery still runs on every wake-up (template v0.4.1), with pr_head.
+        for name in ('workflow_run', 'issues', 'issue_comment', 'pull_request', 'pull_request_target', None):
+            env = {'RECONCILE_DRY_RUN': 'false'} | ({'GITHUB_EVENT_NAME': name} if name else {})
+            self.assertFalse(reconcile.paid_wakeup(env), name)
+            self.assertEqual(run(env), ['reader-feedback-followup.yml'], name)
+
+    def test_public_wakeups_recover_notices_but_never_resume_the_paid_queue(self):
+        # Review of a2dba42: a closed-PR recovery requested from a public wake-up must not
+        # resume the paid reader feedback queue (template v0.4.1: paid work only from the
+        # schedule or a manual run). It recovers the notice only, and that receipt does not
+        # stop the schedule from requesting the full recovery later.
+        def dispatched(name, runs=()):
+            calls = []
+            env = {'RECONCILE_DRY_RUN': 'false', 'GITHUB_EVENT_NAME': name}
+            real = reconcile.closed_pr_recoveries
+            sweep = lambda now: real(now, lambda path: {'workflow_runs': list(runs)}, [self.pr(9)],
+                                     resume=reconcile.paid_wakeup(env))
+            with patch.object(reconcile, 'api', side_effect=lambda *a, **k: calls.append(a)), \
+                    patch.object(reconcile, 'decisions', return_value=iter([])), \
+                    patch.object(reconcile, 'closed_pr_recoveries', side_effect=lambda now, **k: sweep(now)), \
+                    patch.object(reconcile, 'datetime', wraps=reconcile.datetime) as clock, \
+                    patch.dict(os.environ, env, clear=True), redirect_stdout(StringIO()):
+                clock.now.return_value = self.NOW
+                reconcile.main()
+            return [inputs['inputs'] for _, inputs in calls]
+        base = {'pull_request': '9', 'retry_failed': 'false', 'pr_head': f'{reconcile.REPO}:proposal'}
+        for name in ('workflow_run', 'issues', 'issue_comment'):
+            self.assertEqual(dispatched(name), [base | {'resume_queue': 'false'}], name)
+        for name in ('schedule', 'workflow_dispatch'):
+            self.assertEqual(dispatched(name), [base | {'resume_queue': 'true'}], name)
+        notice = {'display_title': 'Recover PR #9 notice', 'status': 'completed', 'conclusion': 'success'}
+        full = dict(notice, display_title='Recover PR #9 follow-up')
+        # A successful notice-only recovery ends public requests but not the scheduled one.
+        self.assertEqual(dispatched('issue_comment', [notice]), [])
+        self.assertEqual(dispatched('schedule', [notice]), [base | {'resume_queue': 'true'}])
+        self.assertEqual(dispatched('schedule', [notice, full]), [])
+        self.assertEqual(dispatched('issue_comment', [full]), [])
 
     def test_recovery_shares_the_pr_activity_concurrency_key(self):
         # The fast follow-up keys on head repository and branch; the recovery passes the same value.

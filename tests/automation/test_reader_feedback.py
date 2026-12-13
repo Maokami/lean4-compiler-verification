@@ -256,24 +256,40 @@ class FeedbackEventTests(unittest.TestCase):
                  'state': 'closed', 'closed_at': '2026-12-08T05:00:00Z', 'merged_at': None,
                  'base': {'ref': 'main'}, 'head': {'repo': {'full_name': 'Maokami/lean4-compiler-verification'}}}
 
-    def releases(self, pr, later_runs=0):
+    QUEUE_RUN = {'event': 'workflow_dispatch', 'status': 'completed', 'conclusion': 'success',
+                 'head_branch': 'main', 'head_repository': {'full_name': 'Maokami/lean4-compiler-verification'}}
+
+    def releases(self, pr, runs=()):
         calls = []
 
         def api(path, *args, **kwargs):
             calls.append(path)
-            return {'total_count': later_runs, 'workflow_runs': []}
+            if path.endswith('/status'):
+                return {'statuses': []}
+            event = re.search(r'[?&]event=([a-z_]+)', path)[1]
+            return {'workflow_runs': [r for r in runs if r['event'] == event]}
         with patch.object(actions, 'api', side_effect=api):
             return actions.decision_releases_queue(pr), calls
 
     def test_decision_wakeup_cannot_form_a_workflow_loop(self):
-        pr = dict(self.CLOSED_PR, labels=[{'name': f.LABEL}], head={'repo': {'full_name': f.REPO}})
-        # A closed bot proposal resumes the queue until a feedback run starts after it closed.
+        pr = dict(self.CLOSED_PR, labels=[{'name': f.LABEL}], head={'repo': {'full_name': f.REPO}, 'sha': 'a' * 40})
+        # A closed bot proposal resumes the queue until a queue-checking feedback run starts after it closed.
         released, calls = self.releases(pr)
         self.assertTrue(released)
-        self.assertEqual(calls, [f'repos/{f.REPO}/actions/workflows/reader-feedback.lock.yml/runs'
-                                 '?created=%3E%3D2026-12-08T05:00:00Z&per_page=1'])
+        runs = f'repos/{f.REPO}/actions/workflows/reader-feedback.lock.yml/runs'
+        self.assertEqual(calls, [f'repos/{f.REPO}/commits/{"a" * 40}/status',
+                                 f'{runs}?event=workflow_dispatch&created=%3E%3D2026-12-08T05:00:00Z&per_page=10',
+                                 f'{runs}?event=schedule&created=%3E%3D2026-12-08T05:00:00Z&per_page=10'])
         # A later signal for the same PR (label, synchronize, recovery) resumes nothing again.
-        self.assertFalse(self.releases(pr, later_runs=1)[0])
+        self.assertFalse(self.releases(pr, [self.QUEUE_RUN])[0])
+        self.assertFalse(self.releases(pr, [dict(self.QUEUE_RUN, event='schedule')])[0])
+        self.assertFalse(self.releases(pr, [dict(self.QUEUE_RUN, status='queued', conclusion=None)])[0])
+        # A comment run on another issue (DT #75), a failed run or another branch is not a resumption.
+        for run in (dict(self.QUEUE_RUN, event='issue_comment'), dict(self.QUEUE_RUN, conclusion='failure'),
+                    dict(self.QUEUE_RUN, head_branch='other'),
+                    dict(self.QUEUE_RUN, head_repository={'full_name': 'reader/fork'})):
+            with self.subTest(run=run):
+                self.assertTrue(self.releases(pr, [run])[0])
         # Closing without merging resumes the queue as well.
         self.assertTrue(self.releases(dict(pr, merged_at='2026-12-08T05:00:00Z'))[0])
         self.assertFalse(f.event_qualifies('workflow_run', self.decision()))
@@ -390,7 +406,11 @@ class WorkflowTests(unittest.TestCase):
         # The dispatch moved into feedback_actions.resume_queue, which rechecks it on main code.
         self.assertIn('run: python3 scripts/feedback_actions.py --resume-queue', by_name['resume_queue'])
         self.assertIn('ref: main', by_name['resume_queue'])
-        self.assertIn('reader-feedback.lock.yml/dispatches', (REPO_ROOT / 'scripts/feedback_actions.py').read_text())
+        script = (REPO_ROOT / 'scripts/feedback_actions.py').read_text()
+        self.assertIn("QUEUE = 'reader-feedback.lock.yml'", script)
+        self.assertIn('actions/workflows/{QUEUE}/dispatches', script)
+        # The serialized job writes a commit-status receipt on the PR head.
+        self.assertIn('statuses: write', by_name['resume_queue'])
         self.assertNotIn('curriculum-v1.2', text)
         self.assertNotIn(APP_SLUG, text)
 

@@ -64,17 +64,18 @@ def decisions(now, env, read_week=None):
             yield workflow, key, True, 'no rotation run by the deadline'
 
 
-def recovery_wakeup(env=os.environ):
-    """Whether this run may request recovery dispatches (DT's merge_wakeup rule).
+def paid_wakeup(env=os.environ):
+    """Whether this run may request paid AI work (template v0.4.1's merge_wakeup rule).
 
     Only the six-hourly schedule and a manual run qualify. Every other wake-up can
     start from a public event: an issue comment, PR activity from a fork, or a
     same-repository run that such an event started (triage, reader feedback,
-    their follow-ups). A run's own repository does not show where its chain began.
-    maintenance-status.yml already runs this job only on those two events; this
-    check keeps the rule if that condition is ever widened. This book has no
-    translation merging or verification recovery, so it covers the weekly review
-    and closed-PR recoveries.
+    their follow-ups). A run's own repository does not show where its chain began,
+    so those wake-ups never request paid AI work. This book has no translation
+    merging or verification recovery; the rule guards the weekly review dispatch
+    and the reader feedback queue resumption of a closed-PR recovery. Closed-PR
+    recoveries run on every wake-up, but from other wake-ups only for the notice
+    (resume_queue=false).
     """
     return env.get('GITHUB_EVENT_NAME') in ('schedule', 'workflow_dispatch')
 
@@ -83,8 +84,9 @@ def when(value):
     return datetime.fromisoformat(value.replace('Z', '+00:00'))
 
 
-def recovery_title(number):
-    return f'Recover PR #{number} follow-up'
+def recovery_title(number, resume=True):
+    """The run name of a closed-PR recovery: a full one may resume the queue, a notice one may not."""
+    return f'Recover PR #{number} follow-up' if resume else f'Recover PR #{number} notice'
 
 
 def pr_head(pr):
@@ -93,8 +95,13 @@ def pr_head(pr):
     return f'{repo}:{pr["head"]["ref"]}' if repo else f'#{pr["number"]}'
 
 
-def closed_pr_recoveries(now, read=api, closed=None):
-    """Yield (pr, dispatch, reason) for trusted proposals closed in the last seven days."""
+def closed_pr_recoveries(now, read=api, closed=None, *, resume=True):
+    """Yield (pr, dispatch, reason) for trusted proposals closed in the last seven days.
+
+    A full recovery (resume=True, schedule or manual run) counts only full recoveries
+    as receipts, so an earlier notice-only recovery never stops the queue resumption.
+    A notice-only recovery counts both.
+    """
     if closed is None:
         closed = iter_pages(f'repos/{REPO}/pulls?state=closed&base={BASE}&sort=updated&direction=desc')
     for pr in closed:
@@ -110,7 +117,8 @@ def closed_pr_recoveries(now, read=api, closed=None):
             continue
         runs = read(f'repos/{REPO}/actions/workflows/{FOLLOWUP}/runs?event=workflow_dispatch'
                     f'&created=%3E%3D{pr["closed_at"]}&per_page=100')['workflow_runs']
-        receipts = [r for r in runs if r.get('display_title') == recovery_title(number)]
+        titles = {recovery_title(number)} | (set() if resume else {recovery_title(number, False)})
+        receipts = [r for r in runs if r.get('display_title') in titles]
         if any(r.get('conclusion') == 'success' for r in receipts):
             yield pr, False, 'already recovered after it closed'
         elif any(r.get('status') != 'completed' for r in receipts):
@@ -123,14 +131,15 @@ def closed_pr_recoveries(now, read=api, closed=None):
 
 def main():
     env = os.environ
-    if not recovery_wakeup(env):
-        print(json.dumps({'recovery': False, 'reason': f'{env.get("GITHUB_EVENT_NAME")} cannot request recovery'}))
-        summary('Reconciliation skipped: only the schedule or a manual run requests recovery.')
-        return
     dry_run = env.get('RECONCILE_DRY_RUN') == 'true'
     now = datetime.now(timezone.utc)
     lines = ['Weekly review reconciliation' + (' · dry run' if dry_run else '')]
-    for workflow, key, dispatch, why in decisions(now, env):
+    paid = paid_wakeup(env)
+    if not paid:
+        lines.append(f'- weekly review · {env.get("GITHUB_EVENT_NAME")} cannot request it; '
+                     'only the schedule or a manual run does')
+        print(json.dumps({'weekly_review': False, 'reason': f'{env.get("GITHUB_EVENT_NAME")} cannot request it'}))
+    for workflow, key, dispatch, why in (decisions(now, env) if paid else ()):
         action = 'dispatch chapter=auto' if dispatch else 'no action'
         if dispatch and not dry_run:
             api(f'repos/{REPO}/actions/workflows/{workflow}/dispatches',
@@ -138,13 +147,13 @@ def main():
             action = 'dispatched chapter=auto'
         lines.append(f'- `{key}` · {workflow} · {action} · {why}')
         print(json.dumps({'key': key, 'workflow': workflow, 'dispatch': dispatch, 'dry_run': dry_run, 'reason': why}))
-    for pr, dispatch, why in closed_pr_recoveries(now):
+    for pr, dispatch, why in closed_pr_recoveries(now, resume=paid):
         number = pr['number']
-        action = 'dispatch follow-up' if dispatch else 'no action'
+        action = ('dispatch follow-up' if paid else 'dispatch notice-only follow-up') if dispatch else 'no action'
         if dispatch and not dry_run:
             api(f'repos/{REPO}/actions/workflows/{FOLLOWUP}/dispatches',
                 {'ref': BASE, 'inputs': {'pull_request': str(number), 'retry_failed': 'false',
-                                         'pr_head': pr_head(pr)}})
+                                         'pr_head': pr_head(pr), 'resume_queue': str(paid).lower()}})
             action = 'dispatched follow-up'
         lines.append(f'- PR #{number} · {FOLLOWUP} · {action} · {why}')
         print(json.dumps({'pull_request': number, 'dispatch': dispatch, 'dry_run': dry_run, 'reason': why}))

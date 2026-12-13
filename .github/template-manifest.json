@@ -2,7 +2,7 @@
   "files": {
     ".copier-answers.yml": {
       "mode": "100644",
-      "sha256": "e629d75a18515c8716d7e21c1f820f1311004ea5b226fb015fd4cbced9936de9"
+      "sha256": "5c2eda2a152ba59ec0fdd731a3717d8e10578521c0550d5875736428c41ba3a5"
     },
     ".github/CODEOWNERS": {
       "mode": "100644",
@@ -27,6 +27,6 @@
   },
   "profile": "verso-translated",
   "schema_version": 1,
-  "template_commit": "edd0de0f612a001683d05b634dea328357888f32",
-  "template_tag": "v0.4.0"
+  "template_commit": "33f22003cc38d16ea4f4bb9fd6d424c52630b570",
+  "template_tag": "v0.4.1"
 }

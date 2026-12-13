@@ -79,16 +79,68 @@ def resolve(repo, run_id):
     return (run, matches[0]), ''
 
 
-def first_run_after(repo, run, moment):
-    """The earliest PR activity run of this run's head repository and branch created at
-    or after moment (less a small clock skew)."""
+def runs_after(repo, run, moment):
+    """PR activity runs of this run's head repository and branch created at or after
+    moment (less a small clock skew), oldest first."""
     since = (moment - SKEW).strftime('%Y-%m-%dT%H:%M:%SZ')
     listed = api(f'repos/{repo}/actions/workflows/{PRODUCER.rsplit("/", 1)[1]}/runs?event=pull_request'
                  f'&branch={quote(run["head_branch"], safe="")}&created=%3E%3D{since}&per_page=100')
     head = (run.get('head_repository') or {}).get('id')
     same = [r for r in listed.get('workflow_runs', [])
             if (r.get('head_repository') or {}).get('id') == head and when(r['created_at']) >= moment - SKEW]
-    return min(same, key=lambda r: (when(r['created_at']), r['id']), default=None)
+    return sorted(same, key=lambda r: (when(r['created_at']), r['id']))
+
+
+def superseded(candidate, later, pr, *, by=None):
+    """A push reached the PR before this run finished (or before `by` if given),
+    so its follow-ups could not resolve it: a later run of another head commit
+    (not the merge commit) was created before that deadline.
+    """
+    other_head = [r for r in later if r['head_sha'] not in (candidate['head_sha'], pr.get('merge_commit_sha'))]
+    if not other_head:
+        return False
+    if by is not None:
+        return any(when(r['created_at']) <= by for r in other_head)
+    if candidate.get('status') != 'completed':
+        return True
+    done = when(candidate['updated_at'])
+    return any(when(r['created_at']) <= done for r in other_head)
+
+
+def deferred(index, runs, pr):
+    """This completed run deferred to an earlier run that was still running and not yet
+    superseded when this run finished, so its consumer returned state_change=false.
+    """
+    candidate = runs[index]
+    if candidate.get('status') != 'completed':
+        return False
+    done = when(candidate['updated_at'])
+    for earlier_index in range(index):
+        earlier = runs[earlier_index]
+        still_running = earlier.get('status') != 'completed' or when(earlier['updated_at']) > done
+        if still_running and not superseded(earlier, runs[earlier_index + 1:], pr, by=done):
+            return True
+    return False
+
+
+def owner(runs, run, pr):
+    """The run that carries a lifecycle event: the first run after it that could process it.
+
+    A failed run, a run superseded by a push, or a run that finished while an earlier
+    unsuperseded run was still in progress (and therefore deferred) hands the event to
+    the next run of the same head, once. An earlier unsuperseded run that is still running
+    keeps the event undecided until it completes or a push supersedes it.
+    """
+    for index, candidate in enumerate(runs):
+        if superseded(candidate, runs[index + 1:], pr):
+            continue
+        if candidate['id'] == run['id']:
+            return candidate
+        if candidate.get('status') != 'completed':
+            return None
+        if candidate.get('conclusion') == 'success' and not deferred(index, runs, pr):
+            return candidate
+    return None
 
 
 def state_change(repo, run, pr):
@@ -96,9 +148,10 @@ def state_change(repo, run, pr):
 
     The run itself does not say which activity started it, and a pull request can
     rewrite pr-activity.yml, so the activity is read from GitHub records instead: each
-    lifecycle event near the run belongs to the first PR activity run of the PR's head
-    created after it. A label or push run shortly after an opening is therefore not a
-    state change, and one lifecycle event wakes triage at most once.
+    lifecycle event near the run belongs to one PR activity run of the PR's head (see
+    owner()). A label run shortly after an opening is therefore not a state change, a
+    push right after an opening takes over the opening once, and one lifecycle event
+    wakes triage at most once.
     """
     start = when(run['created_at'])
     times = [pr['created_at']] + ([pr['closed_at']] if pr.get('closed_at') else [])
@@ -107,7 +160,7 @@ def state_change(repo, run, pr):
               if event.get('event') in STATE_EVENTS]
     for moment in sorted({when(t) for t in times}):
         if start - WINDOW <= moment <= start + timedelta(seconds=30):
-            first = first_run_after(repo, run, moment)
+            first = owner(runs_after(repo, run, moment), run, pr)
             if first is not None and first['id'] == run['id']:
                 return True
     return False
