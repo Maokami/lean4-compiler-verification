@@ -92,8 +92,8 @@ main .titlepage :is(h1,.authors) {text-align:start}
 .practice-files code {overflow-wrap:anywhere}
 .practice-download a {font-weight:600}
 
-/* The glossary table scrolls on narrow screens. */
-main section table.tabular {display:block;max-width:100%;overflow-x:auto}
+/* Long license URLs wrap cleanly on narrow screens. */
+main .license-info a, main .license-notice a {overflow-wrap:anywhere}
 
 /* License notice at the foot of every page. */
 .license-notice { margin: 3rem 0 1rem; padding-top: .75rem; border-top: 1px solid #d7dde2; font-size: .85rem; color: #4a5a68; }

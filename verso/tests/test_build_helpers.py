@@ -13,7 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_site  # noqa: E402
 import check_site  # noqa: E402
 import korean_site  # noqa: E402
+import lean_playground  # noqa: E402
+import lean_sources  # noqa: E402
 from passages import address_passages  # noqa: E402
+import polish  # noqa: E402
 
 COMMIT = 'a' * 40
 NAMES = ['pilot/lakefile.toml', 'pilot/Chapter01.lean', 'pilot/Chapter01/Core.lean',
@@ -225,17 +228,163 @@ class LinkTest(unittest.TestCase):
 
 
 class StaticAssetTest(unittest.TestCase):
-    def test_every_static_file_is_published_or_held_back(self):
-        # verso/Main.lean copies verso/static whole. The public inventory allows only
-        # check_site.STATIC, so a template-managed file that no page uses yet is removed
-        # after rendering (template v0.5.0; the adoption is a later step, PM item 213).
+    def test_every_static_file_is_published(self):
         static = Path(__file__).resolve().parents[1] / 'static'
         names = {p.name for p in static.iterdir() if p.is_file()}
-        self.assertEqual(names, set(check_site.STATIC) | set(build_site.UNADOPTED_TEMPLATE_ASSETS))
-        self.assertFalse(set(check_site.STATIC) & set(build_site.UNADOPTED_TEMPLATE_ASSETS))
-        drift = (Path(__file__).resolve().parents[2] / '.github/check_template_drift.py').read_text()
-        for name in build_site.UNADOPTED_TEMPLATE_ASSETS:
-            self.assertIn(f'"verso/static/{name}"', drift)
+        self.assertEqual(names, set(check_site.STATIC))
+        self.assertEqual(build_site.UNADOPTED_TEMPLATE_ASSETS, ())
+
+
+class UiPlaygroundTest(unittest.TestCase):
+    def test_polish_page_handles_guide_meta_details_math_and_tables(self):
+        sample = (
+            '<!doctype html><html lang="en"><body><main>'
+            '<h1 id="ch01">Matrix Expressions</h1>'
+            '<nav class="edition-switch"><span lang="en" aria-current="true">English</span></nav>'
+            '<aside class="chapter-guide"><p><strong>In this chapter.</strong> Scope.</p></aside>'
+            '<p id="ch01-p-1" data-passage><strong>Lean 4</strong> · <a href="lean/Ch01.html">ToyJaxBook.Core.Ch01</a></p>'
+            '<p><strong>Definition 1.1 (Expressions).</strong> Matrix expressions.</p>'
+            '<p><strong>Theorem 1.3 (Double transposition).</strong> Two transposes cancel.</p>'
+            '<p><code class="math display">\\tau(\\tau(m)) = m</code></p>'
+            '<p><strong>Example 1.1.</strong> Sample run.</p>'
+            '<details class="reading-detail"><summary>Lean 4 formalization · <code>Chapter01.value_trans_trans</code></summary>'
+            '<p>See <a href="lean/Ch01.html#value_trans_trans">View full proof</a>.</p></details>'
+            '<table class="tabular"><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>'
+            '</main></body></html>'
+        )
+        polished = polish.polish_page(sample, is_chapter=True)
+        self.assertIn('class="lean-meta"', polished)
+        self.assertIn('data-detail-kind="lean"', polished)
+        self.assertIn('<div class="math-block math-block--definition">', polished)
+        self.assertIn('<div class="math-block math-block--theorem">', polished)
+        self.assertIn('<div class="math-block math-block--example">', polished)
+        self.assertIn('<div class="table-scroll"><table class="tabular">', polished)
+        self.assertEqual(polish.check_redundant_lean_labels(polished), [])
+
+    def test_redundant_lean_label_checker_catches_en_and_ko(self):
+        en = '<main><p><strong>Theorem 1.3</strong> (Checked in Lean).</p></main>'
+        ko = '<main><p><strong>정리 1.3</strong> (Lean으로 검사됨).</p></main>'
+        self.assertEqual(polish.check_redundant_lean_labels(en), ['(Checked in Lean)'])
+        self.assertEqual(polish.check_redundant_lean_labels(ko), ['(Lean으로 검사됨)'])
+
+    def test_fold_appendices_opens_exercises_and_homework_and_folds_solutions(self):
+        page = (
+            '<main><section><h2 id="ch01-exercises">Exercises</h2><p>E</p></section>'
+            '<section><h2 id="ch01-homework">Homework</h2><p>H</p></section>'
+            '<section><h2 id="ch01-solutions">Solutions</h2><p>S</p></section></main>'
+        )
+        folded = build_site.fold_appendices(page, 1)
+        self.assertEqual(folded.count('<details class="chapter-appendix" data-kind="exercises" open>'), 2)
+        self.assertEqual(folded.count('<details class="chapter-appendix" data-kind="solutions">'), 1)
+        self.assertNotIn('data-kind="solutions" open', folded)
+
+    def test_parse_playground_fragment_keeps_keys_undecoded(self):
+        base = 'https://plbook-lean.duckdns.org'
+        params = check_site.parse_playground_fragment(
+            f'{base}/#project=ToyJaxBook&url=https%3A%2F%2Fraw.githubusercontent.com%2FMaokami%2Flean4-compiler-verification%2Fmain%2Fverso%2FToyJaxBook%2FCore%2FCh01.lean',
+            base,
+        )
+        self.assertEqual(params['project'], 'ToyJaxBook')
+        self.assertTrue(params['url'].endswith('/verso/ToyJaxBook/Core/Ch01.lean'))
+        # Percent-encoded key must NOT be accepted as "project" (lean4web parseArgs compares raw keys).
+        encoded_key_href = f'{base}/#%70roject=ToyJaxBook&url=https%3A%2F%2Fraw.githubusercontent.com%2FMaokami%2Flean4-compiler-verification%2Fmain%2Fverso%2FToyJaxBook%2FCore%2FCh01.lean'
+        with self.assertRaises(AssertionError):
+            check_site.assert_playground_module_url(encoded_key_href, base, 'ToyJaxBook', 'Core/Ch01.lean')
+
+    def test_lean_sources_playground_and_cards_end_to_end_and_mutations(self):
+        for playground_url in ('', 'https://plbook-lean.duckdns.org'):
+            with self.subTest(playground_url=playground_url), tempfile.TemporaryDirectory() as tmp:
+                site = Path(tmp)
+                (site / 'index.html').write_text(
+                    '<!doctype html><html lang="en"><head></head><body><main>'
+                    '<div class="titlepage"><h1>Book</h1></div><h2>Contents</h2><div class="course-toc"></div>'
+                    '</main></body></html>',
+                    encoding='utf-8',
+                )
+                (site / 'ko').mkdir()
+                (site / 'ko/index.html').write_text(
+                    '<!doctype html><html lang="ko"><head></head><body><main>'
+                    '<div class="titlepage"><h1>책</h1></div><h2>차례</h2><div class="course-toc"></div>'
+                    '</main></body></html>',
+                    encoding='utf-8',
+                )
+                ch1_en_raw = (
+                    '<!doctype html><html lang="en"><head></head><body><main>'
+                    '<details class="reading-detail">'
+                    '<summary>Lean 4 formalization · <code>Chapter01.value_trans_trans</code></summary>'
+                    '<p>Proof. <a href="lean/Ch01.html#value_trans_trans">View full proof</a>.</p>'
+                    '</details></main></body></html>'
+                )
+                ch1_ko_raw = (
+                    '<!doctype html><html lang="ko"><head></head><body><main>'
+                    '<details class="reading-detail">'
+                    '<summary>Lean 4 형식화 · <code>Chapter01.value_trans_trans</code></summary>'
+                    '<p>증명. <a href="lean/Ch01.html#value_trans_trans">전체 증명 보기</a>.</p>'
+                    '</details></main></body></html>'
+                )
+                (site / 'chapter-01').mkdir()
+                (site / 'ko/chapter-01').mkdir(parents=True)
+                (site / 'chapter-01/index.html').write_text(polish.polish_page(ch1_en_raw, is_chapter=True), encoding='utf-8')
+                (site / 'ko/chapter-01/index.html').write_text(polish.polish_page(ch1_ko_raw, is_chapter=True), encoding='utf-8')
+
+                lean_sources.write_lean_sources(site)
+                with unittest.mock.patch.dict(os.environ, {'LEAN_PLAYGROUND_URL': playground_url}, clear=False):
+                    lean_playground.enhance_lean_playground(site)
+                    check_site.check_lean_sources_and_playground(site)
+                    en_html = (site / 'chapter-01/index.html').read_text(encoding='utf-8')
+                    ko_html = (site / 'ko/chapter-01/index.html').read_text(encoding='utf-8')
+                    check_site.check_lean_formalization_cards(1, en_html, False, site)
+                    check_site.check_lean_formalization_cards(1, ko_html, True, site)
+
+                    # Removing data-detail-kind="lean" must fail in both modes.
+                    with self.assertRaises(AssertionError):
+                        check_site.check_lean_formalization_cards(
+                            1, en_html.replace(' data-detail-kind="lean"', '', 1), False, site
+                        )
+
+                    # Opening a Lean card by default must fail.
+                    with self.assertRaises(AssertionError):
+                        check_site.check_lean_formalization_cards(
+                            1, en_html.replace('<details class="reading-detail"', '<details open class="reading-detail"', 1),
+                            False, site,
+                        )
+
+                    # Pointing to a nonexistent declaration anchor must fail.
+                    with self.assertRaises(AssertionError):
+                        check_site.check_lean_formalization_cards(
+                            1, en_html.replace('#value_trans_trans', '#nonexistent_decl', 1), False, site
+                        )
+
+                    if playground_url:
+                        # Removing the Playground action bar must fail when active.
+                        stripped = en_html.split('<div class="lean-card-actions">', 1)[0] + '</details></main></body></html>'
+                        with self.assertRaises(AssertionError):
+                            check_site.check_lean_formalization_cards(1, stripped, False, site)
+
+                        # Wrong project in fragment must fail independent decoding.
+                        with self.assertRaises(AssertionError):
+                            check_site.check_lean_formalization_cards(
+                                1, en_html.replace('#project=ToyJaxBook', '#project=DTBook', 1), False, site
+                            )
+
+                        # Wrong file path in raw URL must fail independent decoding.
+                        with self.assertRaises(AssertionError):
+                            check_site.check_lean_formalization_cards(
+                                1, en_html.replace('Core%2FCh01.lean', 'Core%2FCh02.lean', 1), False, site
+                            )
+                    else:
+                        # Injecting a Playground link when disabled must fail.
+                        with self.assertRaises(AssertionError):
+                            check_site.check_lean_formalization_cards(
+                                1,
+                                en_html.replace(
+                                    '</details>',
+                                    '<a class="lean-playground-btn" href="https://plbook-lean.duckdns.org/#project=ToyJaxBook">Run</a></details>',
+                                    1,
+                                ),
+                                False,
+                                site,
+                            )
 
 
 if __name__ == '__main__':

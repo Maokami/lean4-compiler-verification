@@ -184,6 +184,7 @@ jobs:
           DISCUSSIONS_REPO_ID: ${{ vars.DISCUSSIONS_REPO_ID }}
           DISCUSSIONS_CATEGORY_ID: ${{ vars.DISCUSSIONS_CATEGORY_ID }}
           DISCUSSIONS_CHAPTER_CATEGORY_ID: ${{ vars.DISCUSSIONS_CHAPTER_CATEGORY_ID }}
+          LEAN_PLAYGROUND_URL: ${{ vars.LEAN_PLAYGROUND_URL }}
         run: sh tools/ci_verify.sh "$RUNNER_TEMP/site"
       # This file is consumed as data by an isolated write-only status job.
       - name: Record result

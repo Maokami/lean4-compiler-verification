@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSO = ROOT / "verso"
 sys.path.insert(0, str(VERSO))
 import check_site  # noqa: E402
+import lean_playground  # noqa: E402
 
 PRACTICE = [n for n in (ROOT / "tools/practice-files.txt").read_text().splitlines() if n.strip()]
 CHAPTERS = [f"{n:02}" for n in check_site.CHAPTERS]
@@ -36,9 +37,10 @@ TOP_FILES = {
 }
 TOP_DIRS = {
     *(f"chapter-{n}" for n in CHAPTERS),
-    "ko", "glossary", "licenses", "practice", "pilot", "static",
+    "ko", "glossary", "licenses", "practice", "pilot", "static", "lean",
     "find", "search", "-verso-data", "-verso-search",
 }
+LEAN_FILES = {"index.html", "source.css", *(f"Ch{n}.html" for n in CHAPTERS)}
 # Files of the directories that this repository generates, beyond Verso's assets.
 CHAPTER_FILES = {"index.html", "reader-location.json"}
 # Exact files of the other generated directories. An editorial file copied into
@@ -58,22 +60,34 @@ VERSO_ASSETS = re.compile(
 )
 # Public pages may link outside the site only to these locations.
 DISCUSSIONS = "https://github.com/Maokami/lean4-compiler-verification/discussions"
+LEAN_GITHUB_TREE = "https://github.com/Maokami/lean4-compiler-verification/tree/main/verso/ToyJaxBook"
+LEAN_GITHUB_BLOB = "https://github.com/Maokami/lean4-compiler-verification/blob/main/verso/ToyJaxBook/"
 # Cited sources in the chapters, each allowed as one exact document (not its whole site).
 CITED_SOURCES = (
     "https://xavierleroy.org/courses/DSSS-2017/slides.pdf",
     "https://classes.cs.uchicago.edu/archive/2026/spring/32001-1/docs/hitchhikers_guide_2026.pdf",
 )
-EXTERNAL = ("https://lean-lang.org/", DISCUSSIONS, *CITED_SOURCES)
+EXTERNAL = (
+    "https://lean-lang.org/",
+    DISCUSSIONS,
+    LEAN_GITHUB_TREE,
+    LEAN_GITHUB_BLOB,
+    lean_playground.CODESPACES_URL,
+    *CITED_SOURCES,
+)
 # The license page credits Lean, Verso and the libraries in the generated site.
 LICENSE_PAGE_EXTERNAL = (
     "https://lean-lang.org", "https://github.com/leanprover/", "https://www.apache.org/licenses/",
     "https://katex.org/", "https://popper.js.org/", "https://atomiks.github.io/tippyjs/",
     "http://elasticlunr.com/", "https://github.com/farzher/fuzzysort", "https://www.w3.org/WAI/ARIA/apg/",
 )
-# Public files name the source repository only for its Discussions: the panel's
-# data-repo attribute and links below /discussions. Corrections stay a local draft
-# or go through the reader intake Worker.
-SOURCE_REPOSITORY = re.compile(r'github\.com/Maokami/lean4-compiler-verification(?![-\w])(?!/discussions\b|")')
+# Public files name the source repository only for Discussions (reader questions and
+# chapter threads) and the formalization Lean source tree/blob links. Corrections stay
+# a local draft or go through the reader intake Worker (never /issues).
+SOURCE_REPOSITORY = re.compile(
+    r'github\.com/Maokami/lean4-compiler-verification(?![-\w])'
+    r'(?!/discussions\b|/tree/main/verso/ToyJaxBook\b|/blob/main/verso/ToyJaxBook/|")'
+)
 
 
 class Links(HTMLParser):
@@ -125,6 +139,8 @@ def check_names(names):
             allowed = allowed and name in PRACTICE
         elif top == "static":
             allowed = allowed and len(parts) == 2 and parts[1] in check_site.STATIC
+        elif top == "lean":
+            allowed = allowed and len(parts) == 2 and parts[1] in LEAN_FILES
         elif top.startswith("chapter-") or (top == "ko" and len(parts) > 1 and parts[1].startswith("chapter-")):
             chapter = parts[1] if top == "ko" else top
             allowed = (allowed and parts[-1] in CHAPTER_FILES and len(parts) == (2 if top != "ko" else 3)
@@ -181,6 +197,8 @@ def check_public(site, files):
 
     The source repository appears only as its Discussions (reader questions and chapter threads).
     """
+    playground_url, _ = lean_playground.playground_config()
+    playground_prefix = (f"{playground_url}/#",) if playground_url else ()
     for name in sorted(files):
         if not name.endswith((".html", ".js", ".json", ".css", ".txt")):
             continue
@@ -191,7 +209,7 @@ def check_public(site, files):
             continue
         page = Links(text)
         for url in page.urls:
-            allowed = EXTERNAL + (LICENSE_PAGE_EXTERNAL if name == "licenses/index.html" else ())
+            allowed = EXTERNAL + playground_prefix + (LICENSE_PAGE_EXTERNAL if name == "licenses/index.html" else ())
             if re.match(r"(?:[a-z][a-z0-9+.-]*:)?//", url, re.I) and not url.startswith(allowed):
                 raise ValueError(f"unapproved external link in {name}: {url}")
         for panel in page.panels:

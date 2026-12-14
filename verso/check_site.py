@@ -6,6 +6,7 @@ The checks read only the generated files, the practice file list and the chapter
 count, so they also apply to a site built from another commit.
 """
 import hashlib
+from html import unescape
 from html.parser import HTMLParser
 import io
 import json
@@ -16,10 +17,28 @@ import sys
 from urllib.parse import unquote, urlsplit
 import zipfile
 
+from lean_playground import CODESPACES_URL, lean_module_paths, playground_config
+from polish import check_redundant_lean_labels
+
 ROOT = Path(__file__).resolve().parent
+BOOK_DIR = ROOT / 'ToyJaxBook'
 PRACTICE_LIST = ROOT.parent / 'tools' / 'practice-files.txt'
 CHAPTERS = range(1, 6)
-STATIC = ('reader.css', 'reader.js', 'feedback.css', 'feedback.js', 'discussion.js', 'korean-search.js')
+STATIC = (
+    'reader.css', 'reader.js', 'feedback.css', 'feedback.js', 'discussion.js', 'korean-search.js',
+    'textbook-ui.css', 'lean-playground.css', 'lean-playground.js',
+)
+EXPECTED_PROJECT = 'ToyJaxBook'
+EXPECTED_RAW_PREFIX = '/Maokami/lean4-compiler-verification/main/verso/ToyJaxBook/'
+EXPECTED_LEAN_CARDS = {
+    1: (('Ch01', 'value_trans_trans'),),
+    2: (('Ch02', 'evaluates_iff'),),
+    3: (('Ch03', 'opt_equiv'),),
+    4: (('Ch04', 'run_append'),),
+    5: (('Ch05', 'optimized_after'),),
+}
+PROOF_HREF_RE = re.compile(r'^lean/([A-Za-z0-9_.-]+)\.html#([^#]+)$')
+DECL_SPAN_ID_RE = re.compile(r'<span id="([^"]+)">')
 # Generated Verso directories that this check does not crawl for links.
 SKIPPED = ('-verso-', 'find/', 'search/')
 
@@ -56,6 +75,213 @@ class Page(HTMLParser):
             self.details.append(a)
         if tag == 'aside' and 'reader-feedback' in a.get('class', ''):
             self.feedback.append(a)
+
+
+class LeanCardParser(HTMLParser):
+    """Extract every <details class="reading-detail"> card, its attributes, summary text and links."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.cards = []
+        self._stack = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == 'details':
+            classes = set((a.get('class') or '').split())
+            card = None
+            if 'reading-detail' in classes:
+                card = {
+                    'attrs': a,
+                    'classes': classes,
+                    'summary': [],
+                    'in_summary': False,
+                    'links': [],
+                    'has_card_actions': False,
+                }
+                self.cards.append(card)
+            self._stack.append(card)
+            return
+        active = self._stack[-1] if self._stack else None
+        if active is None:
+            return
+        if tag == 'summary':
+            active['in_summary'] = True
+        elif tag == 'div' and 'lean-card-actions' in (a.get('class') or '').split():
+            active['has_card_actions'] = True
+        elif tag == 'a' and 'href' in a:
+            active['links'].append((a['href'] or '', set((a.get('class') or '').split())))
+
+    def handle_endtag(self, tag):
+        if tag == 'summary' and self._stack and self._stack[-1] is not None:
+            self._stack[-1]['in_summary'] = False
+        elif tag == 'details' and self._stack:
+            self._stack.pop()
+
+    def handle_data(self, data):
+        if self._stack and self._stack[-1] is not None and self._stack[-1]['in_summary']:
+            self._stack[-1]['summary'].append(data)
+
+
+def parse_playground_fragment(href, expected_base):
+    """Independently decode a lean4web URL per parseArgs (raw keys, percent-decoded values)."""
+    parts = urlsplit(href)
+    origin_path = f'{parts.scheme}://{parts.netloc}{parts.path}'.rstrip('/')
+    assert origin_path == expected_base.rstrip('/'), (href, expected_base)
+    assert not parts.query, (href, 'unexpected query string')
+    assert parts.fragment, (href, 'missing fragment')
+    params = {}
+    for item in parts.fragment.split('&'):
+        assert '=' in item, (href, item)
+        key, value = item.split('=', 1)
+        assert key not in params, (href, 'duplicate fragment parameter', key)
+        params[key] = unquote(value)
+    return params
+
+
+def assert_playground_module_url(href, expected_base, expected_project, relpath):
+    """Verify a decoded Playground URL selects expected_project and raw GitHub path for relpath."""
+    params = parse_playground_fragment(href, expected_base)
+    assert params.get('project') == expected_project, (href, params, expected_project)
+    assert 'url' in params and 'code' not in params, (href, params)
+    raw = urlsplit(params['url'])
+    assert raw.scheme == 'https' and raw.netloc == 'raw.githubusercontent.com', (href, raw)
+    assert raw.path == EXPECTED_RAW_PREFIX + relpath, (href, raw.path, relpath)
+    assert (BOOK_DIR / relpath).is_file(), (relpath, 'missing source file under verso/ToyJaxBook')
+
+
+def check_lean_formalization_cards(n, page_text, ko, site):
+    """Verify chapter data-detail-kind='lean' cards: collapsed, single valid proof anchor, and Playground URL."""
+    site = Path(site)
+    base_url, project = playground_config()
+    assert project == EXPECTED_PROJECT, (project, EXPECTED_PROJECT)
+    known = lean_module_paths()
+
+    parser = LeanCardParser()
+    parser.feed(page_text)
+    parser.close()
+    for card in parser.cards:
+        summary_text = ''.join(card['summary']).strip()
+        if re.match(r'^Lean 4 (?:formalization|형식화)\b', summary_text):
+            assert card['attrs'].get('data-detail-kind') == 'lean', (n, ko, summary_text, 'unclassified Lean card')
+
+    lean_cards = [c for c in parser.cards if c['attrs'].get('data-detail-kind') == 'lean']
+    expected = EXPECTED_LEAN_CARDS.get(n, ())
+    assert len(lean_cards) == len(expected), (n, ko, f'expected {len(expected)} Lean card(s), found {len(lean_cards)}')
+
+    for card, (expected_mod, expected_decl) in zip(lean_cards, expected):
+        assert 'open' not in card['attrs'], (n, ko, expected_mod, 'Lean card must be collapsed by default')
+        proof_links = [href for href, _ in card['links'] if PROOF_HREF_RE.fullmatch(href)]
+        assert len(proof_links) == 1, (n, ko, expected_mod, 'expected exactly 1 proof link', proof_links)
+        match = PROOF_HREF_RE.fullmatch(proof_links[0])
+        mod_name, decl_name = match.group(1), match.group(2)
+        assert (mod_name, decl_name) == (expected_mod, expected_decl), (
+            n, ko, (mod_name, decl_name), (expected_mod, expected_decl)
+        )
+
+        mod_html_path = site / 'lean' / f'{mod_name}.html'
+        assert mod_html_path.is_file(), (n, ko, mod_html_path)
+        mod_html = mod_html_path.read_text(encoding='utf-8')
+        decl_ids = DECL_SPAN_ID_RE.findall(mod_html)
+        assert decl_ids.count(decl_name) == 1, (n, ko, mod_name, decl_name, 'missing or duplicate declaration id')
+
+        pg_links = [
+            href for href, classes in card['links']
+            if 'lean-playground-btn' in classes or '#project=' in href or (base_url and href.startswith(base_url))
+        ]
+        if base_url:
+            assert card['has_card_actions'], (n, ko, expected_mod, 'missing .lean-card-actions')
+            assert len(pg_links) == 1, (n, ko, expected_mod, 'expected exactly 1 Playground link', pg_links)
+            relpath = known.get(mod_name)
+            assert relpath, (n, ko, mod_name, 'unknown module path')
+            assert_playground_module_url(pg_links[0], base_url, project, relpath)
+        else:
+            assert not card['has_card_actions'], (n, ko, expected_mod, 'unexpected .lean-card-actions when disabled')
+            assert len(pg_links) == 0, (n, ko, expected_mod, 'unexpected Playground link when disabled', pg_links)
+
+
+def check_chapter_ui(n, text, parsed, ko, site, slug):
+    """Verify UI layers, chapterGuide, .lean-meta, appendices, redundant Lean labels, and Lean cards."""
+    redundant = check_redundant_lean_labels(text)
+    assert not redundant, (slug, 'redundant Lean label', redundant)
+    assert 'static/reader.css' in parsed.styles and 'static/textbook-ui.css' in parsed.styles, (slug, parsed.styles)
+    assert parsed.styles.index('static/reader.css') < parsed.styles.index('static/textbook-ui.css'), slug
+    assert 'class="chapter-guide"' in text, (slug, 'missing chapter-guide')
+    assert 'class="lean-meta"' in text, (slug, 'missing lean-meta')
+    exercises_appendices = [
+        d for d in parsed.details
+        if d.get('class') == 'chapter-appendix' and d.get('data-kind') == 'exercises'
+    ]
+    solutions_appendices = [
+        d for d in parsed.details
+        if d.get('class') == 'chapter-appendix' and d.get('data-kind') == 'solutions'
+    ]
+    assert len(exercises_appendices) == 2 and all('open' in d for d in exercises_appendices), (
+        slug, 'exercises and homework must be open by default', exercises_appendices
+    )
+    assert len(solutions_appendices) == 1 and all('open' not in d for d in solutions_appendices), (
+        slug, 'solutions must be collapsed by default', solutions_appendices
+    )
+    check_lean_formalization_cards(n, text, ko, site)
+
+
+def check_lean_sources_and_playground(site):
+    """Verify grouped lean/index.html, module viewer pages, home banners, and Playground mode."""
+    site = Path(site)
+    base_url, project = playground_config()
+    assert project == EXPECTED_PROJECT, (project, EXPECTED_PROJECT)
+    known = lean_module_paths()
+    modules = [f'Ch{n:02}' for n in CHAPTERS]
+
+    lean_index = site / 'lean' / 'index.html'
+    assert lean_index.is_file(), 'missing lean/index.html'
+    assert (site / 'lean' / 'source.css').is_file(), 'missing lean/source.css'
+    index_text = lean_index.read_text(encoding='utf-8')
+    assert 'id="group-part-1"' in index_text and 'id="group-part-2"' in index_text, 'missing part groups in lean/index.html'
+    assert 'class="lean-toolbar"' in index_text, 'missing toolbar in lean/index.html'
+    assert CODESPACES_URL in index_text, 'missing Codespaces link in lean/index.html'
+    for mod in modules:
+        assert f'data-lean-module="{mod}"' in index_text, (mod, 'missing from lean/index.html')
+
+    toolbar_pg = [unescape(h) for h in re.findall(r'<a class="lean-action-btn lean-playground-btn" href="([^"]+)"', index_text)]
+    row_pg = [(m, unescape(h)) for m, h in re.findall(r'<li class="lean-module-row" data-lean-module="([^"]+)">.*?<a class="lean-row-playground" href="([^"]+)"', index_text, re.S)]
+    if base_url:
+        assert len(toolbar_pg) == 1, ('lean/index.html toolbar Playground button count', toolbar_pg)
+        assert parse_playground_fragment(toolbar_pg[0], base_url) == {'project': project}
+        assert len(row_pg) == len(modules), ('lean/index.html row Playground buttons', len(row_pg))
+        for mod, href in row_pg:
+            assert_playground_module_url(href, base_url, project, known[mod])
+    else:
+        assert len(toolbar_pg) == 0, ('unexpected Playground button on lean/index.html', toolbar_pg)
+        assert len(row_pg) == 0, ('unexpected row Playground buttons on lean/index.html', row_pg)
+
+    for mod in modules:
+        mod_path = site / 'lean' / f'{mod}.html'
+        assert mod_path.is_file(), f'missing lean/{mod}.html'
+        mod_text = mod_path.read_text(encoding='utf-8')
+        assert 'class="lean-toolbar"' in mod_text, mod
+        assert '../static/lean-playground.css' in mod_text, mod
+        assert '../static/lean-playground.js' in mod_text, mod
+        assert 'class="lean-ch-pill"' in mod_text, mod
+        assert CODESPACES_URL in mod_text, mod
+        mod_pg = [unescape(h) for h in re.findall(r'<a class="lean-action-btn lean-playground-btn" href="([^"]+)"', mod_text)]
+        if base_url:
+            assert len(mod_pg) == 1, (mod, mod_pg)
+            assert_playground_module_url(mod_pg[0], base_url, project, known[mod])
+        else:
+            assert len(mod_pg) == 0, (mod, mod_pg)
+
+    for rel in ('index.html', 'ko/index.html'):
+        home = (site / rel).read_text(encoding='utf-8')
+        assert 'class="lean-env-banner"' in home, (rel, 'missing lean-env-banner')
+        assert 'href="lean/index.html"' in home, (rel, 'missing lean/index.html link')
+        assert CODESPACES_URL in home, (rel, 'missing Codespaces link')
+        home_pg = [unescape(h) for h in re.findall(r'<a class="lean-action-btn lean-playground-btn" href="([^"]+)"', home)]
+        if base_url:
+            assert len(home_pg) == 1, (rel, home_pg)
+            assert parse_playground_fragment(home_pg[0], base_url) == {'project': project}
+        else:
+            assert len(home_pg) == 0, (rel, home_pg)
 
 
 def external(url):
@@ -221,6 +447,7 @@ def check(site, names=None):
         check_intake(panel, slug)
         check_discussions(panel, text, english, slug)
         check_location(site, slug, text, english, commit)
+        check_chapter_ui(n, text, english, False, site, slug)
 
         ko_path = 'ko/' + slug
         korean_text = (site / ko_path).read_text()
@@ -252,6 +479,7 @@ def check(site, names=None):
             {k: v for k, v in panel.items() if k in DISCUSSION_ATTRIBUTES}, ko_path
         check_discussions(korean.feedback[0], korean_text, korean, ko_path)
         check_location(site, ko_path, korean_text, korean, commit)
+        check_chapter_ui(n, korean_text, korean, True, site, ko_path)
         assert 'href="ko/practice/index.html"' in korean_text, ko_path
         assert not any('-verso-search/searchIndex' in s for s in korean.scripts), ko_path
 
@@ -279,6 +507,8 @@ def check(site, names=None):
         assert target.path.startswith('ko/') and target.fragment and snippet, href
         assert target.fragment in page(target.path).ids, href
     assert json.loads((site / 'ko/terms.json').read_text()), 'ko/terms.json'
+
+    check_lean_sources_and_playground(site)
 
     # No page loads scripts or styles from elsewhere, and internal links resolve.
     for path in sorted(p.relative_to(site).as_posix() for p in site.rglob('*.html')):

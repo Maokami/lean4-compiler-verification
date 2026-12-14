@@ -11,6 +11,16 @@ tag := "ch03"
 file := "chapter-03"
 %%%
 
+:::chapterGuide
+*In this chapter.* Define semantic equivalence over values and first errors, prove soundness of pair-erasure rewrite rules, and verify that the one-pass optimizer `opt` preserves meaning and removes every adjacent pair.
+
+*Prerequisites.* Chapter 2 evaluation rules, `eval`, and structural induction on expressions.
+
+*Next.* Chapter 4 introduces the stack machine and instruction sequences that serve as the compiler target.
+:::
+
+*Lean 4* · [ToyJaxBook.Core.Ch03](lean/Ch03.html) (rewriting and optimizer) · [All Lean sources](lean/index.html)
+
 Look again at the expression $`E=T(T(x+⟨B⟩))` that Chapter 2 evaluated. If $`x` holds the matrix $`A`, then $`E` transposes the sum $`S=A+B` twice and returns $`S`. If $`x` holds $`D`, the inner addition fails because the shapes do not match, and that error passes through both transposes unchanged. The expression $`x+⟨B⟩`, which drops the two outer $`T`s, behaves exactly the same on both inputs. May a compiler, then, replace $`E` by $`x+⟨B⟩` before it sees any input? In general, may it erase $`T(T(e))` to $`e`? Equal values are not enough. On an input where the addition fails, the same error must come out as well, and the claim must still hold when the erased spot sits inside a larger addition.
 
 If the evaluation of Chapters 1 and 2 is an idealized interpreter, then the rewrite rules that answer this question are an idealized optimizer. The interpreter takes one expression and one input and returns a value or the first error. The optimizer rewrites the form of an expression before it sees any input. When you close this chapter you should be able to state, for a given transformation, "is the meaning preserved?" and "are the double transposes gone?" as two separate claims with two separate proofs. Concretely, you will prove Theorem 3.6, which says that the optimizer that erases pairs of transposes preserves the value and the first error in every environment, and Theorem 3.8, which says that its output contains no pair of adjacent transposes.
@@ -724,6 +734,12 @@ theorem walk_equiv (f : Expr → Expr) (law : ∀ c, f c ≈ .trans c) (e : Expr
 theorem opt_equiv (e : Expr) : opt e ≈ e :=
   walk_equiv cancelPair cancelPair_equiv e
 ```
+
+:::disclosure
+Lean 4 formalization · `Chapter03.opt_equiv`
+
+The companion module `ToyJaxBook.Core.Ch03` proves semantic preservation of the optimizer in `opt_equiv`. [View full proof](lean/Ch03.html#opt_equiv).
+:::
 
 All this is one structure: a local law for one node, lifted by a traversal to the whole tree, and then to the optimizer. The same structure is used again in Chapter 5: the theorem that translating and running an optimized expression keeps the result of the original expression uses `opt_equiv`.
 

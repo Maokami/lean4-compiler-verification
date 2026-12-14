@@ -11,6 +11,16 @@ tag := "ch05"
 file := "chapter-05"
 %%%
 
+:::chapterGuide
+*In this chapter.* Define code generation `compile`, prove stack preservation for arbitrary initial stacks, and combine optimization with sequential execution to prove compiler correctness for any continuation.
+
+*Prerequisites.* Chapter 3 optimizer soundness (`opt_equiv`) and Chapter 4 sequential execution (`run_append`).
+
+*Next.* Try the scalar-multiple homework across all five chapters, or browse the full Lean 4 modules in the source viewer and GitHub Codespaces.
+:::
+
+*Lean 4* · [ToyJaxBook.Core.Ch05](lean/Ch05.html) (compiler correctness) · [All Lean sources](lean/index.html)
+
 In Chapter 4 we translated the folded expression $`x+⟨B⟩` by hand into the instructions $`[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add}]` and ran them on the initial stack $`[D]`. When the three instructions finished, the stack was $`[S,D]`, and the saved $`D` had never been read. With the initial stack $`[B]` the three instructions likewise left $`[S,B]`, and only the $`\mathrm{add}` appended after them made $`B` an operand. Now suppose a caller inserts these three instructions in the middle of its own code. The caller has saved the matrix $`D` on the stack, and once it receives the value of $`E` it wants to transpose it. The instructions to run are $`[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add},\ \mathrm{transpose}]` and the initial stack is $`[D]`. If $`x` is $`A`, does the saved $`D` stay in place to the end? If $`x` is $`D`, does the caller's $`\mathrm{transpose}` run? The calculations of Chapter 4 already supply what we need to answer both questions, but they answer them only for three instructions that a person chose by looking at one expression $`E`. The harder question comes next. If a function, rather than a person, produces the instructions from an expression, how do we prove that for every expression, whatever stack the caller has saved and whatever instructions it appends afterwards, the function keeps the value and the first error that the source promised?
 
 If the evaluation of Chapters 1 and 2 is an idealized interpreter and the machine of Chapter 4 is an idealized processor, then the translation $`G` that this chapter defines is an idealized compiler. An interpreter takes an expression and computes its value at once. A compiler computes nothing itself; it produces instructions for the machine to run. So the claim that a compiler is right can only stand as a theorem saying “running the instructions agrees with evaluating the expression”. When you finish this chapter you should be able to state that theorem in two steps (Theorem 5.2, Theorem 5.3) and prove it case by case. You should also be able to decide, with a theorem, whether a failure of the code a caller appended is an error of the source or an error of the caller's code. Theorem 5.3 of this chapter answers the question posed at the start of the book.
@@ -427,6 +437,12 @@ theorem optimized_after (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
         rw [opt_equiv e ρ]
         cases eval ρ e <;> rfl
 ```
+
+:::disclosure
+Lean 4 formalization · `Chapter05.optimized_after`
+
+The companion module `ToyJaxBook.Core.Ch05` proves compiler correctness with optimization and arbitrary continuations in `optimized_after`. [View full proof](lean/Ch05.html#optimized_after).
+:::
 
 The justification of the first line is the term `run_append ρ _ k s`, which applies Theorem 4.3 directly. In the second line, once `rw [compile_stack]` turns the run on the left into the `match` of Theorem 5.2, the two sides are equal and the line is done. The third line uses `opt_equiv e ρ`, that is, the equation `eval ρ (opt e) = eval ρ e` obtained by applying Theorem 3.6 to the environment `ρ`, to change what the `match` inspects, and closes with `rfl` the two branches obtained by splitting on the result of the source. Since $`≈` of Definition 3.1 begins with “for every $`ρ`”, passing the environment `ρ` to `opt_equiv e` gives the equation for that environment.
 

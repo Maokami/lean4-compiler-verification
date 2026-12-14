@@ -7,12 +7,13 @@ IDs, and solutions that pass the learner checker from the starter's imports.
 """
 import argparse
 from collections import Counter
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from book_lean import (CHAPTERS, PILOT, chapter_path, chunks, exercises, shown_code,
+from book_lean import (BOOK, CHAPTERS, PILOT, chapter_path, chunks, exercises, shown_code,
                        solutions, starter_header)
 
 
@@ -32,6 +33,20 @@ def check_declarations(n):
     for chunk in book - pilot:
         problems.append(f"Chapter {n}: book declaration missing from pilot/Chapter{n:02}:\n{chunk}")
     return problems
+
+
+def check_core_mirror(n):
+    """Require verso/ToyJaxBook/Core/ChNN.lean to mirror pilot/ChapterNN/Core.lean."""
+    pilot_core = PILOT / f"Chapter{n:02}" / "Core.lean"
+    verso_core = BOOK / "Core" / f"Ch{n:02}.lean"
+    if not verso_core.is_file():
+        return [f"Chapter {n}: missing formalization mirror {verso_core.relative_to(BOOK.parent)}"]
+    expected = re.sub(r"^import Chapter(\d\d)$", r"import ToyJaxBook.Core.Ch\1",
+                      pilot_core.read_text(encoding="utf-8"), flags=re.M)
+    actual = verso_core.read_text(encoding="utf-8")
+    if actual != expected:
+        return [f"Chapter {n}: verso/ToyJaxBook/Core/Ch{n:02}.lean differs from pilot/Chapter{n:02}/Core.lean"]
+    return []
 
 
 def check_exercise_ids(n):
@@ -72,7 +87,7 @@ def main():
     numbers = [args.chapter] if args.chapter else list(CHAPTERS)
     problems = []
     for n in numbers:
-        problems += check_declarations(n) + check_exercise_ids(n)
+        problems += check_declarations(n) + check_core_mirror(n) + check_exercise_ids(n)
         if not args.skip_solutions:
             problems += check_solutions(n)
     if problems:

@@ -49,6 +49,7 @@ jobs:
           DISCUSSIONS_REPO_ID: ${{ vars.DISCUSSIONS_REPO_ID }}
           DISCUSSIONS_CATEGORY_ID: ${{ vars.DISCUSSIONS_CATEGORY_ID }}
           DISCUSSIONS_CHAPTER_CATEGORY_ID: ${{ vars.DISCUSSIONS_CHAPTER_CATEGORY_ID }}
+          LEAN_PLAYGROUND_URL: ${{ vars.LEAN_PLAYGROUND_URL }}
         run: |
           sh tools/ci_verify.sh site
           sha256sum site/release.json | cut -d' ' -f1 | sed 's/^/manifest=/' >> "$GITHUB_OUTPUT"
@@ -116,6 +117,7 @@ jobs:
         if: steps.head.outputs.current == 'true'
         env:
           EXPECTED_MANIFEST: ${{ needs.verify.outputs.manifest }}
+          LEAN_PLAYGROUND_URL: ${{ vars.LEAN_PLAYGROUND_URL }}
         run: python3 tools/public_pages.py check "$RUNNER_TEMP/reader-edition" "$EXPECTED_MANIFEST"
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         if: steps.head.outputs.current == 'true'

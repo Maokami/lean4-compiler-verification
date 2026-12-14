@@ -33,6 +33,9 @@ import zipfile
 
 from editions import chapter_link, course_nav, titles, units, update_pages
 from korean_site import edition_link, korean_shell, publish
+from lean_playground import enhance_lean_playground
+from lean_sources import write_lean_sources
+from polish import polish_page
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
@@ -282,24 +285,37 @@ def feedback_panel(number, ko, commit, destination, site_url=SITE_URL, issue_for
             '</aside><link rel="stylesheet" href="static/feedback.css"><script defer src="static/feedback.js"></script>')
 
 
-def fold_solutions(page, number):
-    """Fold the chapter's closing Solutions section, as the PL textbook folds its appendices."""
-    start = page.find(f'<section><h2 id="ch{number:02}-solutions">')
+def fold_section(page, tag, kind, opened=False):
+    """Wrap a chapter appendix section (Exercises, Homework, Solutions) in a <details> drawer."""
+    start = page.find(f'<section><h2 id="{tag}">')
     if start < 0:
-        raise ValueError(f'chapter {number} has no Solutions section')
+        raise ValueError(f'missing appendix section {tag}')
     heading_end = page.index('</h2>', start) + len('</h2>')
     depth, i = 0, start
-    for tag in re.finditer(r'<(/?)section\b[^>]*>', page[start:]):
-        depth += -1 if tag[1] else 1
+    for match in re.finditer(r'<(/?)section\b[^>]*>', page[start:]):
+        depth += -1 if match[1] else 1
         if depth == 0:
-            i = start + tag.end()
+            i = start + match.end()
             break
     else:
-        raise ValueError(f'chapter {number}: unclosed Solutions section')
+        raise ValueError(f'unclosed appendix section {tag}')
     heading = page[len('<section>') + start:heading_end]
     body = page[heading_end:i - len('</section>')]
-    return (page[:start] + '<section><details class="chapter-appendix" data-kind="solutions">'
+    open_attr = ' open' if opened else ''
+    return (page[:start] + f'<section><details class="chapter-appendix" data-kind="{kind}"{open_attr}>'
             f'<summary>{heading}</summary>{body}</details></section>' + page[i:])
+
+
+def fold_solutions(page, number):
+    """Fold the chapter's closing Solutions section, as the PL textbook folds its appendices."""
+    return fold_section(page, f'ch{number:02}-solutions', 'solutions', opened=False)
+
+
+def fold_appendices(page, number):
+    """Keep Exercises and Homework open by default and fold the closing Solutions section."""
+    page = fold_section(page, f'ch{number:02}-exercises', 'exercises', opened=True)
+    page = fold_section(page, f'ch{number:02}-homework', 'exercises', opened=True)
+    return fold_solutions(page, number)
 
 
 def add_feedback(page, panel):
@@ -314,11 +330,21 @@ def finish_chapters(site, commit, destination, site_url, available, intake=None,
             if ko and n not in available:
                 continue
             path = site / ('ko' if ko else '') / chapter_link(n)
-            page = fold_solutions(path.read_text(), n)
+            page = fold_appendices(path.read_text(), n)
+            page = polish_page(page, is_chapter=True)
             (path.parent / 'reader-location.json').write_text(json.dumps(reader_location(page, commit)) + '\n')
             panel = feedback_panel(n, ko, commit, destination, site_url, intake=intake,
                                    discussions=discussions, title=title)
             path.write_text(add_feedback(page, panel))
+
+
+def polish_non_chapters(site):
+    """Apply layout polish (such as scrollable tables) to non-chapter textbook pages."""
+    for rel in ('index.html', 'ko/index.html', 'practice/index.html', 'ko/practice/index.html',
+                'glossary/index.html', 'licenses/index.html'):
+        path = site / rel
+        if path.is_file():
+            path.write_text(polish_page(path.read_text(encoding='utf-8'), is_chapter=False), encoding='utf-8')
 
 
 # Repository license files published at the site root, next to the footer that names them.
@@ -382,11 +408,8 @@ def manifest(site, commit):
     }
 
 
-# Template v0.5.0 manages these files in static/ (verso/Main.lean copies the whole
-# directory), but no page of this book uses them yet: the UI, mobile and Lean
-# Playground adoption is a later step (PM item 213). Keep them out of the public
-# site until then, so the published files stay those that check_site.STATIC lists.
-UNADOPTED_TEMPLATE_ASSETS = ('textbook-ui.css', 'lean-playground.css', 'lean-playground.js')
+# Template v0.5.1 static assets are now adopted by the built site (PM item 213).
+UNADOPTED_TEMPLATE_ASSETS = ()
 
 
 def render_english(work):
@@ -416,6 +439,9 @@ def build(out, destination='issue', site_url=SITE_URL, intake=None, discussions=
         korean = publish(stage, work)
         write_practice(stage, names, korean)
         finish_chapters(stage, commit, destination, site_url, korean['available'], intake, discussions)
+        polish_non_chapters(stage)
+        write_lean_sources(stage, root=ROOT)
+        enhance_lean_playground(stage)
         add_license_notice(stage)
         stamp_pages(stage, commit)
         (stage / 'release.json').write_text(json.dumps(manifest(stage, commit), indent=2) + '\n')

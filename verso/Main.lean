@@ -12,5 +12,6 @@ def main := manualMain (%doc ToyJaxBook) (config := {
   extraFiles := [("static", "static")]
   extraHead := #[
     html%{<link rel="stylesheet" href="static/reader.css"/>},
+    html%{<link rel="stylesheet" href="static/textbook-ui.css"/>},
     html%{<script defer="defer" src="static/reader.js"></script>}]
 })
