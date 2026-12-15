@@ -39,6 +39,7 @@ from polish import polish_page
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
+BOOK = ROOT / 'ToyJaxBook'
 PRACTICE_LIST = REPO / 'tools' / 'practice-files.txt'
 ISSUE_FORM = 'https://github.com/Maokami/lean4-compiler-verification/issues/new?template=correction.md'
 ISSUE_LIST = 'https://github.com/Maokami/lean4-compiler-verification/issues'
@@ -108,17 +109,60 @@ def practice_groups(names):
     return dict(sorted(groups.items()))
 
 
-def practice_body(names, ko, chapter_names):
-    """The main content of the practice page in one edition."""
+def first_exercises(ko=False):
+    """The first exercise of every chapter: {n: (ID, title)} in the given edition."""
+    found = {}
+    for n in titles():
+        path = BOOK / ('Translations' if ko else '') / f'Ch{n:02}.lean'
+        match = re.search(rf'^## (C{n:02}-[A-Z]+) · (.+)$', path.read_text(), re.M)
+        if match:
+            found[n] = (match[1], match[2])
+    return found
+
+
+def inline_code(text):
+    """Escape a heading and show its `code` spans as code."""
+    return re.sub(r'`([^`]+)`', r'<code>\1</code>', escape(text))
+
+
+def practice_body(names, ko, chapter_names, starts=None, translated=()):
+    """The main content of the practice page in one edition: download, three steps, first exercises, files."""
+    starts = starts or {}
     if ko:
-        intro = ('<p>ZIP을 빈 폴더에 풀면 아래의 모든 파일이 준비된다. 각 장의 명령은 압축을 푼 폴더에서 실행한다. '
-                 '<code>pilot/</code>은 모든 장이 함께 쓰는 Lean 프로젝트다.</p>')
         download, common, heading = '실습 전체 다운로드 (ZIP)', '공통 파일', '{n}장 · {name}'
+        steps = ('<ol class="practice-steps">'
+                 '<li>ZIP을 빈 폴더에 푼다. 저장소 checkout을 써도 된다. Lean 프로젝트는 <code>pilot/</code>에 있다.</li>'
+                 '<li><a href="https://lean-lang.org/install/">Lean을 설치</a>하고 프로젝트를 한 번 빌드한다: '
+                 '<code>cd pilot</code>, <code>lake build</code>. 검사기를 돌리려면 Python 3도 필요하다.</li>'
+                 '<li><code>lake env lean Chapter01/Core.lean</code>을 실행해 출력을 1장 본문의 기대 출력과 비교한다.</li>'
+                 '</ol>')
+        first_title, first_note = '장별 첫 문항', ('각 장의 연습은 시작 파일을 새 이름으로 복사해 고친 뒤 '
+                                                  '<code>python3 check_exercise.py</code>로 검사한다. 명령은 문항마다 본문에 있다.')
+        all_files, checks = '전체 파일 목록 ({count}개)', '<code>pilot/checks/</code>는 검사기가 쓰는 판정 파일이다. 고치지 않는다.'
     else:
-        intro = ('<p>Extract the ZIP into an empty folder to get all the files listed below. Run the commands '
-                 'in each chapter from that folder. <code>pilot/</code> is the Lean project shared by every chapter.</p>')
         download, common, heading = 'Download all practice files (ZIP)', 'Shared files', 'Chapter {n} · {name}'
-    parts = [intro, f'<p class="practice-download"><a href="practice.zip">{download}</a></p>']
+        steps = ('<ol class="practice-steps">'
+                 '<li>Extract the ZIP into an empty folder, or use a checkout of the repository. '
+                 'The Lean project is in <code>pilot/</code>.</li>'
+                 '<li><a href="https://lean-lang.org/install/">Install Lean</a> and build the project once: '
+                 '<code>cd pilot</code>, then <code>lake build</code>. The checker also needs Python 3.</li>'
+                 '<li>Run <code>lake env lean Chapter01/Core.lean</code> and compare its output with the expected '
+                 'outputs in Chapter 1.</li></ol>')
+        first_title, first_note = 'First exercise of each chapter', (
+            'For each exercise, copy its starter file under a new name, edit the copy and check it with '
+            '<code>python3 check_exercise.py</code>. Each exercise gives its commands in the chapter.')
+        all_files, checks = 'All files ({count})', 'The files in <code>pilot/checks/</code> decide whether an answer passes. Do not edit them.'
+    parts = [f'<p class="practice-download"><a class="start-button" href="practice.zip">{download}</a></p>', steps]
+    rows = []
+    for n, (exercise, title) in sorted(starts.items()):
+        target = ('ko/' if ko and n in translated else '') + chapter_link(n)
+        chapter = escape(heading.format(n=n, name=chapter_names[n]))
+        rows.append(f'<li><a href="{target}">{chapter}</a>: '
+                    f'<a href="{target}#{exercise}"><code>{exercise}</code> · {inline_code(title)}</a></li>')
+    if rows:
+        parts.append(f'<h2 id="practice-start">{first_title}</h2><ul class="practice-start">{"".join(rows)}</ul>'
+                     f'<p>{first_note}</p>')
+    groups = []
     for n, files in practice_groups(names).items():
         if not files:
             continue
@@ -128,7 +172,9 @@ def practice_body(names, ko, chapter_names):
         else:
             title = common
         items = ''.join(f'<li><a href="{escape(name)}"><code>{escape(name)}</code></a></li>' for name in files)
-        parts.append(f'<section class="practice-files"><h2 id="practice-{n:02}">{title}</h2><ul>{items}</ul></section>')
+        groups.append(f'<section class="practice-files"><h3 id="practice-{n:02}">{title}</h3><ul>{items}</ul></section>')
+    summary = escape(all_files.format(count=len(names)))
+    parts.append(f'<details class="practice-all"><summary>{summary}</summary><p>{checks}</p>{"".join(groups)}</details>')
     return ''.join(parts)
 
 
@@ -155,10 +201,11 @@ def write_practice(site, names, korean):
     (site / 'practice.zip').write_bytes(practice_archive(site, names))
     shell = (site / 'index.html').read_text()
     english_names = titles()
+    english = practice_body(names, False, english_names, first_exercises())
+    ko = practice_body(names, True, korean['names'], first_exercises(ko=True), korean['available'])
     pages = {
-        site / 'practice' / 'index.html': practice_page(shell, practice_body(names, False, english_names), False),
-        site / 'ko' / 'practice' / 'index.html': practice_page(
-            shell, practice_body(names, True, korean['names']), True, korean['rows']),
+        site / 'practice' / 'index.html': practice_page(shell, english, False),
+        site / 'ko' / 'practice' / 'index.html': practice_page(shell, ko, True, korean['rows']),
     }
     for path, page in pages.items():
         path.parent.mkdir(parents=True, exist_ok=True)

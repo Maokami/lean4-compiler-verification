@@ -24,6 +24,16 @@ Suppose a compiler receives the expression $`T(T(x))`. Here $`T` means “transp
 
 This book proves that an expression computing with matrices keeps its value when it is rewritten and when it is translated into stack instructions. Chapter 1 builds the smallest piece of that story. There are only three kinds of expression: literals, names and transposition. A single function reads these expressions and produces their values. It is the simplest possible interpreter: it takes an expression and an input and returns a value. Chapter 2 adds addition, so that this function may fail to produce a value, and Chapter 3 builds an optimizer that rewrites expressions on top of this interpreter. By the end of this chapter you should be able to do two things: tell an expression apart from its value, and explain, by following a single coordinate, why two transpositions can be deleted for every input.
 
+*Running Lean before you start.* Every Lean block of this chapter is also in `pilot/Chapter01/Core.lean`, and running that file once now saves trouble later. Install Lean by following the [official installation guide](https://lean-lang.org/install/). In VS Code use the Lean 4 extension; if you work in a terminal only, use the version manager `elan`. The checker of the exercises also needs Python 3. Download practice.zip from the [practice files](practice/index.html) page and extract it into an empty folder, or use a checkout of the book's repository. Either way, the Lean project is in `pilot/`. The commands below enter that folder, build the chapter modules once and run this chapter's file.
+
+```
+cd pilot
+lake build
+lake env lean Chapter01/Core.lean
+```
+
+The output repeats, in order, the expected outputs that this chapter shows from §1.6 on. Its first line is `((2, 3), [[0, 0, 0], [1, 2, 3]])`.
+
 ```lean -show
 namespace Chapter01
 ```
@@ -260,6 +270,8 @@ structure Matrix where
   entry : Fin rows → Fin cols → Int
 ```
 
+The code of this section is in `pilot/Chapter01/Core.lean`. Run `lake env lean Chapter01/Core.lean` in `pilot/` and compare what it prints with the expected outputs below.
+
 `Fin n` is the type of natural numbers that are at least 0 and less than $`n`. The first coordinate of `entry` is a `Fin rows` and the second a `Fin cols`, so the type rejects any coordinate out of range. The type takes over the condition ‘valid coordinate’ that Definition 1.2 had to state every time. We do not represent a matrix as a list of lists of integers, because such a list can be inconsistent, with rows of different lengths. In a structure with the two axes as fields, the shape can be read directly from the fields, and these fields are also the shape that Chapter 2 records in its errors. Entries are Lean's `Int`.
 
 Transposition and shape take one line each. `⟨a, b, c⟩` is the anonymous constructor, which builds a value by listing the fields of the structure in order, and `fun i j => …` is a function of two coordinates. `transpose` swaps the axes and reads the old `(j, i)` at the new `(i, j)`. This is the first sentence of Definition 1.2.
@@ -369,7 +381,7 @@ theorem transpose_twice_entry (m : Matrix) (i : Fin m.rows) (j : Fin m.cols) :
   * `cases m` and `rfl` in `transpose_twice`
 :::
 
-A structure is a bundle of its three fields. If the fields agree one by one, the structures are equal. Lean regards a structure value reassembled from its own fields as equal to the original, so `rfl` alone, without `cases m`, also proves the theorem. This book keeps `cases m` so that one line matches the step ‘take the structure apart into its fields’ of the paper proof.
+A structure is a bundle of its three fields. If the fields agree one by one, the structures are equal. Lean regards a structure value reassembled from its own fields as equal to the original, so `rfl` alone, without `cases m`, also proves the theorem. This book keeps `cases m` so that one line matches the step ‘take the structure apart into its fields’ of the paper proof. The last row of the table is therefore not a principle that Lean uses here: after `cases m` both sides are literally the same structure. Stating ‘equal shapes and equal entries make equal matrices’ as a lemma would require the equalities of `rows` and `cols` first, because before them the two `entry` functions do not even have the same type.
 
 `#check` shows the type of an expression or a theorem. The second line answers that `Fin 3` is a type. The first and third lines show that theorems have types too. The theorem `transpose_twice` is a value that proves the proposition `transpose (transpose m) = m` for every matrix `m`. Given one matrix as an argument, it yields a proof of the equation for that matrix; the third line is an example. A theorem about ‘every `m`’ is used like a function.
 
@@ -456,7 +468,7 @@ def doubleT : Expr := .trans (.trans (.var "x"))
 ((3, 1), [[2], [1], [0]])
 ```
 
-The first line is $`τ(τ(A))=A` and the second is $`τ(τ(D))=D`. These are values in two environments only, so the general theorem is still needed. Theorem 1.3 (b) is that general theorem, and its proof turns the three equalities of the paper proof into three steps of a single `rw` line. `rw [h]` finds a part of the goal that matches the left-hand side of the equation `h` and replaces it with the right-hand side. If the two sides of the goal become the same term, `rfl` closes it automatically. The paper's $`m=v_ρ(e)` is `value ρ e` in Lean.
+The first line is $`τ(τ(A))=A` and the second is $`τ(τ(D))=D`. These are values in two environments only, so the general theorem is still needed. Theorem 1.3 (b) is that general theorem, and its proof turns the three equalities of the paper proof into three steps of a single `rw` line. `rw [h]` finds a part of the goal that matches the left-hand side of the equation `h` and replaces it with the right-hand side. If the two sides of the goal then become syntactically identical (up to reducible definitions), `rw` closes it with `rfl` automatically. Otherwise `rfl` must be written as a separate step, as some proofs of Chapter 2 do. The paper's $`m=v_ρ(e)` is `value ρ e` in Lean.
 
 ```lean (name := value_trans_trans)
 theorem value_trans_trans (ρ : Env) (e : Expr) :
@@ -582,7 +594,7 @@ Under $`ρ_A` the value of $`x` is $`A`, and $`A` and $`B` are both $`2×3`, so 
 
 Let us say exactly how this affects Theorem 1.3. The proof of part (b) assumed that there is a matrix $`m=v_ρ(e)`. With addition, the value of $`e=x+⟨B⟩` does not exist under $`ρ_D`, so this one line fails. Theorem 1.3 says nothing about $`E`. To say whether the two transpositions may still be deleted once addition is present, we must put the outcome ‘no value’ into the definition and decide how that outcome passes through two transpositions. Chapter 2 allows both values and errors as results of evaluation, and Chapter 3 deletes the two transpositions of $`E` on that basis.
 
-We also record the limits of this chapter. Entries are integers, so floating-point rounding and integer overflow are not covered. Since the environments give a matrix to every name, there is no failure of the form ‘undefined name’ either. Matrix multiplication, inverse matrices and tensors of three or more dimensions are outside the scope of this book. A library-grade theory of matrices exists in Mathlib, Lean's mathematics library. Mathlib represents a matrix as a function whose row and column indices are types, and `Matrix.transpose_transpose` states the same law as Theorem 1.3 (a). This book uses a structure with the shape as fields, because the shape must exist as a value to be recorded in the errors of Chapter 2. The rest of this chapter's design, expressions as trees and values read by recursion, carries over to matrices what Chapter 1 of PL does for integer expressions.
+We also record the limits of this chapter. Entries are integers, so floating-point rounding and integer overflow are not covered. Since the environments give a matrix to every name, there is no failure of the form ‘undefined name’ either. Matrix multiplication, inverse matrices and tensors of three or more dimensions are outside the scope of this book. Unlike NumPy and JAX, the language of this book does not broadcast: adding a 1×3 matrix to a 2×3 matrix is a shape error here, whereas JAX would repeat the row. A library-grade theory of matrices exists in Mathlib, Lean's mathematics library. Mathlib represents a matrix as a function whose row and column indices are types, and `Matrix.transpose_transpose` states the same law as Theorem 1.3 (a). This book uses a structure with the shape as fields, because the shape must exist as a value to be recorded in the errors of Chapter 2. The rest of this chapter's design, expressions as trees and values read by recursion, carries over to matrices what Chapter 1 of PL does for integer expressions.
 
 Let us also note once where the book is going. The same $`E` returns in every chapter from a new point of view.
 
@@ -668,7 +680,7 @@ For each kind we give only the name and a one-line description.
 *
   * Tactic and proof term
   * `rw [h]`
-  * Replaces the left-hand side of the equation `h` in the goal with its right-hand side. If the two sides become equal, closes the goal with `rfl`.
+  * Replaces the left-hand side of the equation `h` in the goal with its right-hand side. If the two sides become syntactically identical (up to reducible definitions), closes the goal with `rfl`.
 *
   * Tactic and proof term
   * `cases`
@@ -693,9 +705,7 @@ number := false
 
 Each exercise has a paper part and a Lean part. First calculate or argue on paper, then confirm the same content in Lean. The Lean part fills in the `sorry` of a starter file, and a checker confirms your answer.
 
-Install Lean by following the [official installation guide](https://lean-lang.org/install/). In VS Code use the Lean 4 extension; if you work in a terminal only, use the version manager `elan`. The checker also needs Python 3.
-
-To get the practice files, download practice.zip from the [practice files](practice/index.html) page and extract it into an empty folder, or use a checkout of the book's repository. Either way, the Lean project is in `pilot/`. The first two lines below enter that folder and build the chapter modules once. The other two lines are the routine for one exercise: copy the starter file under a new name, edit the copy, and run the checker.
+Installing Lean and getting the practice files are described at the [start of the chapter](chapter-01/index.html). The first two lines below enter the folder `pilot/` and build the chapter modules once. The other two lines are the routine for one exercise: copy the starter file under a new name, edit the copy, and run the checker.
 
 ```
 cd pilot

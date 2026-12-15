@@ -87,10 +87,20 @@ html[lang=ko] main section p {word-break:keep-all;overflow-wrap:anywhere}
 @media print { .korean-search,#book-search {display:none} }
 main .titlepage :is(h1,.authors) {text-align:start}
 
-/* Practice file listing. */
+/* Start buttons on the home page and the practice page. */
+.home-start, .practice-download {display:flex;flex-wrap:wrap;gap:.6rem;margin-block:1.2rem}
+.start-button {display:inline-block;padding:.5rem .9rem;border:1px solid #20554a;border-radius:.3rem;background:#20554a;color:#fff;font-weight:600;text-decoration:none}
+.start-button + .start-button {background:Canvas;color:#1b433b}
+.start-button:visited {color:#fff}
+.start-button + .start-button:visited {color:#1b433b}
+.start-button:hover, .start-button:focus-visible {filter:brightness(1.12);text-decoration:none}
+
+/* Practice page: three steps, the first exercises, then every file under one fold. */
+.practice-steps li, .practice-start li {margin-block:.4rem}
+.practice-all {margin-block:1.5rem}
+.practice-all > summary {cursor:pointer;font-weight:600}
 .practice-files ul {padding-inline-start:1.2rem}
 .practice-files code {overflow-wrap:anywhere}
-.practice-download a {font-weight:600}
 
 /* Long license URLs wrap cleanly on narrow screens. */
 main .license-info a, main .license-notice a {overflow-wrap:anywhere}

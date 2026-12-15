@@ -108,6 +108,40 @@ def course_nav(groups, names, current, sidebar, reference=None, korean_rows=None
     return '<div class="course-toc">' + ''.join(blocks) + '</div>'
 
 
+def home_start(ko, chapter_one=None, playground=None):
+    """Two start buttons under the home introduction: the first chapter, and Lean itself.
+
+    The second button opens the Lean Playground when the build has one and the practice
+    files otherwise, so the home page never offers a Playground that does not exist.
+    """
+    chapter_one = chapter_one or chapter_link(1)
+    first = '1장부터 읽기 →' if ko else 'Start with Chapter 1 →'
+    if playground:
+        label = '▶ 브라우저에서 Lean 열기' if ko else '▶ Open Lean in your browser'
+        second = (f'<a class="start-button" href="{html.escape(playground, quote=True)}"'
+                  f' target="_blank" rel="noopener noreferrer">{label} ↗</a>')
+    else:
+        label = '실습 파일 받기' if ko else 'Get the practice files'
+        second = f'<a class="start-button" href="{reference_link("practice", ko)}">{label}</a>'
+    return (f'<p class="home-start"><a class="start-button" href="{chapter_one}">{first}</a> '
+            f'{second}</p>')
+
+
+def insert_home_start(page, block):
+    """Put the start buttons right before the home page's table of contents."""
+    page, count = re.subn(r'(<h2>\s*(?:Contents|차례)\s*</h2>)', lambda m: block + m[1], page, count=1)
+    if count != 1:
+        raise ValueError('Home contents heading missing')
+    return page
+
+
+def playground_home():
+    """The Playground workspace link of this build, or None when no Playground is configured."""
+    from lean_playground import playground_config, playground_link
+    url, project = playground_config()
+    return playground_link(url, project) if url else None
+
+
 def update_pages(site):
     """Rewrite the navigation of the English edition and address its chapter passages."""
     groups = list(units())
@@ -136,6 +170,7 @@ def update_pages(site):
                            lambda m: course_nav(groups, names, ch, False), s, count=1, flags=re.S)
             if k != 1:
                 raise ValueError(f'Root navigation missing in {p}')
+            s = insert_home_start(s, home_start(False, playground=playground_home()))
         if ch or p == site / 'index.html':
             s = reader_buttons(s, ch, order, names)
         if ch:

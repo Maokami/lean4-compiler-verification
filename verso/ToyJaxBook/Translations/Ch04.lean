@@ -1,4 +1,4 @@
--- English SHA-256: 184a06e3d55c1c82cffa054fb646602584f1c2b11384a9a0bf1f43a831657f48
+-- English SHA-256: 18ef01e70ad406d7a57d9b55c7bb79558f683c638831eb8fe4876867877987db
 -- Terminology SHA-256: 4504fa9a57d313d6b76841da66a4e274718343c73e4c4199a2cd8939ec36ac7e
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -375,7 +375,7 @@ $$`\mathrm{run}\ ρ\ (p'++q)\ t = (\mathrm{run}\ ρ\ p'\ t >>= \mathrm{run}\ ρ\
 tag := "ch04-s5"
 %%%
 
-정리 4.3의 귀납가정을 Lean에 어떻게 요청할까? 정리의 스택 인수 `stack`은 처음에는 문맥에 하나의 값으로 들어 있다. `induction first`만 하면 그 값을 고정한 채로 `first`를 나눈다. `induction first generalizing stack`은 시작 스택을 목표 쪽으로 돌려보내, 짧은 명령열에 대한 귀납가정에도 스택을 인수로 받게 한다. 정리 안에서 그대로 둘 것은 환경 `ρ`와 후속 명령열 `second`다. 명령 하나를 실행해도 두 값은 그대로이고, 귀납 단계는 같은 후속 명령열을 비교한다. 기준 책 6.7절에도 고정된 변수를 귀납가정에서 새 값으로 바꾸지 못하는 예가 있다. [_The Hitchhiker’s Guide to Logical Verification_, §6.7](https://classes.cs.uchicago.edu/archive/2026/spring/32001-1/docs/hitchhikers_guide_2026.pdf#page=106)
+정리 4.3의 귀납가정을 Lean에 어떻게 요청할까? 정리의 스택 인수 `stack`은 처음에는 문맥에 하나의 값으로 들어 있다. `induction first`만 하면 그 값을 고정한 채로 `first`를 나눈다. `induction first generalizing stack`은 시작 스택을 목표 쪽으로 돌려보내, 짧은 명령열에 대한 귀납가정에도 스택을 인수로 받게 한다. 정리 안에서 그대로 둘 것은 환경 `ρ`와 후속 명령열 `second`다. 명령 하나를 실행해도 두 값은 그대로이고, 귀납 단계는 같은 후속 명령열을 비교한다. [_The Hitchhiker’s Guide to Logical Verification_](https://classes.cs.uchicago.edu/archive/2026/spring/32001-1/docs/hitchhikers_guide_2026.pdf)(2026년판) 6.7절에도 고정된 변수를 귀납가정에서 새 값으로 바꾸지 못하는 예가 있다.
 
 Lean 증명은 빈 명령열과 첫 명령이 있는 명령열을 나눈다. 후자의 경우에는 첫 명령을 정확히 한 번 펼칠 수 있도록 `List.cons_append`로 이어 붙인 목록의 첫 명령을 드러낸다. 그다음 `run`을 펼쳐 양쪽의 첫 걸음을 보이게 하고, 바로 그 걸음의 결과를 두 경우로 나눈다.
 

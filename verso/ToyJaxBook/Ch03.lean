@@ -224,7 +224,7 @@ theorem equiv_trans {u v w : Expr} (h₁ : u ≈ v) (h₂ : v ≈ w) : u ≈ w :
 tag := "ch03-s2"
 %%%
 
-Let us now write "erase two transposes" as rules. Writing rules, turning them into an inductive predicate, and proving properties by rule induction follows Chapter 9 of _The Hitchhiker’s Guide to Logical Verification_ (from now on, the reference book). Read the judgment $`u⟶v` as "erasing one double transpose at one place in the expression $`u` gives $`v`". One axiom does the erasing, and three rules that apply the axiom inside an expression do the rest.
+Let us now write "erase two transposes" as rules. Writing rules and turning them into an inductive predicate follows Chapter 9 of _The Hitchhiker’s Guide to Logical Verification_ (2026 edition; from now on, the _Hitchhiker’s Guide_). That book introduces rule induction in Section 6.3 and uses it for semantics in Chapter 9. Read the judgment $`u⟶v` as "erasing one double transpose at one place in the expression $`u` gives $`v`". One axiom does the erasing, and three rules that apply the axiom inside an expression do the rest.
 
 *Definition 3.2 (Pair-erasure rules).* The judgment $`u⟶v` is defined by the following four rules.
 
@@ -256,7 +256,7 @@ _Proof._ We show the two directions separately. First, from rules to contexts. W
 
 The converse direction, from contexts to rules, is induction on the structure of $`C`. If $`C=□`, then $`T(T(d))⟶d` is Pair itself. If $`C=T(C')`, apply InT to the induction hypothesis $`C'[T(T(d))]⟶C'[d]`. If $`C=C'+r`, use InL, and if $`C=l+C'`, use InR. For example, the second derivation above has $`C=⟨B⟩+□` and $`d=x`, and the two derivations of the third are $`C=□`, $`d=T(x)` and $`C=T(□)`, $`d=x`. □
 
-Let us also see what happens when a rule is written wrongly. Suppose Pair were written as $`T(d)⟶d`. This rule erases every transpose; it is the same defect that §3.6 calls `badDrop`. In $`ρ_A` with $`d=x`, the left side $`T(x)` has the 3×2 value $`τ(A)` and the right side $`x` has the 2×3 value $`A`. The shapes already differ, so the two expressions are not equivalent. This means that the soundness theorem we prove later breaks in the Pair case. One wrongly written rule breaks the whole theorem, so it is worth reading the rules aloud before proving anything. Section 9.4 of the reference book gives a similar warning: one wrong variable name in a substitution rule creates a nondeterminism that can replace an arbitrary variable.
+Let us also see what happens when a rule is written wrongly. Suppose Pair were written as $`T(d)⟶d`. This rule erases every transpose; it is the same defect that §3.6 calls `badDrop`. In $`ρ_A` with $`d=x`, the left side $`T(x)` has the 3×2 value $`τ(A)` and the right side $`x` has the 2×3 value $`A`. The shapes already differ, so the two expressions are not equivalent. This means that the soundness theorem we prove later breaks in the Pair case. One wrongly written rule breaks the whole theorem, so it is worth reading the rules aloud before proving anything. Section 9.4 of the _Hitchhiker’s Guide_ gives a similar warning: one wrong variable name in a substitution rule creates a nondeterminism that can replace an arbitrary variable.
 
 # Why the rules do not change the result
 %%%
@@ -275,7 +275,7 @@ _Case: $`d` returns a matrix $`m`._ The result of $`T(T(d))` is $`\mathrm{ok}(τ
 
 Check both cases on two concrete inputs. If $`d=x+⟨B⟩` and $`ρ=ρ_A`, the result of $`d` is $`\mathrm{ok}(S)`, so we are in the second case. $`T(T(d))` gives $`τ(τ(S))=S`, and $`S` is the result of $`d`. If $`ρ=ρ_D`, the result of $`d` is $`\mathrm{error}(\mathrm{mismatch}(3×1,\,2×3))`, so we are in the first case, and the two transposes pass the error on twice. The earlier table already showed these two rows. What the lemma adds is that for every $`d` and every $`ρ` one of the two cases occurs.
 
-On to the second question. The three facts below are used when we rewrite the child of a transpose, the left of an addition, and the right of an addition. This property, that equivalence survives replacing a subexpression, is what Section 11.8 of the reference book treats as the congruence rules of program equivalence.
+On to the second question. The three facts below are used when we rewrite the child of a transpose, the left of an addition, and the right of an addition. This property, that equivalence survives replacing a subexpression, is what Section 11.8 of the _Hitchhiker’s Guide_ treats as the congruence rules of program equivalence.
 
 *Congruence facts.* If $`u≈v`, then (ⓐ) $`T(u)≈T(v)`, (ⓑ) $`u+r≈v+r` for every $`r`, and (ⓒ) $`l+u≈l+v` for every $`l`.
 
@@ -524,7 +524,7 @@ example : Steps twoPairs (.add (.var "x") (.var "y")) :=
   .step (.inR _ (.pair _)) (.step (.inL _ (.pair _)) (.refl _))
 ```
 
-One more lemma is useful when designing rules: no rule applies to a leaf. The left sides of the rules have only the forms `.trans (.trans d)`, `.trans u`, `.add u r` and `.add l u`, and none of them matches a variable, so a case analysis of `h : Rewrites (.var x) v` leaves no case at all. `nomatch h` writes this in one line. It plays the same role as the inversion rules of Section 9.4 of the reference book. Inversion is a tool for reading backwards in which forms a judgment can hold, and we use it to prove "this expression cannot be rewritten any further". Exercise [C03-CONTEXT](chapter-03/index.html#C03-CONTEXT) (Reading through contexts) uses this method on $`T(x)+T(y)`.
+One more lemma is useful when designing rules: no rule applies to a leaf. The left sides of the rules have only the forms `.trans (.trans d)`, `.trans u`, `.add u r` and `.add l u`, and none of them matches a variable, so a case analysis of `h : Rewrites (.var x) v` leaves no case at all. `nomatch h` writes this in one line. It plays the same role as the inversion rules of Section 9.4 of the _Hitchhiker’s Guide_. Inversion is a tool for reading backwards in which forms a judgment can hold, and we use it to prove "this expression cannot be rewritten any further". Exercise [C03-CONTEXT](chapter-03/index.html#C03-CONTEXT) (Reading through contexts) uses this method on $`T(x)+T(y)`.
 
 ```lean (name := leaf_stuck)
 theorem leaf_stuck (x : String) (v : Expr) : ¬ Rewrites (.var x) v :=
@@ -897,7 +897,7 @@ Finally, we state one practical lemma: if $`\mathrm{NoPair}(e)` then $`\mathrm{o
 tag := "ch03-s7"
 %%%
 
-To show how a definition behaves at the extremes, Section 10.1 of the reference book lists four "strange but interesting" Hoare triples. Let us test Definition 3.1 in the same way. Before reading on, predict on paper whether each of the four statements below is true or false, and write down your reason in one line each.
+To show how a definition behaves at the extremes, Section 10.1 of the _Hitchhiker’s Guide_ lists four "bizarre but interesting" Hoare triples. Let us test Definition 3.1 in the same way. Before reading on, predict on paper whether each of the four statements below is true or false, and write down your reason in one line each.
 
 1. $`T(⟨B⟩+⟨D⟩)≈⟨B⟩+⟨D⟩`
 1. $`x+⟨B⟩≈⟨B⟩+x`
@@ -1011,7 +1011,7 @@ Finally, let us connect to the next chapter. Imagine that a machine reading one 
 tag := "ch03-s9"
 %%%
 
-As in Section 6.8 of the reference book, we list only names and one-line descriptions, grouped by kind. Constructs used in the two previous chapters are not explained again. These are the data type `inductive`, recursion by pattern matching, `abbrev` and `rw` of Chapter 1, and the inductive predicates, `induction … with`, `cases`, `cases h : … with`, `by_cases`, `simp only`, `exact`, `intro`, the logical symbols `∀`, `↔`, `∧` and `∃`, the projections `.1` and `.2`, the existential evidence `⟨R, h⟩`, and `▸` of Chapter 2.
+As in Section 6.8 of the _Hitchhiker’s Guide_, we list only names and one-line descriptions, grouped by kind. Constructs used in the two previous chapters are not explained again. These are the data type `inductive`, recursion by pattern matching, `abbrev` and `rw` of Chapter 1, and the inductive predicates, `induction … with`, `cases`, `cases h : … with`, `by_cases`, `simp only`, `exact`, `intro`, the logical symbols `∀`, `↔`, `∧` and `∃`, the projections `.1` and `.2`, the existential evidence `⟨R, h⟩`, and `▸` of Chapter 2.
 
 :::table +header
 *

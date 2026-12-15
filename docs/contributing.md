@@ -1,5 +1,7 @@
 # 교재 제작 · Contributor guide
 
+원고는 [Verso](../verso/README.md)로 쓴다. 영어 장 `verso/ToyJaxBook/ChNN.lean`이 정본이고, 한국어 장 `verso/ToyJaxBook/Translations/ChNN.lean`은 그 번역이다. 한국어판은 장별로 번역 대조를 마친 장만 공개하고, 대조를 기다리는 장은 같은 위치의 영어 원문으로 안내한다. 학습자 프로젝트는 [`pilot/`](../pilot/README.md)이다. 저장소 checkout에서 elan, Python 3, Node 22.13 이상으로 작업한다. 독자 의견과 정정 이슈가 교재 개정으로 이어지는 절차는 [독자 의견에서 교재 개정까지](feedback-maintenance.ko.md), 장별 목표와 원전은 [장 구성 안내](curriculum.ko.md), 자동화는 [유지보수 자동화](maintenance.md)에 있다. To fix the book yourself, follow this guide and open a pull request.
+
 ## 어디를 고치나
 
 | 수정하려는 내용 | 관리 위치 | 검사 |
@@ -61,6 +63,7 @@ node tests/test_feedback_browser.cjs /tmp/toyjax-public
 ## 미리보기
 
 ```sh
+python3 tools/release_site.py build /tmp/toyjax-public && python3 tools/release_site.py verify /tmp/toyjax-public  # 공개판
 python3 verso/build_site.py --out /tmp/toyjax-preview   # private: 정정 초안이 GitHub 이슈 양식을 연다
 python3 -m http.server -d /tmp/toyjax-preview 8000      # http://localhost:8000/chapter-01/
 ```
