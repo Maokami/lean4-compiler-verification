@@ -24,7 +24,7 @@ Suppose a compiler receives the expression $`T(T(x))`. Here $`T` means “transp
 
 This book proves that an expression computing with matrices keeps its value when it is rewritten and when it is translated into stack instructions. Chapter 1 builds the smallest piece of that story. There are only three kinds of expression: literals, names and transposition. A single function reads these expressions and produces their values. It is the simplest possible interpreter: it takes an expression and an input and returns a value. Chapter 2 adds addition, so that this function may fail to produce a value, and Chapter 3 builds an optimizer that rewrites expressions on top of this interpreter. By the end of this chapter you should be able to do two things: tell an expression apart from its value, and explain, by following a single coordinate, why two transpositions can be deleted for every input.
 
-*Running Lean before you start.* Every Lean block of this chapter is also in `pilot/Chapter01/Core.lean`, and running that file once now saves trouble later. Install Lean by following the [official installation guide](https://lean-lang.org/install/). In VS Code use the Lean 4 extension; if you work in a terminal only, use the version manager `elan`. The checker of the exercises also needs Python 3. Download practice.zip from the [practice files](practice/index.html) page and extract it into an empty folder, or use a checkout of the book's repository. Either way, the Lean project is in `pilot/`. The commands below enter that folder, build the chapter modules once and run this chapter's file.
+*Running Lean before you start.* The definitions, examples and expected outputs of the main text are also in `pilot/Chapter01/Core.lean`, and running that file once now saves trouble later. The exercises have their own starter files, described in the section Exercises. Install Lean by following the [official installation guide](https://lean-lang.org/install/). In VS Code use the Lean 4 extension; if you work in a terminal only, use the version manager `elan`. The checker of the exercises also needs Python 3. Download practice.zip from the [practice files](practice/index.html) page and extract it into an empty folder, or use a checkout of the book's repository. Either way, the Lean project is in `pilot/`. The commands below enter that folder, build the chapter modules once and run this chapter's file.
 
 ```
 cd pilot
@@ -468,7 +468,7 @@ def doubleT : Expr := .trans (.trans (.var "x"))
 ((3, 1), [[2], [1], [0]])
 ```
 
-The first line is $`τ(τ(A))=A` and the second is $`τ(τ(D))=D`. These are values in two environments only, so the general theorem is still needed. Theorem 1.3 (b) is that general theorem, and its proof turns the three equalities of the paper proof into three steps of a single `rw` line. `rw [h]` finds a part of the goal that matches the left-hand side of the equation `h` and replaces it with the right-hand side. If the two sides of the goal then become syntactically identical (up to reducible definitions), `rw` closes it with `rfl` automatically. Otherwise `rfl` must be written as a separate step, as some proofs of Chapter 2 do. The paper's $`m=v_ρ(e)` is `value ρ e` in Lean.
+The first line is $`τ(τ(A))=A` and the second is $`τ(τ(D))=D`. These are values in two environments only, so the general theorem is still needed. Theorem 1.3 (b) is that general theorem, and its proof turns the three equalities of the paper proof into three steps of a single `rw` line. `rw [h]` finds a part of the goal that matches the left-hand side of the equation `h` and replaces it with the right-hand side. If the two sides of the goal then become syntactically identical (up to reducible definitions), `rw` closes it with `rfl` automatically. Otherwise the rewritten goal remains and needs more proof. When it holds only after further definitions are unfolded, as in some proofs of Chapter 2, an explicit `rfl` closes it. The paper's $`m=v_ρ(e)` is `value ρ e` in Lean.
 
 ```lean (name := value_trans_trans)
 theorem value_trans_trans (ρ : Env) (e : Expr) :
@@ -680,7 +680,7 @@ For each kind we give only the name and a one-line description.
 *
   * Tactic and proof term
   * `rw [h]`
-  * Replaces the left-hand side of the equation `h` in the goal with its right-hand side. If the two sides become syntactically identical (up to reducible definitions), closes the goal with `rfl`.
+  * Replaces the left-hand side of the equation `h` in the goal with its right-hand side. If the two sides become syntactically identical (up to reducible definitions), closes the goal with `rfl`; otherwise the rewritten goal remains.
 *
   * Tactic and proof term
   * `cases`

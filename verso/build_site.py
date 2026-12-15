@@ -109,11 +109,16 @@ def practice_groups(names):
     return dict(sorted(groups.items()))
 
 
-def first_exercises(ko=False):
-    """The first exercise of every chapter: {n: (ID, title)} in the given edition."""
+def first_exercises(ko=False, translated=()):
+    """The first exercise of every chapter: {n: (ID, title)}.
+
+    The Korean page reads a Korean chapter only when it is published; a waiting chapter
+    links to the English chapter, so its ID and title come from the English manuscript.
+    """
     found = {}
     for n in titles():
-        path = BOOK / ('Translations' if ko else '') / f'Ch{n:02}.lean'
+        korean = ko and n in translated
+        path = BOOK / ('Translations' if korean else '') / f'Ch{n:02}.lean'
         match = re.search(rf'^## (C{n:02}-[A-Z]+) · (.+)$', path.read_text(), re.M)
         if match:
             found[n] = (match[1], match[2])
@@ -202,7 +207,7 @@ def write_practice(site, names, korean):
     shell = (site / 'index.html').read_text()
     english_names = titles()
     english = practice_body(names, False, english_names, first_exercises())
-    ko = practice_body(names, True, korean['names'], first_exercises(ko=True), korean['available'])
+    ko = practice_body(names, True, korean['names'], first_exercises(True, korean['available']), korean['available'])
     pages = {
         site / 'practice' / 'index.html': practice_page(shell, english, False),
         site / 'ko' / 'practice' / 'index.html': practice_page(shell, ko, True, korean['rows']),
@@ -385,6 +390,30 @@ def finish_chapters(site, commit, destination, site_url, available, intake=None,
             path.write_text(add_feedback(page, panel))
 
 
+HOME_BANNER = {
+    'en': ('<strong>Lean 4 environment:</strong> Browse the checked Lean 4 sources, or open the repository '
+           'in GitHub Codespaces (a GitHub account is needed).'),
+    'ko': ('<strong>Lean 4 실습 환경:</strong> 검사를 마친 Lean 4 소스를 살펴보거나, GitHub Codespaces에서 '
+           '저장소를 열 수 있다(GitHub 계정 필요).'),
+}
+
+
+def settle_home_banner(site):
+    """Keep one Playground entry on each home page: the start button above the contents.
+
+    The template banner repeats the Playground button and says the workspace opens in the
+    browser even when no Playground is configured, so its button goes and its text names
+    only what the banner still offers.
+    """
+    for rel, lang in (('index.html', 'en'), ('ko/index.html', 'ko')):
+        path = site / rel
+        page = path.read_text(encoding='utf-8')
+        page = re.sub(r'(<aside class="lean-env-banner"[^>]*>)<p>.*?</p>',
+                      lambda m: m[1] + f'<p>{HOME_BANNER[lang]}</p>', page, count=1, flags=re.S)
+        page = re.sub(r'<a class="lean-action-btn lean-playground-btn"[^>]*>.*?</a>', '', page, flags=re.S)
+        path.write_text(page, encoding='utf-8')
+
+
 def polish_non_chapters(site):
     """Apply layout polish (such as scrollable tables) to non-chapter textbook pages."""
     for rel in ('index.html', 'ko/index.html', 'practice/index.html', 'ko/practice/index.html',
@@ -489,6 +518,7 @@ def build(out, destination='issue', site_url=SITE_URL, intake=None, discussions=
         polish_non_chapters(stage)
         write_lean_sources(stage, root=ROOT)
         enhance_lean_playground(stage)
+        settle_home_banner(stage)
         add_license_notice(stage)
         stamp_pages(stage, commit)
         (stage / 'release.json').write_text(json.dumps(manifest(stage, commit), indent=2) + '\n')

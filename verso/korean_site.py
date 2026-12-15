@@ -132,8 +132,12 @@ def localized_home(english, names, rows, available):
     chapter_one = ('ko/' if 1 in available else '') + chapter_link(1)
     page = insert_home_start(page, home_start(True, chapter_one, playground_home()))
     groups = list(units())
+    # The home contents name no translation status: a waiting chapter is just a link to English.
+    home_rows = {n: row.split('</a>', 1)[0] + ' <small lang="ko">(영어 원문)</small></a>' if '</a> · ' in row else row
+                 for n, row in rows.items()}
     page = re.sub(r'<div class="course-toc">.*?</div>',
-                  lambda match: course_nav(groups, names, None, '<details' in match[0], korean_rows=rows),
+                  lambda match: course_nav(groups, names, None, '<details' in match[0],
+                                           korean_rows=rows if '<details' in match[0] else home_rows),
                   page, flags=re.S)
     page = page.replace('<h2>차례</h2>', '<section id="book-search" hidden></section>'
                         '<script defer src="static/korean-search.js"></script><h2>차례</h2>', 1)

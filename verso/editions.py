@@ -118,7 +118,7 @@ def home_start(ko, chapter_one=None, playground=None):
     first = '1장부터 읽기 →' if ko else 'Start with Chapter 1 →'
     if playground:
         label = '▶ 브라우저에서 Lean 열기' if ko else '▶ Open Lean in your browser'
-        second = (f'<a class="start-button" href="{html.escape(playground, quote=True)}"'
+        second = (f'<a class="start-button lean-playground-btn" href="{html.escape(playground, quote=True)}"'
                   f' target="_blank" rel="noopener noreferrer">{label} ↗</a>')
     else:
         label = '실습 파일 받기' if ko else 'Get the practice files'
