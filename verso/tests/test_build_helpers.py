@@ -265,6 +265,20 @@ class MovedAnchorTest(unittest.TestCase):
                 build_site.install_moved_anchors(root, mapping, available)
                 self.assertEqual(self.scripts(root), {'': True, 'ko': False}, waiting)
 
+    def test_an_edited_target_passage_opens_its_section(self):
+        # Editing a passage changes the hash in its ID; the old address still reaches its section.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mapping = self.site(root, waiting=())
+            mapping.write_text(json.dumps({'chapter-01': {'old-p-aaaaaaaaaaaa': 'chapter-02/#moved-here-p-bbbbbbbbbbbb'}}))
+            with self.assertRaises(ValueError):
+                polish.apply_moved_anchors(root, mapping)
+            build_site.install_moved_anchors(root, mapping, {1, 2})
+            for edition in ('', 'ko'):
+                page = (root / edition / 'chapter-01/index.html').read_text()
+                self.assertIn('chapter-02/#moved-here', page)
+                self.assertNotIn('bbbbbbbbbbbb', page)
+
     def test_a_korean_page_keeps_the_redirects_to_published_targets(self):
         # One Korean source page with a published target and a waiting one.
         with tempfile.TemporaryDirectory() as directory:

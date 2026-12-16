@@ -516,11 +516,31 @@ def install_moved_anchors(stage, mapping_file, available):
 
     korean = {source: {old: target for old, target in moved.items() if ready(target.split('/')[0])}
               for source, moved in data.items() if ready(source)}
+
+    def settle(edition, table):
+        # A passage ID ends in a hash of its text, so editing a target passage later removes
+        # the ID. Such a redirect then opens the passage's section, which keeps its tag.
+        ids = {}
+        result = {}
+        for source, moved in table.items():
+            result[source] = {}
+            for old, target in moved.items():
+                path, _, anchor = target.partition('#')
+                if path not in ids:
+                    page = edition / path / 'index.html'
+                    ids[path] = set(re.findall(r'\bid="([^"]+)"', page.read_text())) if page.is_file() else set()
+                section = re.sub(r'-p-[0-9a-f]{12}(?:-\d+)?$', '', anchor)
+                if anchor not in ids[path] and section != anchor and section in ids[path]:
+                    target = f'{path}#{section}'
+                result[source][old] = target
+        return result
+
     with TemporaryDirectory() as temp:
         temp = Path(temp)
         # The template walks an English and a Korean edition. Each call gets a view of the site
         # in which both are one edition, so every page is written once, through its link.
-        for name, edition, table in (('english', stage, data), ('korean', stage / 'ko', korean)):
+        for name, edition, table in (('english', stage, settle(stage, data)),
+                                     ('korean', stage / 'ko', settle(stage / 'ko', korean))):
             view = temp / name
             for page in edition.glob('chapter-*/index.html'):
                 for part in ('', 'ko'):
