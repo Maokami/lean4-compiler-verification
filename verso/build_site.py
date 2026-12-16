@@ -391,27 +391,18 @@ def finish_chapters(site, commit, destination, site_url, available, intake=None,
             path.write_text(add_feedback(page, panel))
 
 
-HOME_BANNER = {
-    'en': ('<strong>Lean 4 environment:</strong> Browse the checked Lean 4 sources, or open the repository '
-           'in GitHub Codespaces (a GitHub account is needed).'),
-    'ko': ('<strong>Lean 4 실습 환경:</strong> 검사를 마친 Lean 4 소스를 살펴보거나, GitHub Codespaces에서 '
-           '저장소를 열 수 있다(GitHub 계정 필요).'),
-}
-
-
 def settle_home_banner(site):
-    """Keep one Playground entry on each home page: the start button above the contents.
+    """Leave the home pages with the preface excerpt, the two start buttons and the contents.
 
-    The template banner repeats the Playground button and says the workspace opens in the
-    browser even when no Playground is configured, so its button goes and its text names
-    only what the banner still offers.
+    The template adds a practice environment banner to each home page. Its routes (the Lean
+    sources page and Codespaces) are in the preface and the sidebar, so the home drops it.
     """
-    for rel, lang in (('index.html', 'en'), ('ko/index.html', 'ko')):
+    for rel in ('index.html', 'ko/index.html'):
         path = site / rel
         page = path.read_text(encoding='utf-8')
-        page = re.sub(r'(<aside class="lean-env-banner"[^>]*>)<p>.*?</p>',
-                      lambda m: m[1] + f'<p>{HOME_BANNER[lang]}</p>', page, count=1, flags=re.S)
-        page = re.sub(r'<a class="lean-action-btn lean-playground-btn"[^>]*>.*?</a>', '', page, flags=re.S)
+        page, count = re.subn(r'<aside class="lean-env-banner"[^>]*>.*?</aside>', '', page, count=1, flags=re.S)
+        if count != 1:
+            raise ValueError(f'{rel}: the template home banner was not found')
         path.write_text(page, encoding='utf-8')
 
 

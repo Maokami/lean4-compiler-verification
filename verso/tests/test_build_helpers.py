@@ -332,6 +332,14 @@ class UiPlaygroundTest(unittest.TestCase):
                 lean_sources.write_lean_sources(site)
                 with unittest.mock.patch.dict(os.environ, {'LEAN_PLAYGROUND_URL': playground_url}, clear=False):
                     lean_playground.enhance_lean_playground(site)
+                    build_site.settle_home_banner(site)
+                    # As the build does: the start buttons carry the home's one Playground entry.
+                    import editions
+                    for rel, ko in (('index.html', False), ('ko/index.html', True)):
+                        home = site / rel
+                        home.write_text(editions.insert_home_start(
+                            home.read_text(encoding='utf-8'),
+                            editions.home_start(ko, playground=editions.playground_home())), encoding='utf-8')
                     check_site.check_lean_sources_and_playground(site)
                     en_html = (site / 'chapter-01/index.html').read_text(encoding='utf-8')
                     ko_html = (site / 'ko/chapter-01/index.html').read_text(encoding='utf-8')

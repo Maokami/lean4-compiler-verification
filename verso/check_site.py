@@ -295,9 +295,9 @@ def check_lean_sources_and_playground(site):
 
     for rel in ('index.html', 'ko/index.html'):
         home = (site / rel).read_text(encoding='utf-8')
-        assert 'class="lean-env-banner"' in home, (rel, 'missing lean-env-banner')
-        assert 'href="lean/index.html"' in home, (rel, 'missing lean/index.html link')
-        assert CODESPACES_URL in home, (rel, 'missing Codespaces link')
+        # The home keeps the preface excerpt and two start buttons; the practice routes are in
+        # the preface and the sidebar.
+        assert 'class="lean-env-banner"' not in home, (rel, 'home practice banner')
         # The home page has one Playground entry, the start button above the contents.
         home_pg = [unescape(h) for h in re.findall(r'<a class="[^"]*\blean-playground-btn\b[^"]*" href="([^"]+)"', home)]
         if base_url:
@@ -538,6 +538,8 @@ def check(site, names=None):
         assert f'href="{alternate}"' in switch, relative
         practice = 'ko/practice/index.html' if relative.startswith('ko/') else 'practice/index.html'
         assert f'href="{practice}"' in home, relative
+        # Without the template banner, the sidebar still leads to the Lean sources and Codespaces.
+        assert 'href="lean/index.html"' in home, (relative, 'missing lean/index.html link')
     ko_home = (site / 'ko/index.html').read_text()
     assert page('ko/index.html').base == '../'
     for n in CHAPTERS:
