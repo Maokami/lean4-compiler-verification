@@ -38,10 +38,12 @@ EXPECTED_PROJECT = 'ToyJaxBook'
 EXPECTED_RAW_PREFIX = '/Maokami/lean4-compiler-verification/main/verso/ToyJaxBook/'
 EXPECTED_LEAN_CARDS = {
     1: (('Ch01', 'value_trans_trans'),),
-    2: (('Ch02', 'evaluates_iff'),),
-    3: (('Ch03', 'opt_equiv'),),
-    4: (('Ch04', 'run_append'),),
-    5: (('Ch05', 'optimized_after'),),
+    # Chapters 2 and 4 came out of the split of the old chapters 2 and 3, whose cards stayed with
+    # evaluates_iff and opt_equiv.
+    3: (('Ch03', 'evaluates_iff'),),
+    5: (('Ch05', 'opt_equiv'),),
+    6: (('Ch06', 'run_append'),),
+    7: (('Ch07', 'optimized_after'),),
 }
 PROOF_HREF_RE = re.compile(r'^lean/([A-Za-z0-9_.-]+)\.html#([^#]+)$')
 DECL_SPAN_ID_RE = re.compile(r'<span id="([^"]+)">')

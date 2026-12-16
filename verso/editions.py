@@ -14,8 +14,8 @@ KOREAN_TITLE = 'Lean 4와 컴파일러 검증'
 PREFACE = 'preface'
 FRONT = ('시작하기', 'Getting Started')
 PARTS = (
-    (1, 3, '제1부 식의 의미', 'Part 1 · The Meaning of Expressions'),
-    (4, 5, '제2부 기계로 옮기기', 'Part 2 · Translating to a Machine'),
+    (1, 5, '제1부 식의 의미', 'Part 1 · The Meaning of Expressions'),
+    (6, 7, '제2부 기계로 옮기기', 'Part 2 · Translating to a Machine'),
 )
 # (slug, English label, Korean label). The practice pages exist in both editions;
 # the glossary and the license page are published once, in English.
