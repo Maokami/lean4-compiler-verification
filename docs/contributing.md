@@ -26,7 +26,7 @@ python3 verso/translation.py --queue      # 갱신 대기 장
 python3 verso/translation.py --chapter 3  # 3장의 지문 헤더 두 줄과 관련 용어
 ```
 
-한국어 원고를 영어 변경에 맞춘 뒤 `--chapter N`이 출력한 두 줄(`-- English SHA-256`, `-- Terminology SHA-256`)로 `Translations/ChNN.lean`의 첫 두 줄을 바꾸고 `python3 verso/translation.py --check N`으로 확인한다. 코드 블록, `leanOutput`, 인라인 코드, 링크 목적지, 과제 ID는 영어와 같아야 한다.
+한국어 원고를 영어 변경에 맞춘 뒤 `--chapter N`이 출력한 두 줄(`-- English SHA-256`, `-- Terminology SHA-256`)로 `Translations/ChNN.lean`의 첫 두 줄을 바꾸고 `python3 verso/translation.py --check N`으로 확인한다. 서문(`Preface.lean`)은 `--preface`가 출력한 두 줄로 `Translations/Preface.lean`의 헤더를 바꾸고 인수 없는 `python3 verso/translation.py`로 확인한다. 코드 블록, `leanOutput`, 인라인 코드, 링크 목적지, 과제 ID는 영어와 같아야 한다.
 
 ## 검증
 

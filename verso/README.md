@@ -1,6 +1,6 @@
 # Lean 4 and Compiler Verification · Verso 원고
 
-영어 장 원고는 `ToyJaxBook/Ch01.lean`부터 `ToyJaxBook/Ch05.lean`까지 다섯 장이다(제1부 1–3장, 제2부 4–5장). [루트 문서](ToyJaxBook.lean)가 서문과 장·용어집의 순서를 정한다. 한국어 원고는 `ToyJaxBook/Translations/ChNN.lean`, 한국어 서문은 `ToyJaxBook/Translations/home.html`이다. 절 태그 `chNN-sK`, 과제 `CNN-X`, 풀이 `sol-CNN-X`는 `chapter-NN/index.html` 안의 위치를 가리킨다.
+영어 원고는 서문 `ToyJaxBook/Preface.lean`과 `ToyJaxBook/Ch00.lean`부터 `ToyJaxBook/Ch05.lean`까지 여섯 장이다(0장 Lean 4 도구 상자, 제1부 1–3장, 제2부 4–5장). 서문과 0장은 번호 없는 장(`number := false`)이고, 0장 제목의 「0.」·「0장」과 절 번호는 원고에 직접 쓴다. [루트 문서](ToyJaxBook.lean)가 장·용어집의 순서와 홈에 보일 서문 첫 두 문장을 정한다. 한국어 원고는 `ToyJaxBook/Translations/Preface.lean`과 `ToyJaxBook/Translations/ChNN.lean`, 홈의 한국어 두 문장은 `ToyJaxBook/Translations/home.html`이다. 절 태그 `chNN-sK`, 과제 `CNN-X`, 풀이 `sol-CNN-X`는 `chapter-NN/index.html` 안의 위치를 가리킨다.
 
 ## 빌드
 
@@ -41,14 +41,15 @@ python3 verso/build_site.py --out /tmp/toyjax-site
 
 ```sh
 python3 verso/translation.py --queue      # 갱신 대기, 미번역 장
-python3 verso/translation.py --chapter 2  # 지문 헤더 두 줄과 관련 용어
+python3 verso/translation.py --chapter 2  # 지문 헤더 두 줄과 관련 용어 (0장은 --chapter 0)
+python3 verso/translation.py --preface    # 서문의 지문 헤더 두 줄
 python3 verso/translation.py --check 2    # 한 장의 대응 검사
 python3 verso/translation.py              # 현재 장 전체와 서문 지문 검사
 ```
 
 한국어 원고의 첫 두 줄 `-- English SHA-256`, `-- Terminology SHA-256`이 현재 영어 원고와 [용어집](ToyJaxBook/Glossary.lean)·[용어 정책](term-evidence.json)에 맞을 때만 한국어 장을 게시한다. 헤더가 없는 원고는 갱신 대기로 다루며, 기본 실행은 헤더 누락을 오류로 보고한다. 대응 검사는 문단·목록·제목 단위 수, Verso 구조 줄(`import`·`open`·`%%%`·태그·`:::`), 코드 블록(Lean·`leanOutput`·셸)과 수식·링크 목적지, 인라인 코드, 과제 ID, 점으로 이은 버전·절 번호, 한국어 문장 존재, 용어집 금지어를 비교한다. 한국어 장은 `import ToyJaxBook.ChMM` 대신 `import ToyJaxBook.Translations.ChMM`을 쓴다. 인라인 코드는 영어 단위의 것을 모두 담아야 하고, 같은 장의 영어에 나온 코드만 더 쓸 수 있다. `` `Copy-Item source destination` ``은 `` `Copy-Item 원본 사본` ``으로 옮길 수 있다.
 
-영어 서문(`ToyJaxBook.lean`의 `#doc`부터 첫 `{include}` 전까지)을 고치면 한국어 서문을 대조하고 `python3 verso/translation.py --home-stamp`의 주석으로 `home.html` 첫 줄을 바꾼다.
+영어 서문 `Preface.lean`을 고치면 한국어 서문을 대조하고 `--preface`가 출력한 두 줄로 `Translations/Preface.lean`의 첫 두 줄을 바꾼다. 지문이 맞지 않는 동안 한국어판 서문은 장처럼 영어 원문으로 안내하는 대기 페이지가 된다. 홈에 보이는 두 문장(`ToyJaxBook.lean`의 `#doc`부터 첫 `{include}` 전까지)을 고치면 `python3 verso/translation.py --home-stamp`의 주석으로 `home.html` 첫 줄을 바꾼다.
 
 용어 근거(`evidence`)는 이 교재에서 선택이다. 금지 변형은 기존 한국어 원고가 한 가지 표기만 쓰는 용어에만 둔다.
 

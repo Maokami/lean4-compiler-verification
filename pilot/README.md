@@ -1,8 +1,8 @@
 # Lean 4와 컴파일러 검증 · Lean 4 and Compiler Verification
 
-처음에는 행렬을 정의하고 전치해 보며 식의 값을 확인한다. 실습 프로젝트 Toy JAX에서는 작은 텐서 언어와 컴파일러를 만들며 재귀 함수를 쓰고 귀납 가설을 적용한다. 마지막에는 최적화와 코드 생성의 정리를 조합해 프로그램의 값과 오류가 보존됨을 증명한다.
+0장에서 이 책에 필요한 Lean 4를 익힌 뒤, 처음에는 행렬을 정의하고 전치해 보며 식의 값을 확인한다. 실습 프로젝트 Toy JAX에서는 작은 텐서 언어와 컴파일러를 만들며 재귀 함수를 쓰고 귀납 가설을 적용한다. 마지막에는 최적화와 코드 생성의 정리를 조합해 프로그램의 값과 오류가 보존됨을 증명한다.
 
-Start by evaluating and transposing a matrix in Lean. In the Toy JAX project you build a small tensor language and verify its compiler across five chapters in two parts, learning to define recursive functions, use induction hypotheses and compose correctness proofs.
+Start by evaluating and transposing a matrix in Lean. In the Toy JAX project you build a small tensor language and verify its compiler across five chapters in two parts, after a chapter 0 that introduces the Lean 4 you need, learning to define recursive functions, use induction hypotheses and compose correctness proofs.
 
 ## 첫 실행 · First session
 
@@ -23,17 +23,18 @@ The output is what Chapter 1 prints for its first examples: matrices and their t
 
 | 장 | 한국어 | English | 첫 실습 / First exercise |
 |---|---|---|---|
+| 0 | [Lean 4 도구 상자: 정의하고 증명하기](https://maokami.github.io/lean4-compiler-verification/ko/chapter-00/index.html) | [A Lean 4 Toolkit: Defining and Proving](https://maokami.github.io/lean4-compiler-verification/chapter-00/index.html) | [C00-EVAL](exercises/00/C00-EVAL.lean) |
 | 1 | [행렬 식과 값](https://maokami.github.io/lean4-compiler-verification/ko/chapter-01/index.html) | [Matrix Expressions and Their Values](https://maokami.github.io/lean4-compiler-verification/chapter-01/index.html) | [C01-CALC](exercises/01/C01-CALC.lean) |
 | 2 | [첫 오류의 평가](https://maokami.github.io/lean4-compiler-verification/ko/chapter-02/index.html) | [Evaluation with First Errors](https://maokami.github.io/lean4-compiler-verification/chapter-02/index.html) | [C02-PROBE](exercises/02/C02-PROBE.lean) |
 | 3 | [최적화와 의미 동치](https://maokami.github.io/lean4-compiler-verification/ko/chapter-03/index.html) | [Optimization and Semantic Equivalence](https://maokami.github.io/lean4-compiler-verification/chapter-03/index.html) | [C03-APPLY](exercises/03/C03-APPLY.lean) |
 | 4 | [스택 기계와 명령열](https://maokami.github.io/lean4-compiler-verification/ko/chapter-04/index.html) | [A Stack Machine and Instruction Sequences](https://maokami.github.io/lean4-compiler-verification/chapter-04/index.html) | [C04-OPERANDS](exercises/04/C04-OPERANDS.lean) |
 | 5 | [코드 생성의 정확성](https://maokami.github.io/lean4-compiler-verification/ko/chapter-05/index.html) | [Correctness of Code Generation](https://maokami.github.io/lean4-compiler-verification/chapter-05/index.html) | [C05-PREDICT](exercises/05/C05-PREDICT.lean) |
 
-제1부 식의 의미는 1–3장, 제2부 기계로 옮기기는 4–5장이다(Part 1 The Meaning of Expressions, Part 2 Translating to a Machine). 각 장의 Lean은 `ChapterNN.lean`이 가져오는 `ChapterNN/Core.lean` 한 파일에 책의 순서대로 모여 있다. 장마다 연습과 과제가 있고, 실습 ID `CNN-이름`이 시작 파일 `exercises/NN/CNN-이름.lean`과 검사 `checks/NN/CNN-이름.lean`을 가리킨다. 위 표는 장마다 첫 실습만 보인다. 나머지 ID는 장의 「연습」과 「과제」에 있다.
+0장은 Lean 4 도구 상자이고, 제1부 식의 의미는 1–3장, 제2부 기계로 옮기기는 4–5장이다(Chapter 0 A Lean 4 Toolkit, Part 1 The Meaning of Expressions, Part 2 Translating to a Machine). 각 장의 Lean은 `ChapterNN.lean`이 가져오는 `ChapterNN/Core.lean` 한 파일에 책의 순서대로 모여 있다. 장마다 연습과 과제가 있고, 실습 ID `CNN-이름`이 시작 파일 `exercises/NN/CNN-이름.lean`과 검사 `checks/NN/CNN-이름.lean`을 가리킨다. 위 표는 장마다 첫 실습만 보인다. 나머지 ID는 장의 「연습」과 「과제」에 있다.
 
-각 장에서 먼저 한국어 또는 English 본문의 예제를 실행한다. 문항 바로 아래의 명령은 편집할 새 사본과 검사 명령을 짝지어 둔다. 사본의 `sorry`를 채우거나 `done`에서 보고한 목표를 읽고 고친 다음 같은 검사에서 <code>PASS</code>를 확인한다. 시작 파일 그대로는 검사를 통과하지 못한다. 힌트는 문항 아래에 접혀 있고, 풀이는 같은 장 끝의 풀이 절에 있다. 문항의 풀이 링크로 바로 이동한다.
+각 장에서 먼저 한국어 또는 English 본문의 예제를 실행한다. 문항 바로 아래의 명령은 편집할 새 사본과 검사 명령을 짝지어 둔다. 사본의 `sorry`를 채우거나 `done`에서 보고한 목표를 읽고 고친 다음 같은 검사에서 <code>PASS</code>를 확인한다. 시작 파일 그대로는 검사를 통과하지 못한다. 힌트는 문항 아래에 있고(1–5장에서는 접혀 있다), 풀이는 같은 장 끝의 풀이 절에 있다. 문항의 풀이 링크로 바로 이동한다.
 
-Both languages use the same Lean files and expected observations. From `pilot/`, choose a chapter number from 01 through 05. Run the guided file, copy a starter to a fresh filename and check your edits. An unchanged starter fails its check. Each chapter lists the copy and check commands for all its exercises. Hints are folded under each problem, and each problem links to its solution at the end of the same chapter page.
+Both languages use the same Lean files and expected observations. From `pilot/`, choose a chapter number from 00 through 05. Run the guided file, copy a starter to a fresh filename and check your edits. An unchanged starter fails its check. Each chapter lists the copy and check commands for all its exercises. Hints sit under each problem (folded in Chapters 1–5), and each problem links to its solution at the end of the same chapter page.
 
 ```sh
 n=01

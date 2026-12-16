@@ -1,6 +1,6 @@
-# 공개판 다섯 장: 목표, 원전, 시작 경로
+# 공개판 서문과 여섯 장: 목표, 원전, 시작 경로
 
-이 문서는 공개 사이트와 실습 ZIP에 실린 다섯 장의 안내다. 원고는 영어 정본 `verso/ToyJaxBook/ChNN.lean`과 그 한국어판 `verso/ToyJaxBook/Translations/ChNN.lean`이고, 학습자 프로젝트는 `pilot/`이다. 개편의 근거와 장별 설계는 [`curriculum-redesign.ko.md`](curriculum-redesign.ko.md)에, 한국어 개편 원고를 Verso 원고로 옮긴 결정은 [`redesign-verso-migration.ko.md`](redesign-verso-migration.ko.md)에 있다. 이전의 여섯 장판은 병합 전 커밋 `ab8e664`에서 찾는다.
+이 문서는 공개 사이트와 실습 ZIP에 실린 서문, 0장, 1–5장의 안내다. 서문은 책의 질문, 정리의 사슬, 읽는 법, 설치를 한 곳에 모은다. 원고는 영어 정본 `verso/ToyJaxBook/ChNN.lean`과 그 한국어판 `verso/ToyJaxBook/Translations/ChNN.lean`이고, 학습자 프로젝트는 `pilot/`이다. 개편의 근거와 장별 설계는 [`curriculum-redesign.ko.md`](curriculum-redesign.ko.md)에, 한국어 개편 원고를 Verso 원고로 옮긴 결정은 [`redesign-verso-migration.ko.md`](redesign-verso-migration.ko.md)에 있다. 이전의 여섯 장판은 병합 전 커밋 `ab8e664`에서 찾는다.
 
 **책의 질문.** 행렬을 계산하는 식을 고쳐 쓰고 스택 명령으로 옮겨도, 성공하면 같은 행렬을 다음 명령에 넘기고 실패하면 같은 첫 오류를 보고한다는 것을 어떻게 증명할까?
 
@@ -10,6 +10,7 @@
 
 | 부 | 큰 질문 | 장 |
 |---|---|---|
+| 준비 | 이 책의 Lean 4를 손에 익히려면 무엇이 필요한가? | 0장 |
 | 제1부 식의 의미 | 행렬 식은 무엇을 계산하며, 두 식이 같은 결과를 낸다는 것은 무엇이고 어떻게 증명하는가? | 1–3장 |
 | 제2부 기계로 옮기기 | 나무를 한 줄의 명령으로 옮겨 실행해도 소스가 약속한 값과 첫 오류가 그대로 나온다는 것을 어떻게 증명하는가? | 4–5장 |
 
@@ -19,6 +20,7 @@
 
 | 장 | 이끄는 질문 | 목표 | 번호 붙은 결과 | 원전 |
 |---|---|---|---|---|
+| 0 Lean 4 도구 상자 | 정의를 계산해 보고 그 정의에 대한 명제를 어떻게 증명하는가? | 모양 `Nat × Nat`에 대한 작은 정의로 `#eval`·`#check`, 함수·구조체·귀납 타입·패턴 매칭, 명제와 `rfl`·`rw`·`simp`·`omega`·`decide`, 뒤로·앞으로 증명과 연결사 전술을 익힌다. | 번호 붙은 결과 없음(1장부터 셈) | 기준 책 2–4장, *Theorem Proving in Lean 4*, *Functional Programming in Lean* |
 | 1 행렬 식과 값 | 입력을 아직 모를 때 전치 두 번을 지워도 될까? | 식과 그 식이 내는 값을 구별하고, 좌표를 따라가 모든 입력에서 전치 두 번이 원래 행렬을 돌려준다는 것을 증명한다. Lean의 구조체, 데이터 타입, 패턴 매칭 재귀로 이를 적는다. | 정의 1.1(식과 환경), 정의 1.2(전치와 식의 값), 정리 1.3(두 번 전치) | PL 교재 1장(정수 식을 나무로 두고 값을 재귀로 읽는 구조) |
 | 2 첫 오류의 평가 | 덧셈이 끝나지 못하면 어느 오류가 식의 결과인가? | 값과 오류를 모두 결론으로 갖는 평가 규칙 여덟 개를 읽고 유도를 그린다. 규칙과 계산 함수가 같은 결과를 낸다는 것을 두 방향으로 증명하고, 1장의 식이 같은 값을 낸다는 것을 보인다. | 정의 2.1(평가 규칙), 정리 2.2(규칙과 계산의 대응), 정리 2.3(1장 식의 값) | PL 교재 1장의 평가 판단과 대응 정리, 기준 책 9.3절의 큰걸음 의미론 |
 | 3 최적화와 의미 동치 | 서로 붙은 두 전치는 큰 식 안에서도 지워도 될까? | 값과 첫 오류까지 같다는 의미 동치를 정의한다. 두 전치를 지우는 규칙이 어떤 문맥에서도 옳다는 것을 규칙 귀납으로, 순회 최적화기가 결과를 보존하고 연속 전치를 남기지 않는다는 것을 각각 증명한다. | 정의 3.1·3.2·3.5·3.7, 보조정리 3.3, 정리 3.4·3.6·3.8 | 기준 책 6.3절에서 도입하고 9장에서 의미론에 쓰는 규칙 귀납(규칙을 귀납 술어로 옮겨 증명), 10.1절(극단에서 정의를 시험하는 사례), 11.8절(프로그램 동치와 합동 규칙). 합류성은 Baader·Nipkow, *Term Rewriting and All That* |
@@ -40,12 +42,12 @@
 | 풀이 | 장 끝 「풀이」 절의 `sol-CNN-이름` |
 
 ```sh
-cd pilot && lake build                                     # 다섯 장의 Lean
+cd pilot && lake build                                     # 0–5장의 Lean
 lake env lean Chapter01/Core.lean                          # 장의 예를 실행해 본문의 기대 출력과 대조
 cp -n exercises/01/C01-CALC.lean My01Calc.lean            # 시작 파일을 새 이름으로 복사
 python3 check_exercise.py C01-CALC My01Calc.lean           # 채우기 전에는 FAIL, 맞으면 PASS
 ```
 
-장마다 첫 실습은 C01-CALC, C02-PROBE, C03-APPLY, C04-OPERANDS, C05-PREDICT이고, 나머지 ID는 장의 「연습」·「과제」에 있다. 시작 파일 그대로는 검사를 통과하지 못한다. 책을 읽는 쪽은 `python3 verso/build_site.py --out /tmp/toyjax-site`로 사이트를 만들어 연다.
+장마다 첫 실습은 C00-EVAL, C01-CALC, C02-PROBE, C03-APPLY, C04-OPERANDS, C05-PREDICT이고, 나머지 ID는 장의 「연습」·「과제」에 있다. 시작 파일 그대로는 검사를 통과하지 못한다. 책을 읽는 쪽은 `python3 verso/build_site.py --out /tmp/toyjax-site`로 사이트를 만들어 연다.
 
 원고나 Lean을 고친 뒤에는 `sh tools/verify.sh`로 검사한다. 장별 수치(식의 값, 오류 쌍, 스택 변화)는 `tests/chapter_numbers.py`가 한국어 원고에서 읽어 `tests/numbers/chNN.py`의 독립 계산과 대조한다. 책 풀이와 학습자 프로젝트의 일치는 `python3 verso/check_learner.py`가 본다.
