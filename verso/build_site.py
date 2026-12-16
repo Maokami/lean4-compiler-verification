@@ -492,6 +492,47 @@ def render_english(work):
     return stage
 
 
+def install_moved_anchors(stage, mapping_file, available):
+    """apply_moved_anchors, also while a Korean chapter waits for its translation.
+
+    The template installs each redirect table in both editions and requires every target in
+    both. A waiting Korean page has neither the targets nor a body to hold the script, and it
+    already sends the reader's fragment to the English page. So a source chapter whose Korean
+    page or any of whose Korean targets waits gets its redirects in the English edition only.
+    """
+    if not mapping_file.exists():
+        return
+
+    def unique(pairs):
+        if len({key for key, _ in pairs}) != len(pairs):
+            raise ValueError(f'Duplicate moved anchor key in {mapping_file}')
+        return dict(pairs)
+
+    data = json.loads(mapping_file.read_text(), object_pairs_hook=unique)
+
+    def ready(slug):
+        return re.fullmatch(r'chapter-[0-9]{2}', slug) is not None and int(slug[-2:]) in available
+
+    both = {source: moved for source, moved in data.items()
+            if ready(source) and all(ready(target.split('/')[0]) for target in moved.values())}
+    english = {source: moved for source, moved in data.items() if source not in both}
+    with TemporaryDirectory() as temp:
+        temp = Path(temp)
+        (temp / 'both.json').write_text(json.dumps(both))
+        apply_moved_anchors(stage, temp / 'both.json')
+        if english:
+            # A view of the site whose Korean edition is the English one, so each page is
+            # written once through its link.
+            view = temp / 'view'
+            for page in stage.glob('chapter-*/index.html'):
+                for edition in ('', 'ko'):
+                    link = view / edition / page.parent.name / 'index.html'
+                    link.parent.mkdir(parents=True, exist_ok=True)
+                    link.symlink_to(page)
+            (temp / 'english.json').write_text(json.dumps(english))
+            apply_moved_anchors(view, temp / 'english.json')
+
+
 def build(out, destination='issue', site_url=SITE_URL, intake=None, discussions=None):
     out = out.absolute()
     if out.exists() or out.is_symlink():
@@ -513,8 +554,8 @@ def build(out, destination='issue', site_url=SITE_URL, intake=None, discussions=
         settle_home_banner(stage)
         add_license_notice(stage)
         check_zero(stage, json.loads((REPO / '.github' / 'book.json').read_text()))
-        # Old addresses of moved passages (verso/moved-anchors.json; nothing has moved yet).
-        apply_moved_anchors(stage, ROOT / 'moved-anchors.json')
+        # Old addresses of sections and passages that moved when chapters were split and renumbered.
+        install_moved_anchors(stage, ROOT / 'moved-anchors.json', korean['available'])
         stamp_pages(stage, commit)
         (stage / 'release.json').write_text(json.dumps(manifest(stage, commit), indent=2) + '\n')
         import check_site

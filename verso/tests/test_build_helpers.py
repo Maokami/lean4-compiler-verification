@@ -229,6 +229,43 @@ class LinkTest(unittest.TestCase):
 
 
 
+class MovedAnchorTest(unittest.TestCase):
+    PAGE = '<html><body><main><h1 id="{}">x</h1></main></body></html>'
+
+    def site(self, root, waiting):
+        for edition in ('', 'ko'):
+            for n, tag in ((1, 'kept'), (2, 'moved-here')):
+                page = root / edition / f'chapter-0{n}' / 'index.html'
+                page.parent.mkdir(parents=True, exist_ok=True)
+                page.write_text(korean_site.waiting_page(f'chapter-0{n}', 'stale')
+                                if edition and n in waiting else self.PAGE.format(tag))
+        mapping = root / 'moved.json'
+        mapping.write_text(json.dumps({'chapter-01': {'old-tag': 'chapter-02/#moved-here'}}))
+        return mapping
+
+    def scripts(self, root):
+        return {edition: 'data-textbook-moved-anchors' in (root / edition / 'chapter-01/index.html').read_text()
+                for edition in ('', 'ko')}
+
+    def test_both_editions_redirect_when_the_translation_is_current(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build_site.install_moved_anchors(root, self.site(root, waiting=()), {1, 2})
+            self.assertEqual(self.scripts(root), {'': True, 'ko': True})
+
+    def test_a_waiting_korean_target_keeps_the_english_redirect(self):
+        # The template would refuse the whole table: the waiting page has no target and no body.
+        for waiting in ({2}, {1}, {1, 2}):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                mapping = self.site(root, waiting)
+                with self.assertRaises(ValueError):
+                    polish.apply_moved_anchors(root, mapping)
+                available = {1, 2} - waiting
+                build_site.install_moved_anchors(root, mapping, available)
+                self.assertEqual(self.scripts(root), {'': True, 'ko': False}, waiting)
+
+
 class StaticAssetTest(unittest.TestCase):
     def test_every_static_file_is_published(self):
         static = Path(__file__).resolve().parents[1] / 'static'
