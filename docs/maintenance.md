@@ -77,7 +77,7 @@ runner는 llama.cpp b7760과 공개 Qwen3-4B GGUF를 받아 SHA-256을 확인하
 ```sh
 gh workflow run maintenance.yml --ref main                       # 이번 주 회전(chapter=auto)
 gh workflow run maintenance.yml --ref main -f rotation_date=2026-12-07
-gh workflow run maintenance.yml --ref main -f chapter=05 -f exercise=C05-PREDICT
+gh workflow run maintenance.yml --ref main -f chapter=07 -f exercise=C07-PREDICT
 python3 tools/review_chapter.py --scheduled-at 2026-12-07 --selection   # 그 주에 고를 실습
 ```
 

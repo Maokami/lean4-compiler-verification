@@ -15,7 +15,7 @@
 | 책의 수치(식의 값, 오류 쌍, 스택 변화) | `tests/numbers/chNN.py`(독립 계산), `tests/chapter_numbers.py` | `python3 tests/chapter_numbers.py`. 한국어 원고를 일반 텍스트로 되돌려 대조한다 |
 | 공개 실습 파일 목록 | `tools/practice-files.txt` | `verso/check_site.py`, `tools/release_site.py verify` |
 
-영어 원고 구조, 태그 규칙(`chNN-sK`, `CNN-X`, `sol-CNN-X`), 출력 경로는 [verso/README.md](../verso/README.md)에 있다.
+영어 원고 구조, 태그 규칙(절의 의미 태그, `CNN-X`, `sol-CNN-X`), 출력 경로는 [verso/README.md](../verso/README.md)에 있다.
 
 ## 영어 원고를 고친 뒤 번역 갱신
 
