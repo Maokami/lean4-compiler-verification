@@ -495,10 +495,11 @@ def render_english(work):
 def install_moved_anchors(stage, mapping_file, available):
     """apply_moved_anchors, also while a Korean chapter waits for its translation.
 
-    The template installs each redirect table in both editions and requires every target in
-    both. A waiting Korean page has neither the targets nor a body to hold the script, and it
-    already sends the reader's fragment to the English page. So a source chapter whose Korean
-    page or any of whose Korean targets waits gets its redirects in the English edition only.
+    The template installs one redirect table per chapter in both editions and requires every
+    target in both. A waiting Korean page has neither the targets nor a body to hold the
+    script, and it already sends the reader's fragment to the English page. So each edition
+    gets its own table: the English one in full, the Korean one with the entries whose source
+    and target pages are published in Korean.
     """
     if not mapping_file.exists():
         return
@@ -513,24 +514,21 @@ def install_moved_anchors(stage, mapping_file, available):
     def ready(slug):
         return re.fullmatch(r'chapter-[0-9]{2}', slug) is not None and int(slug[-2:]) in available
 
-    both = {source: moved for source, moved in data.items()
-            if ready(source) and all(ready(target.split('/')[0]) for target in moved.values())}
-    english = {source: moved for source, moved in data.items() if source not in both}
+    korean = {source: {old: target for old, target in moved.items() if ready(target.split('/')[0])}
+              for source, moved in data.items() if ready(source)}
     with TemporaryDirectory() as temp:
         temp = Path(temp)
-        (temp / 'both.json').write_text(json.dumps(both))
-        apply_moved_anchors(stage, temp / 'both.json')
-        if english:
-            # A view of the site whose Korean edition is the English one, so each page is
-            # written once through its link.
-            view = temp / 'view'
-            for page in stage.glob('chapter-*/index.html'):
-                for edition in ('', 'ko'):
-                    link = view / edition / page.parent.name / 'index.html'
+        # The template walks an English and a Korean edition. Each call gets a view of the site
+        # in which both are one edition, so every page is written once, through its link.
+        for name, edition, table in (('english', stage, data), ('korean', stage / 'ko', korean)):
+            view = temp / name
+            for page in edition.glob('chapter-*/index.html'):
+                for part in ('', 'ko'):
+                    link = view / part / page.parent.name / 'index.html'
                     link.parent.mkdir(parents=True, exist_ok=True)
                     link.symlink_to(page)
-            (temp / 'english.json').write_text(json.dumps(english))
-            apply_moved_anchors(view, temp / 'english.json')
+            (temp / f'{name}.json').write_text(json.dumps(table))
+            apply_moved_anchors(view, temp / f'{name}.json')
 
 
 def build(out, destination='issue', site_url=SITE_URL, intake=None, discussions=None):

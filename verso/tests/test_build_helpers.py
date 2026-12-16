@@ -265,6 +265,21 @@ class MovedAnchorTest(unittest.TestCase):
                 build_site.install_moved_anchors(root, mapping, available)
                 self.assertEqual(self.scripts(root), {'': True, 'ko': False}, waiting)
 
+    def test_a_korean_page_keeps_the_redirects_to_published_targets(self):
+        # One Korean source page with a published target and a waiting one.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mapping = self.site(root, waiting={2})
+            mapping.write_text(json.dumps({'chapter-01': {'old-tag': 'chapter-02/#moved-here',
+                                                          'old-here': 'chapter-01/#kept'}}))
+            build_site.install_moved_anchors(root, mapping, {1})
+            english, korean = ((root / e / 'chapter-01/index.html').read_text() for e in ('', 'ko'))
+            self.assertIn('old-tag', english)
+            self.assertIn('old-here', english)
+            self.assertIn('old-here', korean)
+            self.assertNotIn('old-tag', korean)
+            self.assertEqual(english.count('data-textbook-moved-anchors'), 1)
+
 
 class MovedPassageTest(unittest.TestCase):
     def test_a_passage_key_leads_to_the_passage_with_its_hash(self):

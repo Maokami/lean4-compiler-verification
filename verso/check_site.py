@@ -417,6 +417,43 @@ def check_moved_passages(site, mapping_file):
     assert not wrong, 'moved passages lead elsewhere:\n' + '\n'.join(wrong)
 
 
+MOVED_TABLE = re.compile(r'<script data-textbook-moved-anchors>.*?JSON\.parse\(("(?:[^"\\]|\\.)*")\)', re.S)
+
+
+def check_moved_tables(site, mapping_file):
+    """Each published chapter page redirects every old anchor whose target its edition has.
+
+    A Korean chapter that waits for its translation has no table, and the English table is
+    complete; a page keeps an old anchor that it now uses itself (the template skips it).
+    """
+    if not mapping_file.exists():
+        return
+    site = Path(site)
+    ids = {}
+
+    def anchors(path):
+        if path not in ids:
+            ids[path] = set(re.findall(r'\b(?:id|name)="([^"]+)"', path.read_text())) if path.is_file() else set()
+        return ids[path]
+
+    missing = []
+    for source, moved in json.loads(mapping_file.read_text()).items():
+        for edition in ('', 'ko/'):
+            page = site / f'{edition}{source}/index.html'
+            text = page.read_text()
+            if '<main' not in text:
+                continue
+            found = MOVED_TABLE.search(text)
+            table = json.loads(json.loads(found[1])) if found else {}
+            for old, target in moved.items():
+                path, _, anchor = target.partition('#')
+                if old in anchors(page) or anchor not in anchors(site / f'{edition}{path}index.html'):
+                    continue
+                if old not in table:
+                    missing.append(f'{edition}{source}/#{old} -> {target}')
+    assert not missing, 'redirects missing from published pages:\n' + '\n'.join(missing[:20])
+
+
 def check(site, names=None):
     site = Path(site)
     names = names if names is not None else [n for n in PRACTICE_LIST.read_text().splitlines() if n.strip()]
@@ -589,6 +626,7 @@ def check(site, names=None):
 
     # An old passage address leads to the passage itself wherever its text still is.
     check_moved_passages(site, ROOT / 'moved-anchors.json')
+    check_moved_tables(site, ROOT / 'moved-anchors.json')
 
     # No page loads scripts or styles from elsewhere, and internal links resolve.
     for path in sorted(p.relative_to(site).as_posix() for p in site.rglob('*.html')):
