@@ -438,7 +438,8 @@ def sources(pr, records=None):
     return sorted(result)
 
 
-TARGET = re.compile(r'(?:ko/)?chapter-0[1-5]/#(?:ch0[1-5]|C0[1-5]-[A-Z]+|sol-C0[1-5]-[A-Z]+)[-a-zA-Z0-9]*')
+# Section tags are semantic names (`evaluation-rules`); exercise anchors keep their IDs.
+TARGET = re.compile(r'(?:ko/)?chapter-0[0-7]/#(?:[a-z][a-z0-9]*|C0[0-7]-[A-Z]+|sol-C0[0-7]-[A-Z]+)[-a-zA-Z0-9]*')
 
 
 def notification(pr, published=False, record=None, revision=None):
