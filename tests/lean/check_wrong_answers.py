@@ -24,7 +24,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "verso"))
-from book_lean import chapter_path, solutions, starter_header  # noqa: E402
+from book_lean import CHAPTERS, chapter_path, solutions, starter_header  # noqa: E402
 
 SORRY = "uses `sorry`"
 
@@ -107,6 +107,27 @@ theorem col_mismatch :
 """
 
 CASES = [
+    # Chapter 0
+    case("C00-EVAL", "eval₁ without the swap",
+         [("def eval₁ : Shape := (4, 6)", "def eval₁ : Shape := (6, 4)")],
+         ["eval₁: entries (2, 3)를 먼저 계산하고 두 성분을 맞바꾼다"], ["(4, 6)", "eval₁ = (4"]),
+    case("C00-RFL", "l ++ [] read as closing by rfl",
+         [("def closesByRfl : List Bool := [true, true, false, false]",
+           "def closesByRfl : List Bool := [true, true, true, false]")],
+         ["closesByRfl: 양변을 정의대로 계산해 같은 항에 닿는지 다시 본다"],
+         ["[true, true, false, false]"]),
+    case("C00-LOGIC", "logic₃ without rewriting s",
+         [("  rw [hs]\n  exact (isSquare_swap t).mpr ht", "  exact (isSquare_swap t).mpr ht")],
+         ["Type mismatch"]),
+    case("C00-OMEGA", "omega₁ before unfolding entries",
+         [("  simp only [entries]\n  omega", "  omega")],
+         ["omega could not prove the goal"]),
+    case("C00-APPLY", "apply₁ closed by h without turning the equation around",
+         [("  apply Eq.symm\n  exact h", "  exact h")],
+         ["Type mismatch"]),
+    case("C00-SIMP", "simp₂ without entries_swap",
+         [("    entries_swap, Nat.add_zero]", "    Nat.add_zero]")],
+         ["unsolved goals"]),
     # Chapter 1
     case("C01-CALC", "τ(D) written as D itself (shape not swapped)",
          [("((1, 3), [[2, 1, 0]])", "((3, 1), [[2], [1], [0]])")],
@@ -358,7 +379,7 @@ CASES = [
 
 def submissions():
     book = {}
-    for chapter in range(1, 6):
+    for chapter in CHAPTERS:
         for exercise, code in solutions(chapter_path(chapter).read_text()).items():
             header = starter_header(ROOT / "pilot/exercises" / f"{chapter:02}" / f"{exercise}.lean")
             book[exercise] = (header + "\n\n" if header else "") + code
@@ -413,6 +434,6 @@ if __name__ == "__main__":
     from workspace import copy_workspace
     with TemporaryDirectory() as directory:
         copy = copy_workspace(Path(directory))
-        for chapter in range(1, 6):
+        for chapter in CHAPTERS:
             subprocess.run(["lake", "build", f"Chapter{chapter:02}"], cwd=copy, check=True)
         print(f"{check_wrong_answers(copy)} wrong and alternative answers got the expected verdicts.")
