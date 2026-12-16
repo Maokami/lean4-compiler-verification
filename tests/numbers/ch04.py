@@ -1,5 +1,5 @@
-"""Chapter 3: recompute every number the prose states (run by tests/chapter_numbers.py)."""
-from calc import Mat, add, cancel, compact, ev, fmt_shape, require, show, walk
+"""Chapter 4: recompute every number the prose states (run by tests/chapter_numbers.py)."""
+from calc import Mat, add, compact, ev, fmt_shape, require
 
 
 def numbers(source):
@@ -35,16 +35,7 @@ def numbers(source):
     swapped = ev(rho_d, swap)
     assert swapped == ("error", ((2, 3), (3, 1)))
     need(f"mismatch}}({fmt_shape(swapped[1][0])},\\,{fmt_shape(swapped[1][1])})", "swapped operands")
-    # opt table
-    expected = {("T", x): "T(x)", ("T", ("T", x)): "x", ("T", ("T", ("T", x))): "T(x)", big_e: "x+⟨B⟩"}
-    for expr, text in expected.items():
-        assert show(walk(cancel, expr)) == text, (show(expr), show(walk(cancel, expr)))
-        # opt must preserve meaning on both environments
-        for rho in (rho_a, rho_d):
-            before, after = ev(rho, expr), ev(rho, walk(cancel, expr))
-            assert before[0] == after[0]
-            assert (before[1].rows_text() == after[1].rows_text()) if before[0] == "ok" else before == after
-    # section 3.7
+    # section 4.5
     zero03, zero00 = Mat(0, 3, lambda i, j: 0), Mat(0, 0, lambda i, j: 0)
     always = ev(rho_a, ("+", lit_b, ("lit", D)))
     assert always == ("error", ((2, 3), (3, 1)))
@@ -52,16 +43,16 @@ def numbers(source):
     dist_right = ("T", ("+", x, y))
     left, right = ev(rho_a, dist_left), ev(rho_a, dist_right)
     assert left == ("error", ((3, 2), (1, 3))) and right == ("error", ((2, 3), (3, 1)))
-    need("mismatch}(3×2,\\,1×3)", "§3.7 (3) left")
-    need("mismatch}(2×3,\\,3×1)", "§3.7 (3) right")
+    need("mismatch}(3×2,\\,1×3)", "§4.5 (3) left")
+    need("mismatch}(2×3,\\,3×1)", "§4.5 (3) right")
     ok_rho = {"x": A, "y": B}
     lv, rv = ev(ok_rho, dist_left), ev(ok_rho, dist_right)
     assert lv[0] == rv[0] == "ok" and lv[1].rows_text() == rv[1].rows_text()
-    need(compact(lv[1]), "§3.7 (3) sum of the transposes")
+    need(compact(lv[1]), "§4.5 (3) sum of the transposes")
     need(compact(A.t()), "τ(A)")
     assert add(zero03, zero03)[0] == "ok" and add(zero03, zero00) == ("error", ((0, 3), (0, 0)))
-    need("mismatch}(0×3,\\,0×0)", "§3.7 (4)")
-    # Section 3.7 (3) for every pair of shapes with each axis in 0..3: 256 pairs
+    need("mismatch}(0×3,\\,0×0)", "§4.5 (4)")
+    # Section 4.5 (3) for every pair of shapes with each axis in 0..3: 256 pairs
     def swap(p):
         return (p[1], p[0])
     outcomes = {"success": 0, "same error": 0, "different error": 0}
@@ -80,12 +71,5 @@ def numbers(source):
                 outcomes["same error" if lft == rgt else "different error"] += 1
                 assert (lft == rgt) == (p[0] == p[1] and q[0] == q[1])
     assert outcomes == {"success": 16, "same error": 12, "different error": 228}, outcomes
-    need("mismatch}(2×2,\\,3×3)", "§3.7 (3) squares")
-    # badDrop trial
-    sym = Mat(2, 2, lambda i, j: i + j)
-    asym = Mat(2, 2, lambda i, j: 2 * i + j)
-    assert sym.t().data == sym.data and asym.t().data != asym.data
-    need(compact(sym), "symmetric matrix")
-    need(compact(asym), "asymmetric matrix")
-    need(compact(asym.t()), "τ(asymmetric)")
+    need("mismatch}(2×2,\\,3×3)", "§4.5 (3) squares")
     return require(source, claims)

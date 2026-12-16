@@ -1,4 +1,4 @@
-"""Recompute the hand traces and error payloads in chapter 4."""
+"""Recompute the hand traces and error payloads in chapter 6."""
 
 from calc import Mat, add, fmt_shape, require
 

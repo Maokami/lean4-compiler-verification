@@ -1,8 +1,8 @@
-"""Recompute the code, stack traces and error payloads that chapter 5 states.
+"""Recompute the code, stack traces and error payloads that chapter 7 states.
 
 The translation G, the right-to-left variant, the machine and a right-first evaluator are modelled here
 in plain Python, independently of the Lean modules, and each value the manuscript prints is required
-literally. The last checks run a selected family of small expressions over several stacks to test Theorem 5.2, its
+literally. The last checks run a selected family of small expressions over several stacks to test Theorem 7.2, its
 corollary (no stack underflow from generated code) and the claim that rightFirst agrees on successes.
 """
 import itertools
@@ -85,7 +85,7 @@ def same_stack(s, t):
 
 
 def promise(rho, e, stack):
-    """Right-hand side of Theorem 5.2."""
+    """Right-hand side of Theorem 7.2."""
     status, value = ev(rho, e)
     return ("ok", [value] + list(stack)) if status == "ok" else ("eval", value)
 
@@ -148,14 +148,14 @@ def numbers(source):
     def printed(stack):
         return "[" + ",".join(name(m) for m in stack) + "]"
 
-    # §5.1 hand run: x = A, start [D], k = [transpose]
+    # §7.1 hand run: x = A, start [D], k = [transpose]
     trace, result = run(RHO_A, code_opt + [("transpose", None)], [D])
     assert result[0] == "ok" and [printed(s) for s in trace] == ["[D]", "[A,D]", "[B,A,D]", "[S,D]", "[τ(S),D]"]
     trace_e, result_e = run(RHO_A, code_e + [("transpose", None)], [D])
     assert [printed(s) for s in trace_e] == ["[D]", "[A,D]", "[B,A,D]", "[S,D]", "[τ(S),D]", "[S,D]", "[τ(S),D]"]
     assert same_stack(result[1], result_e[1])
     for stack in trace[1:]:
-        need(printed(stack), "stack in the §5.1 hand run")
+        need(printed(stack), "stack in the §7.1 hand run")
     # x = D: fails at add with the source's first error
     trace_d, result_d = run(RHO_D, code_opt + [("transpose", None)], [D])
     first_error = ev(RHO_D, big_e)[1]
@@ -165,7 +165,7 @@ def numbers(source):
     need("[B,D,D]", "x = D after push")
     need(mm(first_error), "first error of E on ρ_D")
 
-    # §5.2 nested = B + (x + B)
+    # §7.2 nested = B + (x + B)
     nested = ("+", lit_b, total)
     trace_n, result_n = run(RHO_A, compile_(nested), [])
     assert [printed(s) for s in trace_n[1:-1]] == ["[B]", "[A,B]", "[B,A,B]", "[S,B]"]
@@ -176,7 +176,7 @@ def numbers(source):
     need(compact(sum_bs), "B + S")
     assert run(RHO_D, compile_(nested), [])[1] == ("eval", ((3, 1), (2, 3))) == ("eval", ev(RHO_D, nested)[1])
 
-    # §5.4 three calls
+    # §7.4 three calls
     calls = [(RHO_A, [D], [("transpose", None)]), (RHO_A, [], [("add", None)]), (RHO_D, [], [("add", None)])]
     outcomes = []
     for rho, stack, k in calls:
@@ -190,7 +190,7 @@ def numbers(source):
     need("stackUnderflow}(2)", "second call")
     need("\\mathrm{eval}(\\mathrm{mismatch}(3×1,\\,2×3))", "third call")
 
-    # §5.5 competing = (x+y) + (T(x)+y) on ρ_A
+    # §7.5 competing = (x+y) + (T(x)+y) on ρ_A
     competing = ("+", ("+", x, y), ("+", ("T", x), y))
     source_error = ev(RHO_A, competing)
     assert source_error == ("error", ((2, 3), (3, 1)))
@@ -214,7 +214,7 @@ def numbers(source):
     assert cells["right sum, source order"] == right_eval[1]
     assert cells["right sum, reversed"] == out_r[1]
     for why, pair in cells.items():
-        need(mm(pair), f"§5.5 table: {why}")
+        need(mm(pair), f"§7.5 table: {why}")
     # one addition: x + B on ρ_D shows only the operand order
     assert run(RHO_D, compile_(total), [])[1] == ("eval", ((3, 1), (2, 3)))
     assert run(RHO_D, right_first(total), [])[1] == ("eval", ((2, 3), (3, 1)))
@@ -222,7 +222,7 @@ def numbers(source):
     need(show_code(right_first(total)),
          "rightFirst code of x + B")
 
-    # §5.6 boundary statements
+    # §7.6 boundary statements
     assert run(RHO_D, [("transpose", None)] + code_opt + [("add", None)], [])[1] == ("underflow", 1)
     _, prepared = run(RHO_D, [("push", B)] + code_opt + [("add", None)], [])
     assert prepared == ("eval", ((3, 1), (2, 3)))
@@ -230,7 +230,7 @@ def numbers(source):
     assert prepared_a[0] == "ok" and same_stack(prepared_a[1], [sum_bs])
     need("stackUnderflow}(1)", "preparation code fails first")
 
-    # Theorem 5.2, its corollary and rightFirst on successes, on a selected family: five leaves, their
+    # Theorem 7.2, its corollary and rightFirst on successes, on a selected family: five leaves, their
     # transposes, every sum of two of those ten, and the transpose of each sum (210 expressions), in five
     # environments and three stacks (3,150 runs). This is a test, not a proof; generality is the Lean theorem.
     zero = Mat(0, 3, lambda i, j: 0)

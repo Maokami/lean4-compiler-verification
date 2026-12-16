@@ -1,5 +1,5 @@
--- English SHA-256: 6ae87ce15b5f78e69b7293ba8036ea28b6b43c7bf3b02504d0a1156c9ae8b677
--- Terminology SHA-256: 96eca3db1a4f06db5f68cf3ae555b52c8c6b8a8aef63a7a1ca80e522a115d981
+-- English SHA-256: 58183091f205b2a998da91d617f8e8a4d4b5b26df1f2ddbd0c9d236091c8e17f
+-- Terminology SHA-256: e6a5096b7c6fc3e2e032ac3e010374e2b7a9f5c5fd6ef5cbf917ec8bf75f9ba6
 import VersoManual
 
 open Verso.Genre Manual
@@ -48,15 +48,15 @@ tag := "preface-proves"
 *
   * 최적화
   * 최적화한 식은 원래 식과 값이 같거나 첫 오류가 같다.
-  * 정리 3.6, `opt_equiv`
+  * 정리 5.2, `opt_equiv`
 *
   * 코드 생성
   * 생성 코드는 어떤 스택에서 시작해도 식의 값을 올려놓거나 식의 첫 오류로 멈춘다.
-  * 정리 5.2, `compile_stack`
+  * 정리 7.2, `compile_stack`
 *
   * 둘 다, 그 뒤에 어떤 코드가 와도
   * 최적화한 식의 코드에 명령을 더 이어 붙이면, 소스 식 뒤에 같은 명령을 이어 붙인 것과 같이 동작한다.
-  * 정리 5.3, `optimized_after`
+  * 정리 7.3, `optimized_after`
 :::
 
 증명은 그 증명이 다루는 정의만큼만 말한다. 이 책은 비용을 정의하지 않으므로 최적화한 코드가 더 빠르다는 것은 증명하지 않는다. 부동소수점 수, 행렬 곱셈, 식 안에서 묶는 변수, 레지스터 할당은 다루지 않고, JAX나 XLA에 대해서는 직접 아무것도 말하지 않는다. Lean은 각 증명이 책에 적은 정의에 대해 옳은지를 검사한다. 그 정의가 생각하는 컴파일러를 제대로 묘사하는지는 정의를 읽고 직접 판단해야 한다.
@@ -68,7 +68,7 @@ tag := "preface-readers"
 
 어떤 언어로든 함수와 리스트로 프로그램을 짜 본 적이 있으면 충분하다. Lean을 몰라도 된다. 뒤의 장이 쓰는 Lean의 구성 요소는 0장에서 모두 소개한다. 컴파일러 강의를 들었을 필요도 없다. 귀납 증명은 2장부터 나오며 처음 나올 때 설명한다.
 
-자매 교재 [만들며 배우는 의존 타입](https://maokami.github.io/lean4-dependent-types/)은 타입 검사기를 만들며 Lean을 가르친다. 이 책을 읽는 데 꼭 필요하지는 않다. 이미 읽었다면 0장과 2장 앞부분의 평가 규칙은 빠르게 넘겨도 된다.
+자매 교재 [만들며 배우는 의존 타입](https://maokami.github.io/lean4-dependent-types/)은 타입 검사기를 만들며 Lean을 가르친다. 이 책을 읽는 데 꼭 필요하지는 않다. 이미 읽었다면 0장과 3장 앞부분의 평가 규칙은 빠르게 넘겨도 된다.
 
 # 로드맵
 %%%
@@ -93,29 +93,37 @@ tag := "preface-roadmap"
 *
   * 2. 첫 오류의 평가
   * 덧셈이 실패하면 어느 오류가 식의 결과인가?
-  * 정리 2.2, `evaluates_iff`
+  * 정리 2.1, `eval_embed`
 *
-  * 3. 최적화와 의미 동치
+  * 3. 큰걸음 의미론과 규칙 귀납
+  * 평가 규칙은 평가기와 같은 결과를 내는가?
+  * 정리 3.2, `evaluates_iff`
+*
+  * 4. 의미 동치와 재작성 규칙
+  * 어떤 재작성이 값과 첫 오류를 모두 지키는가?
+  * 정리 4.4, `Rewrites.sound`
+*
+  * 5. 최적화기의 정확성: 순회, 보존, 정규형
   * 한 번의 순회로 전치 쌍을 모두 지우고도 결과를 지킬 수 있는가?
-  * 정리 3.6, `opt_equiv`
+  * 정리 5.2, `opt_equiv`
 *
-  * 4. 스택 기계와 명령열
+  * 6. 스택 기계와 명령열
   * 나무를 한 줄의 명령으로 읽을 때 중간값은 어디에 남는가?
-  * 정리 4.3, `run_append`
+  * 정리 6.3, `run_append`
 *
-  * 5. 코드 생성의 정확성
+  * 7. 코드 생성의 정확성
   * 생성 코드는 뒤에 어떤 코드가 와도 소스의 약속을 지키는가?
-  * 정리 5.3, `optimized_after`
+  * 정리 7.3, `optimized_after`
 :::
 
-각 장은 앞 장 위에 쌓인다. 3장은 1장과 2장이 평가하는 식을 고쳐 쓰고, 4장은 기계를 따로 정의하며, 5장은 3장과 4장을 잇는다.
+각 장은 앞 장 위에 쌓인다. 2장과 3장은 1장의 식을 오류와 규칙으로 평가하고, 4장과 5장은 그 식을 고쳐 쓰고 최적화하며, 6장은 기계를 따로 정의하고, 7장은 5장과 6장을 잇는다.
 
 # 장의 구성과 읽는 법
 %%%
 tag := "preface-reading"
 %%%
 
-각 장은 그 장이 하는 일, 필요한 것, 다음에 오는 것을 적은 짧은 카드로 시작한다. 이어서 질문 하나가 나오고, 장의 나머지가 그 질문에 답한다. 한 절은 대개 손계산에서 정의나 정리로, 다시 종이 위의 증명으로 가고, 마지막에 같은 정의와 증명을 Lean으로 쓴다. 정의·보조정리·정리·따름정리는 장 안에서 번호 하나를 함께 쓰므로 정리 2.2는 정의 2.1 다음에 온다.
+각 장은 그 장이 하는 일, 필요한 것, 다음에 오는 것을 적은 짧은 카드로 시작한다. 이어서 질문 하나가 나오고, 장의 나머지가 그 질문에 답한다. 한 절은 대개 손계산에서 정의나 정리로, 다시 종이 위의 증명으로 가고, 마지막에 같은 정의와 증명을 Lean으로 쓴다. 정의·보조정리·정리·따름정리는 장 안에서 번호 하나를 함께 쓰므로 정리 3.2는 정의 3.1 다음에 온다.
 
 본문의 코드는 실제 Lean이다. `opt_equiv`처럼 코드 글꼴로 쓴 이름은 Lean이 검사한 선언이고, Lean 소스 페이지에 장별로 모여 있다. 코드 블록 아래의 기대 출력은 책을 빌드할 때 Lean이 낸 출력이다.
 
@@ -170,7 +178,7 @@ tag := "preface-further"
 
 아래 자료는 이 책보다 더 멀리 간다. 각 장에도 그 장의 목록이 있다.
 
-* Xavier Leroy, [_The Formal Verification of Compilers_](https://xavierleroy.org/courses/DSSS-2017/slides.pdf), 강의 슬라이드, DeepSpec Summer School, 2017. 4장과 5장의 스택 기계와 그 컴파일러의 증명은 이 강의를 따른다.
+* Xavier Leroy, [_The Formal Verification of Compilers_](https://xavierleroy.org/courses/DSSS-2017/slides.pdf), 강의 슬라이드, DeepSpec Summer School, 2017. 6장과 7장의 스택 기계와 그 컴파일러의 증명은 이 강의를 따른다.
 * Xavier Leroy, “Formal verification of a realistic compiler”, _Communications of the ACM_ 52(7), 2009. CompCert에 대한 설명.
 * Anne Baanen, Alexander Bentkamp, Jasmin Blanchette, Xavier Généreux, Johannes Hölzl, Jannis Limperg, [_The Hitchhiker's Guide to Logical Verification_](https://classes.cs.uchicago.edu/archive/2026/spring/32001-1/docs/hitchhikers_guide_2026.pdf), 2026 데스크톱판. 프로그램과 프로그래밍 언어에 대한 증명을 다루는 Lean 강의 교재.
 * Jeremy Avigad, Leonardo de Moura, Soonho Kong, Sebastian Ullrich, [_Theorem Proving in Lean 4_](https://lean-lang.org/theorem_proving_in_lean4/). Lean의 논리와 전술에 대한 기준 문서.

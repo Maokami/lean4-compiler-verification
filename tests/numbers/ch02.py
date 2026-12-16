@@ -49,7 +49,7 @@ def numbers(source):
         (f"오른쪽 우선으로 하면 $({error_pair(ev(rho_a, right))})$이",
          "competing: right-first error with stable operands"),
         (f"이 후보의 오류는 $({error_pair(add(d, a.t()))})$다",
-         "chapter 5: reversed operands in the first reached addition"),
+         "chapter 7: reversed operands in the first reached addition"),
         (f"evalRight의 오류 쌍은 $({error_pair(ev(rho_d, big_e))})$이다",
          "failed E: both leaves succeed before the same ordered shape check"),
         (f"rightFirst의 오류 쌍은 $({error_pair(add(b, d))})$이다",
