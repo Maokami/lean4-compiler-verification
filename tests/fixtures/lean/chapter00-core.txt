@@ -1,0 +1,11 @@
+7
+(2, 3) : Nat × Nat
+(3, 2)
+6
+Chapter00.swapShape (s : Shape) : Shape
+{ name := "x", shape := (2, 3) }
+(2, 3)
+Chapter00.Orientation.wide
+Chapter00.Orientation.tall
+[6, 3]
+9

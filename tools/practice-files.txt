@@ -1,4 +1,6 @@
 LICENSE
+pilot/Chapter00.lean
+pilot/Chapter00/Core.lean
 pilot/Chapter01.lean
 pilot/Chapter01/Core.lean
 pilot/Chapter02.lean
@@ -10,6 +12,12 @@ pilot/Chapter04/Core.lean
 pilot/Chapter05.lean
 pilot/Chapter05/Core.lean
 pilot/check_exercise.py
+pilot/checks/00/C00-APPLY.lean
+pilot/checks/00/C00-EVAL.lean
+pilot/checks/00/C00-LOGIC.lean
+pilot/checks/00/C00-OMEGA.lean
+pilot/checks/00/C00-RFL.lean
+pilot/checks/00/C00-SIMP.lean
 pilot/checks/01/C01-CALC.lean
 pilot/checks/01/C01-COORD.lean
 pilot/checks/01/C01-GOAL.lean
@@ -48,6 +56,12 @@ pilot/checks/05/C05-REJECT.lean
 pilot/checks/05/C05-RESUME.lean
 pilot/checks/05/C05-RIGHT.lean
 pilot/checks/05/C05-SCALE.lean
+pilot/exercises/00/C00-APPLY.lean
+pilot/exercises/00/C00-EVAL.lean
+pilot/exercises/00/C00-LOGIC.lean
+pilot/exercises/00/C00-OMEGA.lean
+pilot/exercises/00/C00-RFL.lean
+pilot/exercises/00/C00-SIMP.lean
 pilot/exercises/01/C01-CALC.lean
 pilot/exercises/01/C01-COORD.lean
 pilot/exercises/01/C01-GOAL.lean
