@@ -400,16 +400,30 @@ def check_moved_passages(site, mapping_file):
     Passage IDs end in a hash of the passage text, so an unchanged passage keeps its hash in
     whichever chapter and section it now stands. Pointing such a key at a section or at
     another passage would open the right page at the wrong place.
+
+    A later edit changes the hash of the target passage itself. Its ID is then gone, the
+    build opens the target's section instead (`build_site.install_moved_anchors`), and that
+    section must exist; another passage that still has the old text elsewhere does not make
+    the redirect wrong.
     """
     if not mapping_file.exists():
         return
-    by_hash = {}
+    by_hash, ids = {}, {}
     for path in sorted(Path(site).glob('chapter-*/index.html')):
-        for anchor in re.findall(r'\bid="([^"]+-p-[0-9a-f]{12}(?:-\d+)?)"', path.read_text()):
-            by_hash.setdefault(PASSAGE_ID.search(anchor)[1], set()).add(f'{path.parent.name}/#{anchor}')
+        ids[path.parent.name] = set(re.findall(r'\bid="([^"]+)"', path.read_text()))
+        for anchor in ids[path.parent.name]:
+            found = PASSAGE_ID.search(anchor)
+            if found:
+                by_hash.setdefault(found[1], set()).add(f'{path.parent.name}/#{anchor}')
     wrong = []
     for chapter, moved in json.loads(mapping_file.read_text()).items():
         for old, target in moved.items():
+            page, _, anchor = target.partition('/#')
+            section = PASSAGE_ID.sub('', anchor)
+            if section != anchor and anchor not in ids.get(page, ()):
+                if section not in ids.get(page, ()):
+                    wrong.append(f'{chapter}/#{old} -> {target}, which is gone with its section')
+                continue
             found = PASSAGE_ID.search(old)
             if found and found[1] in by_hash and target not in by_hash[found[1]]:
                 wrong.append(f'{chapter}/#{old} -> {target}, but the passage is at '

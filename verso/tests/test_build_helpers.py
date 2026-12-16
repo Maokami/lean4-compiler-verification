@@ -335,6 +335,31 @@ class MovedPassageTest(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, 'lead elsewhere'):
                     check_site.check_moved_passages(site, mapping)
 
+    def test_an_edited_target_may_keep_its_old_text_in_other_sections(self):
+        # The review's edit: the chapter 2 table cell `x+⟨B⟩` became `x + ⟨B⟩`, so the
+        # addition-by-hand passage got a new hash while the same cell text stayed in
+        # chapters 4 and 5. The redirect then opens addition-by-hand, which is right.
+        with tempfile.TemporaryDirectory() as directory:
+            site = Path(directory)
+            for slug, body in (
+                    ('chapter-02', '<h2 id="addition-by-hand">x</h2><p id="addition-by-hand-p-cccccccccccc">x + B</p>'),
+                    ('chapter-04', '<h2 id="equivalence-prerequisites">y</h2>'
+                                   '<p id="equivalence-prerequisites-p-06dbc2ae3de4">x+B</p>'),
+                    ('chapter-05', '<h2 id="opt-traversal">z</h2><p id="opt-traversal-p-06dbc2ae3de4">x+B</p>')):
+                (site / slug).mkdir()
+                (site / slug / 'index.html').write_text(body)
+            mapping = site / 'moved.json'
+            moved = {'chapter-02': {'ch02-s1-p-06dbc2ae3de4': 'chapter-02/#addition-by-hand-p-06dbc2ae3de4'},
+                     'chapter-03': {'ch03-prev-p-06dbc2ae3de4': 'chapter-04/#equivalence-prerequisites-p-06dbc2ae3de4',
+                                    'ch03-s5-p-06dbc2ae3de4': 'chapter-05/#opt-traversal-p-06dbc2ae3de4'}}
+            mapping.write_text(json.dumps(moved))
+            check_site.check_moved_passages(site, mapping)
+            # A target whose section is gone too has nothing to fall back to.
+            moved['chapter-02']['ch02-s1-p-06dbc2ae3de4'] = 'chapter-02/#removed-p-06dbc2ae3de4'
+            mapping.write_text(json.dumps(moved))
+            with self.assertRaisesRegex(AssertionError, 'gone with its section'):
+                check_site.check_moved_passages(site, mapping)
+
 
 class StaticAssetTest(unittest.TestCase):
     def test_every_static_file_is_published(self):
