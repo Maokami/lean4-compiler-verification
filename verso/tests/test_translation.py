@@ -206,6 +206,19 @@ class CurrentChapterTest(unittest.TestCase):
         self.assertEqual(list(translation.CHAPTERS), list(chapter_numbers(book)))
         self.assertEqual(list(book_lean.CHAPTERS), list(chapter_numbers(book)))
 
+    def test_missing_korean_preface_waits(self):
+        # Like a chapter without a translation: the default run reports it and passes.
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest import mock
+        english = translation.preface_paths()[0]
+        missing = Path(translation.KOREAN) / 'NoSuchPreface.lean'
+        out = StringIO()
+        with mock.patch.object(translation, 'preface_paths', return_value=(english, missing)), \
+                mock.patch.object(sys, 'argv', ['translation.py']), redirect_stdout(out):
+            translation.main()
+        self.assertIn('Korean preface (missing, waiting)', out.getvalue())
+
     def test_current_translations_pass(self):
         for n in translation.CHAPTERS:
             if translation.state(n) == 'current':

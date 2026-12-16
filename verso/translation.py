@@ -331,10 +331,10 @@ def main():
             preface_state = pair_state(*preface_paths())
             if preface_paths()[1].name in changed or preface_state == 'current':
                 verify_preface()
-            elif not HEADER.match(preface_paths()[1].read_text()):
+            elif preface_state == 'stale' and not HEADER.match(preface_paths()[1].read_text()):
                 raise ValueError('Missing English or terminology fingerprint in the Korean preface. '
                                  'Check it, then add the header from --preface.')
-            print('Korean preface' + ('' if preface_state == 'current' else ' (waiting)'),
+            print('Korean preface' + ('' if preface_state == 'current' else f' ({preface_state}, waiting)'),
                   'and current Korean chapters verified. Outstanding chapters:', *queue())
             if unstamped():
                 raise ValueError('Missing English or terminology fingerprint in chapters '
