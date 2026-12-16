@@ -10,7 +10,7 @@ Korean chapter waits, including the last current one. The policy's existing entr
 and aliases stay. The general site tests and the browser tests run on these sites
 too (tools/verify.sh, book.yml).
 
-The chapter states of the edited copy go to OUT.translation-states.json, and the five
+The chapter states of the edited copy go to OUT.translation-states.json, and the
 built Korean pages must agree with them (tests/site_states.py); the site tests read
 the same file before they skip a check that needs a current Korean chapter.
 

@@ -325,3 +325,140 @@ def polish_page(html: str, is_chapter: bool = False, enable_lean: bool = ENABLE_
             html = classify_reading_details(html)
         html = group_math_statements(html)
     return html
+
+
+
+def chapter_numbers(book):
+    """Enumerate chapter numbers through chapter_count, with optional chapter 0."""
+    return range(0 if book.get("chapter_zero") else 1, book["chapter_count"] + 1)
+
+
+def check_chapter_zero(site, book):
+    """Check the chapter 0 output after both editions have been rendered."""
+    if not book.get("chapter_zero"):
+        return
+    from html import unescape
+    from pathlib import Path
+
+    for edition, prefix in (("", r"0\.\s+"), ("ko/", r"0장(?:\s+|$)")):
+        page = Path(site) / edition / "chapter-00/index.html"
+        if not page.is_file():
+            raise ValueError(f"Chapter 0 page missing: {page}")
+        main = re.search(r"<main\b[^>]*>(.*?)</main>", page.read_text(encoding="utf-8"), re.S)
+        heading = re.search(r"<h1\b[^>]*>(.*?)</h1>", main[1], re.S) if main else None
+        title = unescape(re.sub(r"<[^>]*>", "", heading[1])).strip() if heading else ""
+        if not re.match(prefix, title):
+            raise ValueError(f"Chapter 0 heading must start with its manual number: {page}")
+
+
+def apply_moved_anchors(site, mapping_file):
+    """Validate and install redirects in the staged English and Korean editions."""
+    import json
+    import logging
+    import posixpath
+    from functools import lru_cache
+    from html.parser import HTMLParser
+    from pathlib import Path
+    from urllib.parse import quote, unquote
+
+    site, mapping_file = Path(site), Path(mapping_file)
+    if not mapping_file.exists():
+        return
+
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"Duplicate moved anchor key: {key!r}")
+            result[key] = value
+        return result
+
+    class Anchors(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.ids = set()
+
+        def handle_starttag(self, tag, attrs):
+            for key, value in attrs:
+                if key == "id" or (tag == "a" and key == "name"):
+                    self.ids.add(value)
+
+    @lru_cache(maxsize=None)
+    def anchors(page):
+        parsed = Anchors()
+        if page.is_file():
+            parsed.feed(page.read_text(encoding="utf-8"))
+            parsed.close()
+        return parsed.ids
+
+    data = json.loads(mapping_file.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected a chapter map in {mapping_file}")
+
+    updates = {}
+    for chapter, moved in data.items():
+        if not re.fullmatch(r"chapter-[0-9]{2}", chapter) or not isinstance(moved, dict):
+            raise ValueError(f"Invalid moved anchor chapter: {chapter!r}")
+        if not moved:
+            continue
+        for edition in ("", "ko"):
+            root = site / edition
+            source = root / chapter / "index.html"
+            if not source.is_file():
+                raise ValueError(f"Moved anchor source page missing: {source}")
+            redirects = {}
+            for old, target in moved.items():
+                if not old or old.startswith("#") or not isinstance(target, str):
+                    raise ValueError(f"Invalid moved anchor in {chapter}: {old!r}")
+                path, _, fragment = target.partition("#")
+                if not fragment or not re.fullmatch(r"(?:[\w.-]+/)*[\w.-]+/?", path):
+                    raise ValueError(f"Invalid moved anchor target: {target!r}")
+                if any(part in (".", "..") for part in path.rstrip("/").split("/")):
+                    raise ValueError(f"Invalid moved anchor target: {target!r}")
+                file = path + "index.html" if path.endswith("/") else path
+                anchor = unquote(fragment, errors="strict")
+                if anchor not in anchors(root / file):
+                    raise ValueError(f"Moved anchor target missing: {root / file}#{anchor}")
+                relative = posixpath.relpath(path, chapter) + ("/" if path.endswith("/") else "")
+                redirects[old] = f"{relative}#{quote(anchor, safe='')}"
+            shadowed = moved.keys() & anchors(source)
+            if shadowed:
+                names = ", ".join(repr(name) for name in sorted(shadowed))
+                logging.getLogger(__name__).warning(
+                    "Moved anchors already present on %s: %s", source, names
+                )
+            # JSON is embedded in a script element, so escape any possible closing tag.
+            encoded = json.dumps(json.dumps(redirects, ensure_ascii=True)).replace("<", "\\u003c")
+            script = _MOVED_ANCHOR_SCRIPT.replace("REDIRECT_TABLE", encoded)
+            before, end, after = source.read_text(encoding="utf-8").rpartition("</body>")
+            if not end:
+                raise ValueError(f"Missing body close in moved anchor source: {source}")
+            before = re.sub(r"<script data-textbook-moved-anchors>.*?</script>", "", before, flags=re.S)
+            updates[source] = before + script + end + after
+
+    for source, html in updates.items():
+        source.write_text(html, encoding="utf-8")
+
+
+_MOVED_ANCHOR_SCRIPT = """<script data-textbook-moved-anchors>
+(() => {
+  const moved = JSON.parse(REDIRECT_TABLE);
+  function redirect() {
+    let anchor;
+    try {
+      anchor = decodeURIComponent(location.hash.slice(1));
+    } catch (error) {
+      if (error instanceof URIError) return;
+      throw error;
+    }
+    if (!Object.hasOwn(moved, anchor) || document.getElementById(anchor) ||
+        Array.from(document.getElementsByName(anchor)).some(node => node.localName === "a")) {
+      return;
+    }
+    location.replace(new URL(moved[anchor], location.href).href);
+  }
+  redirect();
+  addEventListener("hashchange", redirect);
+})();
+</script>"""
+

@@ -1,6 +1,9 @@
 name = "pilot"
 version = "0.1.0"
-defaultTargets = ["Chapter01", "Chapter02", "Chapter03", "Chapter04", "Chapter05"]
+defaultTargets = ["Chapter00", "Chapter01", "Chapter02", "Chapter03", "Chapter04", "Chapter05"]
+
+[[lean_lib]]
+name = "Chapter00"
 
 [[lean_lib]]
 name = "Chapter01"

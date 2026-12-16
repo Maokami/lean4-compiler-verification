@@ -1,6 +1,6 @@
 # Lean 4와 컴파일러 검증
 
-작은 행렬 언어의 컴파일러를 만들고, 최적화하고 스택 명령으로 옮긴 프로그램이 원래 식과 같은 값, 같은 첫 오류를 낸다는 것을 Lean 4로 증명하는 교재다. 두 부 다섯 장이며, 각 장은 연습과 과제로 끝난다.
+작은 행렬 언어의 컴파일러를 만들고, 최적화하고 스택 명령으로 옮긴 프로그램이 원래 식과 같은 값, 같은 첫 오류를 낸다는 것을 Lean 4로 증명하는 교재다. 서문과 Lean 4를 익히는 0장 뒤에 두 부 다섯 장이 이어지며, 각 장은 연습과 과제로 끝난다.
 
 [한국어판 읽기](https://maokami.github.io/lean4-compiler-verification/ko/) · [1장부터 읽기](https://maokami.github.io/lean4-compiler-verification/ko/chapter-01/index.html) · [실습 파일](https://maokami.github.io/lean4-compiler-verification/ko/practice/index.html) · [English](#english)
 
@@ -40,7 +40,7 @@ Lean을 처음 써도 1장부터 따라올 수 있다. 명세와 증명을 먼�
 
 ## English
 
-Build a compiler for a small matrix language, and prove in Lean 4 that the optimized program, translated into stack instructions, returns the same value and the same first error as the source expression. The book has two parts and five chapters, each ending with exercises and homework.
+Build a compiler for a small matrix language, and prove in Lean 4 that the optimized program, translated into stack instructions, returns the same value and the same first error as the source expression. After the preface and a Chapter 0 that introduces Lean 4, the book has two parts and five chapters, each ending with exercises and homework.
 
 [Read the book](https://maokami.github.io/lean4-compiler-verification/) · [Start with Chapter 1](https://maokami.github.io/lean4-compiler-verification/chapter-01/index.html) · [Practice files](https://maokami.github.io/lean4-compiler-verification/practice/index.html)
 

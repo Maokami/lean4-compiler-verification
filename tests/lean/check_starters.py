@@ -10,7 +10,9 @@ from pathlib import Path
 import subprocess
 import sys
 
-CHAPTERS = [f"{n:02}" for n in range(1, 6)]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "verso"))
+from book_lean import CHAPTERS as NUMBERS  # noqa: E402
+CHAPTERS = [f"{n:02}" for n in NUMBERS]
 LEFTOVER = "MyExercise.lean"
 
 

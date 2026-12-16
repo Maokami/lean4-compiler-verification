@@ -18,12 +18,18 @@ from urllib.parse import unquote, urlsplit
 import zipfile
 
 from lean_playground import CODESPACES_URL, lean_module_paths, playground_config
+from book_lean import CHAPTERS
+from korean_site import check_zero
 from polish import check_redundant_lean_labels
 
 ROOT = Path(__file__).resolve().parent
 BOOK_DIR = ROOT / 'ToyJaxBook'
 PRACTICE_LIST = ROOT.parent / 'tools' / 'practice-files.txt'
-CHAPTERS = range(1, 6)
+BOOK_JSON = ROOT.parent / '.github' / 'book.json'
+# The unnumbered preface comes before the first chapter in the reading order.
+PREFACE = 'preface/index.html'
+# A hint is folded under its exercise, or written as one open line that starts with "Hint:".
+OPEN_HINT = re.compile(r'<p\b[^>]*>\s*(?:<[^>]+>\s*)*(?:Hint|힌트)\s*[:.]')
 STATIC = (
     'reader.css', 'reader.js', 'feedback.css', 'feedback.js', 'discussion.js', 'korean-search.js',
     'textbook-ui.css', 'lean-playground.css', 'lean-playground.js',
@@ -223,6 +229,22 @@ def check_chapter_ui(n, text, parsed, ko, site, slug):
         slug, 'solutions must be collapsed by default', solutions_appendices
     )
     check_lean_formalization_cards(n, text, ko, site)
+    check_sidebar_titles(text, slug)
+
+
+def check_sidebar_titles(text, slug):
+    """The chapter's own sidebar entries name its headings as the page body does (no English left in Korean)."""
+    def plain(html):
+        return re.sub(r'^\d+(?:\.\d+)*\.\s*', '', unescape(re.sub(r'<[^>]*>', '', html)).strip())
+    main = text[text.index('<main'):]
+    headings = {tag: plain(body) for tag, body in
+                re.findall(r'<h[1-3] id="([\w-]+)">(.*?)<span class="permalink-widget', main, re.S)}
+    path = re.escape(slug.removesuffix('index.html'))
+    links = re.findall(rf'<a href="{path}#([\w-]+)">([^<]*)</a>', text[:text.index('<main')])
+    assert links, (slug, 'sidebar section links')
+    for tag, title in links:
+        if tag in headings:
+            assert plain(title) == headings[tag], (slug, 'sidebar title', tag, title, headings[tag])
 
 
 def check_lean_sources_and_playground(site):
@@ -273,9 +295,9 @@ def check_lean_sources_and_playground(site):
 
     for rel in ('index.html', 'ko/index.html'):
         home = (site / rel).read_text(encoding='utf-8')
-        assert 'class="lean-env-banner"' in home, (rel, 'missing lean-env-banner')
-        assert 'href="lean/index.html"' in home, (rel, 'missing lean/index.html link')
-        assert CODESPACES_URL in home, (rel, 'missing Codespaces link')
+        # The home keeps the preface excerpt and two start buttons; the practice routes are in
+        # the preface and the sidebar.
+        assert 'class="lean-env-banner"' not in home, (rel, 'home practice banner')
         # The home page has one Playground entry, the start button above the contents.
         home_pg = [unescape(h) for h in re.findall(r'<a class="[^"]*\blean-playground-btn\b[^"]*" href="([^"]+)"', home)]
         if base_url:
@@ -427,8 +449,9 @@ def check(site, names=None):
         assert len(english.ids) == len(set(english.ids)), (slug, 'duplicate IDs')
         nav = re.findall(r'<nav class="prev-next-buttons">(.*?)</nav>', text, re.S)
         assert nav, slug
+        previous = PREFACE if n == CHAPTERS[0] else f'chapter-{n - 1:02}/'
         for buttons in nav:
-            assert (f'rel="prev" href="chapter-{n - 1:02}/' in buttons or f'rel="prev" href="ko/chapter-{n - 1:02}/' in buttons) == (n > 1), slug
+            assert (f'rel="prev" href="{previous}' in buttons or f'rel="prev" href="ko/{previous}' in buttons), slug
             assert (f'rel="next" href="chapter-{n + 1:02}/' in buttons or f'rel="next" href="ko/chapter-{n + 1:02}/' in buttons) == (n < CHAPTERS[-1]), slug
         exercises = re.findall(rf'<h3 id="(C{n:02}-[A-Z]+)">', text)
         assert exercises, slug
@@ -436,8 +459,9 @@ def check(site, names=None):
             body = chapter_section(text, exercise)
             assert f'chapter-{n:02}/index.html#sol-{exercise}"' in body, (slug, exercise, 'solution link')
             assert f'id="sol-{exercise}"' in text, (slug, exercise)
-            assert '<details class="reading-detail">' in body, (slug, exercise, 'hint')
+            assert '<details class="reading-detail">' in body or OPEN_HINT.search(body), (slug, exercise, 'hint')
             assert f'pilot/exercises/{n:02}/{exercise}.lean' in names, (exercise, 'starter file')
+            assert f'exercises/{n:02}/{exercise}.lean' in text, (slug, exercise, 'starter command')
         assert all('open' not in d for d in english.details if d.get('class') == 'reading-detail'), slug
         assert len(english.feedback) == 1, slug
         panel = english.feedback[0]
@@ -484,6 +508,26 @@ def check(site, names=None):
         assert 'href="ko/practice/index.html"' in korean_text, ko_path
         assert not any('-verso-search/searchIndex' in s for s in korean.scripts), ko_path
 
+    # The preface: both editions, before Chapter 0 in the reading order, Chapter 0 under its own number.
+    preface = (site / PREFACE).read_text()
+    korean_preface = (site / 'ko' / PREFACE).read_text()
+    assert '<h1 id="preface">' in preface, PREFACE
+    preface_waits = '<main>' not in korean_preface
+    if preface_waits:
+        # An English-only change to the preface or its terms: the Korean preface waits like a chapter.
+        assert re.search(r'<title>번역 (?:갱신 )?대기</title>', korean_preface), 'ko/' + PREFACE
+        assert f'id="original" href="../../{PREFACE}"' in korean_preface, 'ko/' + PREFACE
+        assert f'href="ko/{PREFACE}">한국어 · ' in preface, PREFACE
+    else:
+        assert '<h1 id="preface">' in korean_preface, 'ko/' + PREFACE
+        assert f'href="ko/{PREFACE}">한국어</a>' in preface and f'href="{PREFACE}">English</a>' in korean_preface
+        assert page('ko/' + PREFACE).passages == page(PREFACE).passages, 'bilingual preface passages'
+    for text, prefix in ((preface, ''), (korean_preface, 'ko/')):
+        for buttons in re.findall(r'<nav class="prev-next-buttons">(.*?)</nav>', text, re.S):
+            assert 'rel="prev"' not in buttons, PREFACE
+            assert re.search(rf'rel="next" href="(?:ko/)?chapter-{CHAPTERS[0]:02}/', buttons), PREFACE
+    check_zero(site, json.loads(BOOK_JSON.read_text()))
+
     # Home pages in both editions.
     for relative, alternate in [('index.html', 'ko/index.html'), ('ko/index.html', 'index.html')]:
         home = (site / relative).read_text()
@@ -494,10 +538,14 @@ def check(site, names=None):
         assert f'href="{alternate}"' in switch, relative
         practice = 'ko/practice/index.html' if relative.startswith('ko/') else 'practice/index.html'
         assert f'href="{practice}"' in home, relative
+        # Without the template banner, the sidebar still leads to the Lean sources and Codespaces.
+        assert 'href="lean/index.html"' in home, (relative, 'missing lean/index.html link')
     ko_home = (site / 'ko/index.html').read_text()
     assert page('ko/index.html').base == '../'
     for n in CHAPTERS:
         assert ko_home.count(f'id="ch{n:02}"') == 1, n
+    assert f'href="{"" if preface_waits else "ko/"}{PREFACE}"' in ko_home
+    assert f'href="{PREFACE}"' in (site / 'index.html').read_text()
     assert 'id="preface-1"' in ko_home
 
     # Korean search results point to real passages.

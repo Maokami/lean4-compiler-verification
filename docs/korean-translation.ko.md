@@ -51,6 +51,7 @@ python3 scripts/translation_intake.py --queue   # 대기열, 열린 제안의 �
 python3 verso/translation.py --queue            # 지문이 낡은 장, 번역 없는 장
 python3 verso/translation.py --chapter 2        # 2장의 지문 헤더와 그 장의 용어집 항목
 python3 verso/translation.py --check 2          # 작성한 2장의 대응 검사
+python3 verso/translation.py --preface          # 서문의 지문 헤더 (낡으면 장처럼 대기 페이지)
 ```
 
 먼저 내용을 대조한 뒤 `--chapter`가 출력한 두 줄로 헤더를 바꾼다. 실행당 예산은 USD 0.70, 45턴, 30분, `max-ai-credits` 70이다. [서비스별 용량 복구](review-recovery.ko.md)

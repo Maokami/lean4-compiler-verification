@@ -9,13 +9,16 @@ const { serve, guardedContext } = require('./browser.cjs');
 
 const site = resolve(process.argv[2] || 'site');
 assert.ok(existsSync(resolve(site, 'release.json')), `not a built site: ${site}`);
-const CHAPTERS = ['01', '02', '03', '04', '05'];
+const CHAPTERS = ['00', '01', '02', '03', '04', '05'];
 // A Korean chapter whose translation waits for an English update is a waiting page
 // that links back to the same place in the English chapter (an English-only merge).
 const STALE = new Set(CHAPTERS.filter(n =>
     readFileSync(resolve(site, `ko/chapter-${n}/index.html`), 'utf8').includes('id="original"')));
 // Where a chapter link in an edition leads: stale Korean chapters open in English.
 const chapterPath = (prefix, n) => `${prefix && !STALE.has(n) ? prefix : ''}chapter-${n}/index.html`;
+// The Korean preface waits like a chapter after an English-only change to it or its terms.
+const PREFACE_WAITS = readFileSync(resolve(site, 'ko/preface/index.html'), 'utf8').includes('id="original"');
+const prefacePath = prefix => `${prefix && !PREFACE_WAITS ? prefix : ''}preface/index.html`;
 const EDITIONS = [
     { prefix: '', lang: 'en', title: 'Lean 4 and Compiler Verification', other: 'ko' },
     { prefix: 'ko/', lang: 'ko', title: 'Lean 4와 컴파일러 검증', other: 'en' },
@@ -47,6 +50,7 @@ test('both editions, every chapter, practice files and glossary', async t => {
             for (const n of CHAPTERS) {
                 assert.ok(await page.locator(`a[href="${chapterPath(edition.prefix, n)}"]`).count() > 0, n);
             }
+            assert.ok(await page.locator(`a[href="${prefacePath(edition.prefix)}"]`).count() > 0, 'preface');
             await follow(page.locator('nav.edition-switch a.edition-link'));
             assert.equal(path(page.url()), edition.lang === 'en' ? 'ko/index.html' : 'index.html');
         });
@@ -67,6 +71,16 @@ test('both editions, every chapter, practice files and glossary', async t => {
                     assert.equal(new URL(page.url()).hash, `#ch${n}`);
                     return;
                 }
+                // The chapter's own sidebar entries carry the headings of this edition (no English in Korean).
+                const strip = t => t.replace(/🔗/g, '').trim().replace(/^\d+(?:\.\d+)*\.\s*/, '');
+                const entries = await page.locator(`a[href^="${edition.prefix}chapter-${n}/#ch${n}"]:not(main a)`)
+                    .evaluateAll(as => as.map(a => [new URL(a.href).hash.slice(1), a.textContent]));
+                assert.ok(entries.length > 0, `${chapter}: sidebar sections`);
+                for (const [id, title] of entries) {
+                    const heading = page.locator(`main :is(h1, h2, h3)[id="${id}"]`);
+                    if (await heading.count() === 0) continue;
+                    assert.equal(strip(title), strip(await heading.first().evaluate(h => h.textContent)), `${chapter}: sidebar ${id}`);
+                }
                 const exercises = await page.locator(`main h3[id^="C${n}-"]`).evaluateAll(hs => hs.map(h => h.id));
                 assert.ok(exercises.length > 0, `${chapter}: exercises`);
 
@@ -75,7 +89,11 @@ test('both editions, every chapter, practice files and glossary', async t => {
                     const section = page.locator(`section:has(> h3#${exercise})`);
                     assert.match(await section.innerText(), new RegExp(`exercises/${n}/${exercise}\\.lean`));
                     const hints = section.locator('details.reading-detail');
-                    assert.ok(await hints.count() > 0, `${exercise}: hints`);
+                    if (await hints.count() === 0) {
+                        // An open one-line hint, as in chapter 0.
+                        assert.match(await section.innerText(), /^(?:Hint|힌트):/m, `${exercise}: hint`);
+                        continue;
+                    }
                     for (const hint of await hints.all()) {
                         assert.equal(await hint.evaluate(d => d.open), false, `${exercise}: hint starts folded`);
                     }
@@ -110,12 +128,14 @@ test('both editions, every chapter, practice files and glossary', async t => {
                 for (const [rel, step] of [['prev', -1], ['next', 1]]) {
                     const target = Number(n) + step;
                     const link = page.locator(`nav.prev-next-buttons a[rel="${rel}"]`).first();
-                    if (target < 1 || target > CHAPTERS.length) {
+                    if (target > CHAPTERS.length - 1) {
                         assert.equal(await link.count(), 0, `${chapter}: no ${rel}`);
                         continue;
                     }
                     await follow(link);
-                    assert.equal(path(page.url()), chapterPath(edition.prefix, String(target).padStart(2, '0')));
+                    // Chapter 0 follows the preface.
+                    assert.equal(path(page.url()), target < 0 ? prefacePath(edition.prefix)
+                        : chapterPath(edition.prefix, String(target).padStart(2, '0')));
                     await page.goBack();
                 }
             });

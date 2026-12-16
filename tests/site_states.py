@@ -2,7 +2,7 @@
 
 A stale translation is published as a waiting page (id="original"). Checks that need a
 current Korean chapter skip only when the manuscript the site was built from has none,
-and only after the five rendered pages agree with that manuscript; otherwise a renderer
+and only after the rendered pages agree with that manuscript; otherwise a renderer
 that turned current chapters into waiting pages would pass by skipping.
 
 The manuscript states come from SITE.translation-states.json, which
@@ -17,7 +17,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CHAPTERS = range(1, 6)
+sys.path.insert(0, str(ROOT / "verso"))
+from book_lean import CHAPTERS  # noqa: E402
 STATES = "import json, translation; print(json.dumps(translation.states()))"
 
 

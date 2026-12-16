@@ -65,7 +65,9 @@ class PracticeTest(unittest.TestCase):
             chapter = 'ko/chapter-01/index.html' if ko else 'chapter-01/index.html'
             self.assertIn(chapter, links)
         groups = build_site.practice_groups(NAMES)
-        self.assertEqual(groups[0], ['pilot/lakefile.toml'])
+        # Files of no chapter come first, under None: chapter 0 is a chapter.
+        self.assertEqual(next(iter(groups)), None)
+        self.assertEqual(groups[None], ['pilot/lakefile.toml'])
         self.assertEqual(groups[2], ['pilot/checks/02/C02-PROBE.lean'])
 
 
@@ -330,6 +332,14 @@ class UiPlaygroundTest(unittest.TestCase):
                 lean_sources.write_lean_sources(site)
                 with unittest.mock.patch.dict(os.environ, {'LEAN_PLAYGROUND_URL': playground_url}, clear=False):
                     lean_playground.enhance_lean_playground(site)
+                    build_site.settle_home_banner(site)
+                    # As the build does: the start buttons carry the home's one Playground entry.
+                    import editions
+                    for rel, ko in (('index.html', False), ('ko/index.html', True)):
+                        home = site / rel
+                        home.write_text(editions.insert_home_start(
+                            home.read_text(encoding='utf-8'),
+                            editions.home_start(ko, playground=editions.playground_home())), encoding='utf-8')
                     check_site.check_lean_sources_and_playground(site)
                     en_html = (site / 'chapter-01/index.html').read_text(encoding='utf-8')
                     ko_html = (site / 'ko/chapter-01/index.html').read_text(encoding='utf-8')

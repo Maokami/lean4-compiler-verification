@@ -4,12 +4,15 @@ import html
 from pathlib import Path
 import re
 
+from book_lean import CHAPTERS
 from passages import address_passages
 
 ROOT = Path(__file__).resolve().parent
 TITLE = 'Lean 4 and Compiler Verification'
 KOREAN_TITLE = 'Lean 4와 컴파일러 검증'
-CHAPTERS = range(1, 6)
+# The preface and Chapter 0 come before the parts. The preface is a page without a number.
+PREFACE = 'preface'
+FRONT = ('시작하기', 'Getting Started')
 PARTS = (
     (1, 3, '제1부 식의 의미', 'Part 1 · The Meaning of Expressions'),
     (4, 5, '제2부 기계로 옮기기', 'Part 2 · Translating to a Machine'),
@@ -25,19 +28,49 @@ REFERENCES = (
 
 
 def units():
+    front = [PREFACE] + [n for n in CHAPTERS if n < PARTS[0][0]]
+    yield PREFACE, front[-1], *FRONT, front
     for first, last, korean, english in PARTS:
         yield first, last, korean, english, range(first, last + 1)
 
 
+def reading_order():
+    """The preface, then every chapter in order: the previous/next buttons follow it."""
+    return [n for *_, chapters in units() for n in chapters]
+
+
+def source_name(n):
+    return 'Preface.lean' if n == PREFACE else f'Ch{n:02}.lean'
+
+
 @lru_cache(maxsize=None)
 def chapter_slug(n):
-    source = (ROOT / 'ToyJaxBook' / f'Ch{n:02}.lean').read_text()
+    source = (ROOT / 'ToyJaxBook' / source_name(n)).read_text()
     return re.search(r'^file := "([^"]+)"$', source, re.M)[1]
 
 
+def bare_title(title):
+    """A chapter title without the number that Chapter 0 writes by hand (Verso numbers the others)."""
+    return re.sub(r'^0(?:\.|장)\s+', '', title)
+
+
+def doc_title(path):
+    return bare_title(re.search(r'^#doc \(Manual\) "([^"]+)"', path.read_text(), re.M)[1])
+
+
 def titles(folder=ROOT / 'ToyJaxBook'):
-    return {int(p.stem[2:]): re.search(r'^#doc \(Manual\) "([^"]+)"', p.read_text(), re.M)[1]
+    return {int(p.stem[2:]): doc_title(p)
             for p in sorted(folder.glob('Ch0*.lean')) if int(p.stem[2:]) in CHAPTERS}
+
+
+def page_names(folder=ROOT / 'ToyJaxBook'):
+    """Titles of every page in the reading order: the preface and the chapters."""
+    return {PREFACE: doc_title(folder / source_name(PREFACE)), **titles(folder)}
+
+
+def label(n, name):
+    """How navigation names a page: "1. Title" for a chapter, the bare title for the preface."""
+    return name if n == PREFACE else f'{n}. {name}'
 
 
 def chapter_link(n):
@@ -57,7 +90,7 @@ def reader_buttons(page, current, order, names, translated=()):
         if 0 <= j < len(order):
             n = order[j]
             # Both editions number chapters as the PL textbook does: "1. Title".
-            where = f'<span class="where">{n}. {html.escape(names[n])}</span>'
+            where = f'<span class="where">{html.escape(label(n, names[n]))}</span>'
             arrow = '<span class="arrow">←</span>' if offset < 0 else '<span class="arrow">→</span>'
             body = arrow + where if offset < 0 else where + arrow
             target = ('ko/' if n in translated else '') + chapter_link(n)
@@ -79,7 +112,7 @@ def course_nav(groups, names, current, sidebar, reference=None, korean_rows=None
         rows = []
         for n in chapters:
             if ko:
-                target = '' if sidebar else f' id="ch{n:02}"'
+                target = '' if sidebar else f' id="{PREFACE if n == PREFACE else f"ch{n:02}"}"'
                 row = korean_rows[n]
                 if sidebar and '</a> · ' in row:
                     row = row.split('</a>', 1)[0] + ' <small lang="en" aria-label="영어 원문">EN</small></a>'
@@ -88,6 +121,9 @@ def course_nav(groups, names, current, sidebar, reference=None, korean_rows=None
                 rows.append(f'<li{target}>{row}</li>')
                 continue
             active = ' aria-current="page"' if current == n else ''
+            if n == PREFACE:
+                rows.append(f'<li><a{active} href="{chapter_link(n)}">{html.escape(names[n])}</a></li>')
+                continue
             rows.append(f'<li><a{active} href="{chapter_link(n)}"><span class="meeting-no">Chapter {n}</span>'
                         f' · {html.escape(names[n])}</a></li>')
         listing = '<ul>' + ''.join(rows) + '</ul>'
@@ -145,8 +181,8 @@ def playground_home():
 def update_pages(site):
     """Rewrite the navigation of the English edition and address its chapter passages."""
     groups = list(units())
-    names = titles()
-    order = [n for *_, chapters in groups for n in chapters]
+    names = page_names()
+    order = reading_order()
     by_slug = {chapter_slug(n): n for n in order}
     references = {slug for slug, *_ in REFERENCES}
     for p in [site / 'index.html', *site.glob('*/index.html')]:
@@ -154,8 +190,8 @@ def update_pages(site):
         if 'split-toc book' not in s:
             continue
         ch = by_slug.get(p.parent.name)
-        tag = f'ch{ch:02}' if ch else p.parent.name
-        if (ch or tag in references) and not re.search(r'<section>\s*<h1 id=', s):
+        tag = p.parent.name if ch in (None, PREFACE) else f'ch{ch:02}'
+        if (ch is not None or tag in references) and not re.search(r'<section>\s*<h1 id=', s):
             # Some Verso releases leave the page heading untagged.
             s = re.sub(r'(<section>\s*)<h1>', rf'\1<h1 id="{tag}">', s, count=1)
         reference = tag if tag in references else None
@@ -171,9 +207,9 @@ def update_pages(site):
             if k != 1:
                 raise ValueError(f'Root navigation missing in {p}')
             s = insert_home_start(s, home_start(False, playground=playground_home()))
-        if ch or p == site / 'index.html':
+        if ch is not None or p == site / 'index.html':
             s = reader_buttons(s, ch, order, names)
-        if ch:
+        if ch is not None:
             # Keep the heading links for the current chapter first in keyboard and visual order.
             book = r'(<div class="split-toc book">.*?<div class="course-toc">.*?</div>\s*</div>)'
             outline = r'(\s*<div class="split-toc">.*?</table>\s*</div>)'
