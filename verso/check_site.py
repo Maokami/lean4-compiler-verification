@@ -229,6 +229,22 @@ def check_chapter_ui(n, text, parsed, ko, site, slug):
         slug, 'solutions must be collapsed by default', solutions_appendices
     )
     check_lean_formalization_cards(n, text, ko, site)
+    check_sidebar_titles(text, slug)
+
+
+def check_sidebar_titles(text, slug):
+    """The chapter's own sidebar entries name its headings as the page body does (no English left in Korean)."""
+    def plain(html):
+        return re.sub(r'^\d+(?:\.\d+)*\.\s*', '', unescape(re.sub(r'<[^>]*>', '', html)).strip())
+    main = text[text.index('<main'):]
+    headings = {tag: plain(body) for tag, body in
+                re.findall(r'<h[1-3] id="([\w-]+)">(.*?)<span class="permalink-widget', main, re.S)}
+    path = re.escape(slug.removesuffix('index.html'))
+    links = re.findall(rf'<a href="{path}#([\w-]+)">([^<]*)</a>', text[:text.index('<main')])
+    assert links, (slug, 'sidebar section links')
+    for tag, title in links:
+        if tag in headings:
+            assert plain(title) == headings[tag], (slug, 'sidebar title', tag, title, headings[tag])
 
 
 def check_lean_sources_and_playground(site):

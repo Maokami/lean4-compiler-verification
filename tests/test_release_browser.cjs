@@ -71,6 +71,16 @@ test('both editions, every chapter, practice files and glossary', async t => {
                     assert.equal(new URL(page.url()).hash, `#ch${n}`);
                     return;
                 }
+                // The chapter's own sidebar entries carry the headings of this edition (no English in Korean).
+                const strip = t => t.replace(/🔗/g, '').trim().replace(/^\d+(?:\.\d+)*\.\s*/, '');
+                const entries = await page.locator(`a[href^="${edition.prefix}chapter-${n}/#ch${n}"]:not(main a)`)
+                    .evaluateAll(as => as.map(a => [new URL(a.href).hash.slice(1), a.textContent]));
+                assert.ok(entries.length > 0, `${chapter}: sidebar sections`);
+                for (const [id, title] of entries) {
+                    const heading = page.locator(`main :is(h1, h2, h3)[id="${id}"]`);
+                    if (await heading.count() === 0) continue;
+                    assert.equal(strip(title), strip(await heading.first().evaluate(h => h.textContent)), `${chapter}: sidebar ${id}`);
+                }
                 const exercises = await page.locator(`main h3[id^="C${n}-"]`).evaluateAll(hs => hs.map(h => h.id));
                 assert.ok(exercises.length > 0, `${chapter}: exercises`);
 

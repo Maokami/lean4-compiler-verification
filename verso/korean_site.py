@@ -80,7 +80,9 @@ def localized_page(en, ko, number, available):
     if len(eng_heads) != len(ko_heads):
         raise ValueError(f'Chapter {number}: heading alignment failed')
     for old, new in zip(eng_heads, ko_heads):
-        # Verso's sidebar and page title omit the section number.
+        # Verso's sidebar and page title omit the section number; an unnumbered chapter
+        # (chapter 0) writes its number in the title, so the sidebar shows it as written.
+        shell = shell.replace('>' + old.strip() + '<', '>' + new.strip() + '<')
         a, b = [re.sub(r'^\d+(?:\.\d+)*\.\s*', '', s.strip()) for s in (old, new)]
         shell = shell.replace('>' + a + '<', '>' + b + '<')
     page = shell.replace('⟪chapter⟫', translated)
