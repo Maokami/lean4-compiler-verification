@@ -1,11 +1,12 @@
-import ToyJaxBook.Core.Ch04
+import ToyJaxBook.Core.Ch06
 
-namespace Chapter05
+namespace Chapter07
 
 open Chapter01 (Matrix transpose)
 open Chapter02 (Expr Env EvalError eval addMatrices competing SExpr seval)
-open Chapter03 (A B D ρA ρD sumExpr bigE opt opt_equiv sopt)
-open Chapter04 (Instr Stack VMError step run run_append Observation observeStack
+open Chapter04 (A B D ρA ρD sumExpr bigE)
+open Chapter05 (opt opt_equiv sopt)
+open Chapter06 (Instr Stack VMError step run run_append Observation observeStack
   ScaleInstr stepScale runScale)
 
 #check @run_append
@@ -257,4 +258,4 @@ example : transpose D ≠ D := fun h => by
 #print axioms compile_no_underflow
 #print axioms optimized_after
 
-end Chapter05
+end Chapter07

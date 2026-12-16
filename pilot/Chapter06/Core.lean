@@ -1,10 +1,10 @@
-import Chapter03
+import Chapter05
 
-namespace Chapter04
+namespace Chapter06
 
 open Chapter01 (Matrix transpose transpose_twice view scaleMatrix)
 open Chapter02 (Env EvalError addMatrices observe)
-open Chapter03 (A B D ρA ρD sumExpr bigE)
+open Chapter04 (A B D ρA ρD sumExpr bigE)
 
 inductive Instr where
   | load (name : String)
@@ -147,4 +147,4 @@ def runScale (ρ : Env) : List ScaleInstr → Stack → Except VMError Stack
     let next ← stepScale ρ instr stack
     runScale ρ code next
 
-end Chapter04
+end Chapter06

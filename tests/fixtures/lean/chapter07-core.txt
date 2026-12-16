@@ -4,6 +4,6 @@ opt_equiv : ∀ (e : Expr), opt e ≈ e
 Observation.ok : List ((Nat × Nat) × List (List Int)) → Observation
 Observation.error : VMError → Observation
 observeStack : Except VMError Stack → Observation
-'Chapter05.compile_stack' depends on axioms: [propext]
-'Chapter05.compile_no_underflow' depends on axioms: [propext]
-'Chapter05.optimized_after' depends on axioms: [propext]
+'Chapter07.compile_stack' depends on axioms: [propext]
+'Chapter07.compile_no_underflow' depends on axioms: [propext]
+'Chapter07.optimized_after' depends on axioms: [propext]

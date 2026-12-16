@@ -1,0 +1,2 @@
+'Chapter05.opt_equiv' depends on axioms: [propext]
+'Chapter05.opt_normal' depends on axioms: [propext]
