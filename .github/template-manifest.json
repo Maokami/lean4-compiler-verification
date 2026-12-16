@@ -2,15 +2,19 @@
   "files": {
     ".copier-answers.yml": {
       "mode": "100644",
-      "sha256": "96e34799c1f142422eeccd28ec1696089f4ffa89857940ec72d85f95d93b336d"
+      "sha256": "0cd3261e1b67bbb5dc57ab3da63711b61797ec81e04134751c1d2d754342a47c"
+    },
+    ".devcontainer/author/devcontainer.json": {
+      "mode": "100644",
+      "sha256": "35a8b58a4ea1be5867da2704d87293b5cc48856e28768f2ac85cf552ab849233"
     },
     ".devcontainer/devcontainer.json": {
       "mode": "100644",
-      "sha256": "d70f49077fd6699b3b4133e38fb8eb3e67c8363517756eca43bf85ef68cd607f"
+      "sha256": "2aa5cc106022fd16699f2b549fff73f8ddd3595c6f93b948039abc9b7eb8b482"
     },
     ".devcontainer/setup.sh": {
       "mode": "100644",
-      "sha256": "e9462dd7abc10d2acb78d2e1759cf75ea1b085dec7b1cbe9018dc8da043a18fe"
+      "sha256": "58d2beeba6dbf2504a5f5b2188af4336b261aaaad17aafa7c3c1703019e39ada"
     },
     ".github/CODEOWNERS": {
       "mode": "100644",
@@ -22,11 +26,11 @@
     },
     ".github/book.json": {
       "mode": "100644",
-      "sha256": "b42e223240ee7d38c4b8bcc0bb853d5f83d2566f0f547ad1651c80b4c7dd7ee0"
+      "sha256": "c28d13cb1e1200fe88f7d142fb98da9e3af0b7b8741ecbf853d3aa9553db02b2"
     },
     ".github/check_template_drift.py": {
       "mode": "100644",
-      "sha256": "9c6d4c00f8575fc86c52945cc3e5b4c19bb6c524f11715ba0330f0135e7a3b05"
+      "sha256": "f44a8888988a587e741b88fb956c6df1c72474bbcf9c69cb164bffc20869f185"
     },
     ".github/pull_request_template.md": {
       "mode": "100644",
@@ -38,11 +42,11 @@
     },
     "verso/lean_playground.py": {
       "mode": "100644",
-      "sha256": "ea432e809fd4af1747ca9d5f07d96d0f620e50bbb5b3167f291c8ee02acdddfa"
+      "sha256": "67dec7e40f680376e0233025aa4aa4f735d55452c4312ddfdb185ae41b1fab58"
     },
     "verso/lean_sources_ui.py": {
       "mode": "100644",
-      "sha256": "3bc1a890322732220b33fe76ea4c217b4366d917f300fa3633dd160ebdfe4157"
+      "sha256": "4c4ee346eed6a7138fa5514110cde3780ef9c4c331043e9347e1088b2779efd0"
     },
     "verso/polish.py": {
       "mode": "100644",
@@ -50,7 +54,7 @@
     },
     "verso/static/lean-playground.css": {
       "mode": "100644",
-      "sha256": "19abe739a4322d761947613691362c644567ab9a6df49c2f55509e9b0d5e406a"
+      "sha256": "284333a869cce126bbb8362febe77874c7f3e546a6c5a1bb42118b7d3c592462"
     },
     "verso/static/lean-playground.js": {
       "mode": "100644",
@@ -58,11 +62,11 @@
     },
     "verso/static/textbook-ui.css": {
       "mode": "100644",
-      "sha256": "09cdf2c3684da6514fd6468b6819ad53b1748dfc406f5e4342d1d0c671cf002c"
+      "sha256": "e7f7942df69eccf140ca287309f6ea7eb113b124a730bd800f3f6e8a494a7655"
     }
   },
   "profile": "verso-translated",
   "schema_version": 1,
-  "template_commit": "37a8670d1821279e1360e2b17faf85e2fa38b6db",
-  "template_tag": "v0.5.1"
+  "template_commit": "63c23523990ca1f01213ef593a748a6110e2519e",
+  "template_tag": "v0.5.2"
 }

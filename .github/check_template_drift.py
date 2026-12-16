@@ -54,13 +54,16 @@ def unique(pairs):
     return result
 
 
-def managed(profile):
+def managed(profile, learner_project=False):
     require(isinstance(profile, str) and profile in CORRECTION, "profile")
-    return {
+    files = {
         ".github/CODEOWNERS",
         ".github/pull_request_template.md",
         CORRECTION[profile],
     } | MANAGED_EXTRAS[profile]
+    if profile == "verso-translated" and learner_project:
+        files.add(".devcontainer/author/devcontainer.json")
+    return files
 
 
 def regular(root, name):
@@ -425,9 +428,10 @@ def check(root, strict):
         isinstance(manifest["template_tag"], str) and manifest["template_tag"].strip(),
         "template_tag",
     )
-    forms = managed(manifest["profile"])
     files = manifest["files"]
-    require(isinstance(files, dict) and files.keys() == forms | META, "manifest paths")
+    require(isinstance(files, dict), "manifest paths")
+    forms = managed(manifest["profile"], ".devcontainer/author/devcontainer.json" in files)
+    require(files.keys() == forms | META, "manifest paths")
     path = regular(root, OVERRIDES)
     entries = (
         document(path, {"schema_version", "entries"})["entries"]

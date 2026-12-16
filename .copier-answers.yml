@@ -1,8 +1,10 @@
-_commit: v0.5.1
+_commit: v0.5.2
 _src_path: https://scaffold.invalid/source.git
 chapter_count: 5
 code_owner: '@Maokami'
 default_branch: main
 lean_module: ToyJaxBook
+learner_first_sheet: Chapter01/Core.lean
+learner_project: pilot
 profile: verso-translated
 repository: Maokami/lean4-compiler-verification

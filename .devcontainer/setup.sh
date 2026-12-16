@@ -2,9 +2,20 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TOOLCHAIN_FILE="$REPO_ROOT/verso/lean-toolchain"
 LEAN_MODULE="ToyJaxBook"
-MODULE_ROOT="$REPO_ROOT/verso/$LEAN_MODULE"
+BUILD_ROOT="$REPO_ROOT/verso"
+MODE=legacy
+if [[ "${1:-}" == --author ]]; then
+  MODE=author
+elif [[ -f "$REPO_ROOT/.github/book.json" ]]; then
+  learner_project=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("learner_project", ""))' "$REPO_ROOT/.github/book.json")
+  if [[ -n "$learner_project" ]]; then
+    MODE=learner
+    BUILD_ROOT="$REPO_ROOT/$learner_project"
+  fi
+fi
+TOOLCHAIN_FILE="$BUILD_ROOT/lean-toolchain"
+MODULE_ROOT="$BUILD_ROOT/$LEAN_MODULE"
 
 if [[ ! -f "$TOOLCHAIN_FILE" ]]; then
   echo "Missing toolchain file: $TOOLCHAIN_FILE" >&2
@@ -26,6 +37,12 @@ for profile in "$HOME/.bashrc" "$HOME/.profile"; do
 done
 
 elan toolchain install "$TOOLCHAIN"
+
+if [[ "$MODE" != legacy ]]; then
+  cd "$BUILD_ROOT"
+  lake build
+  exit
+fi
 
 if [[ -d "$MODULE_ROOT" ]]; then
   targets_output="$(

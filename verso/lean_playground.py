@@ -1,10 +1,12 @@
 """Enhance static Lean source pages and textbook chapters with Codespaces and lean4web Playground links."""
+from collections import Counter
 from html import escape, unescape
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
 import re
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 LEAN_MODULE = "ToyJaxBook"
@@ -20,6 +22,7 @@ CODESPACES_URL = f"https://codespaces.new/{REPOSITORY}?quickstart=1"
 DEFAULT_PROJECT = LEAN_MODULE
 DEFAULT_EXCLUDED_DIRS = frozenset({"Translations", "Ko", "Sheets"})
 
+KOREAN_PAGE_RE = re.compile(r'<html\b[^>]*\blang="ko"(?:\s|>)')
 LEAN_HREF_RE = re.compile(r'href="(lean/([A-Za-z0-9_.-]+)\.html(?:#([^"]+))?)"')
 DETAIL_RE = re.compile(
     r'<details class="reading-detail"[^>]*\bdata-detail-kind="lean"[^>]*>.*?</details>',
@@ -39,6 +42,129 @@ SOURCES_APPENDIX_RE = re.compile(
     re.S,
 )
 
+
+SHEET_PANEL_RE = re.compile(r'<section class="sheet-panel"[^>]*>.*?</section>', re.S)
+SHEET_PATH_RE = re.compile(r"lean/(?:ko/)?[A-Za-z0-9_.-]+\.lean")
+CARD_CHECK_RE = re.compile(r'<details\b([^>]*)>\s*<summary\b[^>]*>(.*?)</summary>(.*?)</details>', re.S)
+
+
+def add_sheet_actions(html, base_url, project, site_url):
+    label = "▶ Playground에서 열기" if KOREAN_PAGE_RE.search(html) else "▶ Open in Playground"
+
+    def add_panel_actions(panel):
+        if 'data-sheet-playground=' in panel[0]:
+            return panel[0]
+
+        pieces = []
+        start = 0
+        for path, kind, end in ChapterLinks(panel[0]).sheet_downloads:
+            href = f"{base_url}/#project={fixed_encode(project)}&url={fixed_encode(site_url + path)}"
+            pieces.append(panel[0][start:end])
+            pieces.append(
+                f' <a class="lean-action-btn lean-playground-btn" '
+                f'data-sheet-playground="{escape(kind, quote=True)}" href="{escape(href, quote=True)}" '
+                f'target="_blank" rel="noopener noreferrer">{label}</a>'
+            )
+            start = end
+        return "".join(pieces) + panel[0][start:]
+
+    updated = SHEET_PANEL_RE.sub(add_panel_actions, html)
+    if updated != html:
+        updated = inject_head_tag(updated, '<link rel="stylesheet" href="static/lean-playground.css">')
+    return updated
+
+
+class ChapterLinks(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.html = html
+        self.line_offsets = [0, *(line.end() for line in re.finditer(r"\n", html))]
+        self.links = []
+        self.sheet_downloads = []
+        self.current_sheet = None
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "a":
+            return
+        link = dict(attrs)
+        self.links.append(link)
+        path, kind = link.get("href"), link.get("data-sheet")
+        self.current_sheet = None
+        if "download" in link and kind and path and SHEET_PATH_RE.fullmatch(path):
+            self.current_sheet = (path, kind)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.current_sheet:
+            line, column = self.getpos()
+            start = self.line_offsets[line - 1] + column
+            end = self.html.index(">", start) + 1
+            self.sheet_downloads.append((*self.current_sheet, end))
+            self.current_sheet = None
+
+
+def check_playground_chapter(page, site, base_url, project, known_modules, inline_sources, site_url):
+    """Check proof destinations and independently decode actions in rendered chapter HTML."""
+    for attrs, summary, body in CARD_CHECK_RE.findall(page):
+        named = re.match(r"\s*Lean 4 (?:formalization|형식화)(?:\s|<|$)", unescape(re.sub(r"<[^>]+>", "", summary)))
+        classified = 'data-detail-kind="lean"' in attrs
+        if not (named or classified):
+            continue
+        if not classified or re.search(r'\sopen(?:[\s=]|$)', attrs):
+            raise ValueError("Lean formalization card must be classified and collapsed")
+        links = ChapterLinks(body).links
+        targets = {}
+        for link in links:
+            match = re.fullmatch(r"lean/([\w.-]+)\.html(?:#(.+))?", link.get("href", ""))
+            if not match or match[1] == "index":
+                continue
+            module, anchor = match.groups()
+            proof = site / "lean" / f"{module}.html"
+            if not proof.is_file() or (
+                anchor and f'id="{escape(unquote(anchor), quote=True)}"' not in proof.read_text(encoding="utf-8")
+            ):
+                raise ValueError(f"Missing Lean proof destination: {link['href']}")
+            if anchor:
+                targets[module] = targets.get(module, 0) + 1
+            else:
+                targets.setdefault(module, 0)
+        if not targets or any(count == 0 for count in targets.values()):
+            raise ValueError("Expected a declaration link per module in Lean formalization card")
+
+        expected = []
+        if base_url:
+            for module in targets:
+                if module in known_modules:
+                    raw = f"{REPO_RAW_BASE}/verso/{LEAN_MODULE}/{known_modules[module]}"
+                    expected.append(("project", project, "url", raw))
+                else:
+                    expected.append(("project", project, "code", inline_sources.get(module)))
+        run_links = [link["href"] for link in links if "lean-playground-btn" in link.get("class", "").split()]
+        _check_run_links(run_links, expected, base_url)
+
+    for panel in SHEET_PANEL_RE.findall(page):
+        parsed = ChapterLinks(panel)
+        expected = []
+        if base_url:
+            for path, _, _ in parsed.sheet_downloads:
+                if not (site / path).is_file():
+                    raise ValueError(f"Missing published Lean sheet: {path}")
+                expected.append(("project", project, "url", site_url + path))
+        _check_run_links(
+            [link["href"] for link in parsed.links if "data-sheet-playground" in link], expected, base_url
+        )
+
+
+def _check_run_links(links, expected, base_url):
+    decoded = []
+    for href in links:
+        base, sep, fragment = href.partition("#")
+        if not (sep and base_url and base == f"{base_url}/"):
+            raise ValueError(f"Unexpected Playground destination: {base}")
+        pairs = parse_qsl(fragment, keep_blank_values=True, strict_parsing=True)
+        decoded.append(tuple(value for pair in pairs for value in pair))
+    if Counter(decoded) != Counter(expected):
+        raise ValueError("Playground actions do not match the rendered Lean links")
 
 def fixed_encode(text):
     """Percent-encode text consistently with lean4web's fixedEncodeURIComponent."""
@@ -267,7 +393,7 @@ def enhance_chapter_page(html_text, base_url, project, known_modules, inline_sou
     if "<main>" not in html_text:
         return html_text
 
-    ko = '<html lang="ko">' in html_text
+    ko = KOREAN_PAGE_RE.search(html_text)
     changed = False
 
     if base_url:
@@ -383,7 +509,7 @@ def enhance_home_page(html_text, base_url, project, has_lean_index=True):
     if toc_idx == -1:
         return html_text
 
-    ko = '<html lang="ko">' in html_text
+    ko = KOREAN_PAGE_RE.search(html_text)
     aria = "Lean 4 실습 환경" if ko else "Lean 4 practice environment"
     summary = (
         "<strong>Lean 4 실습 환경:</strong> 검증된 Lean 4 증명 소스를 살펴보거나 브라우저에서 바로 Lean 4 작업 공간을 열 수 있습니다."
@@ -422,8 +548,8 @@ def enhance_home_page(html_text, base_url, project, has_lean_index=True):
     return inject_head_tag(html_text, '<link rel="stylesheet" href="static/lean-playground.css">')
 
 
-def enhance_lean_playground(site, config_path=None):
-    """Apply Lean viewer, Codespaces, and optional lean4web Playground enhancements to a built site."""
+def enhance_lean_playground(site, config_path=None, *, dark_mode=False):
+    """Apply Lean actions and optionally enable the system dark theme on a built site."""
     site = Path(site)
     data = _load_config_dict(config_path)
     base_url, project = playground_config(config_path)
@@ -433,6 +559,11 @@ def enhance_lean_playground(site, config_path=None):
     )
     inline_sources = enhance_lean_source_pages(site, base_url, project, known_modules)
     has_lean_index = (site / "lean" / "index.html").is_file()
+    owner, repo = REPOSITORY.split("/")
+    default_site_url = f"https://{owner.lower()}.github.io/"
+    if repo.lower() != f"{owner.lower()}.github.io":
+        default_site_url += f"{repo}/"
+    site_url = (os.environ.get("BOOK_SITE_URL") or default_site_url).rstrip("/") + "/"
 
     for rel in ("index.html", "ko/index.html"):
         home = site / rel
@@ -455,4 +586,20 @@ def enhance_lean_playground(site, config_path=None):
             updated = enhance_chapter_page(
                 page.read_text(encoding="utf-8"), base_url, project, known_modules, inline_sources
             )
+            if base_url:
+                updated = add_sheet_actions(updated, base_url, project, site_url)
+            try:
+                check_playground_chapter(updated, site, base_url, project, known_modules, inline_sources, site_url)
+            except ValueError as exc:
+                raise ValueError(f"{page.relative_to(site)}: {exc}") from exc
             page.write_text(updated, encoding="utf-8")
+
+    if dark_mode:
+        for page in sorted(site.rglob("*.html")):
+            html = page.read_text(encoding="utf-8")
+            updated = re.sub(
+                r"(<html(?=[\s>])(?![^>]*\sdata-textbook-dark(?:[\s=>]))[^>]*)(>)",
+                r"\1 data-textbook-dark\2", html, count=1,
+            )
+            if updated != html:
+                page.write_text(updated, encoding="utf-8")
