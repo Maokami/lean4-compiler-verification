@@ -266,6 +266,26 @@ class MovedAnchorTest(unittest.TestCase):
                 self.assertEqual(self.scripts(root), {'': True, 'ko': False}, waiting)
 
 
+class MovedPassageTest(unittest.TestCase):
+    def test_a_passage_key_leads_to_the_passage_with_its_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            site = Path(directory)
+            for slug, body in (('chapter-02', '<h1 id="sec">x</h1><p id="sec-p-aaaaaaaaaaaa">a</p>'),
+                               ('chapter-03', '<h1 id="other">y</h1><p id="other-p-aaaaaaaaaaaa">a</p>')):
+                (site / slug).mkdir()
+                (site / slug / 'index.html').write_text(body)
+            mapping = site / 'moved.json'
+            # Text that changed (no page has its hash) may fall back to a section.
+            mapping.write_text(json.dumps({'chapter-02': {'old-p-bbbbbbbbbbbb': 'chapter-03/#other'}}))
+            check_site.check_moved_passages(site, mapping)
+            mapping.write_text(json.dumps({'chapter-02': {'old-p-aaaaaaaaaaaa': 'chapter-02/#sec-p-aaaaaaaaaaaa'}}))
+            check_site.check_moved_passages(site, mapping)
+            for wrong in ('chapter-02/#sec', 'chapter-03/#other'):
+                mapping.write_text(json.dumps({'chapter-02': {'old-p-aaaaaaaaaaaa-2': wrong}}))
+                with self.assertRaisesRegex(AssertionError, 'lead elsewhere'):
+                    check_site.check_moved_passages(site, mapping)
+
+
 class StaticAssetTest(unittest.TestCase):
     def test_every_static_file_is_published(self):
         static = Path(__file__).resolve().parents[1] / 'static'

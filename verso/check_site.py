@@ -391,6 +391,32 @@ def check_location(site, path, text, parsed, commit):
     assert all(re.fullmatch(r'[^\s<>]{1,240}', anchor) for anchor in anchors), path
 
 
+PASSAGE_ID = re.compile(r'-p-([0-9a-f]{12})(?:-\d+)?$')
+
+
+def check_moved_passages(site, mapping_file):
+    """A moved passage key must lead to a passage with the same text hash when one exists.
+
+    Passage IDs end in a hash of the passage text, so an unchanged passage keeps its hash in
+    whichever chapter and section it now stands. Pointing such a key at a section or at
+    another passage would open the right page at the wrong place.
+    """
+    if not mapping_file.exists():
+        return
+    by_hash = {}
+    for path in sorted(Path(site).glob('chapter-*/index.html')):
+        for anchor in re.findall(r'\bid="([^"]+-p-[0-9a-f]{12}(?:-\d+)?)"', path.read_text()):
+            by_hash.setdefault(PASSAGE_ID.search(anchor)[1], set()).add(f'{path.parent.name}/#{anchor}')
+    wrong = []
+    for chapter, moved in json.loads(mapping_file.read_text()).items():
+        for old, target in moved.items():
+            found = PASSAGE_ID.search(old)
+            if found and found[1] in by_hash and target not in by_hash[found[1]]:
+                wrong.append(f'{chapter}/#{old} -> {target}, but the passage is at '
+                             + ', '.join(sorted(by_hash[found[1]])))
+    assert not wrong, 'moved passages lead elsewhere:\n' + '\n'.join(wrong)
+
+
 def check(site, names=None):
     site = Path(site)
     names = names if names is not None else [n for n in PRACTICE_LIST.read_text().splitlines() if n.strip()]
@@ -560,6 +586,9 @@ def check(site, names=None):
     assert json.loads((site / 'ko/terms.json').read_text()), 'ko/terms.json'
 
     check_lean_sources_and_playground(site)
+
+    # An old passage address leads to the passage itself wherever its text still is.
+    check_moved_passages(site, ROOT / 'moved-anchors.json')
 
     # No page loads scripts or styles from elsewhere, and internal links resolve.
     for path in sorted(p.relative_to(site).as_posix() for p in site.rglob('*.html')):
