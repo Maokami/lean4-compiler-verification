@@ -35,7 +35,7 @@ from editions import PREFACE, chapter_link, course_nav, page_names, titles, unit
 from korean_site import check_zero, edition_link, korean_shell, publish
 from lean_playground import enhance_lean_playground
 from lean_sources import write_lean_sources
-from polish import apply_moved_anchors, polish_page
+from polish import _MOVED_ANCHOR_SCRIPT, apply_moved_anchors, polish_page
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
@@ -531,6 +531,33 @@ def install_moved_anchors(stage, mapping_file, available):
             apply_moved_anchors(view, temp / f'{name}.json')
 
 
+def install_moved_lean_anchors(stage, mapping_file):
+    """Redirect declaration anchors of the Lean source pages that moved to another module.
+
+    The template's installer handles chapter pages only, so the same redirect script is
+    installed here in lean/ChNN.html. A key must be gone from its page and its target present.
+    """
+    if not mapping_file.exists():
+        return
+    lean = stage / 'lean'
+    for module, moved in json.loads(mapping_file.read_text()).items():
+        source = lean / f'{module}.html'
+        if not re.fullmatch(r'Ch[0-9]{2}', module) or not source.is_file():
+            raise ValueError(f'Moved Lean anchor source page missing: {source}')
+        text = source.read_text()
+        for old, target in moved.items():
+            if f'id="{old}"' in text:
+                raise ValueError(f'Moved Lean anchor still declared on {source.name}: {old}')
+            page, _, anchor = target.partition('#')
+            if not re.fullmatch(r'Ch[0-9]{2}\.html', page) or f'id="{anchor}"' not in (lean / page).read_text():
+                raise ValueError(f'Moved Lean anchor target missing: {target}')
+        encoded = json.dumps(json.dumps(moved, ensure_ascii=True)).replace('<', '\\u003c')
+        before, end, after = text.rpartition('</body>')
+        if not end:
+            raise ValueError(f'Missing body close in {source}')
+        source.write_text(before + _MOVED_ANCHOR_SCRIPT.replace('REDIRECT_TABLE', encoded) + end + after)
+
+
 def build(out, destination='issue', site_url=SITE_URL, intake=None, discussions=None):
     out = out.absolute()
     if out.exists() or out.is_symlink():
@@ -554,6 +581,7 @@ def build(out, destination='issue', site_url=SITE_URL, intake=None, discussions=
         check_zero(stage, json.loads((REPO / '.github' / 'book.json').read_text()))
         # Old addresses of sections and passages that moved when chapters were split and renumbered.
         install_moved_anchors(stage, ROOT / 'moved-anchors.json', korean['available'])
+        install_moved_lean_anchors(stage, ROOT / 'moved-lean-anchors.json')
         stamp_pages(stage, commit)
         (stage / 'release.json').write_text(json.dumps(manifest(stage, commit), indent=2) + '\n')
         import check_site

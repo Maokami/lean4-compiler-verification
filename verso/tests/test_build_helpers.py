@@ -281,6 +281,27 @@ class MovedAnchorTest(unittest.TestCase):
             self.assertEqual(english.count('data-textbook-moved-anchors'), 1)
 
 
+class MovedLeanAnchorTest(unittest.TestCase):
+    def test_moved_declarations_redirect_to_their_new_module(self):
+        with tempfile.TemporaryDirectory() as directory:
+            stage = Path(directory)
+            (stage / 'lean').mkdir()
+            page = '<html><body><main><span id="{}">x</span></main></body></html>'
+            (stage / 'lean/Ch03.html').write_text(page.format('evaluates_iff'))
+            (stage / 'lean/Ch05.html').write_text(page.format('opt_equiv'))
+            mapping = stage / 'moved.json'
+            mapping.write_text(json.dumps({'Ch03': {'opt_equiv': 'Ch05.html#opt_equiv'}}))
+            build_site.install_moved_lean_anchors(stage, mapping)
+            self.assertIn('data-textbook-moved-anchors', (stage / 'lean/Ch03.html').read_text())
+            check_site.check_moved_lean(stage, mapping)
+            for wrong in ({'Ch03': {'opt_equiv': 'Ch05.html#missing'}},
+                          {'Ch03': {'evaluates_iff': 'Ch05.html#opt_equiv'}}):
+                (stage / 'lean/Ch03.html').write_text(page.format('evaluates_iff'))
+                mapping.write_text(json.dumps(wrong))
+                with self.assertRaises(ValueError):
+                    build_site.install_moved_lean_anchors(stage, mapping)
+
+
 class MovedPassageTest(unittest.TestCase):
     def test_a_passage_key_leads_to_the_passage_with_its_hash(self):
         with tempfile.TemporaryDirectory() as directory:

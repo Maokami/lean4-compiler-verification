@@ -454,6 +454,20 @@ def check_moved_tables(site, mapping_file):
     assert not missing, 'redirects missing from published pages:\n' + '\n'.join(missing[:20])
 
 
+def check_moved_lean(site, mapping_file):
+    """Every Lean source page carries the redirects of its moved declarations, to live targets."""
+    if not mapping_file.exists():
+        return
+    lean = Path(site) / 'lean'
+    for module, moved in json.loads(mapping_file.read_text()).items():
+        text = (lean / f'{module}.html').read_text()
+        found = MOVED_TABLE.search(text)
+        assert found and json.loads(json.loads(found[1])) == moved, (module, 'moved declaration redirects')
+        for old, target in moved.items():
+            page, _, anchor = target.partition('#')
+            assert anchor in DECL_SPAN_ID_RE.findall((lean / page).read_text()), (module, old, target)
+
+
 def check(site, names=None):
     site = Path(site)
     names = names if names is not None else [n for n in PRACTICE_LIST.read_text().splitlines() if n.strip()]
@@ -627,6 +641,7 @@ def check(site, names=None):
     # An old passage address leads to the passage itself wherever its text still is.
     check_moved_passages(site, ROOT / 'moved-anchors.json')
     check_moved_tables(site, ROOT / 'moved-anchors.json')
+    check_moved_lean(site, ROOT / 'moved-lean-anchors.json')
 
     # No page loads scripts or styles from elsewhere, and internal links resolve.
     for path in sorted(p.relative_to(site).as_posix() for p in site.rglob('*.html')):
