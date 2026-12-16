@@ -1,8 +1,9 @@
-import Chapter03
+import Chapter05
 
 open Chapter01 (Matrix)
 open Chapter02 (Expr inputs observe)
-open Chapter03
+open Chapter04
+open Chapter05
 
 -- (4a) 두 정사각행렬 · Two square matrices
 def blindM : Matrix := sorry

@@ -1,6 +1,7 @@
-import Chapter02
+import Chapter03
 
 open Chapter02
+open Chapter03
 
 def practiceTree : Expr := .trans (.add (.var "x") (.var "y"))
 

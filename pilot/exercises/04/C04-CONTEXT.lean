@@ -1,7 +1,7 @@
-import Chapter03
+import Chapter04
 
 open Chapter02 (Expr)
-open Chapter03
+open Chapter04
 
 -- (2a)
 def nested : Expr := .trans (.add (.lit B) (.trans (.trans (.var "x"))))

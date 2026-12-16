@@ -1,22 +1,22 @@
-import Chapter03
-namespace CheckC03Apply
+import Chapter05
+namespace CheckC05Apply
 
 open Chapter02 (Expr)
 
 example : four = .trans (.trans (.trans (.trans (.var "x")))) := rfl
-example : mixed = .add (.trans (.var "x")) (.trans (.lit Chapter03.B)) := rfl
+example : mixed = .add (.trans (.var "x")) (.trans (.lit Chapter04.B)) := rfl
 
-example : ex1aAnswer = Chapter03.opt four := by
+example : ex1aAnswer = Chapter05.opt four := by
   first
   | rfl
   | fail "ex1aAnswer: opt folds the children first; apply cancelPair once per layer, from the inside out."
 
-example : Chapter03.opt four = ex1aAnswer := ex1a
-example : Chapter03.Steps four (.var "x") := ex1b
-example : Chapter03.NoPair mixed := ex1c
-example : Chapter03.opt mixed = mixed := ex1d
+example : Chapter05.opt four = ex1aAnswer := ex1a
+example : Chapter04.Steps four (.var "x") := ex1b
+example : Chapter05.NoPair mixed := ex1c
+example : Chapter05.opt mixed = mixed := ex1d
 
-end CheckC03Apply
+end CheckC05Apply
 
 #print axioms ex1aAnswer
 #print axioms ex1a

@@ -1,7 +1,7 @@
-import Chapter05
-open Chapter03 (ρD sumExpr)
-open Chapter04 (run Observation observeStack)
-open Chapter05 (compile rightFirst)
+import Chapter07
+open Chapter04 (ρD sumExpr)
+open Chapter06 (run Observation observeStack)
+open Chapter07 (compile rightFirst)
 
 example : leftFirstError = observeStack (run ρD (compile sumExpr) []) := by
   first

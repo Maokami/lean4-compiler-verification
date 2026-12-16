@@ -1,7 +1,8 @@
-import Chapter02
-namespace CheckC02Trace
+import Chapter03
+namespace CheckC03Trace
 
 open Chapter02
+open Chapter03
 
 example : practiceTree = .trans (.add (.var "x") (.var "y")) := by
   first
@@ -18,7 +19,7 @@ example : observe (inputs A A) practiceTree = traceOkAnswer := trace_ok
 example : Evaluates (inputs D A) (.trans (.add (.var "x") (.var "y")))
     (.error (.shapeMismatch (3, 1) (2, 3))) := trace_failure
 
-end CheckC02Trace
+end CheckC03Trace
 
 #print axioms traceOkAnswer
 #print axioms trace_ok

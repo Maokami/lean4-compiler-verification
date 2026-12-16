@@ -1,7 +1,8 @@
-import Chapter05
+import Chapter07
 open Chapter02 (Env SExpr seval)
-open Chapter03 (B ρA ρD sopt)
-open Chapter04 (Stack ScaleInstr runScale Observation observeStack)
+open Chapter04 (B ρA ρD)
+open Chapter05 (sopt)
+open Chapter06 (Stack ScaleInstr runScale Observation observeStack)
 
 example (m : Chapter01.Matrix) : scompile (.lit m) = [.base (.push m)] := rfl
 example (x : String) : scompile (.var x) = [.base (.load x)] := rfl
@@ -11,7 +12,7 @@ example (l r : SExpr) : scompile (.add l r) = scompile l ++ scompile r ++ [.base
 example (a : Int) (e : SExpr) : scompile (.scale a e) = scompile e ++ [.scale a] := by
   first
   | rfl
-  | fail "scompile: scale a needs the value of the child on the stack; compare C04-POSITION."
+  | fail "scompile: scale a needs the value of the child on the stack; compare C06-POSITION."
 
 example (append : ∀ (ρ : Env) (first second : List ScaleInstr) (stack : Stack),
       runScale ρ (first ++ second) stack = (runScale ρ first stack >>= runScale ρ second))

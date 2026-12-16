@@ -1,7 +1,8 @@
-import Chapter03
+import Chapter05
 
 open Chapter02 (Expr)
-open Chapter03
+open Chapter04
+open Chapter05
 
 -- 주어진 보조정리 · Given lemmas
 theorem steps_append {u v w : Expr} (h₁ : Steps u v) (h₂ : Steps v w) : Steps u w := by

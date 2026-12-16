@@ -1,9 +1,10 @@
-import Chapter05
+import Chapter07
 
 open Chapter02 (Expr Env eval EvalError)
-open Chapter03 (ρD bigE opt)
-open Chapter04 (Instr Stack run run_append observeStack)
-open Chapter05 (compile optimized_after)
+open Chapter04 (ρD bigE)
+open Chapter05 (opt)
+open Chapter06 (Instr Stack run run_append observeStack)
+open Chapter07 (compile optimized_after)
 
 theorem reject (ρ : Env) (e : Expr) (d : EvalError) (h : eval ρ e = .error d)
     (s prepared : Stack) (setup k : List Instr)

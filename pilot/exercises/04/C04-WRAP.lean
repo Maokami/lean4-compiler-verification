@@ -1,7 +1,7 @@
-import Chapter03
+import Chapter04
 
 open Chapter02 (Expr)
-open Chapter03
+open Chapter04
 
 def wrapVars : Expr → Expr
   | .lit m => .lit m

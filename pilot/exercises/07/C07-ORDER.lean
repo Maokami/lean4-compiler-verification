@@ -1,8 +1,8 @@
-import Chapter05
+import Chapter07
 
-open Chapter03 (ρD sumExpr)
-open Chapter04 (run Observation observeStack)
-open Chapter05 (compile rightFirst)
+open Chapter04 (ρD sumExpr)
+open Chapter06 (run Observation observeStack)
+open Chapter07 (compile rightFirst)
 
 -- compile의 결과 · the result of compile
 def leftFirstError : Observation := sorry

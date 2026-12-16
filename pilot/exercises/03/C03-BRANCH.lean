@@ -1,7 +1,8 @@
-import Chapter02
+import Chapter03
 
 open Chapter01 (Matrix transpose)
 open Chapter02
+open Chapter03
 
 theorem seval_trans (ρ : Env) (e : SExpr) :
     seval ρ (.trans e) = (seval ρ e).bind (fun m => .ok (transpose m)) := rfl

@@ -1,8 +1,9 @@
-import Chapter02
-namespace CheckC02Zero
+import Chapter03
+namespace CheckC03Zero
 
 open Chapter01 (Matrix view scaleMatrix)
 open Chapter02
+open Chapter03
 
 example : zeroTimesSum = .scale 0 (.add (.var "x") (.lit B)) := by
   first
@@ -23,7 +24,7 @@ example : SEvaluates ρD (.scale 0 (.add (.var "x") (.lit B))) (.error dDB) := z
 example : seval ρD (.scale 0 (.add (.var "x") (.lit B))) ≠ seval ρD (.lit Z23) :=
   zero_const_differs
 
-end CheckC02Zero
+end CheckC03Zero
 
 #print axioms zero_ok
 #print axioms zero_entries

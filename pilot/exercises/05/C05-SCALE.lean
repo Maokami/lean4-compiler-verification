@@ -1,8 +1,9 @@
-import Chapter03
+import Chapter05
 
 open Chapter01 (Matrix transpose)
 open Chapter02 (Env SExpr seval)
-open Chapter03
+open Chapter04
+open Chapter05
 
 def SEquiv (u v : SExpr) : Prop := ∀ ρ, seval ρ u = seval ρ v
 

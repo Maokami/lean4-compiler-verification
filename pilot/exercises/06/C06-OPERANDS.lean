@@ -1,7 +1,7 @@
-import Chapter04
+import Chapter06
 
-open Chapter03 (A B D ρA ρD)
-open Chapter04
+open Chapter04 (A B D ρA ρD)
+open Chapter06
 
 -- (1a) [load x, add], x = A
 theorem operands_short : run ρA shortCode [] = .error (.stackUnderflow 2) := by

@@ -1,8 +1,8 @@
-import Chapter03
+import Chapter04
 
 open Chapter01 (Matrix)
 open Chapter02 (Expr inputs observe Observation)
-open Chapter03
+open Chapter04
 
 def dupLeft : Expr → Expr
   | .add l _ => .add l l

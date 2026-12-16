@@ -1,8 +1,8 @@
-import Chapter05
+import Chapter07
 
-open Chapter03 (B D ρA)
-open Chapter04 (Stack run Observation observeStack)
-open Chapter05 (compile compile_stack nested)
+open Chapter04 (B D ρA)
+open Chapter06 (Stack run Observation observeStack)
+open Chapter07 (compile compile_stack nested)
 
 -- 오른쪽 코드가 시작하기 직전 · just before the right operand's code starts
 def beforeRight : Observation := sorry

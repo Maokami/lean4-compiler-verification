@@ -1,8 +1,9 @@
-import Chapter05
+import Chapter07
 
-open Chapter03 (A D ρA ρD bigE opt)
-open Chapter04 (Stack run Observation observeStack)
-open Chapter05 (compile)
+open Chapter04 (A D ρA ρD bigE)
+open Chapter05 (opt)
+open Chapter06 (Stack run Observation observeStack)
+open Chapter07 (compile)
 
 def trial (s : Stack) : Observation :=
   observeStack (run ρA (compile (opt bigE) ++ [.add]) s)

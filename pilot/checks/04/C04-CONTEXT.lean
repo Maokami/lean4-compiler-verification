@@ -1,8 +1,8 @@
-import Chapter03
-namespace CheckC03Context
+import Chapter04
+namespace CheckC04Context
 
 open Chapter02 (Expr)
-open Chapter03 (B Ctx plug Rewrites)
+open Chapter04 (B Ctx plug Rewrites)
 
 example : nested = .trans (.add (.lit B) (.trans (.trans (.var "x")))) := rfl
 example : pairs3 =
@@ -26,7 +26,7 @@ example : dR ≠ dI := by
 example (v : Expr) : ¬ Rewrites (.add (.trans (.var "x")) (.trans (.var "y"))) v :=
   ex2c v
 
-end CheckC03Context
+end CheckC04Context
 
 #print axioms ctxN
 #print axioms dN

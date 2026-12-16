@@ -1,12 +1,12 @@
-import Chapter03
-namespace CheckC03Probe
+import Chapter04
+namespace CheckC04Probe
 
 open Chapter01 (Matrix)
 open Chapter02 (Expr Observation inputs observe)
 
 private def run (y : Matrix) : Observation × Observation :=
-  (observe (inputs Chapter03.A y) (.add (.var "x") (.var "y")),
-   observe (inputs Chapter03.A y) (.add (.var "x") (.var "x")))
+  (observe (inputs Chapter04.A y) (.add (.var "x") (.var "y")),
+   observe (inputs Chapter04.A y) (.add (.var "x") (.var "x")))
 
 private def differ : Observation × Observation → Bool
   | (.ok (a, es), .ok (b, fs)) => a == b && es != fs
@@ -31,7 +31,7 @@ example : vanish (run badShapeY) = true := by
 example : valuesDiffer (trial sameShapeY) = true := ex3a
 example : errorDisappears (trial badShapeY) = true := ex3b
 
-end CheckC03Probe
+end CheckC04Probe
 
 #print axioms sameShapeY
 #print axioms badShapeY

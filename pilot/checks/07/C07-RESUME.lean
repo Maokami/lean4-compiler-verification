@@ -1,9 +1,10 @@
-import Chapter05
+import Chapter07
 open Chapter01 (Matrix transpose)
 open Chapter02 (Expr Env eval)
-open Chapter03 (D ρA opt)
-open Chapter04 (Instr Stack run Observation observeStack)
-open Chapter05 (compile)
+open Chapter04 (D ρA)
+open Chapter05 (opt)
+open Chapter06 (Instr Stack run Observation observeStack)
+open Chapter07 (compile)
 
 example (e : Expr) (k : List Instr) : buggy e k = compile (opt e) ++ [.transpose] := rfl
 

@@ -1,7 +1,7 @@
-import Chapter05
-open Chapter03 (B D ρA)
-open Chapter04 (Stack run Observation observeStack)
-open Chapter05 (compile nested)
+import Chapter07
+open Chapter04 (B D ρA)
+open Chapter06 (Stack run Observation observeStack)
+open Chapter07 (compile nested)
 
 example : beforeRight = observeStack (run ρA [.push B] [D]) := by
   first

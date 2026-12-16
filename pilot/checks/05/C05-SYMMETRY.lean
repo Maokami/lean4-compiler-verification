@@ -1,8 +1,9 @@
-import Chapter03
-namespace CheckC03Symmetry
+import Chapter05
+namespace CheckC05Symmetry
 
 open Chapter02 (Expr inputs observe)
-open Chapter03 (badDrop distLeft distRight)
+open Chapter04 (distLeft distRight)
+open Chapter05 (badDrop)
 
 example : blindM.rows = blindM.cols := by
   first
@@ -20,7 +21,7 @@ example : observe (inputs sharpM sharpM) (badDrop (.var "x")) ≠
     observe (inputs sharpM sharpM) (.trans (.var "x")) := ex4a_sharp
 example : observe (inputs xs ys) distLeft ≠ observe (inputs xs ys) distRight := ex4b
 
-end CheckC03Symmetry
+end CheckC05Symmetry
 
 #print axioms blindM
 #print axioms sharpM

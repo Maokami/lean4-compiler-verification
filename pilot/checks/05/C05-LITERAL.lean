@@ -1,5 +1,5 @@
-import Chapter03
-namespace CheckC03Literal
+import Chapter05
+namespace CheckC05Literal
 
 open Chapter01 (Matrix transpose)
 open Chapter02 (Expr)
@@ -17,21 +17,21 @@ example (d : Expr) : foldLiteral (.trans d) = d := rfl
 example (x : String) : foldLiteral (.var x) = .trans (.var x) := rfl
 example (l r : Expr) : foldLiteral (.add l r) = .trans (.add l r) := rfl
 
-example : foldedB = Chapter03.walk foldLiteral (.trans (.lit Chapter03.B)) := by
+example : foldedB = Chapter05.walk foldLiteral (.trans (.lit Chapter04.B)) := by
   first
   | rfl
   | fail "foldedB: walk first folds the child ⟨B⟩, then applies foldLiteral at the root."
 
 example (c : Expr) : foldLiteral c ≈ .trans c := foldLiteral_equiv c
-example (e : Expr) : Chapter03.walk foldLiteral e ≈ e := foldLiteral_walk e
-example : Chapter03.walk foldLiteral (.trans (.lit Chapter03.B)) = foldedB := foldedB_spec
+example (e : Expr) : Chapter05.walk foldLiteral e ≈ e := foldLiteral_walk e
+example : Chapter05.walk foldLiteral (.trans (.lit Chapter04.B)) = foldedB := foldedB_spec
 
-end CheckC03Literal
+end CheckC05Literal
 
-theorem checkC03LiteralSound {u v : Chapter02.Expr} (h : Rewrites₂ u v) : u ≈ v :=
+theorem checkC05LiteralSound {u v : Chapter02.Expr} (h : Rewrites₂ u v) : u ≈ v :=
   h.sound
 
-#print axioms checkC03LiteralSound
+#print axioms checkC05LiteralSound
 #print axioms foldLiteral_equiv
 #print axioms foldLiteral_walk
 #print axioms foldedB

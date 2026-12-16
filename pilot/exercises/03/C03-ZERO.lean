@@ -1,7 +1,8 @@
-import Chapter02
+import Chapter03
 
 open Chapter01 (Matrix view scaleMatrix)
 open Chapter02
+open Chapter03
 
 def zeroTimesSum : SExpr := .scale 0 (.add (.var "x") (.lit B))
 def Z23 : Matrix := ⟨2, 3, fun _ _ => 0⟩

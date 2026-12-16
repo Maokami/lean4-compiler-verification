@@ -1,7 +1,7 @@
-import Chapter05
+import Chapter07
 open Chapter02 (Expr Env eval)
-open Chapter04 (Instr Stack run)
-open Chapter05 (compile)
+open Chapter06 (Instr Stack run)
+open Chapter07 (compile)
 
 example (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
     run ρ (compile e ++ k) s =

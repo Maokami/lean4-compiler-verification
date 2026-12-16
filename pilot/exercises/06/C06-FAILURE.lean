@@ -1,9 +1,9 @@
-import Chapter04
+import Chapter06
 
-open Chapter03 (ρA ρD)
-open Chapter04
+open Chapter04 (ρA ρD)
+open Chapter06
 
--- 정리 4.3 또는 그 따름을 쓴다 · Use Theorem 4.3 or its corollary.
+-- 정리 6.3 또는 그 따름을 쓴다 · Use Theorem 6.3 or its corollary.
 theorem failure_on_A :
     run ρA (foldedCode ++ [.add]) [] = .error (.stackUnderflow 2) := by
   sorry

@@ -1,18 +1,19 @@
+import Chapter07
+import Chapter06
 import Chapter05
-import Chapter04
-import Chapter03
 import Chapter02
 
 open Chapter02 (Env addMatrices SExpr seval)
-open Chapter03 (B ρA ρD sopt)
-open Chapter04 (Stack step ScaleInstr stepScale runScale Observation observeStack)
+open Chapter04 (B ρA ρD)
+open Chapter05 (sopt)
+open Chapter06 (Stack step ScaleInstr stepScale runScale Observation observeStack)
 
--- 4장 과제 C04-APPEND의 결과, 가정으로 받는다 · Chapter 4's result, taken as a hypothesis
+-- 6장 과제 C06-APPEND의 결과, 가정으로 받는다 · Chapter 6's result, taken as a hypothesis
 def ScaleAppend : Prop :=
   ∀ (ρ : Env) (first second : List ScaleInstr) (stack : Stack),
     runScale ρ (first ++ second) stack = (runScale ρ first stack >>= runScale ρ second)
 
--- 3장 과제 C03-SCALE의 결과, 가정으로 받는다 · Chapter 3's result, taken as a hypothesis
+-- 5장 과제 C05-SCALE의 결과, 가정으로 받는다 · Chapter 5's result, taken as a hypothesis
 def SoptPreserves : Prop :=
   ∀ (ρ : Env) (e : SExpr), seval ρ (sopt e) = seval ρ e
 

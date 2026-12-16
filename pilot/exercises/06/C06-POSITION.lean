@@ -1,8 +1,8 @@
-import Chapter04
+import Chapter06
 
 open Chapter01 (scaleMatrix)
-open Chapter03 (A ρA)
-open Chapter04
+open Chapter04 (A ρA)
+open Chapter06
 
 theorem position_load_first :
     runScale ρA [.base (.load "x"), .scale 0] [] = .ok [scaleMatrix 0 A] := by

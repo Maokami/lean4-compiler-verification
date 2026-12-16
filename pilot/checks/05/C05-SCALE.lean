@@ -1,9 +1,9 @@
-import Chapter03
-namespace CheckC03Scale
+import Chapter05
+namespace CheckC05Scale
 
 open Chapter01 (Matrix transpose)
 open Chapter02 (Env SExpr seval)
-open Chapter03 (swalk scancel)
+open Chapter05 (swalk scancel)
 
 example (u v : SExpr) : SEquiv u v = ∀ ρ, seval ρ u = seval ρ v := rfl
 example : Z23 = ⟨2, 3, fun _ _ => 0⟩ := rfl
@@ -42,10 +42,10 @@ example (a : Int) (e : SExpr) : scaleClause a e := by
 
 example (e : SExpr) : SNoPair (swalk scancel e) := sopt_normal e
 example : ¬ SNoPair (.scale 2 (.trans (.trans (.var "x")))) := scale_not_normal
-example : ¬ SEquiv (.scale 0 (.add (.var "x") (.lit Chapter03.B))) (.lit Z23) :=
+example : ¬ SEquiv (.scale 0 (.add (.var "x") (.lit Chapter04.B))) (.lit Z23) :=
   zero_const_not_equiv
 
-end CheckC03Scale
+end CheckC05Scale
 
 #print axioms swalk_value
 #print axioms SNoPair

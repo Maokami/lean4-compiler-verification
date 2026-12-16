@@ -1,7 +1,8 @@
-import Chapter03
+import Chapter05
 
 open Chapter02 (Expr)
-open Chapter03
+open Chapter04
+open Chapter05
 
 -- (2a)
 theorem opt_fixed (e : Expr) (h : NoPair e) : opt e = e := sorry

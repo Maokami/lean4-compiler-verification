@@ -1,10 +1,11 @@
-import Chapter05
+import Chapter07
 
 open Chapter01 (Matrix transpose)
 open Chapter02 (Expr Env eval)
-open Chapter03 (D ρA opt)
-open Chapter04 (Instr Stack run Observation observeStack)
-open Chapter05 (compile optimized_after)
+open Chapter04 (D ρA)
+open Chapter05 (opt)
+open Chapter06 (Instr Stack run Observation observeStack)
+open Chapter07 (compile optimized_after)
 
 def buggy (e : Expr) (_k : List Instr) : List Instr :=
   compile (opt e) ++ [.transpose]

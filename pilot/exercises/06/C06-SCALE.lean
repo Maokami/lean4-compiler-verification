@@ -1,9 +1,9 @@
-import Chapter04
+import Chapter06
 
 open Chapter01 (Matrix scaleMatrix)
 open Chapter02 (Env)
-open Chapter03 (A D ρA)
-open Chapter04
+open Chapter04 (A D ρA)
+open Chapter06
 
 theorem scale_empty (ρ : Env) (a : Int) :
     stepScale ρ (.scale a) [] = .error (.stackUnderflow 1) := by

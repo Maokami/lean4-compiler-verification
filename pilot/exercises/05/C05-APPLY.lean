@@ -1,7 +1,8 @@
-import Chapter03
+import Chapter05
 
 open Chapter02 (Expr)
-open Chapter03
+open Chapter04
+open Chapter05
 
 def four : Expr := .trans (.trans (.trans (.trans (.var "x"))))
 def mixed : Expr := .add (.trans (.var "x")) (.trans (.lit B))

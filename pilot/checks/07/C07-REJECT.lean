@@ -1,8 +1,8 @@
-import Chapter05
+import Chapter07
 open Chapter02 (Expr Env eval EvalError)
-open Chapter03 (opt)
-open Chapter04 (Instr Stack run)
-open Chapter05 (compile)
+open Chapter05 (opt)
+open Chapter06 (Instr Stack run)
+open Chapter07 (compile)
 
 example (ρ : Env) (e : Expr) (d : EvalError) (h : eval ρ e = .error d)
     (s prepared : Stack) (setup k : List Instr)

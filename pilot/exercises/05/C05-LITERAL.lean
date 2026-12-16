@@ -1,8 +1,9 @@
-import Chapter03
+import Chapter05
 
 open Chapter01 (Matrix transpose)
 open Chapter02 (Expr)
-open Chapter03
+open Chapter04
+open Chapter05
 
 inductive Rewrites₂ : Expr → Expr → Prop where
   | pair (d : Expr) : Rewrites₂ (.trans (.trans d)) d
