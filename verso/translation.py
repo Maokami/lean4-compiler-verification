@@ -1,6 +1,7 @@
 """Plan and check Korean translations against the English manuscript and the glossary.
 
-Each Korean chapter ``ToyJaxBook/Translations/ChNN.lean`` starts with two lines
+Each Korean chapter ``ToyJaxBook/Translations/ChNN.lean``, and the Korean preface
+``ToyJaxBook/Translations/Preface.lean``, starts with two lines
 that fingerprint the English chapter and the glossary entries it uses:
 
     -- English SHA-256: <64 hex digits>
@@ -9,7 +10,7 @@ that fingerprint the English chapter and the glossary entries it uses:
 A chapter is *current* when both fingerprints match, *stale* when either differs or the
 header is absent, and *missing* when the Korean file does not exist. Only current chapters are
 published in the Korean edition, and every current chapter must pass
-``check_pair``.
+``check_pair``. The preface has no waiting page: it must always be current.
 """
 import argparse
 from collections import Counter
@@ -22,9 +23,11 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parent
+# The chapter numbers, as in verso/book_lean.py. This file runs alone as the trusted
+# fingerprint tool (scripts/translation_intake.py), so it keeps its own copy of the literal.
+CHAPTERS = range(0, 6)
 BOOK = ROOT / 'ToyJaxBook'
 KOREAN = BOOK / 'Translations'
-CHAPTERS = range(1, 6)
 ROW = re.compile(r'^\*\n  \* (.+)\n  \* (.+)\n  \* (.+)\n  \* (.+)$', re.M)
 # Code fences (Lean, leanOutput and plain shell blocks), inline math and code,
 # and link destinations must survive translation unchanged.
@@ -104,13 +107,20 @@ def chapter_paths(n):
     return BOOK / name, KOREAN / name
 
 
-def state(n):
-    en, ko = chapter_paths(n)
+def preface_paths():
+    return BOOK / 'Preface.lean', KOREAN / 'Preface.lean'
+
+
+def pair_state(en, ko):
     if not ko.exists():
         return 'missing'
     found = HEADER.match(ko.read_text())
-    # A file without fingerprints has not been checked against any English revision.
     return 'current' if found and found.groups() == stamps(en.read_text()) else 'stale'
+
+
+def state(n):
+    # A file without fingerprints has not been checked against any English revision.
+    return pair_state(*chapter_paths(n))
 
 
 def unstamped():
@@ -249,6 +259,18 @@ def verify(n):
         raise ValueError(f'Chapter {n}: {error}') from None
 
 
+def verify_preface():
+    """The Korean preface is published only when it is current, and then it must be aligned."""
+    en, ko = preface_paths()
+    if pair_state(en, ko) != 'current':
+        raise ValueError('Preface: out of date or missing. Check it against Preface.lean, '
+                         'then add the header from --preface')
+    try:
+        check_pair(en.read_text(), HEADER.sub('', ko.read_text(), count=1))
+    except ValueError as error:
+        raise ValueError(f'Preface: {error}') from None
+
+
 def preface(source=None):
     """The English preface: the root document from its title to the first chapter include."""
     source = source if source is not None else (ROOT / 'ToyJaxBook.lean').read_text()
@@ -274,15 +296,17 @@ def main():
     options.add_argument('--check', type=int, choices=CHAPTERS, help='check one current translation')
     options.add_argument('--queue', action='store_true', help='list stale, then missing chapters')
     options.add_argument('--terms', action='store_true', help='print the glossary data')
+    options.add_argument('--preface', action='store_true',
+                         help='print the fingerprint header and the glossary entries for the preface')
     options.add_argument('--home-stamp', action='store_true',
                          help='print the fingerprint comment for Translations/home.html')
     args = parser.parse_args()
     try:
-        if args.chapter:
-            source = chapter_paths(args.chapter)[0].read_text()
+        if args.chapter is not None or args.preface:
+            source = (preface_paths() if args.preface else chapter_paths(args.chapter))[0].read_text()
             print(header(source), end='')
             print(json.dumps(relevant_terms(source), ensure_ascii=False, indent=2))
-        elif args.check:
+        elif args.check is not None:
             verify(args.check)
             print(f'Chapter {args.check}: Korean translation is current and aligned')
         elif args.home_stamp:
@@ -303,7 +327,15 @@ def main():
             for n in CHAPTERS:
                 if chapter_paths(n)[1].name in changed or state(n) == 'current':
                     verify(n)
-            print('Current Korean chapters verified. Outstanding chapters:', *queue())
+            # Like a chapter, the preface may wait for its translation after an English-only change.
+            preface_state = pair_state(*preface_paths())
+            if preface_paths()[1].name in changed or preface_state == 'current':
+                verify_preface()
+            elif not HEADER.match(preface_paths()[1].read_text()):
+                raise ValueError('Missing English or terminology fingerprint in the Korean preface. '
+                                 'Check it, then add the header from --preface.')
+            print('Korean preface' + ('' if preface_state == 'current' else ' (waiting)'),
+                  'and current Korean chapters verified. Outstanding chapters:', *queue())
             if unstamped():
                 raise ValueError('Missing English or terminology fingerprint in chapters '
                                  + ' '.join(f'{n:02}' for n in unstamped())

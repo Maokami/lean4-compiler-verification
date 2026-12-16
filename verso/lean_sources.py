@@ -8,6 +8,21 @@ BOOK_TITLE = "Lean 4 and Compiler Verification"
 
 MODULE_GROUPS = (
     (
+        "front",
+        "Getting Started",
+        "시작하기",
+        (
+            (
+                "Ch00",
+                0,
+                "Ch. 0",
+                "0장",
+                "Shapes as pairs, lists of shapes, and the first proofs with rfl, rw, simp and omega",
+                "쌍으로 쓴 모양·모양 리스트와 rfl·rw·simp·omega로 쓰는 첫 증명",
+            ),
+        ),
+    ),
+    (
         "part-1",
         "Part 1 · The Meaning of Expressions",
         "1부 · 식의 의미",

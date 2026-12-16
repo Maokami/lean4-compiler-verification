@@ -20,4 +20,4 @@ with TemporaryDirectory() as directory:
     count = check_starters(copy)
     cases = check_wrong_answers(copy)
 print(f"Learner submission checks passed: {count} starters fail and {cases} wrong or "
-      "alternative answers get the expected verdicts for chapters 1-5.")
+      "alternative answers get the expected verdicts for chapters 0-5.")

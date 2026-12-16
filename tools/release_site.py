@@ -37,7 +37,7 @@ TOP_FILES = {
 }
 TOP_DIRS = {
     *(f"chapter-{n}" for n in CHAPTERS),
-    "ko", "glossary", "licenses", "practice", "pilot", "static", "lean",
+    "ko", "preface", "glossary", "licenses", "practice", "pilot", "static", "lean",
     "find", "search", "-verso-data", "-verso-search",
 }
 LEAN_FILES = {"index.html", "source.css", *(f"Ch{n}.html" for n in CHAPTERS)}
@@ -47,6 +47,7 @@ CHAPTER_FILES = {"index.html", "reader-location.json"}
 # one of them must not reach the public site.
 KNOWN_FILES = {
     "ko/index.html", "ko/search-passages.json", "ko/terms.json", "ko/practice/index.html",
+    "preface/index.html", "ko/preface/index.html",
     "glossary/index.html", "licenses/index.html", "practice/index.html",
     "find/index.html", "search/index.html",
 }
@@ -64,11 +65,14 @@ LEAN_GITHUB_TREE = "https://github.com/Maokami/lean4-compiler-verification/tree/
 LEAN_GITHUB_BLOB = "https://github.com/Maokami/lean4-compiler-verification/blob/main/verso/ToyJaxBook/"
 # Cited sources in the chapters, each allowed as one exact document (not its whole site).
 CITED_SOURCES = (
+    "https://maokami.github.io/lean4-dependent-types/",
     "https://xavierleroy.org/courses/DSSS-2017/slides.pdf",
     "https://classes.cs.uchicago.edu/archive/2026/spring/32001-1/docs/hitchhikers_guide_2026.pdf",
 )
 EXTERNAL = (
     "https://lean-lang.org/",
+    # The preface offers the Lean web editor as the route that installs nothing.
+    "https://live.lean-lang.org/",
     DISCUSSIONS,
     LEAN_GITHUB_TREE,
     LEAN_GITHUB_BLOB,

@@ -31,11 +31,11 @@ from tempfile import TemporaryDirectory
 from urllib.parse import urlencode
 import zipfile
 
-from editions import chapter_link, course_nav, titles, units, update_pages
-from korean_site import edition_link, korean_shell, publish
+from editions import PREFACE, chapter_link, course_nav, page_names, titles, units, update_pages
+from korean_site import check_zero, edition_link, korean_shell, publish
 from lean_playground import enhance_lean_playground
 from lean_sources import write_lean_sources
-from polish import polish_page
+from polish import apply_moved_anchors, polish_page
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
@@ -101,12 +101,12 @@ def practice_archive(site, names):
 
 
 def practice_groups(names):
-    """Group practice files by chapter; files used by every chapter come first."""
-    groups = {0: []}
+    """Group practice files by chapter; files used by every chapter (key None) come first."""
+    groups = {None: []}
     for name in names:
         found = re.search(r'(?:Chapter|/)(\d\d)(?:/|\.lean$)', name)
-        groups.setdefault(int(found[1]) if found else 0, []).append(name)
-    return dict(sorted(groups.items()))
+        groups.setdefault(int(found[1]) if found else None, []).append(name)
+    return dict(sorted(groups.items(), key=lambda item: -1 if item[0] is None else item[0]))
 
 
 def first_exercises(ko=False, translated=()):
@@ -171,13 +171,14 @@ def practice_body(names, ko, chapter_names, starts=None, translated=()):
     for n, files in practice_groups(names).items():
         if not files:
             continue
-        if n:
+        if n is not None:
             target = ('ko/' if ko else '') + chapter_link(n)
             title = f'<a href="{target}">{escape(heading.format(n=n, name=chapter_names[n]))}</a>'
         else:
             title = common
         items = ''.join(f'<li><a href="{escape(name)}"><code>{escape(name)}</code></a></li>' for name in files)
-        groups.append(f'<section class="practice-files"><h3 id="practice-{n:02}">{title}</h3><ul>{items}</ul></section>')
+        anchor = 'common' if n is None else f'{n:02}'
+        groups.append(f'<section class="practice-files"><h3 id="practice-{anchor}">{title}</h3><ul>{items}</ul></section>')
     summary = escape(all_files.format(count=len(names)))
     parts.append(f'<details class="practice-all"><summary>{summary}</summary><p>{checks}</p>{"".join(groups)}</details>')
     return ''.join(parts)
@@ -193,7 +194,7 @@ def practice_page(shell, body, ko, korean_rows=None):
     main = (f'<main><div class="content-wrapper"><section><h1 id="practice">{title}</h1>'
             f'{body}</section></div></main>')
     page = page[:start] + main + page[end:]
-    nav = course_nav(list(units()), titles(), None, True, 'practice', korean_rows=korean_rows)
+    nav = course_nav(list(units()), page_names(), None, True, 'practice', korean_rows=korean_rows)
     page = re.sub(r'<div class="course-toc">.*?</div>', lambda _: nav, page, count=1, flags=re.S)
     if ko:
         page = korean_shell(page, './../', '../../')
@@ -417,7 +418,7 @@ def settle_home_banner(site):
 def polish_non_chapters(site):
     """Apply layout polish (such as scrollable tables) to non-chapter textbook pages."""
     for rel in ('index.html', 'ko/index.html', 'practice/index.html', 'ko/practice/index.html',
-                'glossary/index.html', 'licenses/index.html'):
+                'glossary/index.html', 'licenses/index.html', chapter_link(PREFACE), 'ko/' + chapter_link(PREFACE)):
         path = site / rel
         if path.is_file():
             path.write_text(polish_page(path.read_text(encoding='utf-8'), is_chapter=False), encoding='utf-8')
@@ -520,6 +521,9 @@ def build(out, destination='issue', site_url=SITE_URL, intake=None, discussions=
         enhance_lean_playground(stage)
         settle_home_banner(stage)
         add_license_notice(stage)
+        check_zero(stage, json.loads((REPO / '.github' / 'book.json').read_text()))
+        # Old addresses of moved passages (verso/moved-anchors.json; nothing has moved yet).
+        apply_moved_anchors(stage, ROOT / 'moved-anchors.json')
         stamp_pages(stage, commit)
         (stage / 'release.json').write_text(json.dumps(manifest(stage, commit), indent=2) + '\n')
         import check_site

@@ -193,7 +193,7 @@ class ChapterReviewTest(unittest.TestCase):
         start = date(2026, 12, 7)
         seen = set()
         by_chapter = {folder.name: sorted(p.stem for p in folder.glob("*.lean"))
-                      for folder in Path("pilot/exercises").iterdir()}
+                      for folder in Path("pilot/exercises").iterdir() if folder.name in review_chapter.CHAPTERS}
         window = len(review_chapter.CHAPTERS) * max(map(len, by_chapter.values()))
         previous = {}
         for week in range(window + 1):
@@ -211,7 +211,9 @@ class ChapterReviewTest(unittest.TestCase):
             previous[chapter] = exercise
             if week < window:
                 seen.add(exercise)
-        self.assertEqual(seen, {p.stem for p in Path("pilot/exercises").glob("*/*.lean")})
+        # Every exercise of the chapters that the rotation covers.
+        self.assertEqual(seen, {p.stem for p in Path("pilot/exercises").glob("*/*.lean")
+                                if p.parent.name in review_chapter.CHAPTERS})
 
     def test_every_slot_and_auto_dispatch_in_a_week_select_the_same_review(self):
         workflow = Path(".github/workflows/maintenance.yml").read_text()

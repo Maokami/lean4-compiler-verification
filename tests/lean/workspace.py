@@ -19,6 +19,9 @@ def copy_workspace(destination, verso=False):
     if verso:
         (destination / "tools").mkdir()
         shutil.copyfile(ROOT / "tools/practice-files.txt", destination / "tools/practice-files.txt")
+        # verso/book_lean.py reads the chapter numbers (chapter_zero) from the book settings.
+        (destination / ".github").mkdir()
+        shutil.copyfile(ROOT / ".github/book.json", destination / ".github/book.json")
         for name in ("LICENSE", "LICENSE-CC-BY-4.0.txt"):
             shutil.copyfile(ROOT / name, destination / name)
         shutil.copytree(ROOT / "verso", destination / "verso",

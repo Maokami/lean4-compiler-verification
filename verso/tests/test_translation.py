@@ -197,6 +197,15 @@ class GlossaryTest(unittest.TestCase):
 
 
 class CurrentChapterTest(unittest.TestCase):
+    def test_chapter_list_matches_the_book_settings(self):
+        # book_lean.py and translation.py run alone, so each keeps the literal of book.json's chapters.
+        import json
+        import book_lean
+        from polish import chapter_numbers
+        book = json.loads((Path(translation.ROOT).parent / '.github/book.json').read_text())
+        self.assertEqual(list(translation.CHAPTERS), list(chapter_numbers(book)))
+        self.assertEqual(list(book_lean.CHAPTERS), list(chapter_numbers(book)))
+
     def test_current_translations_pass(self):
         for n in translation.CHAPTERS:
             if translation.state(n) == 'current':

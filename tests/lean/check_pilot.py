@@ -7,7 +7,7 @@ declarations (verso/check_learner.py compares them), so these checks cover
 what a reader sees when running the chapter files outside Verso:
 
 * `lake env lean ChapterNN/Core.lean` prints exactly
-  tests/fixtures/lean/chapterNN-core.txt (chapters 1-5);
+  tests/fixtures/lean/chapterNN-core.txt (chapters 0-5);
 * the guided sources contain no sorry, admit or axiom and compile without warnings;
 * every guided theorem depends on no axiom other than propext and Quot.sound.
 """
@@ -17,7 +17,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CHAPTERS = [f"{n:02}" for n in range(1, 6)]
+sys.path.insert(0, str(ROOT / "verso"))
+from book_lean import CHAPTERS as NUMBERS  # noqa: E402
+CHAPTERS = [f"{n:02}" for n in NUMBERS]
 APPROVED = {"propext", "Quot.sound"}
 # Theorems about concrete matrices and counterexamples that decide a shape condition, which
 # uses Classical.choice (checked with #print axioms). Every other theorem keeps the stricter set.

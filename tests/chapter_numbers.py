@@ -25,8 +25,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 NUMBERS = Path(__file__).resolve().parent / "numbers"
 KOREAN = ROOT / "verso/ToyJaxBook/Translations/Ch{:02}.lean"
-CHAPTERS = range(1, 6)
 sys.path.insert(0, str(NUMBERS))
+sys.path.insert(0, str(ROOT / "verso"))
+from book_lean import CHAPTERS  # noqa: E402
 from calc import NumbersError  # noqa: E402
 
 TODO = re.compile(r"^⟦TODO[^\n]*⟧\n?", re.M)

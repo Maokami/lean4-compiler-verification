@@ -65,7 +65,9 @@ class PracticeTest(unittest.TestCase):
             chapter = 'ko/chapter-01/index.html' if ko else 'chapter-01/index.html'
             self.assertIn(chapter, links)
         groups = build_site.practice_groups(NAMES)
-        self.assertEqual(groups[0], ['pilot/lakefile.toml'])
+        # Files of no chapter come first, under None: chapter 0 is a chapter.
+        self.assertEqual(next(iter(groups)), None)
+        self.assertEqual(groups[None], ['pilot/lakefile.toml'])
         self.assertEqual(groups[2], ['pilot/checks/02/C02-PROBE.lean'])
 
 
