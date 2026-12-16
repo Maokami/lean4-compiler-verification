@@ -1,10 +1,16 @@
 {
-  "name": "ToyJaxBook (Lean 4)",
+  "name": "ToyJaxBook (Learner)",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "hostRequirements": {
     "cpus": 2,
     "memory": "4gb",
     "storage": "16gb"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "os-provided",
+      "installTools": false
+    }
   },
   "remoteEnv": {
     "PATH": "${containerEnv:HOME}/.elan/bin:${containerEnv:PATH}"
@@ -23,7 +29,7 @@
     },
     "codespaces": {
       "openFiles": [
-        "verso/ToyJaxBook.lean"
+        "pilot/Chapter01/Core.lean"
       ]
     }
   }

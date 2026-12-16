@@ -2,9 +2,19 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TOOLCHAIN_FILE="$REPO_ROOT/verso/lean-toolchain"
 LEAN_MODULE="ToyJaxBook"
-MODULE_ROOT="$REPO_ROOT/verso/$LEAN_MODULE"
+
+LEARNER_PROJECT='pilot'
+BUILD_ROOT="$REPO_ROOT/verso"
+MODE=legacy
+if [[ "${1:-}" == --author ]]; then
+  MODE=author
+elif [[ -n "$LEARNER_PROJECT" ]]; then
+  MODE=learner
+  BUILD_ROOT="$REPO_ROOT/$LEARNER_PROJECT"
+fi
+TOOLCHAIN_FILE="$BUILD_ROOT/lean-toolchain"
+MODULE_ROOT="$BUILD_ROOT/$LEAN_MODULE"
 
 if [[ ! -f "$TOOLCHAIN_FILE" ]]; then
   echo "Missing toolchain file: $TOOLCHAIN_FILE" >&2
@@ -27,29 +37,33 @@ done
 
 elan toolchain install "$TOOLCHAIN"
 
-if [[ -d "$MODULE_ROOT" ]]; then
-  targets_output="$(
-    python3 - "$MODULE_ROOT" "$LEAN_MODULE" <<'PY'
-import sys
-from pathlib import Path
+if [[ "$MODE" != legacy ]]; then
+  cd "$BUILD_ROOT"
+  lake build
+  exit
+fi
 
-root = Path(sys.argv[1])
-lean_module = sys.argv[2]
-excluded = {"Translations", "Ko", "Sheets"}
-targets = []
-for subdir in sorted(p for p in root.iterdir() if p.is_dir() and p.name not in excluded):
-    for lean_file in sorted(subdir.rglob("*.lean")):
-        rel = lean_file.relative_to(root).with_suffix("")
-        targets.append(lean_module + "." + ".".join(rel.parts))
-for t in targets:
-    print(t)
-PY
-  )"
+collect_legacy_targets() {
+  local LC_ALL=C
+  local subdir lean_file relative
+  shopt -s dotglob globstar nullglob
+  for subdir in "$MODULE_ROOT"/*/; do
+    subdir="${subdir%/}"
+    case "${subdir##*/}" in
+      Translations|Ko|Sheets) continue ;;
+    esac
+    for lean_file in "$subdir"/**/*.lean; do
+      relative="${lean_file#"$MODULE_ROOT"/}"
+      relative="${relative%.lean}"
+      targets+=("$LEAN_MODULE.${relative//\//.}")
+    done
+  done
+}
+
+if [[ -d "$MODULE_ROOT" ]]; then
   targets=()
-  if [[ -n "$targets_output" ]]; then
-    mapfile -t targets <<< "$targets_output"
-  fi
+  collect_legacy_targets
   if (( ${#targets[@]} > 0 )); then
-    (cd "$REPO_ROOT/verso" && lake build "${targets[@]}")
+    (cd "$BUILD_ROOT" && lake build "${targets[@]}")
   fi
 fi

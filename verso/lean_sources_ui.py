@@ -303,8 +303,13 @@ code span:target {
   color: #4a5866;
 }
 .license-notice p { margin: 0; line-height: 1.5; }
+.lean-mobile-trail { display: none; }
 @media screen and (max-width: 640px) {
-  .lean-header-inner { padding: 0.65rem 1rem; }
+  .lean-header-inner { flex-wrap: nowrap; padding: 0.65rem 1rem; gap: 0.5rem; }
+  .lean-nav { min-width: 0; display: block; }
+  .lean-nav > :not(.lean-brand) { display: none; }
+  .lean-nav .lean-brand { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lean-mobile-trail { display: block; margin-block: 0 0.6rem; }
   main { padding: 1.25rem 1rem 2rem; }
   .lean-module-row {
     flex-wrap: wrap;
@@ -332,6 +337,41 @@ code span:target {
     padding: 0.8rem;
     font-size: 0.84rem;
   }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  html[data-textbook-dark] {
+    color-scheme: dark;
+    --lean-ink: #e6edf3;
+    --lean-muted: #abbac7;
+    --lean-accent: #9be3cb;
+    --lean-accent-dark: #c2f3e2;
+    --lean-border: #516471;
+    --lean-surface: #202a32;
+    --lean-canvas: #151a20;
+    --lean-hover: #293641;
+  }
+  :where(html[data-textbook-dark]) body { background: var(--lean-canvas); }
+  :where(html[data-textbook-dark]) :is(.lean-header, .lean-edition-pill, .lean-module-meta .lean-ch-pill, pre, .lean-row-playground) {
+    background: var(--lean-surface);
+    border-color: var(--lean-border);
+    color: var(--lean-ink);
+  }
+  :where(html[data-textbook-dark]) :is(.lean-nav .lean-brand, .lean-nav a, .lean-module-link:visited, .lean-module-link, h1) {
+    color: var(--lean-ink);
+  }
+  :where(html[data-textbook-dark]) :is(.lean-intro, .lean-module-desc, .license-notice) { color: var(--lean-muted); }
+  :where(html[data-textbook-dark]) :is(.lean-group h2, .lean-row-playground:visited) { color: var(--lean-accent); }
+  :where(html[data-textbook-dark]) :is(.lean-group h2, .lean-module-row, .lean-module-row:last-child, .lean-download-list li, .license-notice) {
+    border-color: var(--lean-border);
+  }
+  :where(html[data-textbook-dark]) :is(.lean-module-row:hover, .lean-edition-pill:hover, .lean-edition-pill:focus-visible,
+      .lean-module-meta a.lean-ch-pill:hover, .lean-module-meta a.lean-ch-pill:focus-visible,
+      .lean-row-playground:hover, .lean-row-playground:focus-visible) {
+    background: var(--lean-hover);
+    color: var(--lean-accent);
+  }
+  :where(html[data-textbook-dark]) code span:target { color: #fff3bb; background: #493b18; }
 }
 """.lstrip()
 
@@ -377,7 +417,7 @@ def render_document(title, content, *, book_title=LEAN_MODULE, is_index=False, h
 <nav class="lean-nav" aria-label="Breadcrumb"><a class="lean-brand" href="../index.html">{escape(book_title)}</a><span class="lean-sep" aria-hidden="true">/</span>{trail}</nav>
 <div class="lean-editions" aria-label="Return to textbook"><a class="lean-edition-pill" href="../index.html">← English book</a><a class="lean-edition-pill" lang="ko" href="../ko/index.html">← 한국어판 목차</a></div>
 </div></header>
-<main><h1>{h1}</h1>{content}</main></body></html>
+<main>{"" if is_index else '<p class="lean-mobile-trail"><a href="index.html">Lean 4 sources</a></p>'}<h1>{h1}</h1>{content}</main></body></html>
 """
 
 
@@ -419,7 +459,7 @@ def render_index_body(modules, titles, module_groups=None, download_items=None):
     intro = (
         '<p class="lean-intro">'
         'Machine-checked Lean 4 modules backing the textbook, grouped by part. '
-        '<span lang="ko">교재의 기계 검증된 Lean 4 모듈을 부별로 정리했습니다. 각 모듈을 눌러 증명 코드를 확인하거나 Playground에서 바로 실행할 수 있습니다.</span>'
+        '<span lang="ko">교재의 기계 검증된 Lean 4 모듈을 부별로 정리했습니다. 각 모듈을 눌러 증명 코드를 확인할 수 있습니다.</span>'
         '</p>'
     )
     sections = []

@@ -179,3 +179,34 @@ html[lang=ko] .lean-env-banner p {
     display: none !important;
   }
 }
+
+@media screen and (prefers-color-scheme: dark) {
+  html[data-textbook-dark] {
+    --lean-action-ink: #b5e9d7;
+    --lean-action-surface: #202a32;
+    --lean-action-border: #516471;
+    --lean-action-hover: #293641;
+    --lean-target-ink: #fff3bb;
+  }
+  :where(html[data-textbook-dark]) :is(.lean-toolbar, .lean-env-banner, a.lean-action-btn, a.lean-action-btn:visited) {
+    background: var(--lean-action-surface);
+    color: var(--lean-action-ink);
+    border-color: var(--lean-action-border);
+  }
+  :where(html[data-textbook-dark]) .lean-env-banner p > strong:first-child { color: var(--lean-action-ink); }
+  :where(html[data-textbook-dark]) a.lean-action-btn:is(:hover, :focus-visible) {
+    background: var(--lean-action-hover);
+    color: var(--lean-action-ink);
+    border-color: currentColor;
+  }
+  :where(html[data-textbook-dark]) a.lean-action-btn.lean-playground-btn { background: #275b4f; color: #fff; }
+  :where(html[data-textbook-dark]) a.lean-action-btn.lean-playground-btn:is(:hover, :focus-visible) { background: #346c5c; }
+  :where(html[data-textbook-dark]) a.lean-action-btn:focus-visible { outline-color: currentColor; }
+  :where(html[data-textbook-dark]) :is(.lean-card-actions, .lean-env-links) { border-color: var(--lean-action-border); }
+  :where(html[data-textbook-dark]) .lean-toolbar .lean-target-badge,
+  :where(html[data-textbook-dark]) pre code span[id]:is(:target, .lean-target-active) {
+    color: var(--lean-target-ink);
+    background: #493b18;
+    animation: none;
+  }
+}

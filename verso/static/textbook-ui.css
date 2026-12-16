@@ -3,7 +3,9 @@
  */
 
 @media screen {
+  :root { --textbook-measure: 70ch; }
   html[lang=ko] {
+    --textbook-measure: 40em;
     --verso-structure-font-family: "Helvetica Neue", "Segoe UI", "Roboto", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", Arial, sans-serif;
     --verso-text-font-family: Georgia, "Times New Roman", "Noto Serif KR", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", serif;
   }
@@ -16,6 +18,11 @@
     box-sizing: border-box;
   }
   main section p { line-height: 1.58; }
+  main section :is(p, li, .paragraph):not(:where(table *, pre *, .math *, .hl *)):not(:has(:is(table, pre, .math.display, .hl.lean.block))) {
+    max-inline-size: var(--textbook-measure);
+  }
+  html[lang=ko] main section { font-variant-numeric: lining-nums; }
+
   html[lang=ko] main section p,
   html[lang=ko] main section li {
     line-height: 1.66;
@@ -692,3 +699,121 @@ main .math { position: relative; }
     display: none !important;
   }
 }
+
+
+@media screen and (prefers-color-scheme: dark) {
+  html[data-textbook-dark] {
+    color-scheme: dark;
+    --textbook-bg: #151a20;
+    --textbook-ink: #e6edf3;
+    --textbook-muted: #abbac7;
+    --textbook-link: #9be3cb;
+    --textbook-surface: #202a32;
+    --textbook-raised: #293641;
+    --textbook-border: #516471;
+    --verso-text-color: var(--textbook-ink);
+    --verso-structure-color: var(--textbook-ink);
+    --verso-toc-background-color: var(--textbook-surface);
+    --verso-toc-border-color: var(--textbook-border);
+    --verso-burger-toc-hidden-color: var(--textbook-ink);
+    --verso-burger-toc-hidden-shadow-color: var(--textbook-bg);
+    --verso-burger-toc-visible-shadow-color: var(--textbook-bg);
+    --verso-code-color: var(--textbook-ink);
+    --verso-code-const-color: #aad7ff;
+    --verso-code-keyword-color: #e2c4ff;
+    --verso-code-var-color: #b0e4bd;
+    --verso-selected-color: var(--textbook-raised);
+    --verso-code-hover-bg-color: var(--textbook-raised);
+    --verso-code-info-hover-bg-color: #293f64;
+    --verso-code-warning-hover-bg-color: #55421f;
+    --verso-code-error-hover-bg-color: #58343d;
+    --verso-message-error-color: #ffb8bf;
+    --verso-tooltip-color: var(--textbook-ink);
+    --verso-tooltip-bg-color: var(--textbook-surface);
+    --verso-tooltip-border-color: var(--textbook-border);
+    --verso-tooltip-separator-color: var(--textbook-border);
+    --verso-tactic-state-color: var(--textbook-ink);
+    --verso-tactic-state-bg-color: var(--textbook-bg);
+  }
+
+  :where(html[data-textbook-dark]) body { background: var(--textbook-bg); color: var(--textbook-ink); }
+  :where(html[data-textbook-dark]) a:any-link, :where(html[data-textbook-dark]) #toc a, :where(html[data-textbook-dark]) #toc a:hover { color: var(--textbook-link); }
+  :where(html[data-textbook-dark]) :is(header, .chapter-guide, .reading-detail, .chapter-appendix > summary, .study,
+      .math-block, pre, table.tabular thead th, main section blockquote),
+  :where(html[data-textbook-dark]) main .content-wrapper > .prev-next-buttons:last-of-type .local-button,
+  :where(html[data-textbook-dark]) header .korean-search :is(input, button) {
+    background: var(--textbook-surface);
+    color: var(--textbook-ink);
+    border-color: var(--textbook-border);
+  }
+  :where(html[data-textbook-dark]) .math-block { border-inline-start-color: #83b5a8; }
+  :where(html[data-textbook-dark]) :is(.reading-detail > summary, .chapter-appendix > summary h2, .chapter-guide p,
+      .chapter-guide p > strong:first-child, .chapter-appendix[data-kind="exercises"] > summary h2,
+      .math-block > p:first-child > strong:first-child, .study > h2, .header-title,
+      table.tabular tbody td:first-child, table.tabular tbody td),
+  :where(html[data-textbook-dark]) main .content-wrapper > .prev-next-buttons:first-child .local-button {
+    color: var(--textbook-ink);
+  }
+  :where(html[data-textbook-dark]) :is(.reading-detail > summary:hover, .chapter-appendix > summary:hover, .edition-switch a:hover,
+      .edition-switch a:focus-visible, table.tabular tbody tr:hover td, .course-toc [aria-current="page"]),
+  :where(html[data-textbook-dark]) main .content-wrapper > .prev-next-buttons:last-of-type .local-button:is(:hover, :focus-visible) {
+    background: var(--textbook-raised);
+    color: var(--textbook-ink);
+  }
+  :where(html[data-textbook-dark]) :is(.course-toc .chapter-no, main .course-toc section p, .study summary,
+      .study .source-revision, .study .contribution-terms, main .license-notice) {
+    color: var(--textbook-muted);
+  }
+  :where(html[data-textbook-dark]) :is(.study .discussion-help a, .study .reader-guide, .study .passage-picker, .prev-next-buttons .arrow) {
+    color: var(--textbook-link);
+  }
+  :where(html[data-textbook-dark]) :is(.chapter-appendix[data-kind="exercises"], #board-exercise) .reading-detail[open] {
+    background: var(--textbook-surface);
+    color: var(--textbook-ink);
+  }
+  :where(html[data-textbook-dark]) :is(.chapter-appendix[data-kind="exercises"], #board-exercise) .reading-detail > summary {
+    color: var(--textbook-ink);
+  }
+  :where(html[data-textbook-dark]) :is(.chapter-appendix[data-kind="exercises"], #board-exercise) .reading-detail > summary:hover {
+    background: var(--textbook-raised);
+  }
+  :where(html[data-textbook-dark]) .katex { color: inherit; }
+  :where(html[data-textbook-dark]) main section p.lean-meta, :where(html[data-textbook-dark]) .sheet-panel, :where(html[data-textbook-dark]) .lean-lab, :where(html[data-textbook-dark]) .reading-detail[data-detail-kind="lean"] {
+    background: var(--textbook-surface);
+    color: var(--textbook-ink);
+    border-color: var(--textbook-border);
+  }
+  :where(html[data-textbook-dark]) .reading-detail[data-detail-kind="lean"] { border-inline-start-color: #83b5a8; }
+  :where(html[data-textbook-dark]) .reading-detail[data-detail-kind="lean"] > summary { color: var(--textbook-ink); }
+  :where(html[data-textbook-dark]) .reading-detail[data-detail-kind="lean"] > summary:hover { background: var(--textbook-raised); }
+  :where(html[data-textbook-dark]) main section p.lean-meta :is(strong:first-child, a, a:hover), :where(html[data-textbook-dark]) .lean-lab :is(a, h3) {
+    color: var(--textbook-link);
+  }
+  :where(html[data-textbook-dark]) main section .hl.lean.block {
+    background: var(--textbook-surface);
+    color: var(--verso-code-color);
+    border-color: var(--textbook-border);
+  }
+
+  :where(html[data-textbook-dark]) :is(.study, dialog.reader-composer) {
+    --ink: var(--textbook-ink);
+    --line: var(--textbook-border);
+    --tint: var(--textbook-raised);
+  }
+  :where(html[data-textbook-dark]) dialog.reader-composer,
+  :where(html[data-textbook-dark]) .study .study-actions :is(a, [data-compose]),
+  :where(html[data-textbook-dark]) dialog.reader-composer :is(button, input, select, textarea, .math-preview) {
+    background: var(--textbook-surface);
+    color: var(--textbook-ink);
+    border-color: var(--textbook-border);
+  }
+  :where(html[data-textbook-dark]) .study .study-actions :is(a, [data-compose]):hover,
+  :where(html[data-textbook-dark]) dialog.reader-composer button:hover { background: var(--textbook-raised); }
+  :where(html[data-textbook-dark]) dialog.reader-composer :is(small, .handoff, p.contribution-terms) { color: var(--textbook-muted); }
+  :where(html[data-textbook-dark]) .study .study-actions [data-compose="question"],
+  :where(html[data-textbook-dark]) dialog.reader-composer .primary {
+    background: #275b4f;
+    color: #fff;
+  }
+}
+
