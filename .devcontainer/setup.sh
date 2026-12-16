@@ -3,16 +3,15 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LEAN_MODULE="ToyJaxBook"
+
+LEARNER_PROJECT='pilot'
 BUILD_ROOT="$REPO_ROOT/verso"
 MODE=legacy
 if [[ "${1:-}" == --author ]]; then
   MODE=author
-elif [[ -f "$REPO_ROOT/.github/book.json" ]]; then
-  learner_project=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("learner_project", ""))' "$REPO_ROOT/.github/book.json")
-  if [[ -n "$learner_project" ]]; then
-    MODE=learner
-    BUILD_ROOT="$REPO_ROOT/$learner_project"
-  fi
+elif [[ -n "$LEARNER_PROJECT" ]]; then
+  MODE=learner
+  BUILD_ROOT="$REPO_ROOT/$LEARNER_PROJECT"
 fi
 TOOLCHAIN_FILE="$BUILD_ROOT/lean-toolchain"
 MODULE_ROOT="$BUILD_ROOT/$LEAN_MODULE"
@@ -44,29 +43,27 @@ if [[ "$MODE" != legacy ]]; then
   exit
 fi
 
-if [[ -d "$MODULE_ROOT" ]]; then
-  targets_output="$(
-    python3 - "$MODULE_ROOT" "$LEAN_MODULE" <<'PY'
-import sys
-from pathlib import Path
+collect_legacy_targets() {
+  local LC_ALL=C
+  local subdir lean_file relative
+  shopt -s dotglob globstar nullglob
+  for subdir in "$MODULE_ROOT"/*/; do
+    subdir="${subdir%/}"
+    case "${subdir##*/}" in
+      Translations|Ko|Sheets) continue ;;
+    esac
+    for lean_file in "$subdir"/**/*.lean; do
+      relative="${lean_file#"$MODULE_ROOT"/}"
+      relative="${relative%.lean}"
+      targets+=("$LEAN_MODULE.${relative//\//.}")
+    done
+  done
+}
 
-root = Path(sys.argv[1])
-lean_module = sys.argv[2]
-excluded = {"Translations", "Ko", "Sheets"}
-targets = []
-for subdir in sorted(p for p in root.iterdir() if p.is_dir() and p.name not in excluded):
-    for lean_file in sorted(subdir.rglob("*.lean")):
-        rel = lean_file.relative_to(root).with_suffix("")
-        targets.append(lean_module + "." + ".".join(rel.parts))
-for t in targets:
-    print(t)
-PY
-  )"
+if [[ -d "$MODULE_ROOT" ]]; then
   targets=()
-  if [[ -n "$targets_output" ]]; then
-    mapfile -t targets <<< "$targets_output"
-  fi
+  collect_legacy_targets
   if (( ${#targets[@]} > 0 )); then
-    (cd "$REPO_ROOT/verso" && lake build "${targets[@]}")
+    (cd "$BUILD_ROOT" && lake build "${targets[@]}")
   fi
 fi
