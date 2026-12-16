@@ -1,7 +1,15 @@
 import Chapter00
 open Chapter00
 
-private def judged : List Bool := [true, true, false, false]
+-- `rfl_closes% P` is `true` exactly when `intros; rfl` proves `P`, as the starter asks to try.
+local macro "rfl_closes% " p:term : term =>
+  `((by first | exact (fun (_ : $p) => true) (by intros; rfl) | exact false : Bool))
+
+private def judged : List Bool :=
+  [rfl_closes% (swapShape (swapShape (2, 3)) = (2, 3)),
+   rfl_closes% (∀ l : List Shape, totalEntries ([] ++ l) = totalEntries l),
+   rfl_closes% (∀ l : List Shape, totalEntries (l ++ []) = totalEntries l),
+   rfl_closes% (∀ s : Shape, entries (swapShape s) = entries s)]
 
 example : closesByRfl.length = 4 := by
   first
