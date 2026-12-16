@@ -23,7 +23,8 @@ from tools.review_chapter import (
 
 EN = "verso/ToyJaxBook/Ch{}.lean"
 KO = "verso/ToyJaxBook/Translations/Ch{}.lean"
-WRITTEN = [f"{n:02}" for n in range(1, 6) if Path(EN.format(f"{n:02}")).is_file()]
+# Every chapter the review tool supports, so a new chapter is tested as soon as the tool covers it.
+WRITTEN = [n for n in review_chapter.CHAPTERS if Path(EN.format(n)).is_file()]
 
 
 def completion(findings, reason="stop"):
@@ -48,7 +49,8 @@ def rows(path, text, first=1):
 
 class ChapterReviewTest(unittest.TestCase):
     def test_scope(self):
-        self.assertIn("01", WRITTEN)
+        # Every supported chapter has a manuscript, so none is skipped silently.
+        self.assertEqual(WRITTEN, list(review_chapter.CHAPTERS))
         for chapter in WRITTEN:
             paths = {p for p, _, _ in chapter_sources(chapter)}
             self.assertIn(EN.format(chapter), paths)

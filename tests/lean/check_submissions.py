@@ -11,13 +11,18 @@ depend on them. That the book's own solutions pass is checked by verso/check_lea
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import sys
+
 from check_starters import check_starters
 from check_wrong_answers import check_wrong_answers
 from workspace import copy_workspace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "verso"))
+from book_lean import CHAPTERS  # noqa: E402
 
 with TemporaryDirectory() as directory:
     copy = copy_workspace(Path(directory))
     count = check_starters(copy)
     cases = check_wrong_answers(copy)
 print(f"Learner submission checks passed: {count} starters fail and {cases} wrong or "
-      "alternative answers get the expected verdicts for chapters 0-5.")
+      f"alternative answers get the expected verdicts for chapters {CHAPTERS[0]}-{CHAPTERS[-1]}.")
