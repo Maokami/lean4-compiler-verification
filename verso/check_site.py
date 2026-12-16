@@ -276,7 +276,8 @@ def check_lean_sources_and_playground(site):
         assert 'class="lean-env-banner"' in home, (rel, 'missing lean-env-banner')
         assert 'href="lean/index.html"' in home, (rel, 'missing lean/index.html link')
         assert CODESPACES_URL in home, (rel, 'missing Codespaces link')
-        home_pg = [unescape(h) for h in re.findall(r'<a class="lean-action-btn lean-playground-btn" href="([^"]+)"', home)]
+        # The home page has one Playground entry, the start button above the contents.
+        home_pg = [unescape(h) for h in re.findall(r'<a class="[^"]*\blean-playground-btn\b[^"]*" href="([^"]+)"', home)]
         if base_url:
             assert len(home_pg) == 1, (rel, home_pg)
             assert parse_playground_fragment(home_pg[0], base_url) == {'project': project}

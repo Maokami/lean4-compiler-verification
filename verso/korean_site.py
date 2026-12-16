@@ -4,7 +4,8 @@ import json
 import re
 import subprocess
 
-from editions import KOREAN_TITLE, TITLE, chapter_link, course_nav, reader_buttons, units
+from editions import (KOREAN_TITLE, TITLE, chapter_link, course_nav, home_start, insert_home_start,
+                      playground_home, reader_buttons, units)
 from passages import passage_text
 from translation import CHAPTERS, KOREAN, ROOT, chapter_paths, states, terms, verify
 
@@ -126,12 +127,17 @@ def localized_home(english, names, rows, available):
     start = page.index('<p>', page.index('<div class="titlepage">'))
     end = page.index('</div>', start)
     page = page[:start] + korean_links(preface_html(), available) + page[end:]
-    note = ('<h2>차례</h2><p>영어 원문과 대조를 마친 장은 한국어로, 번역 대기 중인 장은 영어로 열린다. '
-            '<a href="ko/terms.json">용어 데이터 (JSON)</a></p>')
-    page = re.sub(r'<h2>\s*Contents</h2>', note, page, count=1)
+    page = re.sub(r'<p class="home-start">.*?</p>', '', page, count=1, flags=re.S)
+    page = re.sub(r'<h2>\s*Contents</h2>', '<h2>차례</h2>', page, count=1)
+    chapter_one = ('ko/' if 1 in available else '') + chapter_link(1)
+    page = insert_home_start(page, home_start(True, chapter_one, playground_home()))
     groups = list(units())
+    # The home contents name no translation status: a waiting chapter is just a link to English.
+    home_rows = {n: row.split('</a>', 1)[0] + ' <small lang="ko">(영어 원문)</small></a>' if '</a> · ' in row else row
+                 for n, row in rows.items()}
     page = re.sub(r'<div class="course-toc">.*?</div>',
-                  lambda match: course_nav(groups, names, None, '<details' in match[0], korean_rows=rows),
+                  lambda match: course_nav(groups, names, None, '<details' in match[0],
+                                           korean_rows=rows if '<details' in match[0] else home_rows),
                   page, flags=re.S)
     page = page.replace('<h2>차례</h2>', '<section id="book-search" hidden></section>'
                         '<script defer src="static/korean-search.js"></script><h2>차례</h2>', 1)
