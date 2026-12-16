@@ -1,53 +1,54 @@
-import Chapter05
+import Chapter03
+namespace CheckC03Scale
+
+open Chapter01 (Matrix transpose)
 open Chapter02 (Env SExpr seval)
-open Chapter03 (B ρA ρD sopt)
-open Chapter04 (Stack ScaleInstr runScale Observation observeStack)
+open Chapter03 (swalk scancel)
 
-example (m : Chapter01.Matrix) : scompile (.lit m) = [.base (.push m)] := rfl
-example (x : String) : scompile (.var x) = [.base (.load x)] := rfl
-example (e : SExpr) : scompile (.trans e) = scompile e ++ [.base .transpose] := rfl
-example (l r : SExpr) : scompile (.add l r) = scompile l ++ scompile r ++ [.base .add] :=
-  rfl
-example (a : Int) (e : SExpr) : scompile (.scale a e) = scompile e ++ [.scale a] := by
+example (u v : SExpr) : SEquiv u v = ∀ ρ, seval ρ u = seval ρ v := rfl
+example : Z23 = ⟨2, 3, fun _ _ => 0⟩ := rfl
+
+example {ρ : Env} (f : SExpr → SExpr)
+    (law : ∀ c, seval ρ (f c) = (seval ρ c).map transpose) (e : SExpr) :
+    seval ρ (swalk f e) = seval ρ e := swalk_value f law e
+
+-- The clauses that the starter gives.
+example (m : Matrix) : SNoPair (.lit m) = True := rfl
+example (x : String) : SNoPair (.var x) = True := rfl
+example (l r : SExpr) : SNoPair (.add l r) = (SNoPair l ∧ SNoPair r) := rfl
+example (d : SExpr) : SNoPair (.trans (.trans d)) = False := rfl
+example (m : Matrix) : SNoPair (.trans (.lit m)) = SNoPair (.lit m) := rfl
+example (x : String) : SNoPair (.trans (.var x)) = SNoPair (.var x) := rfl
+example (l r : SExpr) : SNoPair (.trans (.add l r)) = SNoPair (.add l r) := rfl
+example (a : Int) (e : SExpr) : SNoPair (.trans (.scale a e)) = SNoPair (.scale a e) := rfl
+
+-- The scale clause decided in (5b). A failure prints this name, not the clause.
+private def scaleClause (a : Int) (e : SExpr) : Prop := SNoPair (.scale a e) = SNoPair e
+
+example : SNoPair (.scale 2 (.trans (.var "x"))) := by
   first
-  | rfl
-  | fail "scompile: scale a needs the value of the child on the stack; compare C04-POSITION."
+  | trivial
+  | fail "SNoPair: a single transpose under a scale is not a pair."
 
-example (append : ∀ (ρ : Env) (first second : List ScaleInstr) (stack : Stack),
-      runScale ρ (first ++ second) stack = (runScale ρ first stack >>= runScale ρ second))
-    (ρ : Env) (e : SExpr) (s : Stack) :
-    runScale ρ (scompile e) s =
-      match seval ρ e with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d) :=
-  scompile_stack append ρ e s
-
-example (append : ∀ (ρ : Env) (first second : List ScaleInstr) (stack : Stack),
-      runScale ρ (first ++ second) stack = (runScale ρ first stack >>= runScale ρ second))
-    (preserve : ∀ (ρ : Env) (e : SExpr), seval ρ (sopt e) = seval ρ e)
-    (ρ : Env) (e : SExpr) (s : Stack) (k : List ScaleInstr) :
-    runScale ρ (scompile (sopt e) ++ k) s =
-      match seval ρ e with
-      | .ok m => runScale ρ k (m :: s)
-      | .error d => .error (.eval d) :=
-  soptimized_after append preserve ρ e s k
-
-example : zeroScaled = .scale 0 (.add (.var "x") (.lit B)) := rfl
-
-example : zeroOnD = observeStack (runScale ρD (scompile zeroScaled) []) := by
+example : ¬ SNoPair (.scale 2 (.add (.var "x") (.trans (.trans (.var "y"))))) := by
   first
-  | decide
-  | fail "zeroOnD: the child's addition runs before scale 0."
+  | exact fun h => h.2
+  | fail "SNoPair: a pair deeper inside the child of a scale is still a pair."
 
-example : observeStack (runScale ρD (scompile zeroScaled) []) = zeroOnD := zeroScaled_onD
-example :
-    observeStack (runScale ρA (scompile zeroScaled) []) =
-      .ok [((2, 3), [[0, 0, 0], [0, 0, 0]])] :=
-  zeroScaled_onA
+example (a : Int) (e : SExpr) : scaleClause a e := by
+  first
+  | exact rfl
+  | fail "SNoPair: the scale clause must find a pair at any depth of its child, as the add clause does."
 
-#print axioms scompile
-#print axioms scompile_stack
-#print axioms soptimized_after
-#print axioms zeroOnD
-#print axioms zeroScaled_onD
-#print axioms zeroScaled_onA
+example (e : SExpr) : SNoPair (swalk scancel e) := sopt_normal e
+example : ¬ SNoPair (.scale 2 (.trans (.trans (.var "x")))) := scale_not_normal
+example : ¬ SEquiv (.scale 0 (.add (.var "x") (.lit Chapter03.B))) (.lit Z23) :=
+  zero_const_not_equiv
+
+end CheckC03Scale
+
+#print axioms swalk_value
+#print axioms SNoPair
+#print axioms sopt_normal
+#print axioms scale_not_normal
+#print axioms zero_const_not_equiv
