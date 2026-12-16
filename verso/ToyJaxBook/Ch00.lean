@@ -266,7 +266,7 @@ theorem entries_swap_twice (s : Shape) :
   rw [swapShape_swapShape]
 ```
 
-`rw` can also rewrite with a definition: `rw [entries]` replaces `entries s` by `s.1 * s.2`. Library theorems are equations too. `Nat.mul_comm` says that $`a·b=b·a` for all natural numbers $`a` and $`b`. Swapping a shape does not change its number of entries, and we prove this by unfolding `entries` on both sides and exchanging the factors on the left.
+`rw` can also rewrite with a definition: `rw [entries]` replaces `entries s` by `s.1 * s.2`. Library theorems are equations too. `Nat.mul_comm` says that $`a·b=b·a` for all natural numbers $`a` and $`b`. An equation with variables, such as a definition or `Nat.mul_comm`, is used for one choice of its variables at a time: `rw` fixes the variables at the first match in the goal and replaces only the occurrences that agree with that choice. Swapping a shape does not change its number of entries, and we prove this by unfolding `entries` on both sides and exchanging the factors on the left. In the goal `entries (swapShape s) = entries s`, the first `entries` in the list unfolds `entries (swapShape s)` and the second unfolds `entries s`.
 
 ```lean
 theorem entries_swap (s : Shape) : entries (swapShape s) = entries s := by
@@ -469,7 +469,7 @@ example (s : Shape) (h₁ : s.1 ≤ 2) (h₂ : s.2 ≤ 3) : s.1 + s.2 ≤ 5 := b
   omega
 ```
 
-`decide` is for statements without unknowns. It computes both sides of `totalEntries [(2, 3), (3, 1)] = 9` and checks that they agree. It cannot prove a statement about every shape, because it would have to try infinitely many.
+`decide` proves a statement when Lean finds a decision procedure for it, a computation that answers true or false, and that computation answers true. An equation between natural numbers has one, so `decide` computes both sides of `totalEntries [(2, 3), (3, 1)] = 9` and checks that they agree. A statement about every value of a finite type, such as every `Bool`, can have one too. For a statement about every shape Lean finds none on its own, since there are infinitely many shapes, and `decide` fails.
 
 ```lean
 example : totalEntries [(2, 3), (3, 1)] = 9 := by
@@ -541,7 +541,7 @@ The Lean constructs introduced in this chapter, in the order of the sections:
   * Prove `∧` and `↔`; take apart `∧` and `∃`; split `∨` and other inductive values.
 *
   * `simp`, `simp only`, `omega`, `decide`
-  * Rewrite with many equations or with a listed few; prove linear arithmetic; compute the truth of a closed statement.
+  * Rewrite with many equations or with a listed few; prove linear arithmetic; compute the truth of a statement that Lean can decide.
 :::
 
 # Further reading

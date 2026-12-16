@@ -1,4 +1,4 @@
--- English SHA-256: 8f89c76cde372f41620f98252b214d1e67aa3c5e75eaf799438954a6a4c10200
+-- English SHA-256: eec5bb8dcdbc08a30a9ebc2302282f510c099f2a08c817642bcbd73ac04902d5
 -- Terminology SHA-256: d8176969220da35d45590724f3e173ca6d3c31515ba13cfc3b58df3ae2fab064
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -268,7 +268,7 @@ theorem entries_swap_twice (s : Shape) :
   rw [swapShape_swapShape]
 ```
 
-`rw`는 정의로도 고쳐 쓸 수 있다. `rw [entries]`는 `entries s`를 `s.1 * s.2`로 바꾼다. 라이브러리의 정리도 등식이다. `Nat.mul_comm`은 모든 자연수 $`a`, $`b`에 대해 $`a·b=b·a`라고 말한다. 모양을 맞바꿔도 원소 수는 그대로다. 양변에서 `entries`를 펼치고 좌변의 두 인수를 바꿔 이것을 증명한다.
+`rw`는 정의로도 고쳐 쓸 수 있다. `rw [entries]`는 `entries s`를 `s.1 * s.2`로 바꾼다. 라이브러리의 정리도 등식이다. `Nat.mul_comm`은 모든 자연수 $`a`, $`b`에 대해 $`a·b=b·a`라고 말한다. 정의나 `Nat.mul_comm`처럼 변수가 있는 등식은 변수를 한 번에 한 가지로만 정해 쓴다. `rw`는 목표에서 처음 일치하는 곳에서 변수를 정하고, 그 선택과 같은 곳만 바꾼다. 모양을 맞바꿔도 원소 수는 그대로다. 양변에서 `entries`를 펼치고 좌변의 두 인수를 바꿔 이것을 증명한다. 목표 `entries (swapShape s) = entries s`에서 목록의 첫 `entries`는 `entries (swapShape s)`를, 두 번째는 `entries s`를 펼친다.
 
 ```lean
 theorem entries_swap (s : Shape) : entries (swapShape s) = entries s := by
@@ -471,7 +471,7 @@ example (s : Shape) (h₁ : s.1 ≤ 2) (h₂ : s.2 ≤ 3) : s.1 + s.2 ≤ 5 := b
   omega
 ```
 
-`decide`는 모르는 수가 없는 진술에 쓴다. `totalEntries [(2, 3), (3, 1)] = 9`의 양변을 계산하고 둘이 같은지 확인한다. 모든 모양에 대한 진술은 증명하지 못한다. 무한히 많은 경우를 시도해야 하기 때문이다.
+`decide`는 Lean이 진술의 판정 절차, 곧 참이나 거짓을 답하는 계산을 찾고 그 계산이 참을 답할 때 진술을 증명한다. 자연수 사이의 등식에는 판정 절차가 있으므로 `decide`는 `totalEntries [(2, 3), (3, 1)] = 9`의 양변을 계산하고 둘이 같은지 확인한다. 모든 `Bool`처럼 유한한 타입의 모든 값에 대한 진술에도 판정 절차가 있을 수 있다. 모든 모양에 대한 진술에는 모양이 무한히 많아서 Lean이 스스로 판정 절차를 찾지 못하고, `decide`는 실패한다.
 
 ```lean
 example : totalEntries [(2, 3), (3, 1)] = 9 := by
@@ -543,7 +543,7 @@ tag := "ch00-summary"
   * `∧`와 `↔`를 증명한다. `∧`와 `∃`를 뜯어 본다. `∨`와 다른 귀납 타입의 값을 경우로 나눈다.
 *
   * `simp`, `simp only`, `omega`, `decide`
-  * 많은 등식이나 적은 몇 개의 등식으로 고쳐 쓴다. 선형 산술을 증명한다. 모르는 수가 없는 진술의 참거짓을 계산한다.
+  * 많은 등식이나 적은 몇 개의 등식으로 고쳐 쓴다. 선형 산술을 증명한다. Lean이 판정할 수 있는 진술의 참거짓을 계산한다.
 :::
 
 # 더 읽을거리

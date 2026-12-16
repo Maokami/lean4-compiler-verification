@@ -127,7 +127,7 @@ tag := "preface-setup"
 There are three ways to run the code of this book.
 
 1. In the browser. The code of Chapter 0 needs nothing but Lean, so you can paste it into the [online Lean editor](https://live.lean-lang.org/) and see the same outputs. When the home page of this book shows the button “Open Lean in your browser”, it opens an editor that already has the files of every chapter.
-1. On your own computer. Install Lean by following the [official guide](https://lean-lang.org/install/), and install Python 3 for the exercise checker. Download practice.zip from the [practice files](practice/index.html) and extract it into an empty folder. The commands below enter the practice folder, build it once and run the file of Chapter 0.
+1. On your own computer. Install Lean by following the [official guide](https://lean-lang.org/install/), and install Python 3 for the check command. Download practice.zip from the [practice files](practice/index.html) and extract it into an empty folder. The commands below enter the practice folder, build it once and run the file of Chapter 0.
 1. In GitHub Codespaces. The page of [Lean sources](lean/index.html) has a button that opens the book's repository with Lean already installed. You need a GitHub account.
 
 ```
@@ -136,7 +136,7 @@ lake build
 lake env lean Chapter00/Core.lean
 ```
 
-The practice folder is the folder `pilot` inside practice.zip. Each exercise has a starter file, which contains the statements to prove with `sorry` in place of the proofs, and a check command, which tells you whether your copy of the starter file passes. Chapter 0 shows both in a table at the start of its exercises.
+The practice folder is the folder `pilot` inside practice.zip. Each exercise has a starter file, which contains the statements to prove with `sorry` in place of the proofs, and a check command, which tells you whether your copy of the starter file passes. Each exercise shows the two commands that copy its starter file and run its check command.
 
 Lean code uses a few symbols that are not on the keyboard. In the online editor and in VS Code you type a backslash and a short name, and the editor replaces them with the symbol.
 

@@ -1,4 +1,4 @@
--- English SHA-256: 02a073e7380cbde71dfe94995cdfd234a5b613172682adc10759e99f9cde49dd
+-- English SHA-256: 6ae87ce15b5f78e69b7293ba8036ea28b6b43c7bf3b02504d0a1156c9ae8b677
 -- Terminology SHA-256: 96eca3db1a4f06db5f68cf3ae555b52c8c6b8a8aef63a7a1ca80e522a115d981
 import VersoManual
 
@@ -129,7 +129,7 @@ tag := "preface-setup"
 이 책의 코드를 실행하는 방법은 세 가지다.
 
 1. 브라우저에서. 0장의 코드는 Lean만 있으면 되므로 [온라인 Lean 편집기](https://live.lean-lang.org/)에 붙여 넣어 같은 출력을 볼 수 있다. 이 책의 첫 화면에 “브라우저에서 Lean 열기” 버튼이 있으면, 그 버튼은 모든 장의 파일이 들어 있는 편집기를 연다.
-1. 자기 컴퓨터에서. [공식 안내](https://lean-lang.org/install/)를 따라 Lean을 설치하고, 연습 검사에 쓸 Python 3도 설치한다. [실습 파일](practice/index.html)에서 practice.zip을 내려받아 빈 폴더에 푼다. 아래 명령은 실습 폴더로 들어가 한 번 빌드한 뒤 0장의 파일을 실행한다.
+1. 자기 컴퓨터에서. [공식 안내](https://lean-lang.org/install/)를 따라 Lean을 설치하고, 확인 명령에 쓸 Python 3도 설치한다. [실습 파일](practice/index.html)에서 practice.zip을 내려받아 빈 폴더에 푼다. 아래 명령은 실습 폴더로 들어가 한 번 빌드한 뒤 0장의 파일을 실행한다.
 1. GitHub Codespaces에서. [Lean 소스](lean/index.html) 페이지의 버튼은 Lean이 이미 설치된 상태로 이 책의 저장소를 연다. GitHub 계정이 필요하다.
 
 ```
@@ -138,7 +138,7 @@ lake build
 lake env lean Chapter00/Core.lean
 ```
 
-실습 폴더는 practice.zip 안의 `pilot` 폴더다. 연습마다 시작 파일과 확인 명령이 있다. 시작 파일에는 증명할 진술이 증명 자리에 `sorry`를 둔 채 들어 있고, 확인 명령은 시작 파일을 복사해 고친 파일이 통과하는지 알려 준다. 0장은 연습 첫머리의 표에서 둘을 함께 보인다.
+실습 폴더는 practice.zip 안의 `pilot` 폴더다. 연습마다 시작 파일과 확인 명령이 있다. 시작 파일에는 증명할 진술이 증명 자리에 `sorry`를 둔 채 들어 있고, 확인 명령은 시작 파일을 복사해 고친 파일이 통과하는지 알려 준다. 연습마다 시작 파일을 복사하는 명령과 확인 명령, 두 줄이 문항 아래에 있다.
 
 Lean 코드는 키보드에 없는 기호를 몇 개 쓴다. 온라인 편집기와 VS Code에서는 역슬래시와 짧은 이름을 치면 편집기가 그것을 기호로 바꾼다.
 
