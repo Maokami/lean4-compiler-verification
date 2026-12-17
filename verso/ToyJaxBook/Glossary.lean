@@ -78,11 +78,6 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * A position in an expression tree / a node without children / the node at the top of the tree.
   * Chapter 1 · [§1.3](chapter-01/index.html#expressions-and-environments)
 *
-  * error
-  * 오류
-  * The failure value of an evaluation or a run, carried by `.error`.
-  * Chapter 1 · [§1.4](chapter-01/index.html#value-of-an-expression)
-*
   * goal
   * 목표
   * The proposition that remains to be proved at a point in a proof. Lean shows it after `⊢`.
@@ -123,20 +118,35 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * Computing the matrix or error that an expression gives in an environment / the function `eval` that computes it.
   * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
 *
+  * error
+  * 오류
+  * The failure value of an evaluation or a run, carried by `.error`.
+  * Chapter 2 · [§2.2](chapter-02/index.html#results-and-errors)
+*
   * first error
   * 첫 오류
-  * The error an evaluation reports. Addition evaluates its left operand first, so the result is the error of the leftmost failing addition.
-  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
+  * The error an evaluation reports. Every addition evaluates its left operand first, and the first addition in that order whose shape check fails creates the error; the nodes above it only pass it on.
+  * Chapter 2 · [§2.2](chapter-02/index.html#results-and-errors)
 *
   * expression tree
   * 식 나무
   * An expression stored as a tree of constructors. It can be stored before its inputs are known.
   * Chapter 2 · [§2.1](chapter-02/index.html#addition-by-hand)
 *
+  * structural induction
+  * 구조적 귀납
+  * Proving a property of every expression by proving it for each constructor, using the property of its children.
+  * Chapter 2 · [§2.5](chapter-02/index.html#earlier-expressions)
+*
+  * induction hypothesis
+  * 귀납가정
+  * In a proof by induction, the statement already assumed for the children of the current constructor.
+  * Chapter 2 · [§2.5](chapter-02/index.html#earlier-expressions)
+*
   * judgment
   * 판단
   * A claim such as ρ ⊢ e ⇓ R: in environment ρ the expression e evaluates to the result R. It holds when the rules derive it.
-  * Chapter 2 · [§2.2](chapter-02/index.html#results-and-errors)
+  * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
 *
   * evaluation rule
   * 평가 규칙
@@ -152,16 +162,6 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * 귀납 술어
   * A predicate defined by rules, written in Lean as an `inductive` type in `Prop`. Its proofs are derivations.
   * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
-*
-  * induction hypothesis
-  * 귀납가정
-  * In a proof by induction, the statement already assumed for the children of the current constructor.
-  * Chapter 3 · [§3.4](chapter-03/index.html#derivation-to-eval)
-*
-  * structural induction
-  * 구조적 귀납
-  * Proving a property of every expression by proving it for each constructor, using the property of its children.
-  * Chapter 3 · [§3.4](chapter-03/index.html#eval-to-derivation)
 *
   * determinism / totality
   * 결정성 / 전체성

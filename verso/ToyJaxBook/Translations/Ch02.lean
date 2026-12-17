@@ -1,5 +1,5 @@
--- English SHA-256: 6ad76341a72d67eb8ca94e05de093e9b1920f12ae4ac459f3970215dd01ca14f
--- Terminology SHA-256: 645c583e91b21c4454334d79ce6f915d7437b45160805332ce0d23b4528a4735
+-- English SHA-256: d172fb16b324771288ed22832c69dafc7d4ee313388376616b146d8fbe8c6e04
+-- Terminology SHA-256: d2c0334263e4bc397fef70c355e671e1326da29d09ce1fd10b95ad2ffb618b2b
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch01
@@ -7,23 +7,27 @@ import ToyJaxBook.Translations.Ch01
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
 
-#doc (Manual) "첫 오류의 평가" =>
+#doc (Manual) "오류가 있는 평가와 왼쪽 우선" =>
 %%%
 tag := "ch02"
 file := "chapter-02"
 %%%
 
 :::chapterGuide
-*이 장에서.* 행렬 덧셈으로 식을 확장하고, 실패한 덧셈의 첫 오류를 평가기 `eval`에 기록한 뒤, 구조적 귀납으로 `eval`이 1장 식의 값을 그대로 지킴을 증명한다.
+*이 장에서.* 식에 행렬 덧셈을 더하고, 식이 어느 오류를 보고하는지 손으로 정하며, 1장의 식이 값을 그대로 지킴을 식에 대한 귀납으로 증명한다.
 
-*선수 지식.* 1장의 행렬·모양·전치와 `rfl`, `rw`를 이용한 등식 증명.
+*선수 지식.* 0장과 1장.
 
-*이어지는 내용.* 3장은 같은 평가를 여덟 가지 규칙으로 적고 규칙과 `eval`이 같은 결과를 냄을 증명한다.
+*이어지는 내용.* 3장은 같은 평가를 규칙으로 적고, 규칙과 평가기가 같은 결과를 냄을 증명한다.
 :::
 
-*Lean 4* · [ToyJaxBook.Core.Ch02](lean/Ch02.html) (오류와 평가) · [전체 Lean 소스](lean/index.html)
+*Lean 4* · [이 장의 Lean 파일](lean/Ch02.html) · [전체 Lean 소스](lean/index.html)
 
-1장에서 전치를 두 번 한 $`T(T(x))`에 $`x=A`를 넣으면 $`A`가 돌아왔다. 이번에는 그 자리에 덧셈을 넣어 $`T(T(x+⟨B⟩))`를 만든다. $`B`가 $`A`와 같은 모양이면 안쪽에서 합을 구할 수 있다. $`x`에 열벡터 $`D`를 넣어서 행과 열이 모두 어긋나면 바깥 전치는 무엇을 받는가? 더 큰 식의 양쪽에서 서로 다른 오류가 난다면 어느 쪽이 식 전체의 결과인가?
+배열 컴파일러는 피연산자의 모양이 맞지 않는 덧셈을 거부하고, 찾아낸 두 모양을 오류 메시지에 적는다. 한 프로그램에 그런 덧셈이 여럿 있어도 실행은 그중 하나에서 멈추고 그 오류를 보고한다. 최적화한 프로그램도 같은 오류를 보고해야 한다.
+
+*덧셈이 실패하면 어느 오류가 식의 결과인가?*
+
+1장의 값 함수가 실패하지 않는 이상화된 인터프리터라면, 이 장의 평가기는 오류로 멈출 수 있는 이상화된 인터프리터다. 식에 덧셈을 더하고, 행렬이나 오류 중 하나인 결과를 정의하고, 덧셈의 왼쪽을 먼저 평가하기로 정한다. 그다음 평가기 `eval`을 Lean으로 쓰고, `eval`이 1장의 식에 예전 값을 준다는 사실을 구조적 귀납으로 증명한다.
 
 ```lean -show
 namespace Chapter02
@@ -37,11 +41,11 @@ open Chapter01 (scaleMatrix transpose_scale)
 tag := "addition-by-hand"
 %%%
 
-정의 1.3의 식 나무에 두 자식을 가진 마디 하나를 더한다. 리터럴 $`⟨m⟩`과 변수 $`x`는 잎이고, 전치 $`T(e)`에는 자식 하나, 덧셈 $`l+r`에는 왼쪽 자식 $`l`과 오른쪽 자식 $`r`이 있다. 괄호는 이 나무를 적기 위한 표기다. 환경 $`ρ`는 1장과 마찬가지로 이름마다 행렬을 하나씩 주므로 $`x`를 읽는 일 자체는 언제나 성공한다.
+정의 1.3의 식 나무에 자식이 둘인 마디 하나를 더한다. 리터럴 $`⟨m⟩`과 변수 $`x`는 잎이고, 전치 $`T(e)`에는 자식이 하나, 덧셈 $`l+r`에는 왼쪽 자식 $`l`과 오른쪽 자식 $`r`이 있다. 1장과 마찬가지로 환경 $`ρ`는 이름마다 행렬을 하나씩 주므로 $`x`를 읽는 일은 언제나 성공한다.
 
-관통 식을 $`E=T(T(x+⟨B⟩))`라 하자. $`A`의 두 행은 $`[−2,−1,0]`, $`[1,2,3]`이고 $`B`의 두 행은 모두 $`[1,1,1]`이다. 환경 $`ρ_A`는 $`x`에 $`A`를 주고, 나머지 이름에는 $`D`를 준다. 환경 $`ρ_D`는 $`x`에도 $`D`를 준다. $`D`의 세 행은 $`[2]`, $`[1]`, $`[0]`이다. $`⟨B⟩`의 값은 환경에 관계없이 $`B`다.
+관통 식을 $`E=T(T(x+⟨B⟩))`라 하자. $`A`의 두 행은 $`[−2,−1,0]`, $`[1,2,3]`이고 $`B`의 두 행은 모두 $`[1,1,1]`이다. 환경 $`ρ_A`는 $`x`에 $`A`를 주고 나머지 이름에는 $`D`를 준다. 환경 $`ρ_D`는 $`x`에도 $`D`를 준다. $`D`의 세 행은 $`[2]`, $`[1]`, $`[0]`이다.
 
-먼저 $`ρ_A`에서 안쪽 덧셈을 계산한다. $`A`와 $`B`는 모두 $`2×3`이다. 첫째 행 둘째 열의 좌표는 $`(0,1)`이다. 거기서 $`A`의 원소 $`−1`과 $`B`의 원소 $`1`을 더해 $`0`을 얻는다. 둘째 행 셋째 열에서는 $`3+1=4`이다. 여섯 자리에 같은 계산을 하면 $`S=[[−1,0,1],[2,3,4]]`가 된다.
+먼저 $`ρ_A`에서 안쪽 덧셈을 계산한다. $`A`와 $`B`는 모두 $`2×3`이므로 여섯 좌표에서 각각 더한다. $`(0,1)`에서는 $`A`의 원소 $`−1`과 $`B`의 원소 $`1`을 더해 $`0`을 얻는다. $`(1,2)`에서는 $`3+1=4`다. 여섯 합이 $`S=[[−1,0,1],[2,3,4]]`를 이루고, 두 전치는 이 $`S`에 작용한다.
 
 :::table +header
 *
@@ -62,33 +66,41 @@ tag := "addition-by-hand"
   * $`[[−1,0,1],[2,3,4]]`
 :::
 
-정의 1.1의 전치에서 행과 열을 맞바꾼다. 방금 더한 $`0`은 첫 전치에서 $`(1,0)`으로 옮겨 가고 두 번째 전치에서 $`(0,1)`로 되돌아온다. 여섯 원소를 다시 써도 두 번째 전치가 $`S`를 돌려준다. 정리 1.5에서 두 번 전치를 지울 수 있었던 그 행렬 법칙을 이번에는 _합을 이미 구한 뒤_에 쓴 셈이다.
+$`(0,1)`의 $`0`은 첫 전치에서 $`(1,0)`으로 옮겨 갔다가 두 번째 전치에서 돌아온다. 덧셈으로 계산한 행렬 $`S`에 정리 1.5 (가)를 쓴 것이다.
 
-$`ρ_D`에서는 두 잎을 읽을 수 있어도 그다음 계산이 막힌다. $`D`의 둘째 행 셋째 열 $`(1,2)`은 존재하지 않는다. $`B`의 같은 자리에 있는 $`1`과 무엇을 더할지 정할 수 없다. 반대로 $`D`의 셋째 행 첫째 열 $`(2,0)`에는 $`0`이 있지만 $`B`에 셋째 행은 없다. 처음 두 행의 첫째 열에서 합을 일부 구할 수 있다는 사실은 전체 합의 모양을 정해 주지 않는다. 여기서는 두 입력이 _같은_ 좌표 범위를 가질 때 두 행렬을 더하기로 한다.
+$`ρ_D`에서는 두 잎을 모두 읽을 수 있지만 덧셈이 막힌다. $`B`의 $`(1,2)`에 있는 $`1`에 더할 원소가 $`D`에는 없고, $`D`의 $`(2,0)`에 있는 $`0`에 맞출 셋째 행이 $`B`에는 없다. 처음 두 행의 첫째 열은 더할 수 있지만, 그것으로 합 전체의 모양이 정해지지는 않는다. 그래서 두 행렬의 좌표가 같을 때만 더한다.
 
-행만 같아도 부족하다. 예를 들어 $`2×1`과 $`2×3`의 행 번호는 고를 수 있지만, 오른쪽의 둘째 열에 짝이 없다. 열만 같아도 부족하다. $`3×3`과 $`2×3`의 열 번호는 고를 수 있지만, 왼쪽의 셋째 행에 짝이 없다. 원소가 없는 경우에도 두 조건을 검사한다. $`0×3`과 $`0×0`은 모두 행을 나열하면 빈 목록이지만 전치하면 하나는 3×0이고 다른 하나는 0×0이다. 0×3 행렬끼리 더하면 0×3으로 성공하고, 0×3과 0×0을 더하면 열이 달라 실패한다. 식의 모양은 유효한 원소 좌표의 목록과 별개로 두 축을 가진다.
+행 수만 같아서는 부족하다. $`2×1`과 $`2×3`은 행 번호를 모두 공유하지만 오른쪽의 둘째·셋째 열에는 짝이 없다. 열 수만 같아도 부족하다. $`3×3`과 $`2×3`에서는 왼쪽의 셋째 행에 짝이 없다. 두 축이 모두 맞아야 한다.
 
-일반적으로 $`a`와 $`b`의 행 수와 열 수가 각각 같을 때 $`a+b`의 모양은 둘의 공통 모양이고, $`(i,j)`의 원소는 $`a[i,j]+b[i,j]`이다. 행이나 열 중 하나라도 어긋나면 이 연산은 두 모양을 기록한 오류를 낸다. 이제 그 오류를 식 전체의 결과로 적을 방법이 필요하다.
+*정의 2.1 (행렬 덧셈과 모양 검사).* $`a`가 $`r×c`이고 $`b`가 $`r'×c'`이라 하자. $`r=r'`이고 $`c=c'`이면 합 $`a+b`는 $`(a+b)[i,j]=a[i,j]+b[i,j]`인 $`r×c` 행렬이다. 그렇지 않으면 덧셈은 실패하고, 실패는 두 모양 $`r×c`와 $`r'×c'`을 왼쪽부터 기록한다.
+
+다음 절에서 이 실패에 이름을 붙이고 식의 결과 안에 자리를 준다.
 
 # 결과와 오류
 %%%
 tag := "results-and-errors"
 %%%
 
-$`ρ_A`에서 $`E`가 끝났을 때 얻은 행렬 $`S`는 $`\mathrm{ok}(S)`로, $`ρ_D`에서 $`E`를 계산할 수 없었던 이유는 $`\mathrm{error}(\mathrm{mismatch}(3×1,2×3))`로 적는다. 행렬 값과 오류를 통틀어 _결과_라 부르고 $`R`로 쓴다. 일반적인 오류 $`\mathrm{mismatch}(p,q)`에서 $`p`는 왼쪽 값의 모양이고 $`q`는 오른쪽 값의 모양이다. 전치는 성공한 행렬에만 적용되므로 오류 안에 이미 기록된 두 모양은 바뀌지 않는다.
+$`ρ_A`에서 $`E`가 내는 행렬 $`S`는 $`\mathrm{ok}(S)`로 적는다. $`ρ_D`에서 $`E`를 계산할 수 없는 이유는 $`\mathrm{error}(\mathrm{mismatch}(3×1,2×3))`로 적는다.
 
-모양을 순서대로 기록하면 $`D+B`와 $`B+D`의 오류를 구별할 수 있다. 전자는 $`(3×1,2×3)`이고 후자는 $`(2×3,3×1)`이다. 합을 구할 수 있는 경우에 정수 덧셈의 순서를 바꾸어도 원소가 같은 것과 별개의 사실이다. 왼쪽과 오른쪽을 바꿔 쓴 식이 모든 환경에서 같은 결과를 준다고 주장하려면 실패의 경우도 확인해야 한다.
+*정의 2.2 (결과와 오류).* *결과* $`R`은 행렬 $`m`을 담은 $`\mathrm{ok}(m)`이거나 오류 $`d`를 담은 $`\mathrm{error}(d)`다. 오류는 $`\mathrm{mismatch}(p,q)` 하나뿐이고, $`p`는 덧셈의 왼쪽 값의 모양, $`q`는 오른쪽 값의 모양이다.
 
-안쪽 덧셈이 두 개인 식을 보자. $`ρ_A`에서 $`(x+y)+(T(x)+y)`의 $`x`는 $`A`, $`y`는 $`D`다. 왼쪽 덧셈을 따로 보면 $`(2×3,3×1)`에서 실패한다. 오른쪽 덧셈을 따로 보면 $`T(x)`의 값 $`τ(A)`가 $`3×2`이므로 $`(3×2,3×1)`에서 실패한다. 바깥 덧셈에 두 행렬이 들어오는 경우는 없다. 두 실패 중 어느 것을 식 전체의 결과로 쓸지는 모양 검사만으로 정할 수 없다.
+결과를 쓰면 정의 2.1의 모양 검사는 함수가 된다. $`\mathrm{add}(a,b)`는 두 모양이 같으면 $`\mathrm{ok}(a+b)`이고, 다르면 $`\mathrm{error}(\mathrm{mismatch}(\mathrm{shape}(a),\mathrm{shape}(b)))`다.
 
-이 언어에서는 왼쪽을 먼저 평가한다. 왼쪽이 실패하면 그 오류를 결과로 삼는다. 왼쪽이 행렬을 낸 뒤에야 오른쪽을 평가한다. 오른쪽도 행렬을 내면 두 모양을 비교한다. 그래서 방금 식의 결과는 왼쪽 덧셈에서 나온 $`\mathrm{error}(\mathrm{mismatch}(2×3,3×1))`다. $`E`의 안쪽 덧셈에서는 양쪽이 잎이어서 모두 행렬을 내고, 두 모양을 비교하는 마지막 단계에서 처음 실패한다. 같은 ‘덧셈 오류’라는 말이 자식의 오류를 전달하는 일과 두 값을 검사해 새 오류를 만드는 일을 가리킬 수 있다.
+쌍의 순서에는 뜻이 있다. $`D+B`의 오류는 $`\mathrm{mismatch}(3×1,2×3)`이고 $`B+D`의 오류는 $`\mathrm{mismatch}(2×3,3×1)`이다. 합이 있을 때는 정수 덧셈의 교환법칙 덕분에 두 변을 바꿔도 같은 행렬이 나온다. 그러나 $`l+r`과 $`r+l`이 언제나 같은 결과를 낸다고 주장하려면 실패하는 경우까지 확인해야 하는데, 위의 두 오류가 이미 이 주장이 거짓임을 보여 준다.
+
+이번에는 실패하는 덧셈이 둘인 식을 보자. $`ρ_A`에서 $`(x+y)+(T(x)+y)`를 생각한다. $`x`는 $`A`, $`y`는 $`D`다. 왼쪽 덧셈만 따로 보면 $`\mathrm{mismatch}(2×3,3×1)`로 실패한다. 오른쪽 덧셈만 따로 보면 $`T(x)`의 값 $`τ(A)`가 $`3×2`이므로 $`\mathrm{mismatch}(3×2,3×1)`로 실패한다. 바깥 덧셈은 두 행렬을 한 번도 받지 못한다. 두 실패 중 어느 것이 식 전체의 결과인지는 모양 검사만으로 정할 수 없다.
+
+이것은 평가 순서로 정한다. 덧셈의 왼쪽을 먼저 평가한다. 왼쪽이 실패하면 그 오류가 결과이고 오른쪽은 평가하지 않는다. 왼쪽이 행렬을 낸 뒤에야 오른쪽을 평가하고, 둘 다 행렬을 낸 뒤에야 모양을 비교한다. 그래서 위 식의 결과는 왼쪽 덧셈의 오류 $`\mathrm{error}(\mathrm{mismatch}(2×3,3×1))`다.
+
+그러므로 실패하는 덧셈이 하는 일은 둘 중 하나다. 자식이 낸 오류를 전달하거나, 두 행렬을 비교해 새 오류를 만든다. $`E`에서는 덧셈의 두 자식이 잎이므로 오류는 덧셈 자신에서 만들어진다. 그 위의 두 전치는 오류를 전달할 뿐이다. 전치는 행렬에만 작용하므로 한 번 기록된 오류의 두 모양은 바뀌지 않는다.
 
 # Lean의 행렬 덧셈
 %%%
 tag := "addition-in-lean"
 %%%
 
-Lean에서는 `Chapter01.Matrix`와 `Chapter01.transpose`를 그대로 쓴다. `Chapter02.Expr`에는 1장과 같은 세 가지 모양에 더해 두 식을 받는 생성자 `add`가 있다. `Chapter02.Env`도 이름에서 행렬로 가는 함수다. 세 생성자만 쓰던 식을 이 네 생성자의 식으로 가져오는 일은 §2.5에서 다룬다.
+Lean에서는 `Chapter01.Matrix`와 `Chapter01.transpose`를 다시 쓴다. `Expr`에는 1장의 세 형태에 더해 자식이 둘인 생성자 `add`가 있다. 환경은 이번에도 이름에서 행렬로 가는 함수다.
 
 ```lean
 inductive Expr where
@@ -102,7 +114,7 @@ inductive Expr where
 abbrev Env := String → Matrix
 ```
 
-`EvalError`의 `shapeMismatch`는 자연수 두 개로 이루어진 모양을 두 벌 받는다. `Nat × Nat` 한 벌이 행과 열을 이 순서로 담는다. 결과의 타입은 성공과 오류를 선택할 수 있는 `Except EvalError Matrix`이고, 1장에서 환경에 이름을 붙인 것처럼, 여기서도 `abbrev`로 같은 타입에 짧은 이름 `Result`를 붙인다. `.ok`와 `.error`는 `Except`의 두 생성자다. `deriving`은 오류를 출력할 표현과 오류 두 개가 같은지를 판정하는 절차를 Lean에 만들도록 요청한다.
+정의 2.2는 두 선언이 된다. `EvalError`의 생성자 `shapeMismatch`는 모양 두 개를 받고, 모양 하나는 행 수와 열 수의 쌍 `Nat × Nat`이다. 결과의 타입은 `Except EvalError Matrix`다. 이 타입의 두 생성자 `.ok`와 `.error`가 행렬이나 오류를 담고, `Result`는 이 타입의 짧은 이름이다. `deriving Repr, DecidableEq` 줄은 오류를 출력하는 방법과 두 오류가 같은지 판정하는 절차를 Lean이 만들게 한다. `==`가 이 절차를 쓴다.
 
 ```lean
 inductive EvalError where
@@ -114,14 +126,14 @@ inductive EvalError where
 abbrev Result := Except EvalError Matrix
 ```
 
-같은 모양의 두 행렬을 더할 때 좌표의 타입도 맞춰야 한다. 왼쪽 값의 행을 가리키는 `i : Fin a.rows`에는 `i`가 `a.rows`보다 작다는 정보가 들어 있다. 오른쪽 원소 함수에는 `Fin b.rows`가 필요하다. 행 수의 등식 `hr : a.rows = b.rows`를 가진 뒤에는 `Fin.cast hr i`로 주소의 자연수 부분을 그대로 둔 채 범위의 타입을 바꿀 수 있다. 열에 대해서도 `hc`와 `Fin.cast hc j`를 쓴다. 같은 좌표의 합을 만드는 `sumMatrix`가 두 증거를 받는 이유다.
+같은 좌표끼리 더하려면 Lean에서는 한 단계가 더 필요하다. 왼쪽 행렬의 행 번호는 타입이 `Fin a.rows`인데, 오른쪽 행렬의 원소 함수는 `Fin b.rows`를 기대한다. 증명 `hr : a.rows = b.rows`가 있으면 함수 `Fin.cast hr`가 안의 수를 그대로 둔 채 앞의 타입을 뒤의 타입으로 바꾼다. 그래서 정의 2.1의 합인 `sumMatrix`는 두 등식을 인자로 받는다.
 
 ```lean
 def sumMatrix (a b : Matrix) (hr : a.rows = b.rows) (hc : a.cols = b.cols) : Matrix :=
   ⟨a.rows, a.cols, fun i j => a.entry i j + b.entry (Fin.cast hr i) (Fin.cast hc j)⟩
 ```
 
-합을 실제로 계산하는 `addMatrices`는 행을 먼저, 이어 열을 확인한다. 일반적인 `if`와 달리 `if hr : …`의 성공 갈래에서는 검사 조건이 참이었다는 이름 있는 증거 `hr`를 쓸 수 있다. 두 검사 모두 참이 되는 곳에서야 필요한 두 `Fin.cast`를 쓸 수 있다.
+`addMatrices`는 정의 2.1의 모양 검사를 수행한다. 두 등식은 *의존* `if`로 얻는다. `if hr : c then t else e`에서 갈래 `t`는 증명 `hr : c`를, 갈래 `e`는 증명 `hr : ¬c`를 쓸 수 있다. 행을 먼저 검사하고 이어 열을 검사한다. 두 검사가 모두 성공한 갈래에서만 `Fin.cast`에 필요한 두 증명이 손에 들어온다.
 
 ```lean
 def addMatrices (left right : Matrix) : Except EvalError Matrix :=
@@ -133,7 +145,11 @@ def addMatrices (left right : Matrix) : Except EvalError Matrix :=
   else .error (.shapeMismatch (shape left) (shape right))
 ```
 
-`addMatrices_ok`는 두 검사에 들어갈 증거를 이미 알고 있을 때의 등식이다. `simp only`에 쓸 등식만 주면 `addMatrices`를 펼치고 `dite_eq_left`로 두 `if`의 성공 갈래를 고른다. 결과 안의 구조체는 `sumMatrix`를 펼친 것과 같다. 행이 다르면 첫 검사에서, 행은 같지만 열이 다르면 둘째 검사에서 오류가 나오며, `addMatrices_mismatch`는 그 두 경우의 오류가 같은 식으로 적힌다는 사실이다.
+평가에 관한 증명은 `addMatrices`를 다시 펼치지 않는다. 대신 검사의 두 경우를 한 번 진술해 두고 그것을 쓴다.
+
+*보조정리 2.3 (덧셈의 두 경우).* (가) $`a`와 $`b`의 행 수가 같고 열 수도 같으면 $`\mathrm{add}(a,b)`는 둘의 합을 담은 $`\mathrm{ok}`다. (나) 그렇지 않으면 $`\mathrm{error}(\mathrm{mismatch}(\mathrm{shape}(a),\mathrm{shape}(b)))`다.
+
+(가)에서 보조정리 `dite_eq_left hr`는 조건에 증명 `hr`가 있는 의존 `if`가 첫 갈래와 같다고 말한다. `simp only`가 이것으로 두 번 고쳐 쓰고 `sumMatrix`를 펼치면 양변이 같은 식이 된다.
 
 ```lean
 theorem addMatrices_ok (a b : Matrix) (hr : a.rows = b.rows) (hc : a.cols = b.cols) :
@@ -141,10 +157,7 @@ theorem addMatrices_ok (a b : Matrix) (hr : a.rows = b.rows) (hc : a.cols = b.co
   simp only [addMatrices, dite_eq_left hr, dite_eq_left hc, sumMatrix]
 ```
 
-:::disclosure
-`addMatrices_mismatch`의 Lean 증명
-
-`by_cases hr`로 행 수가 같은지 나눈다. 행이 같으면 가정 `h`에서 열이 다르다는 `hc`를 얻고, `dite_eq_right`로 둘째 `if`의 실패 갈래를 고른다. 행이 다르면 첫 `if`의 실패 갈래로 바로 간다.
+(나)의 실패는 두 검사 어느 쪽에서나 나올 수 있다. `by_cases hr`는 행 수가 같은지로 경우를 나눈다. 같으면 가정 `h` 때문에 열 수가 달라야 하고, `dite_eq_right`가 둘째 `if`의 실패 갈래를 고른다. 다르면 첫 `if`에서 이미 실패한다. 두 갈래가 같은 오류를 만들므로 진술에는 어느 검사가 실패했는지가 드러나지 않는다.
 
 ```lean
 theorem addMatrices_mismatch (a b : Matrix) (h : ¬ (a.rows = b.rows ∧ a.cols = b.cols)) :
@@ -154,14 +167,25 @@ theorem addMatrices_mismatch (a b : Matrix) (h : ¬ (a.rows = b.rows ∧ a.cols 
     simp only [addMatrices, dite_eq_left hr, dite_eq_right hc]
   · simp only [addMatrices, dite_eq_right hr]
 ```
-:::
 
-# 평가 함수
+# 평가기와 네 등식
 %%%
 tag := "eval-function"
 %%%
 
-평가 함수 `eval`은 식의 바깥 생성자에 패턴을 맞춰 결과를 계산한다. 전치와 덧셈의 재귀 호출은 항상 입력보다 작은 자식 식을 받는다. 유한한 식 나무를 따라 내려가므로 반복 횟수를 따로 주지 않아도 모든 입력에 결과를 정할 수 있다.
+이제 §2.2의 평가 순서를 정의로 옮긴다. 마디의 종류마다 등식이 하나씩이다.
+
+*정의 2.4 (첫 오류 평가).* 환경 $`ρ`에서 결과 $`\mathrm{eval}_ρ(e)`를 $`e`에 대한 재귀로 정의한다.
+
+$$`\mathrm{eval}_ρ(⟨m⟩)=\mathrm{ok}(m),\qquad \mathrm{eval}_ρ(x)=\mathrm{ok}(ρ(x))`
+
+전치에서는 $`\mathrm{eval}_ρ(e)=\mathrm{ok}(m)`이면 $`\mathrm{eval}_ρ(T(e))=\mathrm{ok}(τ(m))`이고, $`\mathrm{eval}_ρ(e)=\mathrm{error}(d)`이면 $`\mathrm{eval}_ρ(T(e))=\mathrm{error}(d)`다.
+
+덧셈에서는 (1) $`\mathrm{eval}_ρ(l)=\mathrm{error}(d)`이면 결과는 $`\mathrm{error}(d)`이고, (2) $`\mathrm{eval}_ρ(l)=\mathrm{ok}(a)`이고 $`\mathrm{eval}_ρ(r)=\mathrm{error}(d)`이면 $`\mathrm{error}(d)`이며, (3) 둘이 각각 $`\mathrm{ok}(a)`, $`\mathrm{ok}(b)`이면 $`\mathrm{add}(a,b)`다.
+
+경우 (1)은 $`r`을 보지 않는다. ‘왼쪽 먼저’가 바로 여기에 있다. 각 등식은 자식의 결과만 쓰므로 재귀는 유한한 나무의 잎에 닿고, 모든 식에 결과를 정확히 하나 준다.
+
+Lean의 `eval`은 바깥 생성자에 패턴을 맞춘다. 전치와 덧셈의 경우는 `do` 블록으로 쓴다. `let m ← eval ρ e` 줄은 `eval ρ e`의 결과를 살핀다. `.ok m`이면 행렬 `m`을 들고 블록을 계속하고, `.error d`이면 블록 전체가 `.error d`로 멈춘다. `return`은 행렬을 `.ok`로 감싼다.
 
 ```lean
 def eval (ρ : Env) : Expr → Except EvalError Matrix
@@ -176,9 +200,9 @@ def eval (ρ : Env) : Expr → Except EvalError Matrix
     addMatrices left right
 ```
 
-`do` 블록 안의 `let left ← eval ρ l`은 `eval ρ l`의 결과를 살핀다. `.ok left`가 나오면 행렬 `left`를 받아 다음 줄로 가고, `.error d`가 나오면 블록의 결과가 곧 `.error d`다. `return`은 안에서 얻은 행렬을 `.ok`로 감싼다. 덧셈 블록의 마지막 줄 `addMatrices left right`는 이미 `Except` 결과를 돌려주므로 그대로 둔다. 이를 다시 성공으로 감싸면 모양 검사 오류까지 성공 안에 넣는 셈이 된다.
+덧셈 경우의 마지막 줄에는 `return`이 없다. `addMatrices`가 이미 결과를 내기 때문이다. 이것을 다시 `.ok`로 감싸면 행렬이 올 자리에 결과를 넣는 셈이 되어 타입 검사를 통과하지 못한다.
 
-아래 네 등식은 평가 함수의 각 패턴에서 읽은 계산식을 꺼내 재사용할 수 있게 이름을 붙인 것이다. `bind`에는 앞 결과가 성공했을 때의 뒷계산을 함수로 준다. 앞 결과가 오류라면 그 함수를 부르지 않고 오류를 반환한다. `eval_add`의 두 `bind`는 3장의 두 전파 규칙이 필요한 전제와 맞아떨어진다. 4장과 7장에서도 같은 네 등식을 쓴다.
+증명에서는 아래 등식으로 네 줄을 가리킨다. 화살표 `←`는 `Except.bind`를 뜻한다. `x.bind f`는 성공 `x`의 행렬을 `f`에 넘기고, 오류 `x`는 `f`를 부르지 않고 그대로 돌려준다. 네 등식 모두 `rfl`로 성립한다. 3장, 4장, 7장이 이 등식들을 이름으로 쓴다.
 
 ```lean
 theorem eval_lit (ρ : Env) (m : Matrix) : eval ρ (.lit m) = .ok m := rfl
@@ -193,7 +217,7 @@ theorem eval_add (ρ : Env) (l r : Expr) :
       (eval ρ l).bind fun a => (eval ρ r).bind fun b => addMatrices a b := rfl
 ```
 
-§2.1의 입력을 Lean으로 적어 보자. `A`와 `D`는 1장의 `sample`과 `column`이고, `S`는 두 축이 같다는 증거를 주어 얻은 행렬이다. 두 환경 모두 `"x"` 이외의 이름에는 `D`를 준다. `inputs x y`는 이름 `"x"`에 `x`를, 다른 모든 이름에 `y`를 주는 환경이다.
+이제 §2.1의 입력을 적는다. `A`와 `D`는 1장의 `sample`과 `column`이다. `inputs x y`는 이름 `"x"`에 `x`를, 다른 모든 이름에 `y`를 준다.
 
 ```lean
 def inputs (x y : Matrix) : Env :=
@@ -213,7 +237,7 @@ def sumExpr : Expr := .add (.var "x") (.lit B)
 def bigE : Expr := .trans (.trans sumExpr)
 ```
 
-같은 입력을 실행하면 `eval`의 두 결과를 `rfl`로 얻을 수 있다. 두 전치를 수행한 뒤의 레코드가 `S`와 같은 값으로 계산되기 때문이다. `observe`는 행렬을 모양과 원소 목록이 함께 있는 값으로 보여 주고, 오류는 그대로 보여 준다. `#guard`로 적은 두 줄은 관찰을 기대한 수치와 비교한다. 한쪽 행이나 오류의 모양을 바꾸어 적으면 검사가 실패한다.
+결과를 수와 비교하기 위해 `observe`는 행렬을 `view`처럼 모양과 행 목록으로 보여 주고, 오류는 그대로 둔다.
 
 ```lean
 inductive Observation where
@@ -231,6 +255,8 @@ def observe (ρ : Env) (e : Expr) : Observation :=
 def dDB : EvalError := .shapeMismatch (3, 1) (2, 3)
 ```
 
+$`E`의 두 결과는 `rfl`로 성립한다. 두 `#guard` 줄은 같은 결과를 수로 적은 것이고, 나머지 줄은 입력과 합, 전치를 한 번 한 값을 §2.1의 표와 대조한다. 원소 하나나 모양 하나만 바꿔도 해당 줄이 실패한다.
+
 ```lean
 example : eval ρA bigE = .ok S := rfl
 example : eval ρD bigE = .error dDB := rfl
@@ -239,34 +265,22 @@ example : eval ρD bigE = .error dDB := rfl
 #guard observe ρD bigE == .error (.shapeMismatch (3, 1) (2, 3))
 ```
 
-:::disclosure
-§2.1의 손계산을 Lean으로 확인하기
-
-`view`로 세 입력과 합 `S`의 모양과 행을 확인하고, 첫 전치를 마친 $`3×2` 값도 표와 대조한다. 원소가 없는 두 행렬 `Z03`과 `Z00`은 행을 나열하면 둘 다 빈 목록이지만, 0×3끼리의 합은 성공하고 0×3과 0×0의 합은 열이 달라 실패한다.
-
 ```lean
 #guard view A == ((2, 3), [[-2, -1, 0], [1, 2, 3]])
 #guard view B == ((2, 3), [[1, 1, 1], [1, 1, 1]])
 #guard view D == ((3, 1), [[2], [1], [0]])
 #guard view S == ((2, 3), [[-1, 0, 1], [2, 3, 4]])
 #guard observe ρA (.trans sumExpr) == .ok ((3, 2), [[-1, 2], [0, 3], [1, 4]])
-
-def Z03 : Matrix := ⟨0, 3, fun i _ => i.elim0⟩
-def Z00 : Matrix := ⟨0, 0, fun i _ => i.elim0⟩
-
-#guard observe ρA (.add (.lit Z03) (.lit Z03)) == .ok ((0, 3), [])
-#guard observe ρA (.add (.lit Z03) (.lit Z00)) == .error (.shapeMismatch (0, 3) (0, 0))
 ```
-:::
 
-# 1장의 식은 그대로인가
+# 구조적 귀납: 1장의 식은 그대로다
 %%%
 tag := "earlier-expressions"
 %%%
 
-앞 장에서 $`ρ`의 모든 변수는 값을 갖고 전치는 항상 행렬을 돌려주었다. 오류를 허용하는 평가기로 바꾼 뒤에 $`T(T(x))`를 다시 읽으면 결과가 어떻게 되는가? `eval`은 1장과 같은 행렬을 내고 거기에 성공 표시만 붙여야 한다. 새 식에서 덧셈을 만나지 않는다면 실패할 자리가 없고, 리터럴·변수·전치의 계산이 1장의 값과 같은 행렬을 만들기 때문이다.
+새 평가기가 예전 식의 뜻을 바꾸어서는 안 된다. 덧셈이 없는 식에는 실패할 자리가 없으므로, `eval`은 1장의 값에 성공 표시만 붙여 내야 한다.
 
-정의 1.3의 세 생성자로 만든 식들의 집합을 $`L_1`이라 하자. 포함 $`ι:L_1→\mathrm{Expr}`는 그 세 가지 마디를 새 식의 같은 마디로 옮긴다. 전치 안에서는 자식부터 옮긴다. 예컨대 $`ι(T(T(x)))`는 2장 식으로 읽은 $`T(T(x))`다. Lean에서는 두 타입이 구별되므로 `embed`가 이 포함을 직접 구현한다.
+정의 1.3의 세 생성자로 만든 식의 집합을 $`L_1`이라 하자. 포함 $`ι:L_1→\mathrm{Expr}`는 마디를 같은 종류의 마디로 옮기고, 전치의 자식은 그 자식의 상으로 옮긴다. Lean에서는 두 식 타입이 서로 다르므로 `embed`가 $`ι`를 구현한다.
 
 ```lean
 def embed : Chapter01.Expr → Expr
@@ -275,17 +289,23 @@ def embed : Chapter01.Expr → Expr
   | .trans u => .trans (embed u)
 ```
 
-1장의 값 함수는 `Chapter01.value`이며 그 결과의 타입이 `Matrix`이다. `eval`의 결과 타입은 `Except EvalError Matrix`이므로 두 함수를 비교할 때 1장의 값에 `.ok`를 붙인다.
+*정리 2.5 (이전 식의 값).* 모든 환경 $`ρ`와 모든 $`u∈L_1`에 대해 $`\mathrm{eval}_ρ(ι(u))=\mathrm{ok}(v_ρ(u))`이다.
 
-*정리 2.1 (이전 식의 값).* 모든 환경 $`ρ`와 1장의 식 $`u∈L_1`에 대해 $`\mathrm{eval}\ ρ\ (ι(u))=\mathrm{ok}(v_ρ(u))`이다.
+정리 1.5 (나)에는 귀납이 필요 없었다. 그 증명은 $`e`의 값을 행렬 하나로만 썼기 때문이다. 여기서는 서로 다른 두 함수가 나무 전체를 따라 양변을 계산하므로, 증명도 나무를 잎까지 따라 내려가야 한다. *구조적 귀납*은 생성자마다 증명해서 모든 $`u∈L_1`에 대한 명제 $`P(u)`를 증명한다. 잎 $`⟨m⟩`과 $`x`에서는 $`P`를 직접 증명한다. $`T(u)`에서는 *귀납가정* $`P(u)`를 써도 되고, 증명할 것은 $`P(T(u))`다. 모든 나무는 잎에서 시작해 전치를 유한 번 붙여 만들어지므로 세 경우가 모든 나무를 덮는다.
 
-*경우 리터럴.* $`ι(⟨m⟩)`은 같은 $`m`을 담은 리터럴이다. 리터럴의 평가 등식으로 결과는 $`\mathrm{ok}(m)`이고, 정의 1.4의 값이 $`m`이므로 결론을 얻는다.
+_증명._ _경우 $`⟨m⟩`._ $`ι(⟨m⟩)=⟨m⟩`이고 정의 2.4는 $`\mathrm{ok}(m)`을 준다. 정의 1.4가 주는 값은 $`m`이다.
 
-*경우 변수.* $`ι(x)`는 같은 이름 $`x`를 읽는다. 새 평가 함수는 $`\mathrm{ok}(ρ(x))`를 내며, 이전 값 함수는 $`ρ(x)`를 낸다.
+_경우 $`x`._ 양변이 같은 이름을 읽는다. $`\mathrm{ok}(ρ(x))`와 $`ρ(x)`다.
 
-*경우 전치.* 자식 $`u`에 대한 귀납가정은 $`\mathrm{eval}\ ρ\ (ι(u))=\mathrm{ok}(v_ρ(u))`이다. 이 등식을 전치의 평가 등식에서 자식 결과 자리에 넣는다. 성공한 행렬을 받으므로 전치의 결과는 $`\mathrm{ok}(τ(v_ρ(u)))`다. 정의 1.4에 의해 이 값은 $`\mathrm{ok}(v_ρ(T(u)))`이다. 전치하는 행렬이 같은 이유는 귀납가정이 _성공_과 _1장의 행렬 값_을 한꺼번에 준 데 있다.
+_경우 $`T(u)`._ 귀납가정은 $`\mathrm{eval}_ρ(ι(u))=\mathrm{ok}(v_ρ(u))`이다. $`ι(T(u))=T(ι(u))`이므로 정의 2.4의 전치 등식은 성공 $`\mathrm{ok}(v_ρ(u))`를 받고, 정의 1.4에 의해 다음을 준다.
 
-Lean 증명의 세 가지에서 `value_lit`, `value_var`, `value_trans`는 앞 장에서 가져온 등식이다. 전치 가지에서는 `embed`를 펼치면 바깥 식에 `eval_trans`가 적용되고, `ih`가 그 안쪽 계산을 성공으로 고친다. 마지막에는 `Except.bind`의 성공 갈래와 1장 전치의 값이 맞아떨어진다.
+$$`\mathrm{eval}_ρ(ι(T(u)))=\mathrm{ok}(τ(v_ρ(u)))=\mathrm{ok}(v_ρ(T(u)))`
+
+□
+
+귀납가정은 두 사실을 한꺼번에 준다. 자식이 성공한다는 사실과, 그 행렬이 1장의 값이라는 사실이다. 앞의 것만 있으면 전치가 성공한다는 것은 알아도 어느 행렬로 성공하는지는 모른다.
+
+Lean에서 `induction u with`는 `Chapter01.Expr`의 생성자마다 목표를 하나씩 만든다. 경우 `trans u ih`의 이름 `ih`가 자식 `u`에 대한 귀납가정이다. 증명은 종이 증명의 각 단계에 이름을 붙인 것이다.
 
 ```lean
 theorem eval_embed (ρ : Env) (u : Chapter01.Expr) :
@@ -298,40 +318,63 @@ theorem eval_embed (ρ : Env) (u : Chapter01.Expr) :
     rw [Chapter01.value_var]
     rfl
   | trans u ih =>
-    simp only [embed, eval_trans, ih, Chapter01.value_trans, Except.bind]
+    rw [embed, eval_trans, ih, Chapter01.value_trans]
+    rfl
 ```
 
-따라서 $`ρ_A`의 $`T(T(x))`에 정리 2.1과 정리 1.5을 차례로 쓰면 $`\mathrm{ok}(A)`를 얻는다. $`T(T(x+⟨B⟩))`은 새 덧셈이 들어 있으므로 그 방식으로 `eval`의 결과를 추론할 수 없다. 그 식에는 §3.2의 성공·실패 유도가 필요하다.
-
-# 오른쪽 먼저 평가하기
-%%%
-tag := "right-first-evaluation"
-%%%
-
-눈으로 보기 쉬운 부분식 관찰 표를 실행 순서로 읽기 쉽다. `results ρ e`는 뿌리 식부터 부분식을 나열하고, 목록에 있던 식마다 `observe`를 _별개로_ 호출한다. 다음 표는 $`ρ_A`에서 $`(x+y)+(T(x)+y)`를 관찰한 결과다. 두 번 나오는 이름은 나무의 각 위치에서 따로 적었다.
+다음 표는 경우 `trans`의 목표가 네 번의 고쳐 쓰기를 거치며 어떻게 바뀌는지 보인다. Lean은 `.trans u`를 `u.trans`로 적는다. 표에서는 `Except.ok`를 `.ok`로, `Chapter01.value`를 `value`로 줄였다.
 
 :::table +header
 *
-  * 관찰한 부분식
-  * 그 식만 평가한 결과
+  * 단계
+  * 목표
 *
-  * $`(x+y)+(T(x)+y)`
-  * $`\mathrm{error}(\mathrm{mismatch}(2×3,3×1))`
+  * 시작
+  * `⊢ eval ρ (embed u.trans) = .ok (value ρ u.trans)`
 *
-  * $`x+y`
-  * $`\mathrm{error}(\mathrm{mismatch}(2×3,3×1))`
+  * `embed`
+  * `⊢ eval ρ (embed u).trans = .ok (value ρ u.trans)`
 *
-  * 왼쪽 합의 $`x`, $`y`
-  * 차례로 $`\mathrm{ok}(A)`, $`\mathrm{ok}(D)`
+  * `eval_trans`
+  * `⊢ ((eval ρ (embed u)).bind fun m => .ok (transpose m)) = .ok (value ρ u.trans)`
 *
-  * $`T(x)+y`
-  * $`\mathrm{error}(\mathrm{mismatch}(3×2,3×1))`
+  * `ih`
+  * `⊢ ((.ok (value ρ u)).bind fun m => .ok (transpose m)) = .ok (value ρ u.trans)`
 *
-  * $`T(x)`, 그 안의 $`x`, 오른쪽 합의 $`y`
-  * 차례로 $`\mathrm{ok}(τ(A))`, $`\mathrm{ok}(A)`, $`\mathrm{ok}(D)`
+  * `value_trans`
+  * `⊢ ((.ok (value ρ u)).bind fun m => .ok (transpose m)) = .ok (transpose (value ρ u))`
 :::
 
-왼쪽 합의 실패를 전체로 전달하는 유도의 마지막 규칙은 _L-err_다. 그 위에는 $`x+y`의 실패 유도만 있다. 표에는 그보다 더 많은 식이 등장한다. 예를 들어 오른쪽 합의 실패는 그 식을 별개로 주었을 때 얻은 관찰이다. 아래에서 `subexpressions`는 부분식을 그 순서로 나열하고, 표의 식에는 `competing`이라는 이름을 붙인다. Lean에서도 다음 목록 전체를 검산할 수 있는데, 목록의 첫 원소와 다섯째 원소가 서로 다른 모양 쌍을 가진 오류임에 주목하자.
+`ih`로 고쳐 쓰는 단계가 ‘자식이 예전 값으로 성공한다’는 단계다. 그 뒤에는 `bind`가 성공을 만나므로 `rfl`이 양변을 같은 결과로 계산한다. $`ρ_A`의 $`T(T(x))`에 정리 2.5와 정리 1.5를 함께 쓰면 $`\mathrm{ok}(A)`를 얻는다. $`E`에는 덧셈이 있으므로 정리 2.5는 이 식에 대해 아무것도 말하지 않는다. 정리 2.5에서 덧셈이 없는 식은 실패하지 않는다는 성질도 따라 나온다. 과제 [C02-NOERR](chapter-02/index.html#C02-NOERR)은 이 성질을 스칼라곱이 있는 식으로 넓힌다.
+
+# 더 나아가기
+%%%
+tag := "ch02-going-further"
+%%%
+
+이 장의 본 줄기는 끝났다. 이 절에는 곁가지 셋을 모았다. 원소가 없는 행렬의 덧셈, 부분식을 하나씩 따로 관찰한 결과, 오른쪽을 먼저 읽는 평가기다.
+
+## 원소가 없는 행렬의 덧셈
+%%%
+tag := "empty-additions"
+%%%
+
+모양 검사는 원소가 없어도 두 축을 모두 본다. §1.8의 $`Z_{0×3}`과 $`Z_{0×0}`은 행을 나열하면 둘 다 빈 목록이다. 그래도 $`0×3` 행렬 둘의 합은 모양 $`0×3`으로 성공하고, $`0×3`과 $`0×0`의 합은 열 수가 달라 실패한다.
+
+```lean
+def Z03 : Matrix := ⟨0, 3, fun i _ => i.elim0⟩
+def Z00 : Matrix := ⟨0, 0, fun i _ => i.elim0⟩
+
+#guard observe ρA (.add (.lit Z03) (.lit Z03)) == .ok ((0, 3), [])
+#guard observe ρA (.add (.lit Z03) (.lit Z00)) == .error (.shapeMismatch (0, 3) (0, 0))
+```
+
+## 부분식을 하나씩 관찰하기
+%%%
+tag := "subexpression-observations"
+%%%
+
+모든 부분식과 그 결과를 늘어놓은 표는 읽기 쉽고, 평가가 지나간 경로로 읽고 싶어진다. `results ρ e`는 뿌리부터, 자식은 왼쪽부터 부분식을 나열하고 각 부분식에 `observe`를 _따로_ 부른다. 다음은 §2.2의 식 $`(x+y)+(T(x)+y)`인 `competing`을 $`ρ_A`에서 관찰한 것이다.
 
 ```lean
 def subexpressions (e : Expr) : List Expr :=
@@ -361,7 +404,14 @@ def competing : Expr := .add leftSum rightSum
   .ok ((3, 1), [[2], [1], [0]])]
 ```
 
-오른쪽부터 평가하는 언어도 정할 수 있다. 그 경우 오른쪽이 실패하면 왼쪽 전제 없이 그 오류를 전달하고, 왼쪽의 실패를 보고하려면 오른쪽 성공을 요구한다. 양쪽이 성공한 뒤의 모양 쌍은 여전히 왼쪽 값, 오른쪽 값 순이다. 이 두 결정은 독립적이다. 평가 순서를 바꾼다고 해서 덧셈의 왼쪽과 오른쪽 값을 맞바꿀 필요는 없다.
+다섯째 항목은 오른쪽 덧셈의 오류다. `competing`을 평가하면 왼쪽 덧셈에서 멈추므로 이 오류는 계산되지 않는다. 따로 얻은 관찰은 그 부분식이 혼자 무엇을 낼지 보여 줄 뿐, 식 전체를 평가할 때 무슨 일이 있었는지를 보여 주지 않는다.
+
+## 오른쪽 먼저 평가하기
+%%%
+tag := "right-first-evaluation"
+%%%
+
+오른쪽을 먼저 평가하는 언어도 정의할 수 있다. `evalRight`는 `l`을 `a`로 읽기 전에 `r`을 `b`로 읽지만, 마지막 줄은 여전히 `addMatrices a b`다. 평가 순서와 오류 안 쌍의 순서는 서로 독립인 두 결정이다.
 
 ```lean
 def evalRight (ρ : Env) : Expr → Result
@@ -376,7 +426,7 @@ def evalRight (ρ : Env) : Expr → Result
     Chapter02.addMatrices a b
 ```
 
-위 함수에서는 오른쪽을 먼저 읽어 `b`에 넣어도 마지막 줄은 `addMatrices a b`다. $`ρ_A`에서 왼쪽 우선으로 하면 $`(2×3,3×1)`, 오른쪽 우선으로 하면 $`(3×2,3×1)`이 나온다. `orders_differ`를 증명하려고 `intro h`로 두 결과가 같다는 가정을 받으면, `cases h`가 두 서로 다른 자연수 쌍의 등식에서 가능한 경우가 없음을 확인한다.
+$`ρ_A`의 `competing`에서 왼쪽 우선 평가는 $`\mathrm{mismatch}(2×3,3×1)`을, 오른쪽 우선 평가는 $`\mathrm{mismatch}(3×2,3×1)`을 보고한다. `orders_differ`의 증명에서 `intro h`는 두 결과가 같다고 가정하고, `cases h`는 서로 다른 두 수 쌍 사이의 등식에 가능한 경우가 없음을 확인한다.
 
 ```lean
 example : eval ρA competing = .error (.shapeMismatch (2, 3) (3, 1)) := rfl
@@ -387,47 +437,81 @@ theorem orders_differ : eval ρA competing ≠ evalRight ρA competing := by
   cases h
 ```
 
-7장의 후보 `rightFirst`에도 같은 식을 주면 오른쪽 합 $`T(x)+y`부터 번역한다. 그 안에서도 오른쪽의 $`y`를 먼저 쌓고 다음에 $`T(x)`를 쌓으므로 첫 덧셈 직전의 스택은 위에서부터 $`τ(A),D` 순이다. 기계의 `add`는 맨 위를 오른쪽 값, 그 아래를 왼쪽 값으로 읽어 $`D`와 $`τ(A)`를 그 순서로 넘긴다. 그래서 이 후보의 오류는 $`(3×1,3×2)`다. `evalRight`는 오른쪽 $`y`를 먼저 평가한 뒤에도 `addMatrices a b`로 $`τ(A)`를 왼쪽에 두므로 $`(3×2,3×1)`을 낸다.
+반면 $`ρ_D`의 $`E`에서는 덧셈의 두 잎이 모두 성공하므로 두 순서 모두 $`\mathrm{mismatch}(3×1,2×3)`을 낸다. 순서는 두 자식이 서로 다른 오류로 실패할 때만 드러난다. 7장은 오른쪽을 먼저 번역하는 컴파일러에서 같은 구별을 다시 만난다. 거기서는 기계의 덧셈이 두 값까지 맞바꾸므로 $`E`로도 드러난다.
 
-[C02-SWAP](chapter-02/index.html#C02-SWAP)의 $`E`를 $`ρ_D`에서 다시 보자. `evalRight`는 안쪽 덧셈의 리터럴 $`⟨B⟩`을 먼저 읽고 $`x`를 나중에 읽는다. 두 잎이 모두 성공하고 `addMatrices`에 $`D,B`를 그 순서로 넘기므로, `evalRight`의 오류 쌍은 $`(3×1,2×3)`이다. 왼쪽 우선의 `eval`도 같은 오류를 낸다. 평가 순서만 바꾼 효과는 위의 식처럼 두 자식이 서로 다른 오류를 낼 때 드러난다.
-
-같은 $`E`를 `rightFirst`로 번역하면 $`B`를 먼저 스택에 쌓고 그 위에 $`D`를 쌓는다. `add`가 위에서 집은 $`D`를 오른쪽 값으로 쓰므로, `rightFirst`의 오류 쌍은 $`(2×3,3×1)`이다. 이어지는 전치 명령에 도달하기 전에 실행이 끝난다. 이 오류는 덧셈 하나만으로도 피연산자 순서가 바뀌었음을 보여 준다.
-
-한 자식이 실패한 뒤 다른 쪽의 결과까지 관찰하려면 평가 도중의 상태를 드러내는 정의가 필요하다. 6장의 명령 하나 실행에서는 다음 명령으로 넘어가기 전의 상태를 스택으로 기록한다.
-
-# 이 장에서 새로 소개한 Lean 구성 요소
+# 요약
 %%%
-tag := "constructs-errors"
+tag := "ch02-summary"
+number := false
 %%%
+
+이 장의 번호 붙은 정의와 정리:
 
 :::table +header
 *
-  * 종류
-  * 이름
-  * 이 장에서 하는 일
+  * 번호
+  * 진술
+  * Lean 이름
 *
-  * 선언
-  * `deriving`
-  * 오류의 출력과 등식 판정을 만들도록 요청한다.
+  * 정의 2.1
+  * 두 축을 모두 검사하는 행렬 덧셈
+  * `sumMatrix`, `addMatrices`
 *
-  * 계산
-  * `Except`, `do`, `←`, `return`, `bind`
-  * 성공한 값으로 뒷계산을 계속하고 오류에서는 끝낸다.
+  * 정의 2.2
+  * 결과와 오류
+  * `EvalError`, `Result`
 *
-  * 좌표
-  * 증거를 이름 붙이는 `if`, `Fin.cast`
-  * 같은 행과 열 수의 증거를 얻어 같은 번호의 좌표를 두 행렬에서 읽는다.
+  * 보조정리 2.3
+  * 덧셈의 두 경우: 모양이 같으면 합, 다르면 두 모양의 불일치다.
+  * `addMatrices_ok`, `addMatrices_mismatch`
 *
-  * 전술
-  * `rw … at …`, `simp only`, `intro`, `exact`
-  * 등식으로 가정을 고치거나 지정한 등식으로 계산을 정리하고, 전제를 받거나 목표 타입의 증거를 준다.
+  * 정의 2.4
+  * 왼쪽을 먼저 보는 첫 오류 평가
+  * `eval` (`eval_lit`, `eval_var`, `eval_trans`, `eval_add`)
 *
-  * 검산
-  * `#guard`
-  * 구체 식의 관찰 결과를 예상한 수치와 비교한다.
+  * 정리 2.5
+  * 1장의 식은 예전 값의 성공으로 평가된다.
+  * `eval_embed`
 :::
 
-연습 문제는 [연습](chapter-02/index.html#ch02-exercises) 절에, 과제는 [과제](chapter-02/index.html#ch02-homework) 절에 있다.
+이 장에서 쓴 Lean의 구성 요소를 절 순서대로 적었다.
+
+:::table +header
+*
+  * 구성 요소
+  * 하는 일
+*
+  * `Except ε α`, `.ok`, `.error`
+  * `α`를 담은 성공이거나 `ε`를 담은 오류인 값.
+*
+  * `deriving Repr, DecidableEq`
+  * 출력 방법과 같음의 판정 절차를 만든다. `#eval`과 `==`가 쓴다.
+*
+  * `Fin.cast h`
+  * `h : n = m`으로 `Fin n`을 `Fin m`으로 바꾼다. 안의 수는 그대로다.
+*
+  * `if h : c then … else …`
+  * 갈래가 `c`의 증명이나 `¬c`의 증명을 받는 `if`.
+*
+  * `by_cases h : c`
+  * 증명을 `h : c`인 경우와 `h : ¬c`인 경우로 나눈다.
+*
+  * `do`, `let x ← …`, `return`
+  * 성공이면 그 행렬로 계속하고 오류면 멈춘다. `←`는 `Except.bind`다.
+*
+  * `induction u with`
+  * 구조적 귀납. 생성자마다 목표 하나, 자식마다 귀납가정 하나를 준다.
+:::
+
+# 더 읽을거리
+%%%
+tag := "ch02-further"
+number := false
+%%%
+
+* David Thrane Christiansen, _Functional Programming in Lean_, Lean 4.33.0으로 검사한 온라인판, §4.3 [「Example: Arithmetic in Monads」](https://lean-lang.org/functional_programming_in_lean/Monads/Example___-Arithmetic-in-Monads/) (2026-12-17 열람). 나눗셈이 실패할 수 있는 정수 식의 평가기를 `Option`으로, 이어서 `Except`로 쓴다. `eval`과 같은 `bind`를 쓴다.
+* Benjamin C. Pierce, _Types and Programming Languages_, MIT Press, 2002, 3장 §3.3 「Induction on Terms」. 작은 언어의 항에 대한 구조적 귀납을 다룬다. 정리 2.5의 증명이 기대는 원리다.
+* Jeremy Avigad, Leonardo de Moura, Soonho Kong, Sebastian Ullrich, _Theorem Proving in Lean 4_, Lean 4.33.0용 온라인판, §8.3 [「Structural Recursion and Induction」](https://lean-lang.org/theorem_proving_in_lean4/Induction-and-Recursion/#structural-recursion-and-induction) (2026-12-17 열람). `eval` 같은 재귀 정의를 Lean이 받아들이는 방식과 `induction`이 만드는 목표를 설명한다.
 
 # 연습
 %%%
@@ -435,43 +519,62 @@ tag := "ch02-exercises"
 number := false
 %%%
 
-먼저 손으로 좌표나 유도 나무를 적은 뒤 빈칸을 채운다. 각 결과에서 오류가 처음 생긴 규칙과 이미 생긴 오류를 전달하는 규칙을 구별해 보자. 설치와 시작 파일을 복사해 검사하는 방법은 [1장 연습](chapter-01/index.html#ch01-exercises) 머리의 실습 안내를 따른다.
+문제마다 종이 부분과 Lean 부분이 있고, 시작 파일은 [1장 연습](chapter-01/index.html#ch01-exercises)에서처럼 복사해 확인한다. 오류마다 그 오류를 만든 덧셈과 오류를 전달하기만 한 마디를 구별한다.
 
-## C02-PROBE · 행과 열을 모두 검사해야 하는 이유
+## C02-PROBE · 행과 열을 모두 검사해야 하는 이유 ★
 %%%
 tag := "C02-PROBE"
 %%%
 
-왼쪽의 값은 항상 2×3인 `A`다. 오른쪽에 넣을 두 행렬을 만든다. `rowOnly`는 열 수만 같고 `colOnly`는 행 수만 같다. 원소의 값은 자유롭게 고른다. 두 값이 어디까지 같은 좌표로 읽히고 어디부터 짝이 없는지도 종이에 적는다.
+왼쪽 값은 언제나 2×3인 `A`다. 오른쪽에 넣을 행렬 둘을 만든다. `rowOnly`는 `A`와 열 수만 같고, `colOnly`는 행 수만 같다. 원소는 자유롭게 고른다. 종이에는 두 값을 같은 좌표에서 어디까지 읽을 수 있는지, 어디부터 원소에 짝이 없는지도 적는다.
 
-Lean에서는 두 행렬을 정의하고, 각 덧셈의 관찰이 주어진 모양 오류가 된다는 `row_mismatch`와 `col_mismatch`를 증명한다.
+Lean에서는 두 행렬을 정의하고, 각 덧셈의 관찰이 주어진 모양 오류라는 `row_mismatch`와 `col_mismatch`를 증명한다.
 
 ```
 cp -n exercises/02/C02-PROBE.lean MyC02Probe.lean
 python3 check_exercise.py C02-PROBE MyC02Probe.lean
 ```
 
-[풀이](chapter-02/index.html#sol-C02-PROBE)
+힌트: `.shapeMismatch`의 둘째 쌍은 오른쪽 값의 모양이다. 그 모양의 행렬을 만들면 되고 원소는 무엇이든 좋다. 두 정리 모두 계산으로 확인되는 등식이다.
 
-:::disclosure
-힌트 · 오류가 모양을 알려 준다
+[풀이 ↓](chapter-02/index.html#sol-C02-PROBE)
 
-`.shapeMismatch`의 둘째 쌍은 오른쪽 값의 모양이다. 그 모양의 행렬을 만들면 원소는 무엇이든 된다. 두 정리는 계산으로 확인되는 등식이다.
-:::
+## C02-LEFT · 두 오류 중 첫 오류 ★
+%%%
+tag := "C02-LEFT"
+%%%
 
-## C02-SWAP · 오른쪽 우선과 피연산자 교환
+`twoErrors`는 $`T(y+x)+(T(x)+y)`이고 `lateError`는 $`(x+x)+(T(x)+y)`다. $`ρ_A`에서 `twoErrors`의 두 안쪽 덧셈은 따로 평가하면 각각 실패한다. `lateError`에서는 왼쪽 합이 성공하고 오른쪽 안쪽 덧셈만 실패한다.
+
+```lean
+def twoErrors : Expr := .add (.trans (.add (.var "y") (.var "x"))) rightSum
+def lateError : Expr := .add (.add (.var "x") (.var "x")) rightSum
+```
+
+종이에서는 두 식을 $`ρ_A`에서 왼쪽부터 평가한다. 보고되는 오류를 만든 덧셈, 모양 검사 없이 그 오류를 전달하기만 한 마디, 평가되지 않는 덧셈을 적는다. Lean에서는 두 오류를 `firstError₁`과 `firstError₂`로 적고, `eval`이 그 오류를 보고한다는 `first₁`과 `first₂`를 증명한다.
+
+```
+cp -n exercises/02/C02-LEFT.lean MyC02Left.lean
+python3 check_exercise.py C02-LEFT MyC02Left.lean
+```
+
+힌트: `twoErrors`의 왼쪽은 전치 안에서 실패한다. 전치가 두 모양의 쌍을 바꾸는가? `lateError`의 왼쪽은 무엇을 내는가?
+
+[풀이 ↓](chapter-02/index.html#sol-C02-LEFT)
+
+## C02-SWAP · 오른쪽 우선 평가와 피연산자 맞바꾸기 ★
 %%%
 tag := "C02-SWAP"
 %%%
 
-오른쪽 우선 평가 `evalRight`에서 $`E`와 $`⟨B⟩+x`의 결과를 두 환경에서 모두 구한다. 두 번째 식은 `sumExpr`의 피연산자를 맞바꾼 `swapExpr`다. 왼쪽 우선의 `eval`은 $`ρ_D`에서 아래 오류를 낸다.
+§2.6의 오른쪽 우선 평가 `evalRight`로 $`E`와 $`⟨B⟩+x`의 결과를 두 환경에서 구한다. 둘째 식은 `sumExpr`의 피연산자를 맞바꾼 `swapExpr`다. 왼쪽 우선 `eval`은 $`ρ_D`에서 다음 오류를 낸다.
 
 ```lean
 def swapExpr : Expr := .add (.lit B) (.var "x")
 #guard observe ρD swapExpr == .error (.shapeMismatch (2, 3) (3, 1))
 ```
 
-이 두 식에서 먼저 평가할 자식만 바뀔 때 모양 오류의 순서쌍도 바뀌는지 적는다. 왼쪽 우선과 다른 답을 얻는 식의 조건을 `competing`과 대조해 한 문장으로 설명한다.
+두 식에서 먼저 평가하는 자식만 바뀔 때 모양 오류의 순서쌍도 바뀌는지 적는다. `competing`과 비교해, 어떤 식에서 왼쪽 우선 평가와 다른 답이 나오는지 한 문장으로 설명한다.
 
 Lean에서는 네 등식과 성공 값 `swapAnswer`를 채운다.
 
@@ -480,13 +583,9 @@ cp -n exercises/02/C02-SWAP.lean MyC02Swap.lean
 python3 check_exercise.py C02-SWAP MyC02Swap.lean
 ```
 
-[풀이](chapter-02/index.html#sol-C02-SWAP)
+힌트: 네 등식은 모두 계산으로 확인된다. `swapAnswer`의 원소를 직접 적은 새 행렬은 `rfl`로 비교되지 않을 수 있다. `evalRight`가 마지막에 부르는 `addMatrices`가 무엇을 만드는지, `S`를 어떻게 정의했는지 떠올린다.
 
-:::disclosure
-힌트 · `rfl`로 닫으려면
-
-네 등식은 모두 계산으로 확인된다. `swapAnswer`를 원소 목록으로 적은 새 행렬은 `rfl`로 비교되지 않을 수 있다. `evalRight`가 마지막에 부르는 `addMatrices`가 무엇을 만드는지, `S`를 어떻게 정의했는지 떠올려 보자.
-:::
+[풀이 ↓](chapter-02/index.html#sol-C02-SWAP)
 
 # 과제
 %%%
@@ -494,7 +593,7 @@ tag := "ch02-homework"
 number := false
 %%%
 
-[1장 과제](chapter-01/index.html#ch01-homework)에서 정한 `scaleMatrix a m`은 모양을 그대로 두고 각 원소에 정수 `a`를 곱한다. 이번에는 덧셈과 스칼라곱을 함께 쓸 수 있는 언어를 평가한다. 과제는 모두 아래의 공용 정의를 쓴다. 새로 더한 것은 `SExpr`의 마지막 생성자 `scale`과 `seval`의 마지막 계산식이다.
+[1장 과제](chapter-01/index.html#ch01-homework)에서 정의한 `scaleMatrix a m`은 모양을 그대로 두고 모든 원소에 정수 `a`를 곱한다. 이번에는 덧셈과 스칼라곱을 함께 쓰는 언어를 평가한다. 모든 과제가 아래 공용 정의를 쓴다. 새로운 것은 `SExpr`의 마지막 생성자 `scale`과 `seval`의 마지막 등식이다.
 
 ```lean
 inductive SExpr where
@@ -522,12 +621,12 @@ theorem seval_scale (ρ : Env) (a : Int) (e : SExpr) :
     seval ρ (.scale a e) = (seval ρ e).bind (fun m => .ok (scaleMatrix a m)) := rfl
 ```
 
-## C02-SCALE · 전치와 스칼라곱
+## C02-SCALE · 전치와 스칼라곱 ★★
 %%%
 tag := "C02-SCALE"
 %%%
 
-1장 과제에서 증명한 `transpose_scale`은 행렬 두 개를 비교한다. 이 법칙을 식에 적용한다. 자식이 실패할 때에도 두 식이 같은 결과를 내는 이유를 쓴다.
+1장 과제에서 증명한 `transpose_scale`은 두 행렬을 비교한다. 이 법칙을 식에 적용한다. 자식이 실패할 때도 두 식이 같은 결과를 내는 이유를 적는다.
 
 Lean에서는 `seval_trans_scale`을 증명한다.
 
@@ -536,13 +635,35 @@ cp -n exercises/02/C02-SCALE.lean MyC02Scale.lean
 python3 check_exercise.py C02-SCALE MyC02Scale.lean
 ```
 
-[풀이](chapter-02/index.html#sol-C02-SCALE)
+힌트: `simp only [seval]`로 양변의 계산을 펼친 뒤 `seval ρ e`의 결과로 경우를 나눈다. 오류 갈래에서는 양변이 같은 오류로 끝난다. 성공 갈래에는 어떤 행렬 등식이 남는가?
 
-:::disclosure
-힌트 · 자식의 결과로 나눈다
+[풀이 ↓](chapter-02/index.html#sol-C02-SCALE)
 
-`simp only [seval]`로 양쪽의 계산식을 펼친 뒤 `seval ρ e`의 결과로 경우를 나눈다. 오류 갈래는 양쪽이 같은 오류에서 끝난다. 성공 갈래에는 어떤 행렬 등식이 남는가?
-:::
+## C02-NOERR · 덧셈 없는 식은 실패하지 않는다 ★★★
+%%%
+tag := "C02-NOERR"
+%%%
+
+오류를 만드는 것은 덧셈뿐이다. `SAddFree e`는 확장된 식 `e`에 덧셈이 없다는 뜻이다.
+
+```lean
+def SAddFree : SExpr → Prop
+  | .lit _ | .var _ => True
+  | .trans e => SAddFree e
+  | .add _ _ => False
+  | .scale _ e => SAddFree e
+```
+
+종이에서는 $`e`에 덧셈이 없으면 어떤 행렬 $`m`에 대해 $`\mathrm{seval}_ρ(e)=\mathrm{ok}(m)`임을 $`e`에 대한 구조적 귀납으로 증명한다. 잎에는 귀납가정이 없다. 전치와 스칼라곱에서는 귀납가정이 무엇을 주는지, 어떤 행렬을 고르는지 적는다. 덧셈에서는 가정이 `False`이므로 행렬을 고를 필요가 없다. Lean에서는 `seval_no_error`를 증명한다.
+
+```
+cp -n exercises/02/C02-NOERR.lean MyC02Noerr.lean
+python3 check_exercise.py C02-NOERR MyC02Noerr.lean
+```
+
+힌트: `induction e with`로 시작한다. 경우 `trans e ih`에서 가정 `h`는 `SAddFree e`의 증명이기도 하므로 `ih h`가 행렬 하나와 등식 하나를 준다. `obtain`으로 둘을 꺼낸다. 경우 `add`에서 `h`는 `False`의 증명이다.
+
+[풀이 ↓](chapter-02/index.html#sol-C02-NOERR)
 
 # 풀이
 %%%
@@ -555,7 +676,7 @@ number := false
 tag := "sol-C02-PROBE"
 %%%
 
-`rowOnly`처럼 행을 하나 늘리면 마지막 행의 좌표에서 짝이 없다. `colOnly`처럼 열을 두 개 줄이면 둘째 열부터 짝이 없다. 행만 검사하는 덧셈은 `colOnly`를, 열만 검사하는 덧셈은 `rowOnly`를 걸러내지 못한다. 원소는 무엇이어도 된다.
+`rowOnly`처럼 행을 하나 더하면 마지막 행의 좌표에 짝이 없다. `colOnly`처럼 열을 둘 빼면 둘째 열부터 짝이 없다. 행만 검사하는 덧셈은 `colOnly`를, 열만 검사하는 덧셈은 `rowOnly`를 놓친다. 원소는 무엇이든 좋다.
 
 ```lean -keep
 def rowOnly : Matrix := ⟨3, 3, fun _ _ => 0⟩
@@ -570,12 +691,30 @@ theorem col_mismatch :
       .error (.shapeMismatch (2, 3) (2, 1)) := rfl
 ```
 
+## C02-LEFT
+%%%
+tag := "sol-C02-LEFT"
+%%%
+
+`twoErrors`에서는 왼쪽 $`T(y+x)`를 먼저 평가한다. 그 안의 덧셈이 $`D`와 $`A`를 비교해 $`\mathrm{mismatch}(3×1,2×3)`을 만든다. 그 위의 전치는 오류를 그대로 전달한다. 행렬을 받지 않으므로 쌍을 맞바꾸지 않는다. 바깥 덧셈도 오른쪽을 평가하지 않고 오류를 전달하므로, 덧셈 $`T(x)+y`는 평가되지 않는다.
+
+`lateError`에서는 왼쪽 $`x+x`가 $`2×3` 행렬로 성공한다. 다음으로 오른쪽을 평가하고, 그 덧셈이 $`τ(A)`와 $`D`를 비교해 $`\mathrm{mismatch}(3×2,3×1)`을 만든다. 바깥 덧셈은 이 오류를 전달할 뿐 스스로 모양을 비교하지 않는다.
+
+```lean -keep
+def firstError₁ : EvalError := .shapeMismatch (3, 1) (2, 3)
+def firstError₂ : EvalError := .shapeMismatch (3, 2) (3, 1)
+
+theorem first₁ : eval ρA twoErrors = .error firstError₁ := rfl
+
+theorem first₂ : eval ρA lateError = .error firstError₂ := rfl
+```
+
 ## C02-SWAP
 %%%
 tag := "sol-C02-SWAP"
 %%%
 
-이 두 식에서는 어느 쪽을 먼저 읽어도 잎이 성공한다. 같은 두 값의 모양을 원래 피연산자 순서로 비교하므로 오류 쌍은 바뀌지 않는다. 성공 환경에서 교환한 합의 원소는 정수 덧셈의 순서만 달라 `S`와 같다. 두 자식이 모두 실패하고 그 오류가 다를 때에는 `competing`처럼 평가 순서가 결과에 나타난다. `swapAnswer`를 `S`처럼 `sumMatrix`로 정의하거나, `addMatrices`가 만드는 순서대로 `B`의 원소를 먼저 더하는 원소 함수로 적으면 `rfl`이 두 변을 같은 행렬로 계산한다. `A`의 원소를 먼저 적으면 두 원소 함수는 `Int.add_comm`으로만 같으므로 `rfl`은 실패하고, `funext`와 `Int.add_comm`으로 증명해야 한다.
+두 식에서는 어느 쪽을 먼저 읽어도 잎이 성공한다. 같은 두 값의 모양을 원래 피연산자 순서로 비교하므로 오류 쌍은 바뀌지 않는다. 성공하는 환경에서 맞바꾼 합의 원소는 정수 덧셈의 순서만 `S`와 다르므로 서로 같다. `competing`처럼 두 자식이 서로 다른 오류로 실패할 때 평가 순서가 결과에 드러난다. `swapAnswer`를 `S`처럼 `sumMatrix`로 정의하거나 `addMatrices`가 만드는 순서, 곧 `B`의 원소를 먼저 더하는 원소 함수로 정의하면 `rfl`이 양변을 같은 행렬로 계산한다. `A`의 원소를 먼저 더하면 두 원소 함수는 `Int.add_comm`으로만 같으므로 `rfl`은 실패하고, 증명에 `funext`와 `Int.add_comm`이 필요하다.
 
 ```lean -keep
 theorem order_E_A : evalRight ρA bigE = .ok S := rfl
@@ -595,7 +734,7 @@ theorem order_swap_D :
 tag := "sol-C02-SCALE"
 %%%
 
-자식이 오류이면 어느 바깥 연산도 행렬을 받지 않으므로 두 식은 같은 오류를 낸다. 성공일 때 두 번의 성공 갈래를 펼치면 1장의 좌표 법칙 `transpose_scale`이 남는다.
+자식이 오류면 바깥 두 연산 모두 행렬을 받지 못하므로 두 식은 같은 오류를 낸다. 성공하면 두 성공 갈래를 펼친 뒤 1장의 좌표 법칙 `transpose_scale`이 남는다.
 
 ```lean -keep
 theorem seval_trans_scale (ρ : Env) (a : Int) (e : SExpr) :
@@ -604,6 +743,28 @@ theorem seval_trans_scale (ρ : Env) (a : Int) (e : SExpr) :
   cases seval ρ e with
   | ok m => simp only [bind, Except.bind, pure, Except.pure, transpose_scale]
   | error d => rfl
+```
+
+## C02-NOERR
+%%%
+tag := "sol-C02-NOERR"
+%%%
+
+리터럴은 $`\mathrm{ok}(m)`을, 변수는 $`\mathrm{ok}(ρ(x))`를 낸다. $`T(e)`에서는 가정 $`h`가 $`e`에도 덧셈이 없다고 말하므로 귀납가정이 $`\mathrm{seval}_ρ(e)=\mathrm{ok}(m)`을 주고, $`T(e)`는 $`\mathrm{ok}(τ(m))`을 낸다. $`a·e`도 $`a·m`으로 같다. 덧셈은 $`h`와 모순이므로 그 경우에는 행렬이 필요 없다. 정리 2.5에서처럼 귀납가정은 성공과 그 행렬을 함께 주어야 한다. $`T(e)`에 고르는 행렬이 $`e`의 행렬로 만들어지기 때문이다.
+
+```lean -keep
+theorem seval_no_error (ρ : Env) (e : SExpr) (h : SAddFree e) :
+    ∃ m, seval ρ e = .ok m := by
+  induction e with
+  | lit m => exact ⟨m, rfl⟩
+  | var x => exact ⟨ρ x, rfl⟩
+  | trans e ih =>
+    obtain ⟨m, hm⟩ := ih h
+    exact ⟨transpose m, by simp only [seval, hm]; rfl⟩
+  | add l r => cases h
+  | scale a e ih =>
+    obtain ⟨m, hm⟩ := ih h
+    exact ⟨scaleMatrix a m, by simp only [seval, hm]; rfl⟩
 ```
 
 ```lean -show

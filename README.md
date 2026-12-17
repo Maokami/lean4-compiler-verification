@@ -21,7 +21,7 @@ lake env lean Chapter01/Core.lean
 | 부 | 장 | 제목 |
 |---|---|---|
 | 제1부 식의 의미 | 1 | 행렬과 식의 값 |
-| | 2 | 첫 오류의 평가 |
+| | 2 | 오류가 있는 평가와 왼쪽 우선 |
 | | 3 | 최적화와 의미 동치 |
 | 제2부 기계로 옮기기 | 4 | 스택 기계와 명령열 |
 | | 5 | 코드 생성의 정확성 |
@@ -52,7 +52,7 @@ Build a compiler for a small matrix language, and prove in Lean 4 that the optim
 
 ### Contents
 
-Part 1, The Meaning of Expressions: 1 Matrices, Expressions, and Their Values · 2 Evaluation with First Errors · 3 Optimization and Semantic Equivalence. Part 2, Translating to a Machine: 4 A Stack Machine and Instruction Sequences · 5 Correctness of Code Generation.
+Part 1, The Meaning of Expressions: 1 Matrices, Expressions, and Their Values · 2 Evaluation with Errors and Left-to-Right Order · 3 Optimization and Semantic Equivalence. Part 2, Translating to a Machine: 4 A Stack Machine and Instruction Sequences · 5 Correctness of Code Generation.
 
 No prior Lean experience is assumed. The sister book [Dependent Types by Construction](https://maokami.github.io/lean4-dependent-types/) is optional preparation in specifications and proofs.
 

@@ -89,9 +89,9 @@ Chapter 0 comes first. The other chapters form two parts: Part 1 gives expressio
   * May a compiler delete two transposes before it sees the input?
   * Theorem 1.5, `value_trans_trans`
 *
-  * 2. Evaluation with First Errors
+  * 2. Evaluation with Errors and Left-to-Right Order
   * When an addition fails, which error is the result of the expression?
-  * Theorem 2.1, `eval_embed`
+  * Theorem 2.5, `eval_embed`
 *
   * 3. Big-Step Semantics and Rule Induction
   * Do the evaluation rules give the same results as the evaluator?

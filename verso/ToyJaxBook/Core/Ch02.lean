@@ -122,7 +122,8 @@ theorem eval_embed (ρ : Env) (u : Chapter01.Expr) :
     rw [Chapter01.value_var]
     rfl
   | trans u ih =>
-    simp only [embed, eval_trans, ih, Chapter01.value_trans, Except.bind]
+    rw [embed, eval_trans, ih, Chapter01.value_trans]
+    rfl
 
 def subexpressions (e : Expr) : List Expr :=
   e :: match e with
@@ -171,6 +172,9 @@ theorem orders_differ : eval ρA competing ≠ evalRight ρA competing := by
 def swapExpr : Expr := .add (.lit B) (.var "x")
 #guard observe ρD swapExpr == .error (.shapeMismatch (2, 3) (3, 1))
 
+def twoErrors : Expr := .add (.trans (.add (.var "y") (.var "x"))) rightSum
+def lateError : Expr := .add (.add (.var "x") (.var "x")) rightSum
+
 inductive SExpr where
   | lit (m : Matrix)
   | var (x : String)
@@ -194,5 +198,11 @@ def seval (ρ : Env) : SExpr → Result
 
 theorem seval_scale (ρ : Env) (a : Int) (e : SExpr) :
     seval ρ (.scale a e) = (seval ρ e).bind (fun m => .ok (scaleMatrix a m)) := rfl
+
+def SAddFree : SExpr → Prop
+  | .lit _ | .var _ => True
+  | .trans e => SAddFree e
+  | .add _ _ => False
+  | .scale _ e => SAddFree e
 
 end Chapter02
