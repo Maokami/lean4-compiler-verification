@@ -32,10 +32,17 @@ python3 verso/build_site.py --out /tmp/toyjax-site
 | `glossary/index.html` | 영한 용어집(영어판에만) |
 | `practice/index.html`, `ko/practice/index.html`, `practice.zip`, `pilot/…` | 실습 파일 목록, 결정적 ZIP, [`tools/practice-files.txt`](../tools/practice-files.txt)의 파일 |
 | `ko/search-passages.json`, `ko/terms.json` | 한국어 본문 검색 자료, 용어 데이터 |
-| `static/` | `reader.*`(탐색·힌트 인쇄), `feedback.*`(장 끝 「질문과 의견」: 질문·정정 초안과 접수), `korean-search.js` |
+| `static/` | `reader.*`(탐색·힌트 인쇄), `feedback.*`(장 끝 「질문과 의견」: 질문·정정 초안과 접수), `korean-search.js`, `workbook*`(템플릿 v0.7.1 Lean 실습 화면) |
+| `workbooks/chapter-NN/` | 과제마다 시작 파일 `CNN-X.lean`, 공식 Playground용 `CNN-X.standalone.lean`, 판별 설명 `CNN-X.en.json`·`CNN-X.ko.json` |
 | `release.json` | `source_commit`, `lean_version`, 모든 파일의 SHA-256. 모든 HTML에 `<meta name="book-source-commit">`가 같은 커밋으로 들어간다. |
 
 생성된 사이트만 다시 검사하려면 `python3 verso/check_site.py <디렉터리>`를 실행한다.
+
+## 브라우저 실습
+
+각 과제 절의 시작 명령 아래에 템플릿 v0.7.1의 실습 화면(`data-workbook-descriptor`)이 붙는다([workbooks.py](workbooks.py)). 「실습 시작」은 운영 Playground의 `ToyJaxBook` 프로젝트에서 `pilot/exercises/NN/CNN-X.lean`을 그대로 연다. 풀이는 교재·판·장·과제·revision별로 이 브라우저에 자동 저장되고, 저장 전에 떠나면 경고하며, 「초기 코드로 되돌리기」와 새 탭 실습이 같은 저장소를 쓴다. revision은 시작 파일과 `pilot/lean-toolchain`의 해시이므로 시작 파일이나 Lean 버전이 바뀌면 새 초기 코드로 시작하고, 이전 풀이는 「저장한 풀이 및 이전 revision」에서 가져올 수 있다.
+
+편집기 주소와 프로젝트 이름, 공식 Playground 프로젝트는 [workbooks.json](workbooks.json)에 둔다. 운영 Playground는 교재 `main`의 `pilot/` 모듈(`Chapter00`–`Chapter07`)을 제공하고, 허용 origin은 `https://maokami.github.io`뿐이다. 공식 Playground 링크는 0장부터 그 장까지의 `pilot/ChapterNN/Core.lean`을 앞에 붙인 시작 코드만 보내며 자동 저장이 없다. `python3 tests/lean/check_workbooks.py`가 이 시작 코드를 표준 Lean만으로 검사한다.
 
 ## 번역
 
