@@ -38,9 +38,11 @@ TOP_FILES = {
 TOP_DIRS = {
     *(f"chapter-{n}" for n in CHAPTERS),
     "ko", "preface", "glossary", "licenses", "practice", "pilot", "static", "lean",
-    "find", "search", "-verso-data", "-verso-search",
+    "find", "search", "-verso-data", "-verso-search", "workbooks",
 }
 LEAN_FILES = {"index.html", "source.css", *(f"Ch{n}.html" for n in CHAPTERS)}
+# The workbook files of an exercise (verso/workbooks.py): starters and one descriptor per edition.
+WORKBOOK_FILE = re.compile(r"workbooks/chapter-([0-9]{2})/(C([0-9]{2})-[A-Z]+)\.(?:lean|standalone\.lean|en\.json|ko\.json)")
 # Files of the directories that this repository generates, beyond Verso's assets.
 CHAPTER_FILES = {"index.html", "reader-location.json"}
 # Exact files of the other generated directories. An editorial file copied into
@@ -152,6 +154,10 @@ def check_names(names):
             chapter = parts[1] if top == "ko" else top
             allowed = (allowed and parts[-1] in CHAPTER_FILES and len(parts) == (2 if top != "ko" else 3)
                        and chapter in {f"chapter-{n}" for n in CHAPTERS})
+        elif top == "workbooks":
+            match = WORKBOOK_FILE.fullmatch(name)
+            allowed = (allowed and match is not None and match[1] == match[3] and match[1] in CHAPTERS
+                       and f"pilot/exercises/{match[1]}/{match[2]}.lean" in PRACTICE)
         elif top in ("-verso-data", "-verso-search"):
             allowed = allowed and VERSO_ASSETS.fullmatch(name) is not None
         elif len(parts) > 1:

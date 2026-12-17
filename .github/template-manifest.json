@@ -2,7 +2,7 @@
   "files": {
     ".copier-answers.yml": {
       "mode": "100644",
-      "sha256": "b839f2f0a84d44a107d92f5b76d45361d8c00776a531dafac9b7a7876a2aa223"
+      "sha256": "f769bbebe2d10f827ea75d6188703be5811fdba6f13492e443d2ef3c56bb9f4e"
     },
     ".devcontainer/author/devcontainer.json": {
       "mode": "100644",
@@ -30,7 +30,7 @@
     },
     ".github/check_template_drift.py": {
       "mode": "100644",
-      "sha256": "f44a8888988a587e741b88fb956c6df1c72474bbcf9c69cb164bffc20869f185"
+      "sha256": "5e8d8506a988bc8cbaa442bf96699d06323b2f8a4125b9ac2081c5681242427e"
     },
     ".github/pull_request_template.md": {
       "mode": "100644",
@@ -63,10 +63,26 @@
     "verso/static/textbook-ui.css": {
       "mode": "100644",
       "sha256": "e7f7942df69eccf140ca287309f6ea7eb113b124a730bd800f3f6e8a494a7655"
+    },
+    "verso/static/workbook-drafts.mjs": {
+      "mode": "100644",
+      "sha256": "adb3d063d1d7266f841c6445f04329a582222def0c985046fc12edc0e3153ccb"
+    },
+    "verso/static/workbook-views.css": {
+      "mode": "100644",
+      "sha256": "66def984f13d1dd6b6e4066286af45dab0e90a5b0048aa6ed619289d89ded36c"
+    },
+    "verso/static/workbook-views.mjs": {
+      "mode": "100644",
+      "sha256": "94630fdaf3603cec1d22547854fd88b222dbf2eb925afb0ede433e2ad90656d2"
+    },
+    "verso/static/workbook.html": {
+      "mode": "100644",
+      "sha256": "553f4a28dcb00b32de119dbd91d5b990bf05ad985fc01fbf28cd611eac34ba36"
     }
   },
   "profile": "verso-translated",
   "schema_version": 1,
-  "template_commit": "56cb2e2fa309ac3d9b5646e39c2ec6ce416b1ef6",
-  "template_tag": "v0.6.0"
+  "template_commit": "ea3a89e84b1719cce59996d1a5577e95a5481aab",
+  "template_tag": "v0.7.1"
 }

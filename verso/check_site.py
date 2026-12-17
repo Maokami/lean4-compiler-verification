@@ -34,7 +34,13 @@ OPEN_HINT = re.compile(r'<p\b[^>]*>\s*(?:<[^>]+>\s*)*(?:Hint|힌트)\s*[:.]')
 STATIC = (
     'reader.css', 'reader.js', 'feedback.css', 'feedback.js', 'discussion.js', 'korean-search.js',
     'textbook-ui.css', 'lean-playground.css', 'lean-playground.js',
+    'workbook-drafts.mjs', 'workbook-views.mjs', 'workbook-views.css', 'workbook.html',
 )
+# The workbook view of an exercise (verso/workbooks.py), and the editors it may open.
+WORKBOOK_VIEW = re.compile(r'<div class="workbook" data-workbook-exercise="([^"]+)" data-workbook-descriptor="([^"]+)"></div>')
+WORKBOOK_EDITOR = 'https://plbook-lean.duckdns.org/'
+WORKBOOK_KEYS = {'book', 'edition', 'chapter', 'exercise', 'revision', 'starter', 'fallbackStarter',
+                 'editor', 'project', 'fallbackProject'}
 EXPECTED_PROJECT = 'ToyJaxBook'
 EXPECTED_RAW_PREFIX = '/Maokami/lean4-compiler-verification/main/verso/ToyJaxBook/'
 EXPECTED_LEAN_CARDS = {
@@ -350,6 +356,68 @@ def chapter_section(page, tag):
     return page[start:i]
 
 
+def workbook_revision(pilot, n, starter):
+    """Recompute a revision from the published learner project: toolchain, starter, chapters 0..n."""
+    entries = [('lean-toolchain', (pilot / 'lean-toolchain').read_text().strip()), ('starter', starter)]
+    for k in range(n + 1):
+        root = pilot / f'Chapter{k:02}.lean'
+        assert root.is_file(), ('workbook environment', root)
+        for path in [root, *sorted((pilot / f'Chapter{k:02}').rglob('*.lean'))]:
+            entries.append((path.relative_to(pilot).as_posix(), path.read_text()))
+    digest = hashlib.sha256()
+    for label, text in entries:
+        data = text.encode()
+        digest.update(f'{label}\n{len(data)}\n'.encode() + data)
+    return digest.hexdigest()[:16]
+
+
+def official_playground_project(pilot):
+    """The official Playground project of the published toolchain: lean-vX.Y.Z."""
+    toolchain = (pilot / 'lean-toolchain').read_text().strip()
+    match = re.fullmatch(r'leanprover/lean4:(v4\.[0-9]+\.[0-9]+)', toolchain)
+    assert match, ('lean-toolchain', toolchain)
+    return f'lean-{match[1]}'
+
+
+def check_workbooks(site, n, text, ko, slug, exercises):
+    """Each exercise has one workbook view after its starter command, and its descriptor and starters.
+
+    The editor starter is the published learner starter itself; the official Playground
+    starter adds the Core files the editor project provides. Both editions share a revision,
+    recomputed here from the published learner project (toolchain, starter, chapters 0..n),
+    and the official Playground project follows the published toolchain.
+    """
+    views = WORKBOOK_VIEW.findall(text)
+    assert [name for name, _ in views] == exercises, (slug, 'one workbook view per exercise', views)
+    assert ('<link rel="stylesheet" href="static/workbook-views.css">'
+            '<script type="module" src="static/workbook-views.mjs"></script>') in text, (slug, 'workbook assets')
+    edition = 'ko' if ko else 'en'
+    for name, path in views:
+        assert path == f'{"../../" if ko else "../"}workbooks/chapter-{n:02}/{name}.{edition}.json', (slug, path)
+        body = chapter_section(text, name)
+        command = re.search(rf'exercises/{n:02}/{name}\.lean[^<]*</pre><div class="workbook"', body)
+        assert command, (slug, name, 'workbook view after the starter command')
+        folder = site / 'workbooks' / f'chapter-{n:02}'
+        data = json.loads((folder / f'{name}.{edition}.json').read_text())
+        assert set(data) == WORKBOOK_KEYS, (slug, name, sorted(data))
+        assert (data['book'], data['edition'], data['chapter'], data['exercise']) == (
+            'lean4-compiler-verification', edition, f'chapter-{n:02}', name), (slug, data)
+        pilot = site / 'pilot'
+        published = (pilot / 'exercises' / f'{n:02}' / f'{name}.lean').read_text()
+        assert data['revision'] == workbook_revision(pilot, n, published), (slug, name, 'revision', data['revision'])
+        assert (data['starter'], data['fallbackStarter']) == (f'./{name}.lean', f'./{name}.standalone.lean'), data
+        assert data['editor'] == WORKBOOK_EDITOR and data['project'] == EXPECTED_PROJECT, (slug, data)
+        assert data['fallbackProject'] == official_playground_project(pilot), (slug, name, data['fallbackProject'])
+        other = json.loads((folder / f'{name}.{"en" if ko else "ko"}.json').read_text())
+        assert {k: v for k, v in other.items() if k != 'edition'} == {
+            k: v for k, v in data.items() if k != 'edition'}, (slug, name, 'editions share a revision')
+        starter = (folder / f'{name}.lean').read_bytes()
+        assert starter == (site / 'pilot' / 'exercises' / f'{n:02}' / f'{name}.lean').read_bytes(), (slug, name)
+        standalone = (folder / f'{name}.standalone.lean').read_text()
+        assert not re.search(r'^import ', standalone, re.M), (slug, name, 'official Playground starter imports')
+        assert standalone.endswith(re.sub(r'^(?:import [^\n]*\n)+', '', starter.decode())), (slug, name)
+
+
 def check_intake(panel, slug):
     """Intake attributes appear together and match the Worker contract, or not at all."""
     endpoint, sitekey = panel.get('data-intake-endpoint'), panel.get('data-intake-sitekey')
@@ -598,6 +666,7 @@ def check(site, names=None):
         check_discussions(panel, text, english, slug)
         check_location(site, slug, text, english, commit)
         check_chapter_ui(n, text, english, False, site, slug)
+        check_workbooks(site, n, text, False, slug, exercises)
 
         ko_path = 'ko/' + slug
         korean_text = (site / ko_path).read_text()
@@ -630,6 +699,7 @@ def check(site, names=None):
         check_discussions(korean.feedback[0], korean_text, korean, ko_path)
         check_location(site, ko_path, korean_text, korean, commit)
         check_chapter_ui(n, korean_text, korean, True, site, ko_path)
+        check_workbooks(site, n, korean_text, True, ko_path, exercises)
         assert 'href="ko/practice/index.html"' in korean_text, ko_path
         assert not any('-verso-search/searchIndex' in s for s in korean.scripts), ko_path
 
