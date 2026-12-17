@@ -294,7 +294,7 @@ A set of rules can give one expression two different results, as §3.7.1 shows, 
 
 _Proof._ (a) Theorem 3.2 applied to both derivations gives $`R_1=\mathrm{eval}_ρ(e)=R_2`. (b) Take $`R=\mathrm{eval}_ρ(e)`. Theorem 3.3 gives the derivation. □
 
-Determinism says that the result is unique. Two successes agree in shape and in every entry, and two errors agree in their pair of shapes, order included. Totality covers failures too. For $`E` in $`ρ_D` the result that has a derivation is the shape error.
+Determinism says that there is at most one result, and totality that there is at least one. Two successes agree in shape and in every entry, and two errors agree in their pair of shapes, order included. Totality covers failures too. For $`E` in $`ρ_D` the result that has a derivation is the shape error.
 
 ```lean
 theorem evaluates_deterministic {ρ : Env} {e : Expr} {R₁ R₂ : Result}

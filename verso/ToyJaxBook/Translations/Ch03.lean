@@ -1,4 +1,4 @@
--- English SHA-256: 674b0ae5474acbf6ddcb815ce89a1f66fda00d38c65dfe3d70f9f1278d8f0622
+-- English SHA-256: 6e7b8cfd70d8df198fab56deb575f862a2dc2b5bdb84f2041488cc9d28a78e6a
 -- Terminology SHA-256: eeb32822dab098738d106ecf5b13d36104eabe4e91a9c6e2520ed8f0c4411ff3
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -296,7 +296,7 @@ tag := "determinism-totality"
 
 _증명._ (a) 두 유도에 정리 3.2를 적용하면 $`R_1=\mathrm{eval}_ρ(e)=R_2`이다. (b) $`R=\mathrm{eval}_ρ(e)`로 잡으면 정리 3.3이 유도를 준다. □
 
-결정성은 결과가 하나뿐이라는 뜻이다. 두 성공은 모양과 모든 원소가 같고, 두 오류는 모양 쌍이 순서까지 같다. 전체성은 실패에도 해당한다. $`ρ_D`의 $`E`에서 유도를 가진 결과는 모양 오류다.
+결정성은 결과가 많아야 하나라는 뜻이고, 전체성은 적어도 하나라는 뜻이다. 두 성공은 모양과 모든 원소가 같고, 두 오류는 모양 쌍이 순서까지 같다. 전체성은 실패에도 해당한다. $`ρ_D`의 $`E`에서 유도를 가진 결과는 모양 오류다.
 
 ```lean
 theorem evaluates_deterministic {ρ : Env} {e : Expr} {R₁ R₂ : Result}
