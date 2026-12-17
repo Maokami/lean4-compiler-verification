@@ -38,6 +38,8 @@ pilot/checks/02/C02-PROBE.lean
 pilot/checks/02/C02-SCALE.lean
 pilot/checks/02/C02-SWAP.lean
 pilot/checks/03/C03-BRANCH.lean
+pilot/checks/03/C03-DET.lean
+pilot/checks/03/C03-RULE.lean
 pilot/checks/03/C03-TRACE.lean
 pilot/checks/03/C03-ZERO.lean
 pilot/checks/04/C04-CONTEXT.lean
@@ -84,6 +86,8 @@ pilot/exercises/02/C02-PROBE.lean
 pilot/exercises/02/C02-SCALE.lean
 pilot/exercises/02/C02-SWAP.lean
 pilot/exercises/03/C03-BRANCH.lean
+pilot/exercises/03/C03-DET.lean
+pilot/exercises/03/C03-RULE.lean
 pilot/exercises/03/C03-TRACE.lean
 pilot/exercises/03/C03-ZERO.lean
 pilot/exercises/04/C04-CONTEXT.lean
