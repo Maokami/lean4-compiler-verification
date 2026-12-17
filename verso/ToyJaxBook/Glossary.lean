@@ -36,12 +36,12 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * matrix
   * 행렬
   * A row count, a column count and an integer entry for every pair of valid indices.
-  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
+  * Chapter 1 · [§1.1](chapter-01/index.html#matrices-and-shapes)
 *
   * shape
   * 모양
   * The pair of the row count and the column count of a matrix.
-  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
+  * Chapter 1 · [§1.1](chapter-01/index.html#matrices-and-shapes)
 *
   * transpose
   * 전치
@@ -56,17 +56,12 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * literal
   * 리터럴
   * An expression node that holds a matrix directly.
-  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
+  * Chapter 1 · [§1.3](chapter-01/index.html#expressions-and-environments)
 *
   * optimization / optimizer
   * 최적화 / 최적화기
   * A transformation that removes double transposes from an expression / the function that applies it.
-  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
-*
-  * instruction
-  * 명령
-  * One step of the stack machine, such as loading an input, pushing a literal, transposing or adding.
-  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
+  * Chapter 1 · [§1.8](chapter-01/index.html#fake-transpose)
 *
   * counterexample
   * 반례
@@ -232,6 +227,11 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * 시작 스택
   * The stack a piece of code starts from. The correctness theorems hold for every initial stack.
   * Chapter 6 · [Introduction](chapter-06/index.html#ch06)
+*
+  * instruction
+  * 명령
+  * One step of the stack machine, such as loading an input, pushing a literal, transposing or adding.
+  * Chapter 6 · [§6.2](chapter-06/index.html#instruction-step)
 *
   * stack underflow
   * 스택 부족
