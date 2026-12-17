@@ -343,7 +343,7 @@ The table follows the goal of the case `trans` through the four rewrites. Lean w
   * `⊢ ((.ok (value ρ u)).bind fun m => .ok (transpose m)) = .ok (transpose (value ρ u))`
 :::
 
-The rewrite with `ih` is the step “the child succeeds with its old value”. After it, `bind` meets a success, and `rfl` computes both sides to the same result. For $`T(T(x))` in $`ρ_A`, Theorems 2.5 and 1.5 together give $`\mathrm{ok}(A)`. The expression $`E` contains an addition, so Theorem 2.5 says nothing about it. The homework problem [C02-NOERR](chapter-02/index.html#C02-NOERR) extends the theorem to every expression without addition.
+The rewrite with `ih` is the step “the child succeeds with its old value”. After it, `bind` meets a success, and `rfl` computes both sides to the same result. For $`T(T(x))` in $`ρ_A`, Theorems 2.5 and 1.5 together give $`\mathrm{ok}(A)`. The expression $`E` contains an addition, so Theorem 2.5 says nothing about it. Theorem 2.5 also implies that an expression without addition never fails. The homework problem [C02-NOERR](chapter-02/index.html#C02-NOERR) extends this property to expressions with scalar multiplication.
 
 # Going further
 %%%
@@ -652,7 +652,7 @@ def SAddFree : SExpr → Prop
   | .scale _ e => SAddFree e
 ```
 
-On paper, prove by structural induction on $`e` that $`\mathrm{seval}_ρ(e)=\mathrm{ok}(m)` for some matrix $`m` whenever $`e` contains no addition. For each of the five constructors, say what the induction hypothesis gives and which matrix you choose. In Lean, prove `seval_no_error`.
+On paper, prove by structural induction on $`e` that $`\mathrm{seval}_ρ(e)=\mathrm{ok}(m)` for some matrix $`m` whenever $`e` contains no addition. A leaf has no induction hypothesis. For a transpose or a scaling, say what the induction hypothesis gives and which matrix you choose. For an addition, the assumption is `False`, so no matrix is needed. In Lean, prove `seval_no_error`.
 
 ```
 cp -n exercises/02/C02-NOERR.lean MyC02Noerr.lean

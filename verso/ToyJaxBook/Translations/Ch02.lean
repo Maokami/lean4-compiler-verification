@@ -1,4 +1,4 @@
--- English SHA-256: 81f91f4cfc2757efbac15927f64669b8aa205027a4528f7a6d822ace7878daad
+-- English SHA-256: 6b842b23157ebd866359850ad0366f660e4e27a687cf92f593c1cbdc34ba752b
 -- Terminology SHA-256: d2c0334263e4bc397fef70c355e671e1326da29d09ce1fd10b95ad2ffb618b2b
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -345,7 +345,7 @@ theorem eval_embed (ρ : Env) (u : Chapter01.Expr) :
   * `⊢ ((.ok (value ρ u)).bind fun m => .ok (transpose m)) = .ok (transpose (value ρ u))`
 :::
 
-`ih`로 고쳐 쓰는 단계가 ‘자식이 예전 값으로 성공한다’는 단계다. 그 뒤에는 `bind`가 성공을 만나므로 `rfl`이 양변을 같은 결과로 계산한다. $`ρ_A`의 $`T(T(x))`에 정리 2.5와 정리 1.5를 함께 쓰면 $`\mathrm{ok}(A)`를 얻는다. $`E`에는 덧셈이 있으므로 정리 2.5는 이 식에 대해 아무것도 말하지 않는다. 과제 [C02-NOERR](chapter-02/index.html#C02-NOERR)은 이 정리를 덧셈이 없는 모든 식으로 넓힌다.
+`ih`로 고쳐 쓰는 단계가 ‘자식이 예전 값으로 성공한다’는 단계다. 그 뒤에는 `bind`가 성공을 만나므로 `rfl`이 양변을 같은 결과로 계산한다. $`ρ_A`의 $`T(T(x))`에 정리 2.5와 정리 1.5를 함께 쓰면 $`\mathrm{ok}(A)`를 얻는다. $`E`에는 덧셈이 있으므로 정리 2.5는 이 식에 대해 아무것도 말하지 않는다. 정리 2.5에서 덧셈이 없는 식은 실패하지 않는다는 성질도 따라 나온다. 과제 [C02-NOERR](chapter-02/index.html#C02-NOERR)은 이 성질을 스칼라곱이 있는 식으로 넓힌다.
 
 # 더 나아가기
 %%%
@@ -654,7 +654,7 @@ def SAddFree : SExpr → Prop
   | .scale _ e => SAddFree e
 ```
 
-종이에서는 $`e`에 덧셈이 없으면 어떤 행렬 $`m`에 대해 $`\mathrm{seval}_ρ(e)=\mathrm{ok}(m)`임을 $`e`에 대한 구조적 귀납으로 증명한다. 생성자 다섯 개마다 귀납가정이 무엇을 주는지, 어떤 행렬을 고르는지 적는다. Lean에서는 `seval_no_error`를 증명한다.
+종이에서는 $`e`에 덧셈이 없으면 어떤 행렬 $`m`에 대해 $`\mathrm{seval}_ρ(e)=\mathrm{ok}(m)`임을 $`e`에 대한 구조적 귀납으로 증명한다. 잎에는 귀납가정이 없다. 전치와 스칼라곱에서는 귀납가정이 무엇을 주는지, 어떤 행렬을 고르는지 적는다. 덧셈에서는 가정이 `False`이므로 행렬을 고를 필요가 없다. Lean에서는 `seval_no_error`를 증명한다.
 
 ```
 cp -n exercises/02/C02-NOERR.lean MyC02Noerr.lean
