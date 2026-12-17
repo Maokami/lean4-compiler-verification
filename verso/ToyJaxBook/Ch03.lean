@@ -332,7 +332,7 @@ The main line of the chapter is complete. This section looks at two other sets o
 tag := "forgetful-rules"
 %%%
 
-The rule _R-err_ asks for a left success. Drop that premise and keep everything else. An addition may then fail with the error of its right child, whatever its left child does. `EvaluatesLoose` adds exactly this rule to the eight rules of `Evaluates`.
+The rule _R-err_ asks for a left success. `EvaluatesLoose` drops that premise in one place only. It accepts every derivation of `Evaluates` and adds one rule: an addition may fail with the loose error of its right child, whatever its left child does. The other rules are not restated for the new judgment. _T-err_, for example, still needs a strict derivation of its child, so the new error stops at that addition.
 
 ```lean
 inductive EvaluatesLoose (ρ : Env) : Expr → Result → Prop where

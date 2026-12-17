@@ -1,4 +1,4 @@
--- English SHA-256: e131636333eca27bf214292aa3493529aba6c9b0ab90948eab9e25ce6f6902e7
+-- English SHA-256: d89248c49953d28a8858bcacdbd19a0b36505b4c3fda91d61de8725e765902c8
 -- Terminology SHA-256: eeb32822dab098738d106ecf5b13d36104eabe4e91a9c6e2520ed8f0c4411ff3
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -334,7 +334,7 @@ tag := "ch03-going-further"
 tag := "forgetful-rules"
 %%%
 
-_R-err_는 왼쪽의 성공을 요구한다. 이 전제만 빼고 나머지는 그대로 두자. 그러면 덧셈은 왼쪽 자식이 무엇을 하든 오른쪽 자식의 오류로 실패할 수 있다. `EvaluatesLoose`는 `Evaluates`의 여덟 규칙에 바로 이 규칙 하나를 더한다.
+_R-err_는 왼쪽의 성공을 요구한다. `EvaluatesLoose`는 이 전제를 한 곳에서만 뺀다. `Evaluates`의 유도는 모두 그대로 받아들이고 규칙 하나를 더한다. 덧셈은 왼쪽 자식이 무엇을 하든 오른쪽 자식의 느슨한 오류로 실패할 수 있다. 다른 규칙은 새 판단 위에 다시 세우지 않는다. 예를 들어 _T-err_는 여전히 자식의 엄격한 유도를 요구하므로, 새 오류는 그 덧셈에서 멈춘다.
 
 ```lean
 inductive EvaluatesLoose (ρ : Env) : Expr → Result → Prop where
