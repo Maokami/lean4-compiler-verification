@@ -78,11 +78,6 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * A position in an expression tree / a node without children / the node at the top of the tree.
   * Chapter 1 · [§1.3](chapter-01/index.html#expressions-and-environments)
 *
-  * error
-  * 오류
-  * The failure value of an evaluation or a run, carried by `.error`.
-  * Chapter 1 · [§1.4](chapter-01/index.html#value-of-an-expression)
-*
   * goal
   * 목표
   * The proposition that remains to be proved at a point in a proof. Lean shows it after `⊢`.
@@ -123,9 +118,14 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * Computing the matrix or error that an expression gives in an environment / the function `eval` that computes it.
   * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
 *
+  * error
+  * 오류
+  * The failure value of an evaluation or a run, carried by `.error`.
+  * Chapter 2 · [§2.2](chapter-02/index.html#results-and-errors)
+*
   * first error
   * 첫 오류
-  * The error an evaluation reports. Addition evaluates its left operand first, so the result is the error of the leftmost failing addition.
+  * The error an evaluation reports. Every addition evaluates its left operand first, and the first addition in that order whose shape check fails creates the error; the nodes above it only pass it on.
   * Chapter 2 · [§2.2](chapter-02/index.html#results-and-errors)
 *
   * expression tree
