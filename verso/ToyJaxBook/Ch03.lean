@@ -64,7 +64,7 @@ _A-ok_ and _A-dim_ have two judgments that produce matrices and one shape condit
 
 To find a conclusion for a given expression, look first at its outermost node. For $`T(e)` the candidates are the two transpose rules, and the judgment for the child decides between them. For $`l+r`, first establish the judgment for the left child. If it is an error, _L-err_ is the only candidate. If it is a success, establish the judgment for the right child as well. Only when both succeed do we compare the shapes and choose _A-ok_ or _A-dim_.
 
-The order in which two premises are written above the line does not itself fix the evaluation order. On paper, reading the lower premise first gives the same rule. Left-first evaluation lives in the premises: the right error rule requires _a left success_, while the left error rule has _no right premise_. §3.7.1 shows what goes wrong when the success premise is dropped, and §3.6 proves that with the present rules each expression has exactly one result.
+The order in which two premises are written above the line does not itself fix the evaluation order. On paper, reading the right premise first gives the same rule. Left-first evaluation lives in the premises: the right error rule requires _a left success_, while the left error rule has _no right premise_. §3.7.1 shows what goes wrong when the success premise is dropped, and §3.6 proves that with the present rules each expression has exactly one result.
 
 # Two derivations of the same expression
 %%%
@@ -221,7 +221,7 @@ theorem Evaluates.toEval {ρ : Env} {e : Expr} {R : Result} (h : Evaluates ρ e 
   * No goals remain.
 :::
 
-The rewrite with `ihL` is the premise “the left side succeeds”. `Except.bind` then hands $`a` to the right computation, `ihR` replaces that computation by `.error d`, and the inner `bind` passes the error on. Both sides become `.error d`. The value `a` drops out of the goal, just as it does not appear in the conclusion of _R-err_. Chapter 4 proves its rewrite rules sound by the same kind of induction.
+The rewrite with `ihL` is the premise “the left side succeeds”. `Except.bind` then moves on to the right computation and keeps $`a` for the final `addMatrices`. `ihR` replaces that computation by `.error d`, and the inner `bind` passes the error on. Both sides become `.error d`. The value `a` drops out of the goal, just as it does not appear in the conclusion of _R-err_. Chapter 4 proves its rewrite rules sound by the same kind of induction.
 
 # From computation to derivations
 %%%
