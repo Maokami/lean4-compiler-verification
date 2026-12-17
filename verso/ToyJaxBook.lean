@@ -5,6 +5,8 @@ import ToyJaxBook.Ch02
 import ToyJaxBook.Ch03
 import ToyJaxBook.Ch04
 import ToyJaxBook.Ch05
+import ToyJaxBook.Ch06
+import ToyJaxBook.Ch07
 import ToyJaxBook.Glossary
 import ToyJaxBook.Licenses
 
@@ -32,6 +34,10 @@ An array compiler rewrites a program several times before the program runs, and 
 {include 1 ToyJaxBook.Ch04}
 
 {include 1 ToyJaxBook.Ch05}
+
+{include 1 ToyJaxBook.Ch06}
+
+{include 1 ToyJaxBook.Ch07}
 
 {include 1 ToyJaxBook.Glossary}
 

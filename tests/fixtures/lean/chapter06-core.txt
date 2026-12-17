@@ -1,0 +1,2 @@
+Chapter06.Observation.ok [((2, 3), [[-1, 0, 1], [2, 3, 4]])]
+Chapter06.Observation.error (Chapter06.VMError.eval (Chapter02.EvalError.shapeMismatch (2, 3) (3, 1)))

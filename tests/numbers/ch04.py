@@ -1,77 +1,75 @@
-"""Recompute the hand traces and error payloads in chapter 4."""
-
-from calc import Mat, add, fmt_shape, require
-
-
-def execute(code, x, initial):
-    """Run the manuscript's concrete instructions, storing the top at the end."""
-    stack = list(reversed(initial))
-    trace = [initial]
-    for op, literal in code:
-        needed = {"load": 0, "push": 0, "transpose": 1, "add": 2}[op]
-        if len(stack) < needed:
-            return trace, ("underflow", needed)
-        match op:
-            case "load":
-                stack.append(x)
-            case "push":
-                stack.append(literal)
-            case "transpose":
-                stack.append(stack.pop().t())
-            case "add":
-                right = stack.pop()
-                status, value = add(stack.pop(), right)
-                if status == "error":
-                    return trace, ("mismatch", value)
-                stack.append(value)
-        trace.append(list(reversed(stack)))
-    return trace, ("ok", trace[-1])
+"""Chapter 4: recompute every number the prose states (run by tests/chapter_numbers.py)."""
+from calc import Mat, add, compact, ev, fmt_shape, require
 
 
 def numbers(source):
+    """Recompute every number the prose states and require the literal text in the manuscript."""
     A = Mat(2, 3, lambda i, j: 3 * i + j - 2)
     B = Mat(2, 3, lambda i, j: 1)
     D = Mat(3, 1, lambda i, j: 2 - i)
-    load, push = ("load", None), ("push", B)
-    plus, trans = ("add", None), ("transpose", None)
-    folded = [load, push, plus]
-    original = [*folded, trans, trans]
-    short = [load, plus]
-    swapped = [push, load, plus]
+    rho_a = {"x": A, "y": D}
+    rho_d = {"x": D, "y": D}
+    x, y, lit_b = ("var", "x"), ("var", "y"), ("lit", B)
+    total = ("+", x, lit_b)
+    big_e = ("T", ("T", total))
+    claims = []
 
-    trace, (status, result) = execute(original, A, [D])
-    assert status == "ok" and len(result) == 2 and result[1] is D
-    S, TS = trace[3][0], trace[4][0]
-    assert result[0].data == S.data and result[0].shape() == S.shape()
-    _, (status, extra) = execute([*folded, plus], A, [B])
-    assert status == "ok" and len(extra) == 1
+    def need(text, why):
+        claims.append((text, why))
 
-    claims = [(matrix.rows_text(), label) for matrix, label in
-              ((A, "A"), (B, "B"), (D, "D"), (S, "S"), (TS, "transposed S"), (extra[0], "B + S"))]
-    labels = {id(m): label for m, label in ((A, "A"), (B, "B"), (D, "D"), (S, "S"), (TS, "τ(S)"))}
-    for stack in trace[1:-1]:
-        printed = "[" + ",".join(labels[id(matrix)] for matrix in stack) + "]"
-        claims.append((printed, "intermediate stack in the original execution"))
-
-    trace_d, (status, mismatch) = execute(original, D, [])
-    assert status == "mismatch" and trace_d == [[], [D], [B, D]]
-    assert execute(folded, D, [A])[1] == ("mismatch", mismatch)
-    assert execute([*folded, plus], D, [])[1] == ("mismatch", mismatch)
-    assert execute([*folded, plus], A, [D])[1] == ("mismatch", mismatch)
-    assert execute(swapped, A, [])[1][1][0].data == S.data
-    status, reverse_mismatch = execute(swapped, D, [])[1]
-    assert status == "mismatch" and reverse_mismatch == mismatch[::-1]
-    assert execute([plus], A, [D, B, A])[1] == ("mismatch", reverse_mismatch)
-    status, cols_mismatch = execute([plus], A, [TS, D])[1]
-    assert status == "mismatch" and cols_mismatch[0][0] == cols_mismatch[1][0]
-    for left, right in (mismatch, reverse_mismatch, cols_mismatch):
-        error = f"mismatch}}({fmt_shape(left)},\\,{fmt_shape(right)})"
-        claims.append((error, "ordered shapes in a shape mismatch"))
-
-    for code in (short, [plus, push], [*folded, plus]):
-        assert execute(code, A, [])[1] == ("underflow", 2)
-    assert execute(short, A, [B])[1][1][0].data == S.data
-    assert execute([], A, [D, A])[1] == ("ok", [D, A])
-    assert execute([trans], A, [])[1] == ("underflow", 1)
-    claims.extend((f"stackUnderflow}}({arity})", "operand count in an underflow") for arity in (1, 2))
+    S = ev(rho_a, total)[1]
+    need(A.rows_text(), "A")
+    need(B.rows_text(), "B")
+    need(", ".join(f"[{v}]" for v in [2, 1, 0]), "D")
+    need(S.rows_text(), "S = A + B")
+    need(S.t().rows_text(), "τ(S)")
+    assert ev(rho_a, big_e)[1].rows_text() == S.rows_text(), "E must return S on ρ_A"
+    assert ev(rho_a, ("T", total))[1].shape() == (3, 2)
+    status, err = ev(rho_d, total)
+    assert status == "error" and err == ((3, 1), (2, 3)), err
+    for r in (("T", total), big_e):
+        assert ev(rho_d, r) == ("error", err)
+    need(f"mismatch}}({fmt_shape(err[0])},\\,{fmt_shape(err[1])})", "first error of E on ρ_D")
+    swap = ("+", lit_b, x)
+    assert ev(rho_a, swap)[1].rows_text() == S.rows_text()
+    swapped = ev(rho_d, swap)
+    assert swapped == ("error", ((2, 3), (3, 1)))
+    need(f"mismatch}}({fmt_shape(swapped[1][0])},\\,{fmt_shape(swapped[1][1])})", "swapped operands")
+    # section 4.5
+    zero03, zero00 = Mat(0, 3, lambda i, j: 0), Mat(0, 0, lambda i, j: 0)
+    always = ev(rho_a, ("+", lit_b, ("lit", D)))
+    assert always == ("error", ((2, 3), (3, 1)))
+    dist_left = ("+", ("T", x), ("T", y))
+    dist_right = ("T", ("+", x, y))
+    left, right = ev(rho_a, dist_left), ev(rho_a, dist_right)
+    assert left == ("error", ((3, 2), (1, 3))) and right == ("error", ((2, 3), (3, 1)))
+    need("mismatch}(3×2,\\,1×3)", "§4.5 (3) left")
+    need("mismatch}(2×3,\\,3×1)", "§4.5 (3) right")
+    ok_rho = {"x": A, "y": B}
+    lv, rv = ev(ok_rho, dist_left), ev(ok_rho, dist_right)
+    assert lv[0] == rv[0] == "ok" and lv[1].rows_text() == rv[1].rows_text()
+    need(compact(lv[1]), "§4.5 (3) sum of the transposes")
+    need(compact(A.t()), "τ(A)")
+    assert add(zero03, zero03)[0] == "ok" and add(zero03, zero00) == ("error", ((0, 3), (0, 0)))
+    need("mismatch}(0×3,\\,0×0)", "§4.5 (4)")
+    # Section 4.5 (3) for every pair of shapes with each axis in 0..3: 256 pairs
+    def swap(p):
+        return (p[1], p[0])
+    outcomes = {"success": 0, "same error": 0, "different error": 0}
+    shapes = [(r, c) for r in range(4) for c in range(4)]
+    for p in shapes:
+        for q in shapes:
+            X, Y = Mat(*p, lambda i, j: i + 2 * j + 1), Mat(*q, lambda i, j: 3 * i - j)
+            rho = {"x": X, "y": Y}
+            lft, rgt = ev(rho, dist_left), ev(rho, dist_right)
+            if lft[0] == rgt[0] == "ok":
+                assert p == q and lft[1].shape() == rgt[1].shape() and lft[1].data == rgt[1].data
+                outcomes["success"] += 1
+            else:
+                assert lft[0] == rgt[0] == "error" and p != q
+                assert lft[1] == (swap(p), swap(q)) and rgt[1] == (p, q)
+                outcomes["same error" if lft == rgt else "different error"] += 1
+                assert (lft == rgt) == (p[0] == p[1] and q[0] == q[1])
+    assert outcomes == {"success": 16, "same error": 12, "different error": 228}, outcomes
+    need("mismatch}(2×2,\\,3×3)", "§4.5 (3) squares")
     return require(source, claims)

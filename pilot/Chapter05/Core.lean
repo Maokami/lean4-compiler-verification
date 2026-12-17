@@ -2,259 +2,153 @@ import Chapter04
 
 namespace Chapter05
 
-open Chapter01 (Matrix transpose)
-open Chapter02 (Expr Env EvalError eval addMatrices competing SExpr seval)
-open Chapter03 (A B D ρA ρD sumExpr bigE opt opt_equiv sopt)
-open Chapter04 (Instr Stack VMError step run run_append Observation observeStack
-  ScaleInstr stepScale runScale)
+open Chapter01 (Matrix transpose view)
+open Chapter02 (Expr Env eval inputs observe SExpr seval)
+open Chapter04
 
-#check @run_append
-#check @opt_equiv
+def walk (f : Expr → Expr) : Expr → Expr
+  | .lit m => .lit m
+  | .var x => .var x
+  | .trans e => f (walk f e)
+  | .add l r => .add (walk f l) (walk f r)
 
-#check @Observation.ok
-#check @Observation.error
-#check @observeStack
+def cancelPair : Expr → Expr
+  | .trans d => d
+  | c => .trans c
 
-def compile : Expr → List Instr
-  | .lit m => [.push m]
-  | .var x => [.load x]
-  | .trans e => compile e ++ [.transpose]
-  | .add l r => compile l ++ compile r ++ [.add]
+def opt (e : Expr) : Expr := walk cancelPair e
 
-example : compile bigE =
-    [.load "x", .push B, .add, .transpose, .transpose] := rfl
+example : opt (.trans (.var "x")) = .trans (.var "x") := rfl
+example : opt (.trans (.trans (.var "x"))) = .var "x" := rfl
+example : opt (.trans (.trans (.trans (.var "x")))) = .trans (.var "x") := rfl
+example : opt bigE = sumExpr := rfl
 
-example : compile (opt bigE) = [.load "x", .push B, .add] := rfl
+#guard observe ρA (opt bigE) == observe ρA bigE
+#guard observe ρD (opt bigE) == observe ρD bigE
 
-#guard observeStack (run ρA (compile (opt bigE)) [D]) ==
-  .ok [((2, 3), [[-1, 0, 1], [2, 3, 4]]), ((3, 1), [[2], [1], [0]])]
-
-#guard observeStack (run ρA (compile (opt bigE) ++ [.transpose]) [D]) ==
-  .ok [((3, 2), [[-1, 2], [0, 3], [1, 4]]), ((3, 1), [[2], [1], [0]])]
-
-def nested : Expr := .add (.lit B) (.add (.var "x") (.lit B))
-
-example : compile nested = [.push B, .load "x", .push B, .add, .add] := rfl
-
-theorem compile_stack (ρ : Env) (e : Expr) (s : Stack) :
-    run ρ (compile e) s =
-      match eval ρ e with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d) := by
-  induction e generalizing s with
+theorem walk_value {ρ : Env} (f : Expr → Expr)
+    (law : ∀ c, eval ρ (f c) = (eval ρ c).map transpose) (e : Expr) :
+    eval ρ (walk f e) = eval ρ e := by
+  induction e with
   | lit m => rfl
   | var x => rfl
   | trans c ih =>
-    rw [compile, run_append, ih]
-    simp only [eval]
-    cases eval ρ c <;> rfl
+    change eval ρ (f (walk f c)) = (eval ρ c).map transpose
+    rw [law, ih]
   | add l r ihL ihR =>
-    rw [compile, List.append_assoc, run_append, ihL]
-    simp only [eval]
-    cases eval ρ l with
-    | error d => rfl
-    | ok a =>
-      change run ρ (compile r ++ [.add]) (a :: s) = _
-      rw [run_append, ihR]
-      cases eval ρ r with
-      | error d => rfl
-      | ok b =>
-        change run ρ [.add] (b :: a :: s) =
-          match addMatrices a b with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)
-        simp only [run, step]
-        cases addMatrices a b <;> rfl
+    simp only [walk, eval]
+    rw [ihL, ihR]
 
-theorem compile_no_underflow (ρ : Env) (e : Expr) (s : Stack) (n : Nat) :
-    run ρ (compile e) s ≠ .error (.stackUnderflow n) := by
-  rw [compile_stack]
-  cases eval ρ e <;> intro h <;> cases h
+example {ρ : Env} (f : Expr → Expr)
+    (law : ∀ c, eval ρ (f c) = (eval ρ c).map transpose)
+    (c : Expr) (ih : eval ρ (walk f c) = eval ρ c) :
+    eval ρ (walk f (.trans c)) = eval ρ (.trans c) := by
+  fail_if_success rw [law]
+  change eval ρ (f (walk f c)) = (eval ρ c).map transpose
+  fail_if_success rw [ih]
+  rw [law, ih]
 
-set_option linter.unusedVariables false in
-example (ρ : Env) (r : Expr) (s : Stack) (a : Matrix)
-    (ihR : run ρ (compile r) s =
-      match eval ρ r with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d)) :
-    run ρ (compile r) (a :: s) =
-      match eval ρ r with
-      | .ok m => .ok (m :: a :: s)
-      | .error d => .error (.eval d) := by
-  fail_if_success rw [ihR]
-  exact compile_stack ρ r (a :: s)
+theorem cancelPair_equiv (c : Expr) : cancelPair c ≈ .trans c := by
+  cases c with
+  | trans d => exact equiv_symm (trans_trans d)
+  | lit m => exact equiv_refl _
+  | var x => exact equiv_refl _
+  | add l r => exact equiv_refl _
 
-set_option linter.unusedVariables false in
-example (ρ : Env) (l r : Expr) (s : Stack)
-    (ihL : ∀ s', run ρ (compile l) s' =
-      match eval ρ l with
-      | .ok m => .ok (m :: s')
-      | .error d => .error (.eval d)) :
-    run ρ (compile (.add l r)) s =
-      match eval ρ (.add l r) with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d) := by
-  rw [compile, run_append]
-  fail_if_success rw [ihL]
-  rw [← run_append]
-  exact compile_stack ρ (.add l r) s
+theorem walk_equiv (f : Expr → Expr) (law : ∀ c, f c ≈ .trans c) (e : Expr) :
+    walk f e ≈ e :=
+  fun ρ => walk_value f (fun c => law c ρ) e
 
-theorem optimized_after (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
-    run ρ (compile (opt e) ++ k) s =
-      match eval ρ e with
-      | .ok m => run ρ k (m :: s)
-      | .error d => .error (.eval d) := by
-  calc run ρ (compile (opt e) ++ k) s
-      = (run ρ (compile (opt e)) s >>= run ρ k) := run_append ρ _ k s
-    _ = ((match eval ρ (opt e) with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)) >>= run ρ k) := by rw [compile_stack]
-    _ = (match eval ρ e with
-          | .ok m => run ρ k (m :: s)
-          | .error d => .error (.eval d)) := by
-        rw [opt_equiv e ρ]
-        cases eval ρ e <;> rfl
+theorem opt_equiv (e : Expr) : opt e ≈ e :=
+  walk_equiv cancelPair cancelPair_equiv e
 
-#guard observeStack (run ρA (compile (opt bigE) ++ [.transpose]) [D]) ==
-  .ok [((3, 2), [[-1, 2], [0, 3], [1, 4]]), ((3, 1), [[2], [1], [0]])]
-#guard observeStack (run ρA (compile (opt bigE) ++ [.add]) []) ==
-  .error (.stackUnderflow 2)
-#guard observeStack (run ρD (compile (opt bigE) ++ [.add]) []) ==
-  .error (.eval (.shapeMismatch (3, 1) (2, 3)))
+def notTrans : Expr → Prop
+  | .trans _ => False
+  | _ => True
 
-theorem compile_correct_direct (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
-    run ρ (compile e ++ k) s =
-      match eval ρ e with
-      | .ok m => run ρ k (m :: s)
-      | .error d => .error (.eval d) := by
-  induction e generalizing s k with
+def NoPair : Expr → Prop
+  | .lit _ | .var _ => True
+  | .add l r => NoPair l ∧ NoPair r
+  | .trans e => notTrans e ∧ NoPair e
+
+theorem cancel_normal (c : Expr) (h : NoPair c) : NoPair (cancelPair c) := by
+  cases c with
+  | trans d => exact h.2
+  | lit m => exact ⟨True.intro, h⟩
+  | var x => exact ⟨True.intro, h⟩
+  | add l r => exact ⟨True.intro, h⟩
+
+theorem opt_normal (e : Expr) : NoPair (opt e) := by
+  induction e with
+  | lit m => trivial
+  | var x => trivial
+  | trans c ih => exact cancel_normal _ ih
+  | add l r ihL ihR => exact ⟨ihL, ihR⟩
+
+def unchanged (e : Expr) : Expr := e
+
+theorem unchanged_equiv (e : Expr) : unchanged e ≈ e := equiv_refl e
+
+theorem unchanged_not_normal : ¬ NoPair (unchanged (.trans (.trans (.var "x")))) :=
+  fun h => h.1
+
+theorem walk_trans_id (e : Expr) : walk Expr.trans e = e := by
+  induction e with
   | lit m => rfl
   | var x => rfl
-  | trans c ih =>
-    simp only [compile, List.append_assoc, List.cons_append, List.nil_append, ih, eval]
-    cases eval ρ c <;> rfl
-  | add l r ihL ihR =>
-    simp only [compile, List.append_assoc, List.cons_append, List.nil_append, ihL, eval]
-    cases eval ρ l with
-    | error d => rfl
-    | ok a =>
-      change run ρ (compile r ++ .add :: k) (a :: s) = _
-      rw [ihR]
-      cases eval ρ r with
-      | error d => rfl
-      | ok b =>
-        change (do
-          let next ← step ρ .add (b :: a :: s)
-          run ρ k next) =
-            match addMatrices a b with
-            | .ok m => run ρ k (m :: s)
-            | .error d => .error (.eval d)
-        simp only [step]
-        cases addMatrices a b <;> rfl
+  | trans c ih => simp only [walk, ih]
+  | add l r ihL ihR => simp only [walk, ihL, ihR]
 
-def rightFirst : Expr → List Instr
-  | .lit m => [.push m]
-  | .var x => [.load x]
-  | .trans e => rightFirst e ++ [.transpose]
-  | .add l r => rightFirst r ++ rightFirst l ++ [.add]
+theorem walk_trans_equiv (e : Expr) : walk Expr.trans e ≈ e :=
+  walk_equiv Expr.trans (fun _ => equiv_refl _) e
 
-theorem addMatrices_swap {a b m : Matrix} (h : addMatrices a b = .ok m) :
-    addMatrices b a = .ok m := by
-  obtain ⟨ra, ca, fa⟩ := a
-  obtain ⟨rb, cb, fb⟩ := b
-  unfold addMatrices at h ⊢
-  by_cases hr : ra = rb
-  · subst hr
-    by_cases hc : ca = cb
-    · subst hc
-      simp only [↓reduceDIte] at h ⊢
-      rw [← h]
-      congr 2
-      funext i j
-      exact Int.add_comm _ _
-    · simp [hc] at h
-  · simp [hr] at h
+def badDrop (c : Expr) : Expr := c
 
-theorem rightFirst_ok (ρ : Env) (e : Expr) (m : Matrix) (s : Stack)
-    (h : eval ρ e = .ok m) : run ρ (rightFirst e) s = .ok (m :: s) := by
-  induction e generalizing m s with
-  | lit m' => cases h; rfl
-  | var x => cases h; rfl
-  | trans c ih =>
-    cases hc : eval ρ c with
-    | error d =>
-      rw [show eval ρ (.trans c) = (eval ρ c).map transpose from rfl, hc] at h
-      cases h
-    | ok n =>
-      rw [show eval ρ (.trans c) = (eval ρ c).map transpose from rfl, hc] at h
-      cases h
-      rw [rightFirst, run_append, ih n s hc]
-      rfl
-  | add l r ihL ihR =>
-    cases hl : eval ρ l with
-    | error d =>
-      simp only [eval, hl] at h
-      cases h
-    | ok a =>
-      cases hr : eval ρ r with
-      | error d =>
-        simp only [eval, hl, hr] at h
-        cases h
-      | ok b =>
-        simp only [eval, hl, hr] at h
-        change addMatrices a b = .ok m at h
-        rw [rightFirst, List.append_assoc, run_append, ihR b s hr]
-        change run ρ (rightFirst l ++ [.add]) (b :: s) = _
-        rw [run_append, ihL a (b :: s) hl]
-        change run ρ [.add] (a :: b :: s) = _
-        simp only [run, step, addMatrices_swap h]
-        rfl
-
-example : competing =
-    .add (.add (.var "x") (.var "y")) (.add (.trans (.var "x")) (.var "y")) := rfl
-
-example : rightFirst competing =
-    [.load "y", .load "x", .transpose, .add, .load "y", .load "x", .add, .add] := rfl
-
-#guard observeStack (run ρA (compile competing ++ [.add]) []) ==
-  .error (.eval (.shapeMismatch (2, 3) (3, 1)))
-#guard observeStack (run ρA (rightFirst competing ++ [.add]) []) ==
-  .error (.eval (.shapeMismatch (3, 1) (3, 2)))
-
-theorem rightFirst_wrong :
-    ¬ ∀ (ρ : Env) (e : Expr) (s : Stack),
-        run ρ (rightFirst e) s =
-          match eval ρ e with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d) := by
+theorem badDrop_breaks_law : ¬ ∀ c, badDrop c ≈ .trans c := by
   intro h
-  have same := congrArg observeStack (h ρA competing [])
-  revert same
-  decide
+  exact not_equiv_of_observe (ρ := ρA) (u := badDrop (.var "x")) (by decide)
+    (h (.var "x"))
 
-#guard observeStack (run ρD ([.transpose] ++ (compile (opt bigE) ++ [.add])) []) ==
-  .error (.stackUnderflow 1)
-#guard observeStack (run ρD ([.push B] ++ (compile (opt bigE) ++ [.add])) []) ==
-  .error (.eval (.shapeMismatch (3, 1) (2, 3)))
+theorem walk_badDrop_unsound :
+    ¬ walk badDrop (.trans (.var "x")) ≈ .trans (.var "x") :=
+  not_equiv_of_observe (ρ := ρA) (u := walk badDrop (.trans (.var "x"))) (by decide)
 
-theorem compile_ok_source (ρ : Env) (e : Expr) (s : Stack) (m : Matrix)
-    (h : run ρ (compile e) s = .ok (m :: s)) : eval ρ e = .ok m := by
-  rw [compile_stack] at h
-  cases he : eval ρ e with
-  | error d => rw [he] at h; cases h
-  | ok m' => rw [he] at h; cases h; rfl
+#guard observe ρA (badDrop (.var "x")) == .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]])
+#guard observe ρA (.trans (.var "x")) == .ok ((3, 2), [[-2, 1], [-1, 2], [0, 3]])
 
-example : run ρA (compile (.lit D) ++ [.transpose]) [] = .ok [transpose D] := rfl
+theorem badDrop_normal (e : Expr) : NoPair (walk badDrop e) := by
+  induction e with
+  | lit m => trivial
+  | var x => trivial
+  | trans c ih => exact ih
+  | add l r ihL ihR => exact ⟨ihL, ihR⟩
 
-example : eval ρA (.lit D) = .ok D := rfl
+def symmetric : Matrix := ⟨2, 2, fun i j => Int.ofNat (i.val + j.val)⟩
+def asymmetric : Matrix := ⟨2, 2, fun i j => Int.ofNat (2 * i.val + j.val)⟩
 
-example : transpose D ≠ D := fun h => by
-  have rows := congrArg Matrix.rows h
-  revert rows
-  decide
+#guard observe (inputs symmetric symmetric) (badDrop (.var "x")) ==
+  observe (inputs symmetric symmetric) (.trans (.var "x"))
+#guard observe (inputs asymmetric asymmetric) (badDrop (.var "x")) !=
+  observe (inputs asymmetric asymmetric) (.trans (.var "x"))
+#guard observe (inputs asymmetric asymmetric) (.trans (.var "x")) ==
+  .ok ((2, 2), [[0, 2], [1, 3]])
 
-#print axioms compile_stack
-#print axioms compile_no_underflow
-#print axioms optimized_after
+example : opt distLeft = distLeft := rfl
+
+#print axioms opt_equiv
+#print axioms opt_normal
+
+def swalk (f : SExpr → SExpr) : SExpr → SExpr
+  | .lit m => .lit m
+  | .var x => .var x
+  | .trans e => f (swalk f e)
+  | .add l r => .add (swalk f l) (swalk f r)
+  | .scale a e => .scale a (swalk f e)
+
+def scancel : SExpr → SExpr
+  | .trans d => d
+  | c => .trans c
+
+def sopt (e : SExpr) : SExpr := swalk scancel e
 
 end Chapter05

@@ -1,74 +1,61 @@
 import Chapter05
-import Chapter04
-import Chapter03
-import Chapter02
 
-open Chapter02 (Env addMatrices SExpr seval)
-open Chapter03 (B ρA ρD sopt)
-open Chapter04 (Stack step ScaleInstr stepScale runScale Observation observeStack)
+open Chapter01 (Matrix transpose)
+open Chapter02 (Env SExpr seval)
+open Chapter04
+open Chapter05
 
--- 4장 과제 C04-APPEND의 결과, 가정으로 받는다 · Chapter 4's result, taken as a hypothesis
-def ScaleAppend : Prop :=
-  ∀ (ρ : Env) (first second : List ScaleInstr) (stack : Stack),
-    runScale ρ (first ++ second) stack = (runScale ρ first stack >>= runScale ρ second)
+def SEquiv (u v : SExpr) : Prop := ∀ ρ, seval ρ u = seval ρ v
 
--- 3장 과제 C03-SCALE의 결과, 가정으로 받는다 · Chapter 3's result, taken as a hypothesis
-def SoptPreserves : Prop :=
-  ∀ (ρ : Env) (e : SExpr), seval ρ (sopt e) = seval ρ e
-
-def scompile : SExpr → List ScaleInstr
-  | .lit m => [.base (.push m)]
-  | .var x => [.base (.load x)]
-  | .trans e => scompile e ++ [.base .transpose]
-  | .add l r => scompile l ++ scompile r ++ [.base .add]
-  | .scale a e => sorry
-
-theorem scompile_stack (append : ScaleAppend) (ρ : Env) (e : SExpr) (s : Stack) :
-    runScale ρ (scompile e) s =
-      match seval ρ e with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d) := by
-  induction e generalizing s with
+-- (5a) 새 가지 · The new case
+theorem swalk_value {ρ : Env} (f : SExpr → SExpr)
+    (law : ∀ c, seval ρ (f c) = (seval ρ c).map transpose) (e : SExpr) :
+    seval ρ (swalk f e) = seval ρ e := by
+  induction e with
   | lit m => rfl
   | var x => rfl
   | trans c ih =>
-    rw [scompile, append, ih]
-    simp only [seval]
-    cases seval ρ c <;> rfl
+    change seval ρ (f (swalk f c)) = (seval ρ c).map transpose
+    rw [law, ih]
   | add l r ihL ihR =>
-    rw [scompile, List.append_assoc, append, ihL]
-    simp only [seval]
-    cases seval ρ l with
-    | error d => rfl
-    | ok a =>
-      change runScale ρ (scompile r ++ [.base .add]) (a :: s) = _
-      rw [append, ihR]
-      cases seval ρ r with
-      | error d => rfl
-      | ok b =>
-        change runScale ρ [.base .add] (b :: a :: s) =
-          match addMatrices a b with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)
-        simp only [runScale, stepScale, step]
-        cases addMatrices a b <;> rfl
+    simp only [swalk, seval]
+    rw [ihL, ihR]
   | scale a c ih => sorry
 
-theorem soptimized_after (append : ScaleAppend) (preserve : SoptPreserves)
-    (ρ : Env) (e : SExpr) (s : Stack) (k : List ScaleInstr) :
-    runScale ρ (scompile (sopt e) ++ k) s =
-      match seval ρ e with
-      | .ok m => runScale ρ k (m :: s)
-      | .error d => .error (.eval d) := sorry
+-- (5b) scale 절을 정한다 · Decide the scale clause
+def SNoPair : SExpr → Prop
+  | .lit _ | .var _ => True
+  | .add l r => SNoPair l ∧ SNoPair r
+  | .trans (.trans _) => False
+  | .trans e => SNoPair e
+  | .scale _ e => sorry
 
-def zeroScaled : SExpr := .scale 0 (.add (.var "x") (.lit B))
+theorem scancel_normal (c : SExpr) (h : SNoPair c) : SNoPair (scancel c) := by
+  cases c with
+  | trans d =>
+    cases d with
+    | trans d' => exact h.elim
+    | lit m => exact h
+    | var x => exact h
+    | add l r => exact h
+    | scale a e => exact h
+  | lit m => exact h
+  | var x => exact h
+  | add l r => exact h
+  | scale a e => exact h
 
--- x = D에서의 결과 · the result for x = D
-def zeroOnD : Observation := sorry
+theorem sopt_normal (e : SExpr) : SNoPair (swalk scancel e) := by
+  induction e with
+  | lit m => trivial
+  | var x => trivial
+  | trans c ih => exact scancel_normal _ ih
+  | add l r ihL ihR => exact ⟨ihL, ihR⟩
+  | scale a c ih => sorry
 
-theorem zeroScaled_onD :
-    observeStack (runScale ρD (scompile zeroScaled) []) = zeroOnD := sorry
+theorem scale_not_normal : ¬ SNoPair (.scale 2 (.trans (.trans (.var "x")))) := sorry
 
-theorem zeroScaled_onA :
-    observeStack (runScale ρA (scompile zeroScaled) []) =
-      .ok [((2, 3), [[0, 0, 0], [0, 0, 0]])] := sorry
+-- (5c)
+def Z23 : Matrix := ⟨2, 3, fun _ _ => 0⟩
+
+theorem zero_const_not_equiv :
+    ¬ SEquiv (.scale 0 (.add (.var "x") (.lit B))) (.lit Z23) := sorry

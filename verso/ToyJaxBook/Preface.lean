@@ -46,15 +46,15 @@ The main results form a chain. Each link below holds for every environment, that
 *
   * Optimization
   * The optimized expression has the same value or the same first error as the original.
-  * Theorem 3.6, `opt_equiv`
+  * Theorem 5.2, `opt_equiv`
 *
   * Code generation
   * The generated code, started on any stack, pushes the value of the expression or stops with its first error.
-  * Theorem 5.2, `compile_stack`
+  * Theorem 7.2, `compile_stack`
 *
   * Both, followed by any code
   * The code of the optimized expression, followed by any further instructions, behaves as the source expression followed by those instructions.
-  * Theorem 5.3, `optimized_after`
+  * Theorem 7.3, `optimized_after`
 :::
 
 A proof covers exactly the definitions it is about. This book does not prove that optimized code runs faster, because it defines no cost. It does not treat floating-point numbers, matrix multiplication, variables bound inside an expression or the allocation of registers, and it says nothing directly about JAX or XLA. Lean checks that each proof is correct for the definitions that the book states; whether those definitions describe the compiler you have in mind is a question that you answer by reading them.
@@ -66,7 +66,7 @@ tag := "preface-readers"
 
 The book is written for readers who have written programs with functions and lists in some language. You do not need to know Lean: Chapter 0 introduces every part of Lean that the later chapters use. You do not need a course on compilers either. Proofs by induction appear from Chapter 2 on and are explained when they first appear.
 
-The sister book [Dependent Types by Construction](https://maokami.github.io/lean4-dependent-types/) teaches Lean through a type checker. It is optional here. If you have read it, you can move quickly through Chapter 0 and through the evaluation rules at the start of Chapter 2.
+The sister book [Dependent Types by Construction](https://maokami.github.io/lean4-dependent-types/) teaches Lean through a type checker. It is optional here. If you have read it, you can move quickly through Chapter 0 and through the evaluation rules at the start of Chapter 3.
 
 # Roadmap
 %%%
@@ -91,29 +91,37 @@ Chapter 0 comes first. The other chapters form two parts: Part 1 gives expressio
 *
   * 2. Evaluation with First Errors
   * When an addition fails, which error is the result of the expression?
-  * Theorem 2.2, `evaluates_iff`
+  * Theorem 2.1, `eval_embed`
 *
-  * 3. Optimization and Semantic Equivalence
+  * 3. Big-Step Semantics and Rule Induction
+  * Do the evaluation rules give the same results as the evaluator?
+  * Theorem 3.2, `evaluates_iff`
+*
+  * 4. Semantic Equivalence and Rewrite Rules
+  * Which rewrites keep both the value and the first error?
+  * Theorem 4.4, `Rewrites.sound`
+*
+  * 5. Correctness of an Optimizer: Traversal, Preservation, Normal Forms
   * Can one traversal erase every pair of transposes and keep the result?
-  * Theorem 3.6, `opt_equiv`
+  * Theorem 5.2, `opt_equiv`
 *
-  * 4. A Stack Machine and Instruction Sequences
+  * 6. A Stack Machine and Instruction Sequences
   * Where do intermediate values live when a tree is read as one line of instructions?
-  * Theorem 4.3, `run_append`
+  * Theorem 6.3, `run_append`
 *
-  * 5. Correctness of Code Generation
+  * 7. Correctness of Code Generation
   * Does the generated code keep the promise of the source, whatever code follows it?
-  * Theorem 5.3, `optimized_after`
+  * Theorem 7.3, `optimized_after`
 :::
 
-Each chapter builds on the one before it. Chapter 3 rewrites the expressions that Chapters 1 and 2 evaluate, Chapter 4 defines the machine on its own, and Chapter 5 joins Chapters 3 and 4.
+Each chapter builds on the one before it. Chapters 2 and 3 evaluate the expressions of Chapter 1 with errors and with rules, Chapters 4 and 5 rewrite and optimize them, Chapter 6 defines the machine on its own, and Chapter 7 joins Chapters 5 and 6.
 
 # How the chapters are organized
 %%%
 tag := "preface-reading"
 %%%
 
-Every chapter begins with a short card that names what the chapter does, what it needs and what comes next. A question follows, and the rest of the chapter answers it. A section usually moves from a calculation by hand to a definition or a theorem, then to a proof on paper, and then to the same definition and proof in Lean. Definitions, lemmas, theorems and corollaries share one numbering within a chapter, so Theorem 2.2 follows Definition 2.1.
+Every chapter begins with a short card that names what the chapter does, what it needs and what comes next. A question follows, and the rest of the chapter answers it. A section usually moves from a calculation by hand to a definition or a theorem, then to a proof on paper, and then to the same definition and proof in Lean. Definitions, lemmas, theorems and corollaries share one numbering within a chapter, so Theorem 3.2 follows Definition 3.1.
 
 Code in the text is real Lean. Each name in code font, such as `opt_equiv`, is a declaration that Lean has checked, and the page of Lean sources lists them chapter by chapter. Expected outputs printed under a block are the outputs that Lean produced when the book was built.
 
@@ -168,7 +176,7 @@ tag := "preface-further"
 
 These sources go further than this book. Each chapter adds its own list.
 
-* Xavier Leroy, [_The Formal Verification of Compilers_](https://xavierleroy.org/courses/DSSS-2017/slides.pdf), lecture slides, DeepSpec Summer School, 2017. The stack machine and the proof of its compiler in Chapters 4 and 5 follow these lectures.
+* Xavier Leroy, [_The Formal Verification of Compilers_](https://xavierleroy.org/courses/DSSS-2017/slides.pdf), lecture slides, DeepSpec Summer School, 2017. The stack machine and the proof of its compiler in Chapters 6 and 7 follow these lectures.
 * Xavier Leroy, “Formal verification of a realistic compiler”, _Communications of the ACM_ 52(7), 2009. The account of CompCert.
 * Anne Baanen, Alexander Bentkamp, Jasmin Blanchette, Xavier Généreux, Johannes Hölzl and Jannis Limperg, [_The Hitchhiker's Guide to Logical Verification_](https://classes.cs.uchicago.edu/archive/2026/spring/32001-1/docs/hitchhikers_guide_2026.pdf), 2026 desktop edition. A Lean course on proofs about programs and programming languages.
 * Jeremy Avigad, Leonardo de Moura, Soonho Kong and Sebastian Ullrich, [_Theorem Proving in Lean 4_](https://lean-lang.org/theorem_proving_in_lean4/). The reference for the logic and the tactics of Lean.

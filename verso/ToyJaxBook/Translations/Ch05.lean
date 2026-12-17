@@ -1,5 +1,5 @@
--- English SHA-256: da00b49af8748ba54578f3a32a6ed14a8a4502842a2dcfdfb8081df750e73ef9
--- Terminology SHA-256: c2797e2aecb4a7955f73e9350697c14e935971f3ad9950f4d04ac62ab260609c
+-- English SHA-256: 4ee54a0b56f0d14c388c3b2014d6fe65d97c4f95346b2c43a9e3a298747a9c4d
+-- Terminology SHA-256: 57f839ddfa8051ad778b38b44d4184f6bbfc5460d496ce3a9bfd6ac5ff130c0e
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch04
@@ -7,764 +7,374 @@ import ToyJaxBook.Translations.Ch04
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
 
-#doc (Manual) "코드 생성의 정확성" =>
+#doc (Manual) "최적화기의 정확성: 순회, 보존, 정규형" =>
 %%%
 tag := "ch05"
 file := "chapter-05"
 %%%
 
 :::chapterGuide
-*이 장에서.* 코드 생성 함수 `compile`을 정의하고 임의의 시작 스택에 대한 스택 보존을 증명한 뒤, 최적화와 순차 실행을 결합해 임의의 후속 코드에 대한 컴파일러 정확성을 증명한다.
+*이 장에서.* 한 번의 순회로 최적화기 `opt`를 정의하고, 구조적 귀납으로 국소 법칙을 의미 보존으로 끌어올린 뒤, 그 출력에 이웃한 전치 쌍이 남지 않음을 증명한다.
 
-*선수 지식.* 3장의 최적화기 건전성(`opt_equiv`)과 4장의 순차 실행 정리(`run_append`).
+*선수 지식.* 4장의 의미 동치, 보조정리 4.3과 합동 사실, 그리고 식에 대한 구조적 귀납.
 
-*이어지는 내용.* 다섯 장에 걸친 스칼라곱 과제를 풀어 보거나 전체 Lean 4 모듈 소스를 열람하고 GitHub Codespaces에서 직접 확인해 볼 수 있다.
+*이어지는 내용.* 6장은 컴파일러의 목적지가 되는 스택 기계와 명령열을 도입한다.
 :::
 
-*Lean 4* · [ToyJaxBook.Core.Ch05](lean/Ch05.html) (컴파일러 정확성) · [전체 Lean 소스](lean/index.html)
+*Lean 4* · [ToyJaxBook.Core.Ch05](lean/Ch05.html) (최적화기) · [전체 Lean 소스](lean/index.html)
 
-4장에서는 접은 식 $`x+⟨B⟩`를 사람이 손으로 명령 $`[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add}]`로 옮기고 시작 스택 $`[D]`에서 실행했다. 세 명령이 끝나자 스택은 $`[S,D]`였고, 저장해 둔 $`D`는 한 번도 읽히지 않았다. 시작 스택이 $`[B]`일 때도 세 명령은 $`[S,B]`를 남겼고, 그 뒤에 붙인 $`\mathrm{add}`에서야 $`B`가 피연산자가 되었다. 이제 호출자가 이 세 명령을 자기 코드 한가운데에 끼운다고 하자. 호출자는 행렬 $`D`를 스택에 저장해 두었고, $`E`의 값을 받으면 그것을 전치하려 한다. 실행할 명령은 $`[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add},\ \mathrm{transpose}]`이고 시작 스택은 $`[D]`다. $`x`에 $`A`를 넣으면 저장해 둔 $`D`는 끝까지 제자리에 남을까? $`x`에 $`D`를 넣으면 호출자의 $`\mathrm{transpose}`는 실행될까? 4장의 계산이 이 두 질문에 답할 재료를 이미 주지만, 그것은 사람이 $`E` 하나를 보고 고른 세 명령에 대한 답이다. 더 어려운 질문은 그다음이다. 명령을 사람이 손으로 쓰지 않고 함수가 식에서 만들어 낸다면, 그 함수가 어떤 식에 대해서도, 호출자가 어떤 스택을 저장해 두고 뒤에 어떤 명령을 붙이더라도 소스가 약속한 값과 첫 오류를 지킨다는 것을 어떻게 증명할까?
+1·2장의 평가가 이상화된 인터프리터라면, 4장의 재작성 규칙은 이상화된 최적화기다. 인터프리터는 식 하나와 입력 하나를 받아 값이나 첫 오류를 돌려주고, 최적화기는 입력을 보기 전에 식의 모양을 고쳐 쓴다. 이 장을 덮을 때 독자는 어떤 변환에 대해 ‘의미가 보존되었는가’와 ‘이중 전치가 사라졌는가’를 서로 다른 증명으로 말할 수 있어야 한다. 구체적으로는 전치 쌍을 지우는 최적화기가 모든 환경에서 값과 첫 오류를 보존한다는 정리 5.2과, 그 출력에 이웃한 전치 쌍이 남지 않는다는 정리 5.4을 증명한다.
 
-1·2장의 평가가 이상화된 인터프리터이고 4장의 기계가 이상화된 프로세서라면, 이 장에서 정의할 번역 $`G`는 이상화된 컴파일러다. 인터프리터는 식을 받아 곧바로 값을 계산하지만, 컴파일러는 계산을 직접 하지 않고 기계가 실행할 명령을 만든다. 그러므로 컴파일러가 옳다는 말은 “명령을 실행한 결과가 식을 평가한 결과와 맞아떨어진다”는 정리로만 설 수 있다. 이 장을 덮을 때 독자는 그 정리를 두 단계(정리 5.2, 정리 5.3)로 진술하고 경우별로 증명할 수 있어야 한다. 또 호출자가 붙인 코드가 실패했을 때, 그 실패가 소스의 오류인지 호출자 코드의 오류인지를 정리로 가려낼 수 있어야 한다. 이 장의 정리 5.3이 책 첫머리에 던진 질문에 대한 답이다.
+아무것도 고치지 않는 변환을 생각해 보자. 이 변환은 원래 식을 그대로 돌려주므로 4장의 모든 비교를 통과한다. 그래도 이중 전치를 지웠다고 할 수는 없다. 그렇다면 ‘지웠다’는 말은 어떤 조건으로 요구해야 할까? 이 장은 요구를 둘로 나눈다. 정리 5.2은 변환이 결과를 바꾸지 않는다고 말하고, 정리 5.4은 출력의 어느 자리에도 연속한 전치가 남아 있지 않다고 말한다. 항등 변환은 앞의 것만 만족한다.
 
 ```lean -show
 namespace Chapter05
 
-open Chapter01 (Matrix transpose)
-open Chapter02 (Expr Env EvalError eval addMatrices competing SExpr seval)
-open Chapter03 (A B D ρA ρD sumExpr bigE opt opt_equiv sopt)
-open Chapter04 (Instr Stack VMError step run run_append Observation observeStack
-  ScaleInstr stepScale runScale)
+open Chapter01 (Matrix shape transpose transpose_twice sample column view toRows)
+open Chapter01 (scaleMatrix)
+open Chapter02 (Expr Env eval inputs observe Observation EvalError SExpr seval)
+open Chapter04
 ```
 
-# 앞 장에서 받는 것
+# 한 번의 순회로 모두 지우기
 %%%
-tag := "ch05-prev"
-number := false
+tag := "opt-traversal"
 %%%
 
-이 장은 앞의 네 장이 세운 것을 거의 모두 쓴다. 행렬 값 $`m`은 행의 수, 열의 수, 각 좌표의 정수로 이루어지고, 전치 $`τ(m)`은 두 축을 맞바꾼다. 예제에 쓸 행렬은 1장의 $`A`와 $`D`, 2장에서 더한 $`B`, 그리고 합 $`S=A+B`다.
+규칙은 어느 쌍을 지울지 정하지 않는다. 컴파일러에 넣으려면 입력을 받아 식 하나를 돌려주는 함수가 필요하다. 가장 단순한 설계는 식을 아래에서 위로 한 번 훑으면서, 전치를 만나는 자리마다 이미 접은 자식을 보고 결정하는 것이다. 순회 자체는 함수 $`\mathrm{walk}\ f`가 맡고, 전치 한 겹을 어떻게 다룰지는 인자 $`f`가 정한다.
+
+*정의 5.1 (순회와 최적화).* $`\mathrm{walk}\ f`는 리터럴과 변수를 그대로 두고, 덧셈에서는 두 자식을 각각 제자리에서 접으며, 전치 $`T(c)`에서는 자식 $`c`를 먼저 접은 뒤 그 결과에 $`f`를 적용한다. $`\mathrm{cancelPair}(c)`는 $`c=T(d)`이면 $`d`를, 그 밖에는 $`T(c)`를 돌려준다. 최적화기는 $`\mathrm{opt}=\mathrm{walk}\ \mathrm{cancelPair}`이다.
+
+```lean (name := walk)
+def walk (f : Expr → Expr) : Expr → Expr
+  | .lit m => .lit m
+  | .var x => .var x
+  | .trans e => f (walk f e)
+  | .add l r => .add (walk f l) (walk f r)
+```
+
+```lean (name := cancelPair)
+def cancelPair : Expr → Expr
+  | .trans d => d
+  | c => .trans c
+
+def opt (e : Expr) : Expr := walk cancelPair e
+```
+
+$`\mathrm{cancelPair}`는 “새로 만든 $`T(c)`에서 $`c` 자신이 이미 $`T`로 시작하면 그 쌍을 지운다”는 일을 한다. $`c`가 리터럴, 변수, 덧셈이면 쌍이 없으므로 $`T`를 그대로 씌운다. $`\mathrm{walk}`는 자식을 먼저 접은 뒤에 이 함수를 부르므로, 이 함수는 자식이 이미 접혔다고 믿고 쓸 수 있다. 아래 표가 안쪽에서 바깥으로 접는 과정을 보여 준다. 예컨대 $`E`는 덧셈 노드에서 두 잎이 그대로여서 안쪽에서 $`x+⟨B⟩`를 얻고, 안쪽 전치에서는 $`c=x+⟨B⟩`가 덧셈이므로 $`T(x+⟨B⟩)`가 되며, 바깥 전치에서는 $`c`가 $`T`로 시작하므로 쌍이 지워져 $`x+⟨B⟩`가 남는다.
 
 :::table +header
 *
-  * 이름
-  * 모양
-  * 행
+  * 식
+  * 안쪽에서 바깥으로 접은 과정
+  * $`\mathrm{opt}`의 결과
 *
-  * $`A`
-  * 2×3
-  * \[−2, −1, 0\], \[1, 2, 3\]
+  * $`T(x)`
+  * $`\mathrm{cancelPair}(x)=T(x)`
+  * $`T(x)`
 *
-  * $`B`
-  * 2×3
-  * \[1, 1, 1\], \[1, 1, 1\]
+  * $`T(T(x))`
+  * $`T(x)` → $`\mathrm{cancelPair}(T(x))=x`
+  * $`x`
 *
-  * $`D`
-  * 3×1
-  * \[2\], \[1\], \[0\]
+  * $`T(T(T(x)))`
+  * $`T(x)` → $`x` → $`\mathrm{cancelPair}(x)=T(x)`
+  * $`T(x)`
 *
-  * $`S=A+B`
-  * 2×3
-  * \[−1, 0, 1\], \[2, 3, 4\]
-*
-  * $`τ(S)`
-  * 3×2
-  * \[−1, 2\], \[0, 3\], \[1, 4\]
+  * $`E=T(T(x+⟨B⟩))`
+  * $`x+⟨B⟩` → $`\mathrm{cancelPair}(x+⟨B⟩)=T(x+⟨B⟩)` → $`\mathrm{cancelPair}(T(x+⟨B⟩))=x+⟨B⟩`
+  * $`x+⟨B⟩`
 :::
 
-환경은 3장과 같은 둘이다. $`ρ_A`는 $`x`에 $`A`를, $`ρ_D`는 $`x`에 $`D`를 주고, 두 환경 모두 $`y`에는 $`D`를 준다. 이 책의 관통 예제는 $`E=T(T(x+⟨B⟩))`다. 2장의 평가(정의 2.1)는 식 하나와 환경 하나를 받아 $`\mathrm{ok}(m)` 또는 $`\mathrm{error}(d)`를 돌려준다. 덧셈은 왼쪽부터 계산하고, 왼쪽이 실패하면 오른쪽을 보지 않으며, 두 값의 모양이 다르면 왼쪽 모양을 앞에 둔 $`\mathrm{mismatch}(p,q)`로 실패한다. $`E`는 $`ρ_A`에서 $`\mathrm{ok}(S)`를, $`ρ_D`에서 $`\mathrm{error}(\mathrm{mismatch}(3×1,\,2×3))`을 낸다.
+표의 네 줄은 Lean이 `rfl`로 확인한다. 두 쪽의 정의를 펼쳐 계산하면 같은 식이 되기 때문이다. 이 장은 이런 계산 예를 보편 정리 5.4로 올리는 데까지 간다.
 
-3장에서는 최적화기 $`\mathrm{opt}`를 정의했고(정의 3.5) $`\mathrm{opt}(E)=x+⟨B⟩`를 계산했다. 정리 3.6은 모든 식 $`e`에 대해 $`\mathrm{opt}(e)≈e`, 곧 모든 환경 $`ρ`에서 $`\mathrm{eval}\ ρ\ (\mathrm{opt}(e))=\mathrm{eval}\ ρ\ e`라고 말한다. 결과가 값이면 같은 값이고, 오류이면 두 모양의 순서까지 같은 오류다.
-
-4장은 이 식을 실행할 기계를 세웠다. 명령은 넷이다. $`\mathrm{load}\ x`는 환경에서 $`x`의 값을 읽어 스택 맨 위에 올리고, $`\mathrm{push}\ m`은 행렬 $`m`을 올린다. $`\mathrm{transpose}`는 맨 위의 값 하나를 그 전치로 바꾸며, 스택이 비어 있으면 $`\mathrm{stackUnderflow}(1)`로 실패한다. $`\mathrm{add}`는 스택이 $`b::a::s`일 때 맨 위의 $`b`를 오른쪽, 그 아래 $`a`를 왼쪽 피연산자로 꺼내 $`a+b`를 $`s` 위에 놓는다. 모양이 다르면 소스와 같은 $`\mathrm{mismatch}` 오류 $`d`를 기계 오류 $`\mathrm{eval}(d)`로 감싸 실패하고, 값이 둘보다 적으면 $`\mathrm{stackUnderflow}(2)`로 실패한다(정의 4.1). 스택은 맨 위부터 적는다. $`[S,D]`는 맨 위에 $`S`, 그 아래 $`D`가 있는 스택이다. 명령열의 실행 $`\mathrm{run}\ ρ\ p\ s`는 명령을 앞에서부터 하나씩 실행하고, 어느 명령이 실패하면 그 자리에서 그 오류로 끝난다(정의 4.2).
-
-4장의 정리 4.3이 정리 5.2와 정리 5.3의 증명에서 쓰인다. 두 명령열을 이은 $`p++q`를 실행하는 것은 $`p`를 먼저 실행하고, 성공하면 그 결과 스택에서 $`q`를 실행하는 것과 같다. 기호 $`>>=`는 이 “성공하면 넘기고, 실패하면 그 오류를 그대로 돌려준다”를 적는다. $`\mathrm{ok}(v)>>=f`는 $`f(v)`이고, $`\mathrm{error}(d)>>=f`는 $`\mathrm{error}(d)`이다. 4장의 따름 하나도 기억해 두자. $`p`가 오류로 끝나면 $`p++q`도 같은 오류로 끝나고 $`q`의 명령은 하나도 실행되지 않는다. Lean에서는 두 정리를 앞 장의 선언 그대로 받는다. 아래 블록은 4장의 `run_append`와 3장의 `opt_equiv`의 진술을 차례로 보인다.
-
-```lean (name := earlierTheorems)
-#check @run_append
-#check @opt_equiv
+```lean (name := opt_examples)
+example : opt (.trans (.var "x")) = .trans (.var "x") := rfl
+example : opt (.trans (.trans (.var "x"))) = .var "x" := rfl
+example : opt (.trans (.trans (.trans (.var "x")))) = .trans (.var "x") := rfl
+example : opt bigE = sumExpr := rfl
 ```
 
-```leanOutput earlierTheorems
-run_append : ∀ (ρ : Env) (first second : List Instr) (stack : Stack),
-  run ρ (first ++ second) stack = run ρ first stack >>= run ρ second
+```lean -show
+#guard observe ρA (opt bigE) == observe ρA bigE
+#guard observe ρD (opt bigE) == observe ρD bigE
 ```
 
-```leanOutput earlierTheorems
-opt_equiv : ∀ (e : Expr), opt e ≈ e
-```
+$`\mathrm{opt}`는 규칙이 아니라 함수이지만 결과는 규칙과 맞는다. $`T(T(T(x)))`는 어느 위치를 지워도 $`T(x)`이고 함수가 낸 결과도 $`T(x)`이다. 다만 이 장이 증명하는 것은 ‘함수의 결과가 규칙의 결과와 같다’가 아니라 ‘함수가 의미를 바꾸지 않는다’이다. $`\mathrm{opt}(e)`가 $`e`에서 규칙을 유한 번 써서 얻어진다는 도달 가능성은 별개의 성질이며 과제 [C05-REACH](chapter-05/index.html#C05-REACH)가 다룬다. 정리 5.2이 증명할 성질은 $`P(e):\ \mathrm{walk}\ f\ e≈e`이고, 식의 구조에 대해 귀납한다. 먼저 귀납 원리를 분명히 해 두자. 식은 유한한 나무이므로 다음이 성립한다.
 
-실행 결과의 스택에는 함수를 담은 행렬이 들어 있어 Lean이 두 결과를 직접 비교하지 못한다. 그래서 각 행렬을 모양과 행의 목록으로 바꿔 비교한다. 2장의 `observe`가 평가 결과에 한 일을 실행 결과에 하는 것이 4장의 `observeStack`이고, 이 장도 그것을 그대로 쓴다. 아래 블록은 관찰 `Observation`의 두 생성자와 `observeStack`의 타입을 보인다.
+*식에 대한 구조적 귀납.* 성질 $`P`가 (i) 모든 리터럴 $`⟨m⟩`과 (ii) 모든 변수 $`x`에서 성립하고, (iii) $`P(c)`이면 $`P(T(c))`이고, (iv) $`P(l)`과 $`P(r)`이면 $`P(l+r)`이면, 모든 식 $`e`에 대해 $`P(e)`이다.
 
-```lean (name := observeStackQuote)
-#check @Observation.ok
-#check @Observation.error
-#check @observeStack
-```
+이유는 이렇다. $`P(e)`가 거짓인 식이 있다면 그중 가장 작은 식이 있다. 그 식이 잎이면 (i)이나 (ii)에 걸리고, 전치나 덧셈이면 자식이 더 작으므로 $`P`를 만족하여 (iii)이나 (iv)에 걸린다. 어느 쪽이든 모순이다. (iii)과 (iv)의 전제 $`P(c)`, $`P(l)`, $`P(r)`이 *귀납가정*이다. 식에 대한 이번 귀납에서 귀납가정이 나오는 곳은 이 둘뿐이다. §4.3과 §4.4의 규칙 귀납에서는 유도 나무가 귀납의 대상이고 규칙의 전제가 귀납가정이다. 여기서는 식 자체의 모양으로 경우를 나눈다.
 
-```leanOutput observeStackQuote
-Observation.ok : List ((Nat × Nat) × List (List Int)) → Observation
-```
+$`\mathrm{walk}`에 넣을 $`f`에게 요구할 조건은 국소 법칙이다. $`\mathrm{walk}`가 $`f`를 적용하는 순간 자식은 이미 접힌 상태이므로 어떤 모양인지 알 수 없다. 그러므로 $`f`는 _모든_ 자식 $`c`에 대해 $`T(c)`를 올바르게 대신해야 한다. 이 조건을 먼저 $`\mathrm{cancelPair}`에서 확인한다. $`c=T(d)`이면 $`\mathrm{cancelPair}(c)=d`이고, 보조정리 4.3과 대칭성이 $`d≈T(T(d))=T(c)`를 준다. $`c`가 그 밖이면 $`\mathrm{cancelPair}(c)=T(c)`이므로 반사성이다.
 
-```leanOutput observeStackQuote
-Observation.error : VMError → Observation
-```
+*정리 5.2 (국소 규칙의 보존).* 함수 $`f:\mathrm{Expr}→\mathrm{Expr}`가 모든 자식 $`c`에 대해 $`f(c)≈T(c)`를 만족하면, 모든 식 $`e`에 대해 $`\mathrm{walk}\ f\ e≈e`이다. 특히 $`\mathrm{opt}(e)≈e`이다.
 
-```leanOutput observeStackQuote
-observeStack : Except VMError Stack → Observation
-```
+_증명._ $`e`에 대한 구조적 귀납으로 $`P(e):\ \mathrm{walk}\ f\ e≈e`를 증명한다.
 
-# 번역 규칙과 $`E`의 두 코드
-%%%
-tag := "ch05-s1"
-%%%
+_경우 잎 ($`e=⟨m⟩` 또는 $`e=x`)._ $`\mathrm{walk}`가 잎을 그대로 돌려주므로 $`\mathrm{walk}\ f\ e=e`이고 반사성이다.
 
-4장에서 $`x+⟨B⟩`를 명령으로 옮길 때 독자는 나름의 규칙을 따랐다. 덧셈을 하려면 두 피연산자가 스택에 있어야 하므로, 왼쪽 피연산자의 값을 먼저 올리고 오른쪽 피연산자의 값을 그 위에 올린 뒤 $`\mathrm{add}`를 실행한다. 그 결과 맨 위에는 오른쪽 값이, 그 아래에는 왼쪽 값이 놓이는데, 이는 $`\mathrm{add}`가 피연산자를 읽는 순서와 맞는다. 전치도 마찬가지다. 자식의 값을 먼저 올리고 $`\mathrm{transpose}`를 실행한다. 이 규칙을 식의 네 가지 모양 각각에 대해 적으면 번역 함수가 된다. 식의 나무를 아래에서 위로, 덧셈에서는 왼쪽 가지부터 읽어 명령을 내는 이 방식은 Xavier Leroy의 컴파일러 검증 강의(_Compiler verification_)가 산술식을 스택 기계로 옮길 때 쓰는 번역을 따른다.
+_경우 $`e=T(c)`._ 귀납가정은 $`\mathrm{walk}\ f\ c≈c`이다. 정의에 따라 $`\mathrm{walk}\ f\ (T(c))=f(\mathrm{walk}\ f\ c)`이다. 이 식을 두 걸음으로 $`T(c)`에 잇는다. 첫 걸음은 국소 법칙이다. 자식 자리에 $`\mathrm{walk}\ f\ c`를 넣으면 $`f(\mathrm{walk}\ f\ c)≈T(\mathrm{walk}\ f\ c)`이다. 둘째 걸음은 귀납가정을 전치 안으로 옮기는 것이다(합동 사실 ⓐ). $`T(\mathrm{walk}\ f\ c)≈T(c)`이다. 두 걸음을 추이성으로 이으면 다음 사슬이 된다.
 
-번역 $`G(e)`는 “스택이 무엇이든 그 위에 $`e`의 값 하나를 올리는 명령열”로 읽는다. 이 문장은 아직 정의가 아니라 바라는 성질이다. 정의는 아래의 등식 네 개이고, 그 정의가 이 성질을 실제로 갖는다는 것이 정리 5.2다.
+$$`\begin{gathered}\mathrm{walk}\ f\ (T(c))\;=\;f(\mathrm{walk}\ f\ c)\;≈\;T(\mathrm{walk}\ f\ c)\;≈\;T(c)\end{gathered}`
 
-*정의 5.1 (코드 생성).* 식 $`e`의 코드 $`G(e)`는 다음 네 등식으로 정의한다.
+둘째 걸음은 정리 4.4의 InT 경우와 같은 합동 논증이다.
 
-$$`\begin{gathered}G(⟨m⟩)=[\mathrm{push}\ m] \qquad G(x)=[\mathrm{load}\ x] \\ G(T(e))=G(e)++[\mathrm{transpose}] \qquad G(l+r)=G(l)++G(r)++[\mathrm{add}]\end{gathered}`
+_경우 $`e=l+r`._ 귀납가정이 둘 있다. $`\mathrm{walk}\ f\ l≈l`과 $`\mathrm{walk}\ f\ r≈r`이다. 정의에 따라 $`\mathrm{walk}\ f\ (l+r)=(\mathrm{walk}\ f\ l)+(\mathrm{walk}\ f\ r)`이다. 왼쪽 귀납가정에 (ⓑ)를 쓰면 이 식은 $`l+(\mathrm{walk}\ f\ r)`와 동치이고, 오른쪽 귀납가정에 (ⓒ)를 쓰면 이는 다시 $`l+r`과 동치이다. InL·InR 경우의 논증과 같다.
 
-앞의 두 등식은 잎을 명령 하나로 옮긴다. 셋째 등식은 “자식 $`e`의 코드를 실행한 뒤 맨 위의 값을 전치한다”로 읽는다. 넷째 등식이 핵심이다. 이렇게 읽는다. “(1) $`G(l)`이 $`l`의 값을 올리고 (2) 그 위에서 $`G(r)`이 $`r`의 값을 올리면, (3) $`\mathrm{add}`가 맨 위의 $`r` 값을 오른쪽, 그 아래 $`l` 값을 왼쪽 피연산자로 꺼내 합을 놓는다.” (2)에서 $`G(r)`은 빈 스택이 아니라 $`l`의 값이 이미 놓인 스택에서 시작한다. 이 사실이 §5.2의 질문이 된다. 또 $`++`는 결합법칙을 만족하므로 넷째 등식의 우변은 괄호 없이 적었다. Lean에서는 왼쪽부터 묶여 $`(G(l)++G(r))++[\mathrm{add}]`이고, 이 차이가 §5.3에서 한 번 문제가 된다.
+끝으로 $`f=\mathrm{cancelPair}`이면 위의 확인이 국소 법칙의 가정을 채우므로 $`\mathrm{opt}(e)≈e`이다. □
 
-$`E`에 정의를 적용해 보자. 바깥에서부터 등식을 하나씩 쓰면 다음과 같다.
-
-$$`\begin{aligned}G(T(T(x+⟨B⟩)))&=G(T(x+⟨B⟩))++[\mathrm{transpose}] \\ &=G(x+⟨B⟩)++[\mathrm{transpose}]++[\mathrm{transpose}] \\ &=G(x)++G(⟨B⟩)++[\mathrm{add}]++[\mathrm{transpose}]++[\mathrm{transpose}] \\ &=[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add},\ \mathrm{transpose},\ \mathrm{transpose}]\end{aligned}`
-
-원래 $`E`의 코드는 명령 다섯 개다. 3장에서 접은 식은 $`\mathrm{opt}(E)=x+⟨B⟩`이므로 그 코드는 셋째 줄의 앞부분, 곧 $`G(\mathrm{opt}(E))=[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add}]`의 세 명령이다. 4장에서 손으로 쓴 명령과 같다. 접기 전과 후의 코드는 끝의 $`\mathrm{transpose}` 두 개만 다르다.
-
-도입의 첫 질문을 이 코드로 따라가자. $`x=A`, 시작 스택은 $`[D]`이고, 호출자는 $`G(\mathrm{opt}(E))` 뒤에 $`[\mathrm{transpose}]`를 붙였다. 아래 표는 명령 하나를 실행할 때마다 스택을 적은 것이다. 오른쪽 열은 접기 전의 다섯 명령을 같은 자리에 넣었을 때다.
+귀납가정이 어디서 나와 어디에 쓰이는지를 표로 정리하면 증명의 구조가 한눈에 보인다.
 
 :::table +header
 *
-  * 실행한 명령
-  * $`G(\mathrm{opt}(E))++[\mathrm{transpose}]`
-  * $`G(E)++[\mathrm{transpose}]`
+  * 현재 마디
+  * 귀납가정으로 받는 것
+  * 쓰는 자리
 *
-  * (시작)
-  * $`[D]`
-  * $`[D]`
-*
-  * $`\mathrm{load}\ x`
-  * $`[A,D]`
-  * $`[A,D]`
-*
-  * $`\mathrm{push}\ B`
-  * $`[B,A,D]`
-  * $`[B,A,D]`
-*
-  * $`\mathrm{add}`
-  * $`[S,D]`　(생성 코드 끝)
-  * $`[S,D]`
-*
-  * $`\mathrm{transpose}`
-  * $`[τ(S),D]`　(호출자의 명령)
-  * $`[τ(S),D]`
-*
-  * $`\mathrm{transpose}`
-  * —
-  * $`[S,D]`　(생성 코드 끝)
-*
-  * $`\mathrm{transpose}`
-  * —
-  * $`[τ(S),D]`　(호출자의 명령)
-:::
-
-$`\mathrm{add}`는 맨 위의 $`B`를 오른쪽, 그 아래 $`A`를 왼쪽으로 더해 $`A+B=S`를 놓는다. 생성 코드가 끝나는 순간의 스택은 두 열 모두 $`[S,D]`다. 시작 스택 $`[D]` 위에 소스의 값 $`S` 하나가 올라갔고, $`D`는 한 번도 읽히지 않았다. 그다음 호출자의 $`\mathrm{transpose}`가 $`S`를 $`τ(S)=[[−1,2],[0,3],[1,4]]`로 바꾼다. 최종 스택은 두 열 모두 $`[τ(S),D]`다. 오른쪽 열은 중간에 $`[τ(S),D]`를 한 번 더 거치지만, 생성 코드가 호출자에게 넘기는 스택과 최종 결과는 같다.
-
-$`x=D`이면 같은 코드가 다르게 끝난다. $`\mathrm{load}\ x` 뒤 스택은 $`[D,D]`, $`\mathrm{push}\ B` 뒤에는 $`[B,D,D]`다. $`\mathrm{add}`는 왼쪽 $`D`(3×1)와 오른쪽 $`B`(2×3)를 더하려다 $`\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(3×1,\,2×3)))`으로 실패한다. 4장의 따름에 따라 호출자의 $`\mathrm{transpose}`는 실행되지 않는다. 감싼 오류 $`\mathrm{mismatch}(3×1,\,2×3)`은 소스 $`E`가 $`ρ_D`에서 내는 첫 오류와 모양의 순서까지 같다. 두 질문의 답은 이렇다. 성공하면 저장한 $`D`가 남고, 실패하면 호출자의 명령은 시작하지 않는다.
-
-Lean의 `compile`은 정의 5.1의 네 등식과 한 줄씩 대응한다. 왼쪽의 패턴이 식의 생성자이고 오른쪽이 등식의 우변이다.
-
-```lean (name := compile)
-def compile : Expr → List Instr
-  | .lit m => [.push m]
-  | .var x => [.load x]
-  | .trans e => compile e ++ [.transpose]
-  | .add l r => compile l ++ compile r ++ [.add]
-```
-
-2장은 평가를 규칙(귀납 술어)과 함수 두 가지로 적었다. 규칙은 어떤 전제를 요구하고 어떤 전제를 요구하지 않는지까지 드러내기 때문이었다. 번역은 함수 하나로 충분하다. 식 하나에 코드는 정확히 하나이고, 번역 자체는 실패하지 않는다. 실패할 수 있는 것은 코드의 _실행_이며, 그 의미는 4장의 $`\mathrm{run}`이 이미 정했다. 이 장에서 증명할 것은 모두 “$`G(e)`를 실행하면 무엇이 나오는가”에 관한 등식이다. 번역이 코드 조각을 $`++`로 잇도록 정의한 것도 이 때문이다. 증명은 그 이음매마다 정리 4.3으로 실행을 자른다.
-
-위의 손계산을 Lean으로 확인하자. 두 코드는 정의를 펼치면 바로 나오므로 `rfl`이다. 실행 결과는 `#guard`로 고정한다. 첫째 줄은 생성 코드가 끝난 순간의 스택 $`[S,D]`, 둘째 줄은 호출자의 전치까지 실행한 $`[τ(S),D]`다.
-
-```lean (name := two_codes)
-example : compile bigE =
-    [.load "x", .push B, .add, .transpose, .transpose] := rfl
-
-example : compile (opt bigE) = [.load "x", .push B, .add] := rfl
-```
-
-```lean (name := handRun)
-#guard observeStack (run ρA (compile (opt bigE)) [D]) ==
-  .ok [((2, 3), [[-1, 0, 1], [2, 3, 4]]), ((3, 1), [[2], [1], [0]])]
-
-#guard observeStack (run ρA (compile (opt bigE) ++ [.transpose]) [D]) ==
-  .ok [((3, 2), [[-1, 2], [0, 3], [1, 4]]), ((3, 1), [[2], [1], [0]])]
-```
-
-# 빈 스택 정리로는 부족한 이유
-%%%
-tag := "ch05-s2"
-%%%
-
-4장은 사람이 고른 세 명령이 $`[D]`에서도 $`[B]`에서도 시작 스택을 건드리지 않고 그 위에 값 하나만 올린다는 것을 계산으로 보였다. 이 장이 증명하려는 것은 같은 성질을 _모든_ 식의 생성 코드에 대해서다. 그러려면 정리에서 시작 스택을 어떻게 다뤄야 할까? 가장 단순한 진술, 곧 빈 스택에서 시작하는 진술부터 시도해 보면 무엇이 모자란지 정확히 보인다. 가장 먼저 떠오르는 진술은 이렇다. “$`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`이면 $`\mathrm{run}\ ρ\ (G(e))\ []=\mathrm{ok}([m])`이고, $`\mathrm{eval}\ ρ\ e=\mathrm{error}(d)`이면 $`\mathrm{error}(\mathrm{eval}(d))`이다.” 이 진술은 참이다. 그러나 식에 대한 귀납으로는 증명할 수 없다. 오른쪽 피연산자가 그 자체로 덧셈인 식에서 이유를 보자.
-
-```lean (name := nested)
-def nested : Expr := .add (.lit B) (.add (.var "x") (.lit B))
-
-example : compile nested = [.push B, .load "x", .push B, .add, .add] := rfl
-```
-
-$`\mathrm{nested}=⟨B⟩+(x+⟨B⟩)`의 코드는 $`G(⟨B⟩)=[\mathrm{push}\ B]` 뒤에 오른쪽 식의 코드 $`[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add}]`가 오고, 마지막에 바깥 $`\mathrm{add}`가 온다. $`ρ_A`에서 빈 스택으로 실행하면 스택은 $`[B]`, $`[A,B]`, $`[B,A,B]`, $`[S,B]`를 거쳐, 마지막 $`\mathrm{add}`가 $`B+S`를 놓아 $`[[0,1,2],[3,4,5]]` 하나가 남는다. 오른쪽 식의 코드가 시작하는 순간 스택은 $`[]`가 아니라 $`[B]`다. 오른쪽 식의 세 명령이 하는 일은 이 $`B` 위에 $`S`를 올리는 것이다.
-
-빈 스택 진술을 $`e`에 대한 귀납으로 증명하려 하면 덧셈 경우에서 막힌다. 귀납가정은 자식에 대해서도 빈 스택만 말한다. 오른쪽 자식 $`r`에 대해서는 “$`G(r)`을 $`[]`에서 실행하면 $`[b]`가 된다”를 준다. 그런데 필요한 것은 “$`G(r)`을 $`[a]`에서 실행하면 $`[b,a]`가 된다”이다. 귀납가정이 말하지 않는 스택에서 자식의 코드가 실행되는 것이다. 전치 경우에는 이 문제가 없다. $`G(T(c))`에서 자식의 코드 $`G(c)`는 부모와 같은 스택에서 시작하기 때문이다. 문제는 덧셈의 오른쪽 가지에만 생긴다.
-
-해법은 진술을 강하게 만드는 것이다. 시작 스택을 $`[]`로 고정하지 않고 임의의 $`s`로 둔다. 그러면 귀납가정도 임의의 스택에 대해 말하므로, 오른쪽 가지에서는 $`s` 자리에 $`a::s`를 넣어 쓸 수 있다. 증명할 진술이 강해졌는데 증명은 오히려 가능해졌다. _The Hitchhiker’s Guide to Logical Verification_(이하 _Hitchhiker’s Guide_) 6.7절이 짝수 술어로 보이는 귀납가정 강화와 같은 현상이며, 4장이 정리 4.3을 증명할 때 시작 스택을 `generalizing`으로 일반화한 것과도 같은 이유다. 빈 스택 진술은 강한 진술에 $`s=[]`를 넣은 따름이 된다.
-
-호출자 쪽에서도 같은 일반화가 필요하다. 도입의 호출자는 스택에 $`D`를 저장해 두었고 코드 뒤에 $`\mathrm{transpose}`를 붙였다. 빈 스택 진술은 이 호출에 대해 아무 말도 하지 않는다. 호출자의 시작 스택 $`s`와 호출자가 뒤에 붙인 코드 $`k`, 두 가지를 모두 다뤄야 한다. 이 장은 둘을 차례로 다룬다. 먼저 정리 5.2가 $`k` 없이 임의의 $`s`에서 생성 코드만 실행한 결과를 말한다. 이어 정리 5.3이 $`k`를 붙이고 최적화까지 끼운다. $`k`를 다루는 일은 정리 4.3이 한 번에 맡으므로 새 귀납이 필요 없다.
-
-# 생성 코드와 시작 스택
-%%%
-tag := "ch05-s3"
-%%%
-
-정리의 결론을 먼저 문장으로 적자. 소스가 $`m`으로 성공하면 생성 코드는 시작 스택 $`s` 위에 $`m` 하나를 올리고 $`s`는 건드리지 않는다. 소스가 첫 오류 $`d`로 실패하면 생성 코드는 그 오류를 기계 오류 $`\mathrm{eval}(d)`로 감싸 실패한다. 이 문장을 그대로 등식으로 쓴 것이 정리 5.2다. 우변은 소스의 평가 결과에 따라 두 가지로 갈린다.
-
-*정리 5.2 (생성 코드와 시작 스택).* 모든 환경 $`ρ`, 식 $`e`, 스택 $`s`에 대해, $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`이면 $`\mathrm{run}\ ρ\ (G(e))\ s=\mathrm{ok}(m::s)`이고, $`\mathrm{eval}\ ρ\ e=\mathrm{error}(d)`이면 $`\mathrm{run}\ ρ\ (G(e))\ s=\mathrm{error}(\mathrm{eval}(d))`이다.
-
-_증명._ $`e`에 대한 구조적 귀납이다. 귀납가정은 *모든* 스택에 대해 성립하는 진술로 둔다. 곧 자식 $`c`에 대한 귀납가정은 “모든 $`s'`에 대해 $`G(c)`를 $`s'`에서 실행한 결과가 위와 같다”이다.
-
-_경우 $`⟨m⟩`._ $`G(⟨m⟩)=[\mathrm{push}\ m]`이다. 한 걸음 실행하면 $`\mathrm{ok}(m::s)`이고, $`\mathrm{eval}\ ρ\ ⟨m⟩=\mathrm{ok}(m)`이다. 양변이 같다.
-
-_경우 $`x`._ $`G(x)=[\mathrm{load}\ x]`를 실행하면 $`\mathrm{ok}(ρ(x)::s)`이고, $`\mathrm{eval}\ ρ\ x=\mathrm{ok}(ρ(x))`이다.
-
-_경우 $`T(c)`._ $`G(T(c))=G(c)++[\mathrm{transpose}]`이다. 정리 4.3으로 실행을 이음매에서 자르면 $`\mathrm{run}\ ρ\ (G(c))\ s>>=\mathrm{run}\ ρ\ [\mathrm{transpose}]`이다. 앞부분에 $`s`에서의 귀납가정을 쓰고 $`c`의 결과로 나눈다. $`c`가 $`\mathrm{error}(d)`로 실패하면 앞부분이 $`\mathrm{error}(\mathrm{eval}(d))`이고 $`>>=`가 이 오류를 그대로 돌려준다. $`T(c)`도 같은 $`d`로 실패하므로 맞다. $`c`가 $`m`으로 성공하면 앞부분이 $`\mathrm{ok}(m::s)`이고, 이어서 $`\mathrm{transpose}`가 맨 위를 바꿔 $`\mathrm{ok}(τ(m)::s)`이다. $`T(c)`의 값은 $`τ(m)`이므로 맞다.
-
-_경우 $`l+r`._ $`G(l+r)=G(l)++(G(r)++[\mathrm{add}])`로 묶는다($`++`의 결합법칙). 정리 4.3으로 $`G(l)`과 나머지를 자르고, 앞부분에 $`s`에서의 귀납가정을 쓴다.
-
-* _$`l`이 $`\mathrm{error}(d)`로 실패하면_ 앞부분이 $`\mathrm{error}(\mathrm{eval}(d))`이고 나머지는 실행되지 않는다. 소스도 오른쪽을 보지 않고 $`d`로 실패한다(2장의 왼쪽 실패 규칙).
-* _$`l`이 $`a`로 성공하면_ 앞부분이 $`\mathrm{ok}(a::s)`이고, 남은 일은 $`G(r)++[\mathrm{add}]`를 스택 $`a::s`에서 실행하는 것이다. 정리 4.3으로 다시 자르고, $`G(r)`에 귀납가정을 쓴다. 이때 귀납가정을 쓰는 스택이 $`s`가 아니라 $`a::s`다. 증명 첫머리에서 귀납가정을 모든 스택에 대해 둔 것이 여기서 쓰인다.
-  * _$`r`이 $`\mathrm{error}(d)`로 실패하면_ $`\mathrm{add}`는 실행되지 않고 결과는 $`\mathrm{error}(\mathrm{eval}(d))`이다. 소스도 왼쪽이 성공하고 오른쪽이 실패하는 규칙에 따라 $`d`로 실패한다.
-  * _$`r`이 $`b`로 성공하면_ 스택은 $`b::a::s`이고 남은 명령은 $`\mathrm{add}` 하나다. $`\mathrm{add}`는 맨 위의 $`b`를 오른쪽, 그 아래 $`a`를 왼쪽으로 읽어 $`a+b`를 계산한다. 모양이 같으면 합 $`m`을 $`s` 위에 놓아 $`\mathrm{ok}(m::s)`이고, 다르면 $`\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(\mathrm{shape}\ a,\ \mathrm{shape}\ b)))`이다. 소스의 덧셈도 같은 $`a`, $`b`를 같은 순서로 더하므로 두 결과가 맞는다. □
-
-덧셈의 마지막 경우에서 두 가지 순서가 맞아떨어졌다는 점을 짚어 두자. 하나는 어느 자식을 먼저 계산하는가다. 소스는 왼쪽부터 평가하고, 코드는 $`G(l)`을 먼저 실행한다. 둘째는 두 값 가운데 어느 것을 왼쪽 피연산자로 읽는가다. 소스는 $`l`의 값을 왼쪽에 두고, $`\mathrm{add}`는 스택 아래쪽 값, 곧 먼저 올라간 $`a`를 왼쪽으로 읽는다. 둘 중 하나라도 어긋나면 성공하는 입력에서는 차이가 드러나지 않아도 오류의 내용이 달라진다. §5.5가 그 예를 보인다.
-
-귀납가정과 정리 4.3이 어디서 쓰였는지 표로 모으면 다음과 같다.
-
-:::table +header
-*
-  * 경우
-  * 정리 4.3으로 자르는 이음매
-  * 귀납가정을 쓰는 스택
-*
-  * $`⟨m⟩`, $`x`
-  * 없음 (명령 하나)
+  * 리터럴, 변수
   * 없음
+  * 정의가 곧바로 계산된다.
 *
   * $`T(c)`
-  * $`G(c)` ∣ $`[\mathrm{transpose}]`
-  * $`c`에 대해 $`s`
+  * $`\mathrm{walk}\ f\ c≈c`
+  * 국소 법칙의 인자는 $`\mathrm{walk}\ f\ c`이고, 귀납가정은 전치 안(합동 ⓐ)에서 쓴다.
 *
   * $`l+r`
-  * $`G(l)` ∣ $`G(r)++[\mathrm{add}]`, 이어서 $`G(r)` ∣ $`[\mathrm{add}]`
-  * $`l`에 대해 $`s`, $`r`에 대해 $`a::s`
+  * $`\mathrm{walk}\ f\ l≈l`과 $`\mathrm{walk}\ f\ r≈r`
+  * 왼쪽은 합동 ⓑ, 오른쪽은 합동 ⓒ에서 쓴다.
 :::
 
-§5.2의 $`\mathrm{nested}`로 덧셈 경우를 확인하자. $`ρ_A`, 시작 스택 $`[]`에서 왼쪽 $`⟨B⟩`의 코드가 $`[B]`를 남긴다. 오른쪽 $`x+⟨B⟩`의 코드는 $`a::s=[B]`에서 시작하고, 오른쪽 식에 대한 정리 5.2(그 식의 값이 $`S`이므로)가 $`[S,B]`를 준다. 마지막 $`\mathrm{add}`가 $`B+S`를 놓는다. $`ρ_D`에서는 오른쪽 식이 $`\mathrm{mismatch}(3×1,\,2×3)`으로 실패하므로 오른쪽 코드가 $`[B]` 위에서 같은 오류로 실패하고, 바깥 $`\mathrm{add}`는 실행되지 않는다. 소스 $`\mathrm{nested}`도 $`ρ_D`에서 같은 첫 오류를 낸다.
+장 첫머리의 두 입력에서 이 정리가 무엇을 보장하는지 확인해 보자. $`\mathrm{opt}(E)=x+⟨B⟩`이므로 정리는 $`E≈x+⟨B⟩`를 보장한다. 이는 $`ρ_A`에서 값 $`S`를, $`ρ_D`에서 오류 $`\mathrm{mismatch}(3×1,\,2×3)`을 두 식이 똑같이 낸다는 뜻이다. 도입의 표 두 열을 모든 환경으로 일반화한 것이다.
 
-정리 5.2에서 곧바로 나오는 사실이 하나 있다. 우변의 두 가지 어디에도 $`\mathrm{stackUnderflow}`가 없다.
+Lean 증명은 같은 네 경우를 `induction e with`로 나눈다. 다만 먼저 환경을 하나 고정한 형태로 증명한다. `walk_value`는 환경 `ρ`와 국소 법칙을 이 환경에서만 요구한다. 잎 두 가지는 `rfl`이다. 전치 가지의 목표는 `eval ρ (walk f (.trans c)) = eval ρ (.trans c)`이므로, 정의를 펼친 모양 `eval ρ (f (walk f c)) = (eval ρ c).map transpose`로 `change`를 써서 다시 적는다. 그 뒤 `rw [law, ih]`의 첫 단계는 그 자리에 국소 법칙을 써서 `(eval ρ (walk f c)).map transpose`로 만들고, 둘째 단계는 귀납가정으로 자식의 결과를 `eval ρ c`로 바꾼다. 양변이 같아지면 `rw`가 증명을 닫는다. 덧셈 가지의 `ihL`, `ihR`는 왼쪽과 오른쪽 결과에 한 번씩 쓴다.
 
-*따름 (생성 코드는 스택 부족을 내지 않는다).* 모든 $`ρ`, $`e`, $`s`, $`n`에 대해 $`\mathrm{run}\ ρ\ (G(e))\ s≠\mathrm{error}(\mathrm{stackUnderflow}(n))`이다.
-
-_증명._ 정리 5.2에 따라 결과는 $`\mathrm{ok}(m::s)` 아니면 $`\mathrm{error}(\mathrm{eval}(d))`이다. 앞의 것은 오류가 아니고, 뒤의 것은 생성자가 다른 오류다. □
-
-이 따름은 시작 스택이 비어 있어도, 입력의 모양이 맞지 않아도 성립한다. 생성 코드 안의 $`\mathrm{add}`는 언제나 $`G(l)`과 $`G(r)`이 각각 하나씩 올린 두 값 위에서 실행되고, $`\mathrm{transpose}`는 $`G(c)`가 올린 값 위에서 실행되기 때문이다. 생성 코드는 자기가 쓸 값을 스스로 마련한다. 그러므로 실행 전체에서 스택 부족이 났다면, 그 원인은 생성 코드 바깥, 곧 호출자의 코드에 있다. §5.6에서 이 사실을 쓴다.
-
-Lean 증명은 같은 경우를 같은 순서로 나눈다. 진술의 우변에는 `match`가 있다. 결론이 소스의 평가 결과에 따라 갈린다는 것을 진술 안에서 직접 적은 것이다. 증명 안에서 `cases eval ρ c`를 쓰면 목표 안의 `eval ρ c`가 모두 한 생성자로 바뀌어 `match`가 한 가지로 계산된다. 3장에서 `cases eval ρ d with`가 한 일과 같다.
-
-```lean (name := compile_stack)
-theorem compile_stack (ρ : Env) (e : Expr) (s : Stack) :
-    run ρ (compile e) s =
-      match eval ρ e with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d) := by
-  induction e generalizing s with
+```lean (name := walk_value)
+theorem walk_value {ρ : Env} (f : Expr → Expr)
+    (law : ∀ c, eval ρ (f c) = (eval ρ c).map transpose) (e : Expr) :
+    eval ρ (walk f e) = eval ρ e := by
+  induction e with
   | lit m => rfl
   | var x => rfl
   | trans c ih =>
-    rw [compile, run_append, ih]
-    simp only [eval]
-    cases eval ρ c <;> rfl
+    change eval ρ (f (walk f c)) = (eval ρ c).map transpose
+    rw [law, ih]
   | add l r ihL ihR =>
-    rw [compile, List.append_assoc, run_append, ihL]
-    simp only [eval]
-    cases eval ρ l with
-    | error d => rfl
-    | ok a =>
-      change run ρ (compile r ++ [.add]) (a :: s) = _
-      rw [run_append, ihR]
-      cases eval ρ r with
-      | error d => rfl
-      | ok b =>
-        change run ρ [.add] (b :: a :: s) =
-          match addMatrices a b with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)
-        simp only [run, step]
-        cases addMatrices a b <;> rfl
+    simp only [walk, eval]
+    rw [ihL, ihR]
 ```
 
-산문 증명의 각 단계가 Lean의 어느 줄인지 표로 대응시키면 다음과 같다.
+이 증명에는 걸리기 쉬운 곳이 두 군데 있다. 첫째는 `rw`가 정의를 스스로 펼치지 않는다는 점이다. `change` 없이 `rw [law]`를 쓰면 목표의 왼쪽이 `eval ρ (walk f c.trans)`이어서 패턴 `eval ρ (f ?c)`를 찾지 못한다. 순서도 중요하다. `change` 뒤에 `rw [ih]`를 먼저 쓰면 목표의 `eval ρ (f (walk f c))` 안에는 `eval ρ (walk f c)`가 없어서 실패한다. `walk f c`가 `f`의 인자로 숨어 있기 때문이다. 아래 조각은 이 두 실패를 `fail_if_success`로 고정한 것이다. 실제 오류는 각각 “Did not find an occurrence of the pattern `eval ρ (f ?c)`”와 “… `eval ρ (walk f c)`”다.
 
-:::table +header
-*
-  * 산문 증명
-  * Lean 코드
-*
-  * $`e`에 대한 귀납, 귀납가정은 모든 스택에 대해
-  * `induction e generalizing s with`
-*
-  * 잎: 명령 하나를 실행한다
-  * `| lit m => rfl`, `| var x => rfl`
-*
-  * $`T(c)`: 정리 4.3으로 자르고 $`s`에서 귀납가정
-  * `rw [compile, run_append, ih]`
-*
-  * $`T(c)`: $`c`의 결과로 두 경우
-  * `simp only [eval]`, `cases eval ρ c <;> rfl`
-*
-  * $`l+r`: 결합법칙, 정리 4.3, $`s`에서 왼쪽 귀납가정
-  * `rw [compile, List.append_assoc, run_append, ihL]`
-*
-  * $`l`의 결과로 나눈다
-  * `cases eval ρ l with`
-*
-  * $`a::s`에서 정리 4.3과 오른쪽 귀납가정
-  * `change run ρ (compile r ++ [.add]) (a :: s) = _`, `rw [run_append, ihR]`
-*
-  * $`r`의 결과로 나눈다
-  * `cases eval ρ r with`
-*
-  * $`b::a::s`에서 $`\mathrm{add}` 한 걸음, $`a+b`의 결과로 나눈다
-  * `change run ρ [.add] (b :: a :: s) = …`, `simp only [run, step]`, `cases addMatrices a b <;> rfl`
-:::
-
-처음 보는 조합 기호가 하나 있다. `t₁ <;> t₂`는 “`t₁`을 실행한 뒤 그것이 남긴 모든 목표에 `t₂`를 실행한다”는 뜻이다. `cases eval ρ c`는 성공과 실패 두 목표를 남기고, 두 목표 모두 정의를 계산하면 양변이 같아지므로 `rfl` 하나로 닫힌다. 같은 `rfl`을 두 번 쓰지 않으려고 이 기호를 쓴다. 두 가지의 증명이 서로 다를 때에는 `cases … with`로 가지마다 따로 쓴다. 덧셈 가지가 그렇다.
-
-덧셈 가지의 두 `change`는 산문의 “남은 일은 … 스택 $`a::s`에서 실행하는 것이다”에 해당한다. 앞 줄들이 끝난 뒤 목표의 왼쪽은 `Except.ok (a :: s) >>= run ρ (compile r ++ [.add])` 꼴인데, 이것은 정의상 `run ρ (compile r ++ [.add]) (a :: s)`와 같다. `change`로 그 모양을 적어 두어야 다음 `rw [run_append]`가 이음매를 찾는다. 마지막 `change`는 우변에 남은 소스 쪽 계산도 `addMatrices a b`에 대한 `match`로 적어, 양쪽을 같은 식의 결과로 나눌 수 있게 한다.
-
-따름의 Lean 증명은 두 줄이다. 정리 5.2로 실행을 `match`로 바꾸고, 소스의 결과로 나눈 두 가지에서 가정 `h`가 서로 다른 생성자의 등식임을 `cases h`가 확인한다. 여기서도 `<;>`가 세 전술을 두 가지에 차례로 적용한다.
-
-```lean (name := compile_no_underflow)
-theorem compile_no_underflow (ρ : Env) (e : Expr) (s : Stack) (n : Nat) :
-    run ρ (compile e) s ≠ .error (.stackUnderflow n) := by
-  rw [compile_stack]
-  cases eval ρ e <;> intro h <;> cases h
+```lean (name := pitfall_rw)
+example {ρ : Env} (f : Expr → Expr)
+    (law : ∀ c, eval ρ (f c) = (eval ρ c).map transpose)
+    (c : Expr) (ih : eval ρ (walk f c) = eval ρ c) :
+    eval ρ (walk f (.trans c)) = eval ρ (.trans c) := by
+  fail_if_success rw [law]
+  change eval ρ (f (walk f c)) = (eval ρ c).map transpose
+  fail_if_success rw [ih]
+  rw [law, ih]
 ```
 
-이 증명에서 걸리기 쉬운 곳이 두 군데 있다. 첫째는 §5.2에서 본 일반화다. `generalizing s` 없이 귀납하면 오른쪽 귀납가정 `ihR`은 처음 받은 스택 `s`에 대해서만 말한다. 그런데 오른쪽 코드는 `a :: s`에서 실행된다. 아래 조각은 그 상황을 따로 떼어 낸 것이다. 목표에는 `run ρ (compile r) (a :: s)`가 있고 `ihR`의 왼쪽은 `run ρ (compile r) s`이므로 `rw [ihR]`가 패턴을 찾지 못한다. `fail_if_success`가 이 실패를 고정한다. 이 목표를 닫을 수 있는 것은 임의의 스택에 대해 진술한 정리 5.2 자신뿐이다. 첫 줄의 `set_option`은 가정이 `fail_if_success` 안에서만 쓰여 생기는 미사용 경고를 끈다. 다음 조각도 같다.
+둘째는 정의 4.1이 `∀ ρ`를 포함한다는 점이다. `walk_value`처럼 환경을 고정해 증명한 정리를 그대로 `opt e ≈ e`에 쓰면, 목표가 `∀ ρ, …` 형태이므로 Lean이 “Type mismatch”를 보고한다. 오류의 둘째 줄이 `eval ?m.3 (walk cancelPair e) = eval ?m.3 e`처럼 환경을 모르는 상태로 나온다. 해결은 `fun ρ => …`로 환경을 하나 소개한 뒤 쓰는 것이다. 다음 조각의 `walk_equiv`가 이 포장이다. 국소 법칙 가정도 `∀ c, f c ≈ .trans c`로 읽히며 `law c ρ`가 `walk_value`가 요구하는 등식과 정의상 같다. `eval ρ (.trans c)`는 `(eval ρ c).map transpose`와 같기 때문이다. `cancelPair_equiv`는 앞에서 한 확인이다. `cancelPair`의 둘째 절이 전치가 아닌 모든 자식을 받으므로 `cases c`로 네 생성자를 나눠야 각 경우의 `cancelPair c`가 계산된다.
 
-```lean (name := pitfall_generalize)
-set_option linter.unusedVariables false in
-example (ρ : Env) (r : Expr) (s : Stack) (a : Matrix)
-    (ihR : run ρ (compile r) s =
-      match eval ρ r with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d)) :
-    run ρ (compile r) (a :: s) =
-      match eval ρ r with
-      | .ok m => .ok (m :: a :: s)
-      | .error d => .error (.eval d) := by
-  fail_if_success rw [ihR]
-  exact compile_stack ρ r (a :: s)
+```lean (name := cancelPair_equiv)
+theorem cancelPair_equiv (c : Expr) : cancelPair c ≈ .trans c := by
+  cases c with
+  | trans d => exact equiv_symm (trans_trans d)
+  | lit m => exact equiv_refl _
+  | var x => exact equiv_refl _
+  | add l r => exact equiv_refl _
 ```
 
-둘째는 이음매의 위치다. Lean의 `++`는 왼쪽부터 묶이므로 `compile (.add l r)`는 `(compile l ++ compile r) ++ [.add]`이다. 여기에 바로 `rw [run_append]`를 쓰면 실행이 `compile l ++ compile r`와 `[.add]` 사이에서 잘린다. 그러면 목표에 `run ρ (compile l) …`가 나타나지 않아 왼쪽 귀납가정을 쓸 수 없다. 아래 조각이 그 실패를 보인다. 정리 5.2의 증명은 먼저 `List.append_assoc`로 괄호를 `compile l ++ (compile r ++ [.add])`로 옮겨, 첫 이음매가 왼쪽 코드 바로 뒤에 오게 한다. 산문 증명의 “결합법칙으로 묶는다”가 이 줄이다.
+```lean (name := walk_equiv)
+theorem walk_equiv (f : Expr → Expr) (law : ∀ c, f c ≈ .trans c) (e : Expr) :
+    walk f e ≈ e :=
+  fun ρ => walk_value f (fun c => law c ρ) e
 
-```lean (name := pitfall_assoc)
-set_option linter.unusedVariables false in
-example (ρ : Env) (l r : Expr) (s : Stack)
-    (ihL : ∀ s', run ρ (compile l) s' =
-      match eval ρ l with
-      | .ok m => .ok (m :: s')
-      | .error d => .error (.eval d)) :
-    run ρ (compile (.add l r)) s =
-      match eval ρ (.add l r) with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d) := by
-  rw [compile, run_append]
-  fail_if_success rw [ihL]
-  rw [← run_append]
-  exact compile_stack ρ (.add l r) s
-```
-
-# 최적화와 후속 코드
-%%%
-tag := "ch05-s4"
-%%%
-
-이제 도입의 호출자에게 돌아가자. 호출자는 3장의 최적화기를 거친 식의 코드 $`G(\mathrm{opt}(e))`를 받아 자기 스택 $`s` 위에서 실행하고, 그 뒤에 자기 코드 $`k`를 잇는다. 호출자가 알고 싶은 것은 $`k`가 어떤 스택에서 시작하는지, 또는 $`k`가 시작조차 하지 않는지다. 답은 소스 $`e`, 곧 최적화하기 _전_의 식만 보고 말할 수 있어야 한다. 프로그래머가 쓴 것은 $`e`이기 때문이다.
-
-*정리 5.3 (최적화한 코드와 후속 실행).* 모든 환경 $`ρ`, 식 $`e`, 스택 $`s`, 명령열 $`k`에 대해, $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`이면 $`\mathrm{run}\ ρ\ (G(\mathrm{opt}(e))++k)\ s=\mathrm{run}\ ρ\ k\ (m::s)`이고, $`\mathrm{eval}\ ρ\ e=\mathrm{error}(d)`이면 $`\mathrm{run}\ ρ\ (G(\mathrm{opt}(e))++k)\ s=\mathrm{error}(\mathrm{eval}(d))`이다.
-
-“소스가 $`m`으로 성공하면 $`k`는 $`m`이 올라간 스택 $`m::s`에서 시작하고, 실패하면 $`k`는 시작하지 않고 소스의 첫 오류가 결과가 된다”로 읽는다. 앞의 경우 최종 결과는 $`k`가 정한다. $`k`가 실패할 수도 있다는 뜻이다. 정리는 $`k`의 결과를 대신 계산하지 않는다. $`k`가 받는 입력을 정확히 말해 줄 뿐이다.
-
-_증명._ 세 정리를 차례로 쓰는 등식의 사슬이다. 새 귀납은 없다.
-
-$$`\begin{aligned}&\mathrm{run}\ ρ\ (G(\mathrm{opt}(e))++k)\ s && \\ &=\mathrm{run}\ ρ\ (G(\mathrm{opt}(e)))\ s>>=\mathrm{run}\ ρ\ k && (4.3) \\ &=R_{\mathrm{opt}(e)}>>=\mathrm{run}\ ρ\ k && (5.2) \\ &=R_{e}>>=\mathrm{run}\ ρ\ k && (3.6)\end{aligned}`
-
-각 줄 오른쪽의 괄호 안 수는 그 줄이 쓰는 정리의 번호다. 여기서 $`R_u`는 정리 5.2의 우변, 곧 $`\mathrm{eval}\ ρ\ u`가 $`\mathrm{ok}(m)`이면 $`\mathrm{ok}(m::s)`이고 $`\mathrm{error}(d)`이면 $`\mathrm{error}(\mathrm{eval}(d))`인 값이다. 첫 줄은 생성 코드와 후속 코드를 이음매에서 자른다. 둘째 줄은 정리 5.2를 원래 식이 아니라 최적화한 식 $`\mathrm{opt}(e)`에 쓴다. 정리 5.2는 모든 식에 대해 성립하므로 그래도 된다. 셋째 줄은 정리 3.6이 주는 $`\mathrm{eval}\ ρ\ (\mathrm{opt}(e))=\mathrm{eval}\ ρ\ e`로 $`R_{\mathrm{opt}(e)}`를 $`R_e`로 바꾼다. 마지막으로 $`>>=`를 계산한다. 소스가 $`m`으로 성공하면 $`\mathrm{ok}(m::s)>>=\mathrm{run}\ ρ\ k=\mathrm{run}\ ρ\ k\ (m::s)`이고, $`d`로 실패하면 $`\mathrm{error}(\mathrm{eval}(d))`가 그대로 남는다. □
-
-세 줄이 각각 결과 하나씩을 인용한다. 4장의 정리 4.3은 코드를 자를 수 있게 하고, 이 장의 정리 5.2는 생성 코드의 실행을 소스의 평가로 바꾸고, 3장의 정리 3.6은 최적화가 그 평가를 바꾸지 않음을 보장한다. 정리 3.6이 등장하는 곳은 셋째 줄 하나뿐이다. 그 줄을 빼면 최적화하지 않은 코드 $`G(e)++k`에 대한 같은 정리가 남는다. 정리 4.3과 정리 5.2만으로 증명되는 이 정리는 연습 [C05-PLAIN](chapter-05/index.html#C05-PLAIN)에서 직접 쓴다.
-
-Lean에서는 종이 위의 사슬을 `calc`로 그대로 옮긴다. `calc`의 첫 줄은 출발하는 식과 첫 등식을 적고, 이어지는 줄은 `_ = e := h` 꼴이고, `e`는 다음 식, `h`는 그 근거다. 밑줄 `_`은 바로 앞 줄의 오른쪽 식을 가리킨다. 각 줄의 근거가 종이 위 괄호 안의 정리 번호에 해당한다.
-
-```lean (name := optimized_after)
-theorem optimized_after (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
-    run ρ (compile (opt e) ++ k) s =
-      match eval ρ e with
-      | .ok m => run ρ k (m :: s)
-      | .error d => .error (.eval d) := by
-  calc run ρ (compile (opt e) ++ k) s
-      = (run ρ (compile (opt e)) s >>= run ρ k) := run_append ρ _ k s
-    _ = ((match eval ρ (opt e) with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)) >>= run ρ k) := by rw [compile_stack]
-    _ = (match eval ρ e with
-          | .ok m => run ρ k (m :: s)
-          | .error d => .error (.eval d)) := by
-        rw [opt_equiv e ρ]
-        cases eval ρ e <;> rfl
+theorem opt_equiv (e : Expr) : opt e ≈ e :=
+  walk_equiv cancelPair cancelPair_equiv e
 ```
 
 :::disclosure
-Lean 4 형식화 · `Chapter05.optimized_after`
+Lean 4 형식화 · `Chapter05.opt_equiv`
 
-동반 모듈 `ToyJaxBook.Core.Ch05`는 최적화와 임의의 후속 코드를 포함한 컴파일러 정확성을 `optimized_after`로 증명한다. [전체 증명 보기](lean/Ch05.html#optimized_after).
+동반 모듈 `ToyJaxBook.Core.Ch05`은 최적화기의 의미 보존을 `opt_equiv`로 증명한다. [전체 증명 보기](lean/Ch05.html#opt_equiv).
 :::
 
-첫 줄의 근거는 정리 4.3을 그대로 적용한 항 `run_append ρ _ k s`다. 둘째 줄은 `rw [compile_stack]`가 왼쪽의 실행을 정리 5.2의 `match`로 바꾸면 양변이 같아져 끝난다. 셋째 줄은 `opt_equiv e ρ`, 곧 정리 3.6을 환경 `ρ`에 적용한 등식 `eval ρ (opt e) = eval ρ e`로 `match`의 대상을 바꾸고, 소스의 결과로 나눈 두 가지를 `rfl`로 닫는다. 정의 3.1의 $`≈`가 “모든 $`ρ`에 대해”로 시작하므로 `opt_equiv e`에 환경 `ρ`를 넘기면 그 환경의 등식이 된다.
+이상이 마디 하나의 국소 법칙을 순회로 나무 전체에 올리고 다시 최적화기로 올리는 구조다. 같은 구조는 7장에서 다시 쓰인다. 최적화한 식을 번역해 실행해도 원래 식의 결과가 유지된다는 정리가 `opt_equiv`를 쓴다.
 
-둘째 줄에는 Lean이 진술 안의 `match`를 다루는 방식에서 오는 함정이 숨어 있다. Lean은 `match`를 만날 때마다 그것을 계산하는 보조 함수를 하나씩 만든다. 이 줄에서 `rw`만으로 끝나는 것은 같은 파일의 정리 5.2가 이미 같은 모양의 `match`를 만들어 두어 Lean이 그 보조 함수를 다시 쓰기 때문이다. 다른 파일에서 같은 `calc`를 쓰면 두 `match`가 서로 다른 보조 함수(예컨대 `compile_stack.match_1`과 새 정리의 `match_1`)가 된다. 그러면 화면에는 양변이 똑같이 보이는데도 `rw`가 끝에 시도하는 약한 `rfl`이 목표를 닫지 못한다. 이때는 `rfl`을 한 번 더 쓰면 된다. 두 보조 함수는 펼치면 같은 정의이기 때문이다. [C05-PLAIN 풀이](chapter-05/index.html#sol-C05-PLAIN)가 그 예다.
+# 정말 없어졌는가
+%%%
+tag := "no-pair"
+%%%
 
-장 첫머리의 호출을 포함해, 같은 생성 코드를 세 가지 방식으로 호출해 보자. 정리 5.3은 각 호출에서 후속 코드가 무엇을 받는지 말해 준다.
+정리 5.2은 $`\mathrm{opt}`가 결과를 바꾸지 않는다고 말하지만 이중 전치가 사라졌다고는 말하지 않는다. 아무것도 하지 않는 변환도 같은 결론을 만족하기 때문이다. $`\mathrm{unchanged}(e)=e`는 모든 $`ρ`에서 결과가 같으니 정리 5.2의 결론을 만족한다. 식을 다시 조립하기만 하는 $`\mathrm{walk}\ T`도 있다. 이 순회는 전치마다 $`T`를 되붙이므로 국소 법칙 $`T(c)≈T(c)`를 만족하고, 정리 5.2이 $`\mathrm{walk}\ T\ e≈e`를 보장한다. 두 변환 모두 입력을 그대로 돌려준다. 정리 5.2만으로는 $`\mathrm{opt}`와 이들을 가를 수 없다. 이중 전치가 사라졌다는 주장은 보존과 다른 성질이므로 다른 정의와 다른 증명이 필요하다.
+
+필요한 성질은 “출력의 어느 자리에도 전치 바로 아래에 전치가 없다”이다. 이 말은 식의 _모든_ 부분 트리에 대한 조건이다. 뿌리만 보면 $`⟨B⟩+T(T(x))`는 덧셈이어서 조건을 통과하지만, 오른쪽 자식 안에 쌍이 있다. 그래서 정의는 식의 구조를 따라 재귀한다.
+
+*정의 5.3 (NoPair).* $`\mathrm{NoPair}(e)`는 다음 재귀로 정의한 명제다. 리터럴과 변수에서는 참이다. $`l+r`에서는 $`\mathrm{NoPair}(l)∧\mathrm{NoPair}(r)`이다. $`T(c)`에서는 $`c`가 전치로 시작하지 않고 $`\mathrm{NoPair}(c)`이다.
+
+예를 들어 $`x+⟨B⟩`는 $`\mathrm{NoPair}`이고, $`T(x)+T(⟨B⟩)`도 두 전치가 각각 변수와 리터럴에 붙어 있어 $`\mathrm{NoPair}`이다. $`T(T(x))`는 $`c=T(x)`가 전치로 시작하므로 $`\mathrm{NoPair}`가 아니고, $`⟨B⟩+T(T(x))`는 오른쪽 자식에서 걸려 아니다. Lean에서는 ‘전치로 시작하지 않는다’를 보조 명제 `notTrans`로 쓰고, `Prop` 값을 돌려주는 재귀 함수로 `NoPair`를 정의한다. 패턴 하나가 생성자 하나에 대응하므로 규칙처럼 읽힌다. `notTrans`가 전치에서 `False`를 돌려주는 것이 ‘쌍이 있다’의 표현이다.
+
+```lean (name := NoPair)
+def notTrans : Expr → Prop
+  | .trans _ => False
+  | _ => True
+
+def NoPair : Expr → Prop
+  | .lit _ | .var _ => True
+  | .add l r => NoPair l ∧ NoPair r
+  | .trans e => notTrans e ∧ NoPair e
+```
+
+*정리 5.4 (출력 나무의 구조).* 모든 식 $`e`에 대해 $`\mathrm{NoPair}(\mathrm{opt}(e))`이다.
+
+_증명._ 먼저 보조 사실을 하나 보인다. $`\mathrm{NoPair}(c)`이면 $`\mathrm{NoPair}(\mathrm{cancelPair}(c))`이다. $`c=T(d)`이면 $`\mathrm{cancelPair}(c)=d`이고, $`\mathrm{NoPair}(T(d))`의 둘째 성분이 $`\mathrm{NoPair}(d)`이다. $`c`가 전치가 아니면 $`\mathrm{cancelPair}(c)=T(c)`이다. 이때 $`c`는 전치로 시작하지 않고 가정이 $`\mathrm{NoPair}(c)`를 주므로 $`\mathrm{NoPair}(T(c))`이다.
+
+이제 $`e`에 대한 구조적 귀납이다. _경우 잎._ 참이다. _경우 $`e=T(c)`._ $`\mathrm{opt}(T(c))=\mathrm{cancelPair}(\mathrm{opt}(c))`이다. 귀납가정이 $`\mathrm{NoPair}(\mathrm{opt}(c))`를 주고, 보조 사실이 $`\mathrm{cancelPair}`를 씌워도 $`\mathrm{NoPair}`임을 준다. _경우 $`e=l+r`._ 두 귀납가정을 짝지으면 $`\mathrm{NoPair}(\mathrm{opt}(l)+\mathrm{opt}(r))`이다. □
+
+이 증명에서 가장 많은 일을 하는 것은 보조 사실의 첫째 경우다. 접힌 자식 $`c'=\mathrm{opt}(c)`가 $`T(d)`이면 $`T(c')=T(T(d))`가 쌍이 되므로 $`\mathrm{cancelPair}`가 그 쌍을 지워 $`d`를 남긴다. 귀납가정이 $`c'`가 이미 $`\mathrm{NoPair}`라고 말하므로 $`d` 안에도 쌍이 없다. 나머지 경우에는 $`T(c')`를 붙여도 새 쌍이 생기지 않는다. 이 증명이 쓰는 것은 $`\mathrm{cancelPair}`의 두 경우뿐이어서, 이 보조 사실만으로는 의미 보존이 따라 나오지 않는다. 의미 보존은 정리 5.2이 따로 증명한다.
+
+구체적인 식으로 확인하자. $`\mathrm{opt}(⟨B⟩+T(T(T(x))))`는 덧셈의 두 자식을 각각 접어 $`⟨B⟩+T(x)`이다. 오른쪽 자식이 $`T(x)`가 됨은 위 표에서 보았다. $`\mathrm{NoPair}(⟨B⟩+T(x))`는 정의에 따라 $`\mathrm{NoPair}(⟨B⟩)`와 $`\mathrm{NoPair}(T(x))`의 논리곱이다. 앞은 리터럴이어서 참이다. 뒤는 ‘$`x`가 전치로 시작하지 않는다’(변수이므로 참)와 $`\mathrm{NoPair}(x)`(참)의 논리곱이다. 반면 원래 식 $`⟨B⟩+T(T(T(x)))`는 오른쪽 자식에서 $`\mathrm{NoPair}(T(T(T(x))))`의 첫 성분 ‘$`T(T(x))`가 전치로 시작하지 않는다’가 거짓이어서 $`\mathrm{NoPair}`가 아니다. 정리 5.4은 이런 확인을 모든 식에 대해 한 번에 해 준다.
+
+Lean 증명은 같은 구조다. `cancel_normal`의 `cases c`는 앞의 `cancelPair_equiv`와 같은 이유로 네 생성자를 나눈다. `h.2`는 `NoPair (.trans d)`의 둘째 성분을 꺼내고, `⟨True.intro, h⟩`는 `notTrans`가 참이고 `NoPair`가 성립한다는 쌍을 만든다.
+
+```lean (name := cancel_normal)
+theorem cancel_normal (c : Expr) (h : NoPair c) : NoPair (cancelPair c) := by
+  cases c with
+  | trans d => exact h.2
+  | lit m => exact ⟨True.intro, h⟩
+  | var x => exact ⟨True.intro, h⟩
+  | add l r => exact ⟨True.intro, h⟩
+```
+
+```lean (name := opt_normal)
+theorem opt_normal (e : Expr) : NoPair (opt e) := by
+  induction e with
+  | lit m => trivial
+  | var x => trivial
+  | trans c ih => exact cancel_normal _ ih
+  | add l r ihL ihR => exact ⟨ihL, ihR⟩
+```
+
+이제 두 반례를 비교하자. ‘항등’이라는 말은 두 층에서 쓰이므로 먼저 구별해야 한다. 변환 _전체_가 항등일 수도 있고, 순회 $`\mathrm{walk}`에 넘기는 _국소 함수_가 항등일 수도 있다. 아래 표는 어느 변환이 어느 정리를 만족하고 어기는지를 모은 것이다.
 
 :::table +header
 *
-  * $`x`
-  * 시작 스택 $`s`
-  * 후속 코드 $`k`
-  * 정리 5.3이 말하는 것
-  * 최종 결과
+  * 변환
+  * 항등인 층
+  * 정리 5.2(의미 보존)
+  * 정리 5.4(NoPair)
 *
-  * $`A`
-  * $`[D]`
-  * $`[\mathrm{transpose}]`
-  * $`k`를 $`[S,D]`에서 실행한다
-  * $`\mathrm{ok}([τ(S),D])`
+  * $`\mathrm{unchanged}`, $`\mathrm{walk}\ T`
+  * 변환 전체
+  * 만족
+  * 어긴다. $`T(T(x))`가 남는다.
 *
-  * $`A`
-  * $`[]`
-  * $`[\mathrm{add}]`
-  * $`k`를 $`[S]`에서 실행한다
-  * $`\mathrm{error}(\mathrm{stackUnderflow}(2))`
+  * $`\mathrm{walk}\ \mathrm{badDrop}`
+  * 국소 함수 ($`\mathrm{badDrop}(c)=c`)
+  * 어긴다. $`T(x)`가 $`x`가 된다.
+  * 만족한다. 전치가 없다.
 *
-  * $`D`
-  * $`[]`
-  * $`[\mathrm{add}]`
-  * 소스 오류. $`k`는 실행하지 않는다
-  * $`\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(3×1,\,2×3)))`
+  * $`\mathrm{opt}`
+  * 둘 다 아님
+  * 만족
+  * 만족
 :::
 
-첫째 호출은 §5.1에서 손으로 실행한 것이다. 둘째 호출은 소스가 성공했는데도 전체가 실패한다. 생성 코드가 끝난 스택에는 $`S` 하나뿐이고, 후속 $`\mathrm{add}`가 값을 둘 꺼내려다 실패한다. 이 실패는 소스나 번역의 잘못이 아니라 호출자가 피연산자를 하나만 준비한 잘못이다. 셋째 호출은 같은 후속 코드인데 오류가 다르다. 소스가 먼저 실패하므로 후속 $`\mathrm{add}`는 시작하지 않는다. 아래 `#guard` 세 줄이 표의 마지막 열을 고정한다.
+첫째 줄의 변환은 의미를 지켰으나 구조가 없다. $`e=T(T(x))`에서 $`\mathrm{unchanged}(e)=e`이고, $`\mathrm{NoPair}(e)`의 첫 성분인 $`\mathrm{notTrans}(T(x))`가 거짓이다. 둘째 줄의 $`\mathrm{walk}\ \mathrm{badDrop}`은 구조를 갖추었으나 의미를 잃었다. 이 변환은 전치를 모두 지우므로 출력에 전치가 하나도 없고, 모든 식에서 $`\mathrm{NoPair}(\mathrm{walk}\ \mathrm{badDrop}\ e)`가 성립한다. 국소 함수로 보아도 $`\mathrm{NoPair}(c)`이면 $`\mathrm{NoPair}(\mathrm{badDrop}(c))`가 자명하다. 그 대신 정리 5.2의 _가정_을 어긴다. $`c=x`, $`ρ=ρ_A`이면 $`\mathrm{badDrop}(x)`의 값은 $`A`로 2×3이고 $`T(x)`의 값은 $`τ(A)`로 3×2이다. 모양이 다르므로 $`\mathrm{badDrop}(c)≈T(c)`가 모든 $`c`에서 성립하지는 않는다. 가정을 어긴 함수로는 결론도 깨진다. $`e=T(x)`에서 $`\mathrm{walk}\ \mathrm{badDrop}\ e=x`는 $`T(x)`와 같지 않다. 두 결함은 서로 다른 정리를 어기므로 서로 다른 증명이 필요하다.
 
-```lean (name := three_calls)
-#guard observeStack (run ρA (compile (opt bigE) ++ [.transpose]) [D]) ==
-  .ok [((3, 2), [[-1, 2], [0, 3], [1, 4]]), ((3, 1), [[2], [1], [0]])]
-#guard observeStack (run ρA (compile (opt bigE) ++ [.add]) []) ==
-  .error (.stackUnderflow 2)
-#guard observeStack (run ρD (compile (opt bigE) ++ [.add]) []) ==
-  .error (.eval (.shapeMismatch (3, 1) (2, 3)))
+```lean (name := unchanged)
+def unchanged (e : Expr) : Expr := e
+
+theorem unchanged_equiv (e : Expr) : unchanged e ≈ e := equiv_refl e
+
+theorem unchanged_not_normal : ¬ NoPair (unchanged (.trans (.trans (.var "x")))) :=
+  fun h => h.1
 ```
 
-같은 결론을 다른 길로 얻을 수도 있다. 시작 스택 $`s`와 후속 코드 $`k`를 _함께_ 일반화한 진술 하나를 식에 대한 귀납으로 직접 증명하는 길이다. 그 진술은 정리 5.3에서 $`\mathrm{opt}`를 뺀 것과 같다. 진술과 증명은 아래 접기에 실었다.
-
-:::disclosure
-직접 귀납: `compile_correct_direct`의 Lean 증명
-
-```lean
-theorem compile_correct_direct (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
-    run ρ (compile e ++ k) s =
-      match eval ρ e with
-      | .ok m => run ρ k (m :: s)
-      | .error d => .error (.eval d) := by
-  induction e generalizing s k with
+```lean (name := walk_trans_id)
+theorem walk_trans_id (e : Expr) : walk Expr.trans e = e := by
+  induction e with
   | lit m => rfl
   | var x => rfl
-  | trans c ih =>
-    simp only [compile, List.append_assoc, List.cons_append, List.nil_append, ih, eval]
-    cases eval ρ c <;> rfl
-  | add l r ihL ihR =>
-    simp only [compile, List.append_assoc, List.cons_append, List.nil_append, ihL, eval]
-    cases eval ρ l with
-    | error d => rfl
-    | ok a =>
-      change run ρ (compile r ++ .add :: k) (a :: s) = _
-      rw [ihR]
-      cases eval ρ r with
-      | error d => rfl
-      | ok b =>
-        change (do
-          let next ← step ρ .add (b :: a :: s)
-          run ρ k next) =
-            match addMatrices a b with
-            | .ok m => run ρ k (m :: s)
-            | .error d => .error (.eval d)
-        simp only [step]
-        cases addMatrices a b <;> rfl
-```
-:::
+  | trans c ih => simp only [walk, ih]
+  | add l r ihL ihR => simp only [walk, ihL, ihR]
 
-두 증명 모두 옳다. 이 장이 일을 둘로 나눈 데에는 이유가 있다. 직접 귀납의 덧셈 가지는 후속 코드를 `.add :: k`로 펼친 목표를 다뤄야 해서, 생성 코드가 무엇을 하는지와 호출자의 코드가 무엇을 하는지가 한 목표 안에 섞인다. 나눈 증명에서는 정리 5.2가 생성 코드만 다루므로 진술이 짧고, 앞의 따름처럼 생성 코드 자체의 성질을 곧바로 낸다. 호출자의 코드를 붙이는 일은 정리 4.3이 맡고, 최적화를 끼우는 일은 정리 3.6이 맡는다. 정리 5.3은 이 세 결과를 잇기만 하므로 귀납이 필요 없다. 같은 정리를 다른 코드 생성기에 대해 다시 세울 때에도 바뀌는 것은 정리 5.2 하나뿐이다.
-
-# 왼쪽부터 번역해야 하는 이유
-%%%
-tag := "ch05-s5"
-%%%
-
-정의 5.1의 덧셈 등식에서 두 자식의 코드 순서를 바꿔 쓰는 실수를 생각해 보자. $`G'(l+r)=G'(r)++G'(l)++[\mathrm{add}]`인 번역이다. 다른 세 등식은 그대로 둔다. _Hitchhiker’s Guide_ 9.4절은 대입 규칙에서 변수 하나를 잘못 쓰면 의미론이 어떻게 달라지는지 보인다. 여기서는 등식 하나의 순서를 바꾼 실수가 어떤 정리를 어기는지 보자. Lean에서 이 번역은 `rightFirst`다.
-
-```lean (name := rightFirst)
-def rightFirst : Expr → List Instr
-  | .lit m => [.push m]
-  | .var x => [.load x]
-  | .trans e => rightFirst e ++ [.transpose]
-  | .add l r => rightFirst r ++ rightFirst l ++ [.add]
+theorem walk_trans_equiv (e : Expr) : walk Expr.trans e ≈ e :=
+  walk_equiv Expr.trans (fun _ => equiv_refl _) e
 ```
 
-먼저 이 번역이 성공하는 입력에서는 결함을 드러내지 않는다는 것을 보자. $`G'(x+⟨B⟩)=[\mathrm{push}\ B,\ \mathrm{load}\ x,\ \mathrm{add}]`이므로 $`ρ_A`에서 $`\mathrm{add}`는 먼저 올라간 $`B`를 왼쪽, 위의 $`A`를 오른쪽으로 읽어 $`B+A`를 계산한다. 정수의 덧셈은 교환법칙을 만족하므로 $`B+A=A+B=S`다. 일반적으로도 그렇다. 두 행렬의 모양이 같으면 $`b+a`와 $`a+b`는 좌표마다 같은 정수이고, 모양이 같다는 조건도 대칭이다. 그래서 소스가 성공하는 모든 입력에서 `rightFirst`의 코드는 `compile`의 코드와 같은 스택을 남긴다. 아래 접기의 두 정리가 이를 증명한다.
-
-:::disclosure
-성공하는 입력의 `rightFirst`: `addMatrices_swap`과 `rightFirst_ok`의 Lean 증명
-
-```lean
-theorem addMatrices_swap {a b m : Matrix} (h : addMatrices a b = .ok m) :
-    addMatrices b a = .ok m := by
-  obtain ⟨ra, ca, fa⟩ := a
-  obtain ⟨rb, cb, fb⟩ := b
-  unfold addMatrices at h ⊢
-  by_cases hr : ra = rb
-  · subst hr
-    by_cases hc : ca = cb
-    · subst hc
-      simp only [↓reduceDIte] at h ⊢
-      rw [← h]
-      congr 2
-      funext i j
-      exact Int.add_comm _ _
-    · simp [hc] at h
-  · simp [hr] at h
+```lean (name := badDrop)
+def badDrop (c : Expr) : Expr := c
 ```
 
-```lean
-theorem rightFirst_ok (ρ : Env) (e : Expr) (m : Matrix) (s : Stack)
-    (h : eval ρ e = .ok m) : run ρ (rightFirst e) s = .ok (m :: s) := by
-  induction e generalizing m s with
-  | lit m' => cases h; rfl
-  | var x => cases h; rfl
-  | trans c ih =>
-    cases hc : eval ρ c with
-    | error d =>
-      rw [show eval ρ (.trans c) = (eval ρ c).map transpose from rfl, hc] at h
-      cases h
-    | ok n =>
-      rw [show eval ρ (.trans c) = (eval ρ c).map transpose from rfl, hc] at h
-      cases h
-      rw [rightFirst, run_append, ih n s hc]
-      rfl
-  | add l r ihL ihR =>
-    cases hl : eval ρ l with
-    | error d =>
-      simp only [eval, hl] at h
-      cases h
-    | ok a =>
-      cases hr : eval ρ r with
-      | error d =>
-        simp only [eval, hl, hr] at h
-        cases h
-      | ok b =>
-        simp only [eval, hl, hr] at h
-        change addMatrices a b = .ok m at h
-        rw [rightFirst, List.append_assoc, run_append, ihR b s hr]
-        change run ρ (rightFirst l ++ [.add]) (b :: s) = _
-        rw [run_append, ihL a (b :: s) hl]
-        change run ρ [.add] (a :: b :: s) = _
-        simp only [run, step, addMatrices_swap h]
-        rfl
-```
-:::
-
-그러므로 성공하는 예만으로 시험하면 이 결함은 보이지 않는다. 결함은 실패하는 입력에서 드러난다. [§2.8](chapter-02/index.html#ch02-s8)의 식 $`\mathrm{competing}=(x+y)+(T(x)+y)`을 $`ρ_A`($`x=A`, $`y=D`)에서 보자. 두 자식이 모두 실패하는 식이다. 정의는 2장의 것을 그대로 쓴다. 아래 첫 블록은 그 정의를 펼치면 위의 식이 됨을 `rfl`로 확인한다.
-
-```lean
-example : competing =
-    .add (.add (.var "x") (.var "y")) (.add (.trans (.var "x")) (.var "y")) := rfl
-```
-
-```lean (name := competing)
-example : rightFirst competing =
-    [.load "y", .load "x", .transpose, .add, .load "y", .load "x", .add, .add] := rfl
-
-#guard observeStack (run ρA (compile competing ++ [.add]) []) ==
-  .error (.eval (.shapeMismatch (2, 3) (3, 1)))
-#guard observeStack (run ρA (rightFirst competing ++ [.add]) []) ==
-  .error (.eval (.shapeMismatch (3, 1) (3, 2)))
-```
-
-소스는 왼쪽 합 $`x+y`를 먼저 평가하고, $`A`(2×3)와 $`D`(3×1)의 모양이 달라 $`\mathrm{mismatch}(2×3,\,3×1)`로 실패한다. 오른쪽 합은 평가하지 않는다. `compile`의 코드도 $`\mathrm{load}\ x`, $`\mathrm{load}\ y`로 $`[D,A]`를 만든 뒤 첫 $`\mathrm{add}`에서 같은 오류로 실패한다. 정리 5.2가 말하는 그대로다.
-
-`rightFirst`의 코드는 오른쪽 합부터, 그 안에서도 오른쪽 피연산자 $`y`부터 실행한다. $`\mathrm{load}\ y`로 $`[D]`, $`\mathrm{load}\ x`로 $`[A,D]`, $`\mathrm{transpose}`로 $`[τ(A),D]`가 된다. $`τ(A)=[[−2,1],[−1,2],[0,3]]`은 3×2다. 이어지는 $`\mathrm{add}`는 맨 위의 $`τ(A)`를 오른쪽, 그 아래 $`D`를 왼쪽으로 읽으므로 $`\mathrm{mismatch}(3×1,\,3×2)`로 실패한다. 소스가 약속한 오류와 다르다. 어느 합의 오류인지도, 그 합의 두 모양이 어느 순서로 적혔는지도 다르다. 이 식에는 덧셈이 셋 있다. 두 자식 $`x+y`와 $`T(x)+y`에 하나씩, 뿌리에 하나다. $`ρ_A`에서는 두 자식이 모두 실패하므로 뿌리의 덧셈은 어느 계산에서도 실행되지 않는다. 그래서 보고될 수 있는 오류는 어느 자식이 먼저 계산되어 실패하느냐(두 가지)와 그 합의 두 모양을 어느 순서로 적느냐(두 가지)의 조합, 네 가지다. 표로 모으면 다음과 같다.
-
-:::table +header
-*
-  * 실패한 합
-  * 왼쪽 피연산자의 모양을 앞에 (소스의 순서)
-  * 오른쪽 피연산자의 모양을 앞에
-*
-  * 왼쪽 합 $`x+y`
-  * $`\mathrm{mismatch}(2×3,\,3×1)`　← 소스, `compile`
-  * $`\mathrm{mismatch}(3×1,\,2×3)`
-*
-  * 오른쪽 합 $`T(x)+y`
-  * $`\mathrm{mismatch}(3×2,\,3×1)`
-  * $`\mathrm{mismatch}(3×1,\,3×2)`　← `rightFirst`
-:::
-
-표의 두 축이 §5.3에서 짚은 두 순서다. 행은 어느 자식을 먼저 계산하는가, 곧 어느 합이 첫 오류가 되는가를 정한다. 열은 덧셈이 두 값 가운데 어느 쪽의 모양을 앞에 적는가를 정한다. 2장에서 본 오른쪽 우선 평가 `evalRight`와 나란히 놓으면 두 축이 따로 움직인다는 것이 보인다. 같은 입력 $`ρ_A`, 같은 식 $`\mathrm{competing}`에서 세 계산이 무엇을 어떤 순서로 하는지 따라가자.
-
-_소스 평가와 `compile`._ 뿌리의 왼쪽 합 $`x+y`부터 계산한다. $`x`의 값 $`A`, $`y`의 값 $`D`를 차례로 얻고, 두 모양이 달라 왼쪽 피연산자 $`A`의 모양을 앞에 적은 $`\mathrm{mismatch}(2×3,\,3×1)`로 멈춘다. 오른쪽 합은 계산하지 않는다. 표의 왼쪽 위 칸이다.
-
-_2장의 `evalRight`._ 모든 덧셈에서 오른쪽 피연산자를 먼저 평가하도록 순서만 바꾼 평가다. 뿌리에서 오른쪽 합 $`T(x)+y`로 먼저 들어가고, 그 안에서도 오른쪽 $`y`의 값 $`D`를 먼저, 이어서 $`T(x)`의 값 $`τ(A)`를 얻는다. 두 모양이 다르므로 실패하는데, 오류에 적는 순서는 소스와 같이 왼쪽 피연산자 $`τ(A)`가 앞이다. 결과는 $`\mathrm{mismatch}(3×2,\,3×1)`이고 뿌리의 왼쪽 합은 계산하지 않는다. 행만 바뀐 왼쪽 아래 칸이다.
-
-_`rightFirst`._ 코드가 값을 계산하는 순서는 `evalRight`와 같다. $`\mathrm{load}\ y`로 $`[D]`, $`\mathrm{load}\ x`로 $`[A,D]`, $`\mathrm{transpose}`로 $`[τ(A),D]`가 되어, `evalRight`가 얻은 두 값이 같은 순서로 스택에 놓인다. 차이는 그다음 $`\mathrm{add}` 한 걸음에 있다. $`\mathrm{add}`는 아래의 $`D`를 왼쪽, 맨 위의 $`τ(A)`를 오른쪽으로 읽는다. 먼저 계산한 값이 아래에 깔리므로 소스의 왼쪽 피연산자 $`τ(A)`가 오른쪽 자리로 간 것이다. 결과는 $`\mathrm{mismatch}(3×1,\,3×2)`, 오른쪽 아래 칸이다.
-
-정리하면 `evalRight`는 평가 순서 하나만 바꾼 변형이고, `rightFirst`는 그 위에 피연산자를 읽는 순서까지 바꾼 변형이다. 두 결함은 서로 독립적이다. 덧셈 하나만 있는 $`x+⟨B⟩`에서는 둘째 결함만 보인다. $`ρ_D`에서 소스와 `compile`은 $`\mathrm{mismatch}(3×1,\,2×3)`을, `rightFirst`는 $`\mathrm{mismatch}(2×3,\,3×1)`을 낸다. 두 잎이 모두 성공하므로 어느 자식을 먼저 계산하든 첫 오류가 생기는 덧셈은 같기 때문이다([C05-ORDER](chapter-05/index.html#C05-ORDER)). 거꾸로 이 책이 `evalRight`를 소스 의미론으로 택했다면, 번역에서 두 자식의 코드 순서만 바꾼 `rightFirst`로는 그 의미론도 지킬 수 없다. 오른쪽 코드를 먼저 실행하면 오른쪽 값이 아래에 깔리고 $`\mathrm{add}`는 아래 값을 왼쪽으로 읽으므로, 모양을 적는 순서까지 맞추려면 두 값을 맞바꾸는 명령 같은 장치가 더 필요하다.
-
-정리 5.2의 증명 어디가 `rightFirst`에서 무너지는지 보자. 덧셈 경우에서 `rightFirst`의 코드는 $`G'(r)`을 $`s`에서 먼저 실행하므로, 오른쪽이 실패하면 왼쪽을 보지 않고 오른쪽의 오류를 낸다. 소스는 왼쪽이 실패하면 왼쪽의 오류를 내야 한다. 두 자식이 모두 실패하는 입력에서 증명의 “$`l`이 $`\mathrm{error}(d)`로 실패하면” 가지가 거짓이 된다. 두 자식이 모두 성공하는 입력에서는 스택이 $`a::b::s`가 되어 $`\mathrm{add}`가 $`b+a`를 계산한다. 값은 교환법칙으로 같지만 모양이 다를 때의 오류는 $`\mathrm{mismatch}(\mathrm{shape}\ b,\ \mathrm{shape}\ a)`이므로 마지막 가지도 거짓이 된다. 아래 정리는 정리 5.2의 진술을 `rightFirst`에 대해 쓰면 거짓임을 $`\mathrm{competing}`, $`ρ_A`, 빈 스택 하나로 보인다. 3장의 `not_equiv_of_observe`처럼 가정을 이 입력에 적용한 뒤 `observeStack`으로 바꾸고, 두 관찰이 다르다는 것을 `decide`가 계산으로 확인한다. `congrArg f h`는 등식 $`h:u=v`의 양변에 같은 함수 $`f`를 적용해 $`f(u)=f(v)`를 얻는다. `revert`는 가정을 목표의 전제로 되돌려 `decide`가 그 함의 전체를 계산하게 한다.
-
-```lean (name := rightFirst_wrong)
-theorem rightFirst_wrong :
-    ¬ ∀ (ρ : Env) (e : Expr) (s : Stack),
-        run ρ (rightFirst e) s =
-          match eval ρ e with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d) := by
+```lean (name := badDrop_law)
+theorem badDrop_breaks_law : ¬ ∀ c, badDrop c ≈ .trans c := by
   intro h
-  have same := congrArg observeStack (h ρA competing [])
-  revert same
-  decide
+  exact not_equiv_of_observe (ρ := ρA) (u := badDrop (.var "x")) (by decide)
+    (h (.var "x"))
+
+theorem walk_badDrop_unsound :
+    ¬ walk badDrop (.trans (.var "x")) ≈ .trans (.var "x") :=
+  not_equiv_of_observe (ρ := ρA) (u := walk badDrop (.trans (.var "x"))) (by decide)
 ```
 
-2장은 오른쪽부터 평가하는 규칙도 똑같이 결정적이라는 것을 보였다. 그러니 오른쪽부터 평가하는 언어도 얼마든지 정의할 수 있고, 그 언어에 맞는 번역도 있다. 이 장의 결론은 “왼쪽부터가 옳다”가 아니라 “번역의 순서는 소스 의미론이 약속한 순서를 따라야 한다”이다. 이 책의 소스는 2장에서 왼쪽부터 평가하고 왼쪽 모양을 앞에 적기로 약속했으므로, 번역도 왼쪽 자식의 코드를 먼저 내고 먼저 올라간 값을 왼쪽으로 읽어야 한다.
-
-# 경계 사례
-%%%
-tag := "ch05-s6"
-%%%
-
-_Hitchhiker’s Guide_ 10.1절이 ‘기묘하지만 흥미로운’(bizarre but interesting) 삼중쌍 네 개로 정의를 시험했듯이, 정리 5.3이 극단에서 무엇을 말하는지 네 진술로 시험해 보자. 각 진술의 참·거짓을 먼저 종이에 예측하고 읽자. 첫째, 둘째, 넷째 진술에서는 $`s=[]`이다.
-
-1. $`\mathrm{run}\ ρ_A\ (G(\mathrm{opt}(E))++[\mathrm{add}])\ []=\mathrm{error}(\mathrm{stackUnderflow}(2))`
-1. $`\mathrm{run}\ ρ_D\ (G(\mathrm{opt}(E))++[\mathrm{add}])\ []=\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(3×1,\,2×3)))`
-1. 모든 $`ρ`, $`s`, $`k`에 대해 $`\mathrm{run}\ ρ\ (G(E)++k)\ s=\mathrm{run}\ ρ\ (G(\mathrm{opt}(E))++k)\ s`
-1. $`\mathrm{run}\ ρ_D\ ([\mathrm{transpose}]++(G(\mathrm{opt}(E))++[\mathrm{add}]))\ []=\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(3×1,\,2×3)))`
-
-*1은 참이다.* 소스는 $`S`로 성공하므로 정리 5.3에 따라 후속 코드 $`[\mathrm{add}]`가 $`[S]`에서 시작하고, 값이 하나뿐이어서 $`\mathrm{stackUnderflow}(2)`로 실패한다. 실행 전체가 스택 부족으로 끝났지만 §5.3의 따름에 따라 생성 코드는 스택 부족을 내지 않는다. 그러므로 원인은 호출자의 코드에 있다. 정리 5.3 없이 실행 결과만 보면, 생성 코드의 $`\mathrm{add}`가 실패했는지 호출자의 $`\mathrm{add}`가 실패했는지 알 수 없다.
-
-*2는 참이다.* 같은 후속 코드가 $`ρ_D`에서는 시작하지 않는다. 소스가 $`\mathrm{mismatch}(3×1,\,2×3)`으로 먼저 실패하기 때문이다. 후속 $`\mathrm{add}`가 실행되었다면 빈 스택 위의 값 하나로 진술 1과 같이 스택 부족을 냈겠지만, 그 실패는 일어나지 않는다. 소스의 오류가 호출자 코드의 오류를 가린다. 실행 결과에 나타나는 것은 언제나 _첫_ 오류다.
-
-*3은 참이다.* 두 코드는 명령의 수가 다섯과 셋으로 다르고, 실행 도중의 스택도 다르다. §5.1의 표에서 $`G(E)`의 실행은 $`[τ(S),D]`를 한 번 더 거쳤다. 그러나 정리 5.3과, 그 셋째 줄을 뺀 최적화 없는 정리에 따라 양변은 모두 “$`\mathrm{eval}\ ρ\ E`가 $`\mathrm{ok}(m)`이면 $`\mathrm{run}\ ρ\ k\ (m::s)`, $`\mathrm{error}(d)`이면 $`\mathrm{error}(\mathrm{eval}(d))`”와 같다. 호출자는 어떤 스택과 어떤 후속 코드로도 두 코드를 구별할 수 없다. 이 장의 정리가 말하는 “같다”는 호출자에게 넘기는 것이 같다는 뜻이고, 중간 상태나 실행 시간이 같다는 뜻이 아니다. 3장의 $`≈`가 최종 결과만 비교한 것과 같은 한계다.
-
-*4는 거짓이다.* 생성 코드 앞에 호출자의 준비 코드 $`[\mathrm{transpose}]`가 있다. 빈 스택에서 $`\mathrm{transpose}`는 $`\mathrm{stackUnderflow}(1)`로 실패하고, 4장의 따름에 따라 그 뒤의 명령은 하나도 실행되지 않는다. 소스의 오류는 나타날 기회가 없다. 정리 5.3은 실행이 생성 코드에서 _시작_할 때의 정리다. 앞에 준비 코드 $`p`가 있으면, 먼저 정리 4.3으로 $`p`를 잘라 내고 $`p`가 성공했다는 사실을 따로 알아야 정리 5.3을 쓸 수 있다. 준비 코드가 값 하나를 올리는 $`[\mathrm{push}\ B]`라면 $`p`가 성공하므로 같은 실행이 소스의 오류로 끝난다. 이 일반 진술은 과제 [C05-REJECT](chapter-05/index.html#C05-REJECT)의 `reject`다.
-
-```lean (name := prepare)
-#guard observeStack (run ρD ([.transpose] ++ (compile (opt bigE) ++ [.add])) []) ==
-  .error (.stackUnderflow 1)
-#guard observeStack (run ρD ([.push B] ++ (compile (opt bigE) ++ [.add])) []) ==
-  .error (.eval (.shapeMismatch (3, 1) (2, 3)))
+```lean -show
+#guard observe ρA (badDrop (.var "x")) == .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]])
+#guard observe ρA (.trans (.var "x")) == .ok ((3, 2), [[-2, 1], [-1, 2], [0, 3]])
 ```
 
-네 진술을 하나로 묶으면 이렇다. 정리 5.3은 실행 전체를 세 부분, 곧 호출자의 준비, 생성 코드, 호출자의 후속 코드로 나누고, 가운데 부분의 결과를 소스만으로 정한다. 앞부분이 실패하면 정리가 적용될 자리가 없다. 뒷부분의 실패는 정리가 대신 막아 주지 않는다. 그 대신 뒷부분이 어떤 스택을 받는지, 아예 받지 않는지를 정확히 말한다.
+```lean (name := badDrop_normal)
+theorem badDrop_normal (e : Expr) : NoPair (walk badDrop e) := by
+  induction e with
+  | lit m => trivial
+  | var x => trivial
+  | trans c ih => exact ih
+  | add l r ihL ihR => exact ⟨ihL, ihR⟩
+```
 
-# 이 책이 증명하지 않은 것
-%%%
-tag := "ch05-s7"
-%%%
+`badDrop_normal`은 정리 5.4과 같은 모양의 귀납이지만, 전치 가지에서 `badDrop`이 인자를 그대로 돌려주므로 귀납가정이 곧 결론이다. `unchanged_not_normal`의 증명 `fun h => h.1`은 가정 `h : NoPair (T (T x))`의 첫 성분이 `notTrans (T x)`, 곧 `False`라는 사실을 그대로 쓴다. `badDrop_breaks_law`의 `not_equiv_of_observe`는 §4.1의 도구다.
 
-이 책이 증명한 것은 작은 언어 하나의 번역 하나가 옳다는 사실이다. 실제 컴파일러와의 거리를 분명히 해 두자. 실제 JAX는 파이썬 함수를 추적해 jaxpr라는 중간 표현을 만든다. JAX는 jaxpr를 StableHLO로 낮추고, XLA 컴파일러가 그것을 여러 단계에 걸쳐 최적화해 장치별 코드로 컴파일한다. 단계마다 표현이 다르고, 단계마다 이 장의 정리 5.2에 해당하는 정리가 필요하다. 그 정리들을 이어 붙이는 일은 정리 5.3이 정리 3.6과 정리 5.2를 이은 방식을 여러 번 되풀이하는 것이지만, 단계 사이의 표현과 의미가 훨씬 복잡하다. 그런 컴파일러 전체를 증명한 대표적인 예가 C 컴파일러 CompCert다(Leroy, “Formal verification of a realistic compiler”, _Communications of the ACM_ 52(7), 2009). 이 장이 따른 Leroy의 강의는 그 증명의 첫 단계를 이 장과 같은 크기의 언어로 보여 준다.
-
-범위 밖에 둔 것이 셋 더 있다. 첫째는 비용이다. 정리 5.3은 결과만 말하고 명령의 수, 실행 시간, 메모리 사용은 말하지 않는다. $`G(\mathrm{opt}(E))`가 $`G(E)`보다 명령이 둘 적은 것은 사실이지만, “최적화가 실행을 빠르게 한다”는 주장은 비용 모형을 정의해야 진술할 수 있다. 둘째는 수의 표현이다. 이 책의 행렬 원소는 정확한 정수이고 덧셈은 결합법칙과 교환법칙을 만족한다. 실제 가속기는 부동소수점을 쓰므로 계산 순서를 바꾸면 값이 달라질 수 있고, §5.5에서 성공하는 입력의 값이 같았던 근거부터 무너진다. 셋째는 기계의 모형이다. 이 장의 기계에는 레지스터도 메모리 주소도 없고, 스택은 길이 제한이 없다. 실제 기계로 내려가려면 그 각각을 모형에 넣고 번역의 정리를 다시 세워야 한다.
-
-정리의 모양에 대해서도 한 가지 적어 둔다. 정리 5.2와 5.3은 함의가 아니라 등식이다. 그래서 생성 코드만 놓고 보면 정리 5.2가 두 방향의 결론을 모두 준다. 소스가 성공하면 코드도 성공한다는 것뿐 아니라, 생성 코드가 $`\mathrm{ok}(m::s)`로 끝났다면 소스가 $`m`으로 성공했다는 것도 따라 나온다. 오류 가지의 결과는 $`\mathrm{ok}`가 아니기 때문이다. 소스와 기계가 모두 결정적인 함수로 주어졌기에 가능한 진술이다. 비결정적인 언어나 끝나지 않는 실행이 있는 언어에서는 두 방향을 따로 증명해야 하며, 이를 위한 시뮬레이션 기법은 이 책의 범위를 넘는다. 앞에서 말한 Leroy의 강의와 CompCert 논문이 그 기법을 다룬다.
+한 가지 더 알아 둘 점이 있다. 전치 하나를 지우는 결함은 입력을 잘못 고르면 들키지 않는다. 대칭 정사각행렬 $`[[0,1],[1,2]]`에서는 $`\mathrm{badDrop}(x)`와 $`T(x)`가 같은 행렬이다. 비대칭 정사각행렬 $`[[0,1],[2,3]]`에서는 $`T(x)=[[0,2],[1,3]]`이어서 원소가 갈라진다. 2×3인 $`A`에서는 모양이 이미 갈린다. 반례를 찾는 일은 결함이 어느 성질에서 드러나는지를 아는 일이다. 구체적인 세 입력으로 이를 직접 시험해 보는 것이 연습 [C05-SYMMETRY](chapter-05/index.html#C05-SYMMETRY)다.
 
 ```lean
-theorem compile_ok_source (ρ : Env) (e : Expr) (s : Stack) (m : Matrix)
-    (h : run ρ (compile e) s = .ok (m :: s)) : eval ρ e = .ok m := by
-  rw [compile_stack] at h
-  cases he : eval ρ e with
-  | error d => rw [he] at h; cases h
-  | ok m' => rw [he] at h; cases h; rfl
+def symmetric : Matrix := ⟨2, 2, fun i j => Int.ofNat (i.val + j.val)⟩
+def asymmetric : Matrix := ⟨2, 2, fun i j => Int.ofNat (2 * i.val + j.val)⟩
+
+#guard observe (inputs symmetric symmetric) (badDrop (.var "x")) ==
+  observe (inputs symmetric symmetric) (.trans (.var "x"))
+#guard observe (inputs asymmetric asymmetric) (badDrop (.var "x")) !=
+  observe (inputs asymmetric asymmetric) (.trans (.var "x"))
+#guard observe (inputs asymmetric asymmetric) (.trans (.var "x")) ==
+  .ok ((2, 2), [[0, 2], [1, 3]])
 ```
 
-거꾸로 읽기는 생성 코드의 경계에서 멈춘다. 후속 코드 $`k`가 실행되고 나면 마지막 스택은 $`k`의 결과이고, 소스의 값을 그대로 보여 주지 않을 수 있다. 아래 예에서 소스 $`⟨D⟩`는 3×1 행렬 $`D`로 성공하지만, 후속 코드 $`[\mathrm{transpose}]`를 지나면 스택에는 1×3 행렬 $`τ(D)`가 남는다. 정리 5.3은 소스의 결과에서 마지막 결과를 계산하는 법을 말할 뿐, 마지막 결과에서 소스의 결과를 되찾는 법을 말하지 않는다.
+마지막으로 실용 보조정리 하나를 진술해 둔다. $`\mathrm{NoPair}(e)`이면 $`\mathrm{opt}(e)=e`이다. 이미 쌍이 없는 식은 $`\mathrm{opt}`가 건드리지 않는다는 뜻이다. 증명은 정리 5.4과 같은 구조적 귀납이며, 이 장은 증명을 쓰지 않고 과제 [C05-IDEMPOTENT](chapter-05/index.html#C05-IDEMPOTENT)로 보낸다. 이 보조정리와 정리 5.4을 합치면 $`\mathrm{opt}`의 멱등성이 나온다. $`\mathrm{opt}(e)`가 $`\mathrm{NoPair}`이므로 $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`이다.
+
+# 한계와 다음 장
+%%%
+tag := "optimizer-limits"
+%%%
+
+$`≈`는 최종 결과만 본다. 계산이 몇 번의 덧셈을 했는지, 중간에 어떤 행렬이 만들어졌는지, 값이 메모리의 어디에 놓였는지는 말하지 않는다. 그래서 이 장의 결론은 “$`\mathrm{opt}(e)`가 더 빠르다”가 아니다. 이중 전치를 제거하면 대개 계산이 줄어든다고 기대할 수 있지만, 그 주장을 증명하려면 별도의 비용 모형이 필요하다. 정리 5.4의 $`\mathrm{NoPair}`도 인접한 쌍이 없다는 것까지만 보장하고 전치의 최소 개수는 말하지 않는다. 예컨대 $`T(x)+T(y)`는 전치가 둘이지만 이 장의 규칙에서 멈춘다. 멈추는 직접 이유는 인접한 쌍이 없다는 것이다. 실제로 $`\mathrm{opt}(T(x)+T(y))`는 입력과 같다. 전치 하나로 줄인 $`T(x+y)`는 별개의 문제다. §4.5의 셋째 진술이 두 식이 동치가 아님을 보이므로, 분배 규칙은 쌍 제거 규칙처럼 건전한 규칙으로 더할 수 없다.
 
 ```lean
-example : run ρA (compile (.lit D) ++ [.transpose]) [] = .ok [transpose D] := rfl
-
-example : eval ρA (.lit D) = .ok D := rfl
-
-example : transpose D ≠ D := fun h => by
-  have rows := congrArg Matrix.rows h
-  revert rows
-  decide
+example : opt distLeft = distLeft := rfl
 ```
 
-이제 책의 첫머리에 던진 질문으로 돌아가자. 행렬을 계산하는 식을 고쳐 쓰고 스택 명령으로 옮겨도, 성공하면 같은 행렬을 다음 명령에 넘기고 실패하면 같은 첫 오류를 보고한다는 것을 어떻게 증명할까? 정리 5.3이 그 질문을 그대로 진술한 것이다. 질문의 각 구절이 정리의 각 부분에 대응한다.
+이 장이 다루지 않는 것도 분명히 해 둔다. 첫째는 일반 재작성 체계의 합류성과 종료성이다. 한 걸음 뒤의 결과는 이미 $`T(T(x))+T(T(y))`에서 두 가지로 갈린다. 이 식에서는 두 길이 모두 두 걸음 뒤에 $`x+y`에 이르지만, 이는 이 규칙 하나에서 우연히 맞는 사실이다. 갈라진 길이 늘 다시 만난다는 합류성은 일반적으로 증명이 필요한 성질이고, 그 방법은 Baader와 Nipkow의 _Term Rewriting and All That_이 다룬다. 이 규칙의 종료성은 쉽다. Pair가 노드를 두 개 줄이므로 규칙을 쓸 수 있는 횟수가 식의 크기를 넘지 못한다. 그러나 일반 정리의 증명은 이 과정의 범위를 넘는다. 둘째는 문맥의 일반화다. 이 장의 문맥 $`C`는 구멍이 하나뿐이다. 구멍이 둘인 문맥이나 환경까지 바꾸는 문맥은 이 책이 필요로 하지 않는다.
 
-:::table +header
-*
-  * 질문의 구절
-  * 정리 5.3에서
-  * 근거가 된 장
-*
-  * 식을 고쳐 쓰고
-  * $`\mathrm{opt}(e)`, 그리고 셋째 줄의 $`\mathrm{eval}\ ρ\ (\mathrm{opt}(e))=\mathrm{eval}\ ρ\ e`
-  * 3장 (정리 3.6, 그 밑의 1장 법칙 $`τ(τ(m))=m`)
-*
-  * 스택 명령으로 옮겨도
-  * $`G(\cdot)`와 $`\mathrm{run}`, 둘째 줄의 정리 5.2
-  * 4장의 기계, 이 장의 번역
-*
-  * 같은 행렬을 다음 명령에 넘기고
-  * $`\mathrm{run}\ ρ\ k\ (m::s)`
-  * 4장 정리 4.3 (첫 줄)
-*
-  * 같은 첫 오류를 보고한다
-  * $`\mathrm{error}(\mathrm{eval}(d))`, $`d`는 소스의 첫 오류
-  * 2장의 왼쪽 우선 평가
-:::
-
-증명은 1장의 좌표 하나에서 시작했다. $`(i,j)`가 $`(j,i)`를 거쳐 돌아온다는 사실이 행렬 법칙 $`τ(τ(m))=m`이 되었고, 3장에서 그 법칙이 보조정리 3.3을 거쳐 최적화 전체의 정리 3.6이 되었다. 2장은 덧셈이 실패할 때 어느 오류가 결과인지를 정했고, 그 약속이 이 장의 §5.5에서 번역의 순서를 정했다. 4장의 정리 4.3은 명령열을 자르는 칼이 되어 정리 5.2와 정리 5.3의 증명에 쓰였다. 마지막 정리는 새 귀납 없이 세 줄로 섰다. 앞의 장들이 각자 한 가지 일만 증명해 두었기 때문이다.
+마지막으로 다음 장과 이어 보자. 접은 식 $`x+⟨B⟩`를 한 번에 한 칸씩 읽는 기계가 실행한다고 상상해 보자. 뿌리의 덧셈을 하려면 $`x`의 값과 $`B`가 동시에 필요하다. 그런데 기계는 명령을 한 줄씩만 읽으므로 $`x`를 먼저 읽은 뒤 $`B`를 읽는 동안 $`x`의 값을 어딘가에 보관해야 한다. 그 보관 장소를 기계의 스택으로 정하고 스택 위에서 명령이 값을 읽고 쓰는 규칙을 세우는 것이 6장이다. 이 장이 남긴 정리 5.2은 7장에서 최적화한 식의 코드를 실행해도 소스의 값과 첫 오류가 유지된다는 정리 7.3의 증명에서 한 단계를 맡는다.
 
 # 이 장에서 새로 소개한 Lean 구성 요소
 %%%
-tag := "ch05-s8"
+tag := "constructs-optimizer"
 %%%
 
-앞의 장에서 쓴 구성 요소(`induction … generalizing`, `cases … with`, `change`, `rw`, `simp only`, `decide`, `fail_if_success`, `#guard`, `#print axioms` 등)는 다시 설명하지 않는다.
+이름과 한 줄 설명만 적는다. 앞 장들에서 쓴 구성 요소는 다시 설명하지 않는다.
 
 :::table +header
 *
@@ -772,56 +382,31 @@ tag := "ch05-s8"
   * 이름
   * 한 줄 설명
 *
-  * 전술
-  * `calc`
-  * 등식의 사슬을 줄마다 근거와 함께 적는다. `_`는 앞 줄의 오른쪽 식이다.
-*
-  * 전술
-  * `t₁ <;> t₂`
-  * `t₁`이 남긴 모든 목표에 `t₂`를 적용한다.
-*
-  * 전술
-  * `revert h`
-  * 가정 `h`를 목표의 전제로 되돌린다. 함의 전체를 `decide`로 계산할 때 쓴다.
-*
-  * 정의와 정리
-  * `List.append_assoc`
-  * `(p ++ q) ++ r = p ++ (q ++ r)`. 정리 4.3으로 자를 이음매를 앞으로 옮긴다.
-*
-  * 정의와 정리
-  * `congrArg`
-  * 등식 `u = v`에서 `f u = f v`를 얻는다.
-*
   * 선언
-  * 진술 안의 `match`
-  * 결론을 계산된 값의 생성자에 따라 가른다. 진술마다 보조 함수가 생기므로 다른 파일에서는 `rw` 뒤에 `rfl`이 필요할 수 있다.
+  * `Prop` 값 재귀 정의
+  * 패턴 매칭으로 명제를 정의한다(`NoPair`, `notTrans`). `True`, `False`, `∧`를 쓴다.
 :::
 
-§5.4와 §5.5의 접기에 실은 증명은 본문에서 쓰지 않는 전술 몇 가지를 쓴다. `by_cases`(명제가 참인 경우와 거짓인 경우로 나눔), `subst`(변수에 대한 등식 가정으로 그 변수를 없앰), `congr`(양변이 같은 생성자이면 인자끼리의 등식으로 줄임), `funext`(두 함수가 모든 인자에서 같음을 보여 함수의 등식을 얻음)다.
+앞 장의 도구를 넓혀 쓰는 곳도 있다. 3장의 `∧` 증거와 투영은 이 장에서 `Prop` 값 재귀 정의의 증거로 쓰인다(`⟨True.intro, h⟩`, `h.1`, `h.2`).
 
-마지막으로 이 장의 중심 결과가 기대는 공리를 확인한다. 세 줄은 정리 5.2, 그 따름, 정리 5.3에 해당한다.
+마지막 명령으로 이 장의 두 중심 정리가 어떤 공리에 기대는지 확인한다. 아래 두 줄은 정리 5.2의 따름과 정리 5.4에 해당한다.
 
 ```lean (name := axioms)
-#print axioms compile_stack
-#print axioms compile_no_underflow
-#print axioms optimized_after
+#print axioms opt_equiv
+#print axioms opt_normal
 ```
 
 ```leanOutput axioms
-'Chapter05.compile_stack' depends on axioms: [propext]
+'Chapter05.opt_equiv' depends on axioms: [propext]
 ```
 
 ```leanOutput axioms
-'Chapter05.compile_no_underflow' depends on axioms: [propext]
+'Chapter05.opt_normal' depends on axioms: [propext]
 ```
 
-```leanOutput axioms
-'Chapter05.optimized_after' depends on axioms: [propext]
-```
+출력은 `opt_equiv`와 `opt_normal`이 Lean 코어의 표준 공리 `propext`에만 기댄다고 보고한다(명제 외연성에서 온다). 증명에 `sorry`가 남아 있으면 이 목록에 `sorryAx`가 나타난다.
 
-세 정리 모두 `propext`에만 기댄다고 보고된다. Lean 코어의 표준 공리이며, 3장의 `opt_equiv`가 기대는 것과 같다. 이 장은 새 공리를 하나도 더하지 않았다.
-
-이 장의 실습은 [연습](chapter-05/index.html#ch05-exercises)과 [과제](chapter-05/index.html#ch05-homework) 절에 있다.
+이 장의 연습 문제는 [연습](chapter-05/index.html#ch05-exercises)과 [과제](chapter-05/index.html#ch05-homework) 절에 있다.
 
 # 연습
 %%%
@@ -829,114 +414,57 @@ tag := "ch05-exercises"
 number := false
 %%%
 
-실습 파일을 준비하고 검사기를 실행하는 방법은 [1장 연습](chapter-01/index.html#ch01-exercises) 머리의 안내와 같다. 관찰 값을 채우기 전에 스택을 종이에 먼저 그려 보자.
+본문의 정의를 바로 써 보는 손계산·반례·짧은 Lean 증명이다. 풀기 전에 종이에 먼저 적어 보자. 시작 파일을 복사하고 검사기를 실행하는 방법은 [1장 연습](chapter-01/index.html#ch01-exercises) 머리의 안내와 같다.
 
-## C05-PREDICT · 세 저장 스택
+## C05-APPLY · 손으로 적용하기
 %%%
-tag := "C05-PREDICT"
+tag := "C05-APPLY"
 %%%
 
-호출자는 $`x=A`인 환경에서 접은 $`E`의 코드 뒤에 $`\mathrm{add}`를 붙인다. 생성 코드가 끝나면 스택 맨 위에 $`S`가 놓이고, 그 아래는 호출자가 저장해 둔 스택이다. 세 저장 스택 $`[A]`, $`[]`, $`[D]`에서 최종 관찰을 종이로 먼저 예측한 뒤 `savedA`, `savedNone`, `savedD`에 채운다. 어느 경우든 생성 코드는 성공한다(정리 5.2). 실패가 있다면 그것은 후속 $`\mathrm{add}`의 것이다.
+네 번 전치한 $`T(T(T(T(x))))`와 $`T(x)+T(⟨B⟩)`에 규칙과 $`\mathrm{opt}`를 손으로 적용한다. 먼저 종이에서 $`\mathrm{opt}`의 결과 식을 구하고, Lean이 같은 답을 내는지 확인하라. 시작 파일은 두 식을 `four`와 `mixed`로 정의한다.
 
-이어서 `predict_same`의 오른쪽은 $`x=D`, 빈 저장 스택에서 같은 코드를 실행한 것이다. 두 실행이 같은 관찰을 낸다는 것을 확인하고, 각 오류를 낸 명령이 생성 코드의 $`\mathrm{add}`인지 후속 코드의 $`\mathrm{add}`인지 종이에 적는다.
+1. `opt four`는 어떤 식인가? 두 쌍이 모두 사라졌는가? 답을 `ex1aAnswer`에 적고 `ex1a`를 증명한다.
+1. `four`에서 $`x`까지 가는 규칙의 열을 쓴다. 규칙을 두 번 쓴다(`ex1b`).
+1. `mixed`에는 지울 쌍이 없다. 그것을 `NoPair`로 확인하고(`ex1c`) `opt mixed = mixed`를 보인다(`ex1d`).
 
 ```
-cp -n exercises/05/C05-PREDICT.lean MyC05Predict.lean
-python3 check_exercise.py C05-PREDICT MyC05Predict.lean
+cp -n exercises/05/C05-APPLY.lean MyC05Apply.lean
+python3 check_exercise.py C05-APPLY MyC05Apply.lean
 ```
 
-[풀이](chapter-05/index.html#sol-C05-PREDICT)
+[풀이](chapter-05/index.html#sol-C05-APPLY)
 
 :::disclosure
-힌트 · 후속 `add`가 읽는 두 값
+힌트 · 안쪽부터 접기
 
-세 경우 모두 생성 코드가 끝난 스택은 $`S`가 저장 스택 위에 놓인 것이다. 후속 $`\mathrm{add}`는 맨 위의 $`S`를 오른쪽, 그 아래 값을 왼쪽으로 읽는다. 값을 채운 뒤에는 `decide`가 각 등식을 계산으로 확인한다.
+$`\mathrm{opt}`는 자식을 먼저 접는다. 맨 안쪽의 $`T(x)`부터 $`\mathrm{cancelPair}`를 한 번씩 적용해 표로 적어 보자.
 :::
 
-## C05-RESUME · 후속 코드를 잃은 구현
+## C05-SYMMETRY · 대칭과 비대칭
 %%%
-tag := "C05-RESUME"
+tag := "C05-SYMMETRY"
 %%%
 
-`buggy`는 접은 식의 코드 뒤에 전치를 붙이지만 호출자가 준 `k`를 버린다. 먼저 $`e=⟨D⟩`, $`s=[]`, $`k=[\mathrm{add}]`에서 `buggy`의 실제 결과(`buggyResult`)와 $`k`까지 실행했을 때의 기대 결과(`expectedResult`)를 채운다. 다음으로 명령열의 구조가 다르다는 것을 등식의 부정 `buggy_code_differs`로 보인다. 마지막으로 `program`을 고치고, 명령열의 구조 등식 `program_code`와 실행의 등식 `resume`을 증명한다.
+1. 전치를 전부 지우는 `badDrop`을 $`x`에 적용한 결과가 $`T(x)`와 같아 보이는 정사각행렬 `blindM`과, 원소에서 갈라지는 정사각행렬 `sharpM`을 고른다(`ex4a_blind`, `ex4a_sharp`).
+1. §4.5의 셋째 진술을 다른 입력에서 재현한다. $`x`에 `xs`를, $`y`에 `ys`를 넣었을 때 $`T(x)+T(y)`와 $`T(x+y)`가 서로 다른 모양 쌍으로 실패하도록 `xs`, `ys`를 고른다(`ex4b`). 두 모양이 모두 정사각형이면 안 된다. 이유를 본문 §4.5에서 찾아 적어 보자.
 
 ```
-cp -n exercises/05/C05-RESUME.lean MyC05Resume.lean
-python3 check_exercise.py C05-RESUME MyC05Resume.lean
+cp -n exercises/05/C05-SYMMETRY.lean MyC05Symmetry.lean
+python3 check_exercise.py C05-SYMMETRY MyC05Symmetry.lean
 ```
 
-[풀이](chapter-05/index.html#sol-C05-RESUME)
+[풀이](chapter-05/index.html#sol-C05-SYMMETRY)
 
 :::disclosure
-힌트 1 · $`k`가 들어갈 자리
+힌트 1 · 대각선에 대해 대칭
 
-`program_code`의 우변을 읽자. 전치 명령 뒤에 $`k` 전체가 와야 한다.
+정사각행렬 $`m`에서 $`τ(m)=m`이려면 모든 좌표에서 $`m[i,j]=m[j,i]`여야 한다. `sharpM`에는 $`(0,1)`과 $`(1,0)`에 서로 다른 수를 넣자.
 :::
 
 :::disclosure
-힌트 2 · 정리 5.3 쓰기
+힌트 2 · 다른 오류가 나는 줄
 
-`program`을 펼친 뒤 정리 5.3(`optimized_after`)을 후속 코드 `.transpose :: k`에 쓰고, 가정 `h`로 `match`의 대상을 바꾼다. 남는 것은 한 걸음 실행이다.
-:::
-
-## C05-RIGHT · 오른쪽 코드의 시작
-%%%
-tag := "C05-RIGHT"
-%%%
-
-§5.2의 $`\mathrm{nested}=⟨B⟩+(x+⟨B⟩)`를 시작 스택 $`[D]`, $`x=A`에서 실행한다. 오른쪽 피연산자의 코드가 시작하기 직전의 스택을 `beforeRight`에, 최종 스택을 `finalNested`에 채운다. 이어서 임의의 시작 스택에서 생성 코드가 그 스택 위에 값 하나만 올린다는 것(`nested_pushes_one`)을 정리 5.2로 보인다.
-
-```
-cp -n exercises/05/C05-RIGHT.lean MyC05Right.lean
-python3 check_exercise.py C05-RIGHT MyC05Right.lean
-```
-
-[풀이](chapter-05/index.html#sol-C05-RIGHT)
-
-:::disclosure
-힌트 · 정리 5.2를 쓰는 법
-
-`rw [compile_stack]` 뒤에 `eval ρA nested`가 계산되면 `match`가 성공 가지로 줄어든다. 그 값이 존재의 증거다.
-:::
-
-## C05-ORDER · 덧셈 하나에서 본 `rightFirst`
-%%%
-tag := "C05-ORDER"
-%%%
-
-$`x+⟨B⟩`에는 덧셈이 하나뿐이다. $`x=D`에서 두 생성기의 결과를 `leftFirstError`와 `rightFirstError`에 채우고, 둘의 차이가 §5.5의 두 변화(먼저 번역하는 자식, 스택에서 읽는 피연산자의 순서) 가운데 어느 것에서 오는지 종이에 적는다.
-
-```
-cp -n exercises/05/C05-ORDER.lean MyC05Order.lean
-python3 check_exercise.py C05-ORDER MyC05Order.lean
-```
-
-[풀이](chapter-05/index.html#sol-C05-ORDER)
-
-:::disclosure
-힌트 · 두 잎은 모두 성공한다
-
-$`ρ_D`에서 $`x`와 $`⟨B⟩`는 모두 값을 낸다. 그렇다면 어느 자식을 먼저 번역하느냐가 첫 오류를 바꿀 수 있을까? 두 코드에서 $`\mathrm{add}` 직전의 스택을 그려 보자.
-:::
-
-## C05-PLAIN · 최적화 없는 정리 5.3
-%%%
-tag := "C05-PLAIN"
-%%%
-
-정리 5.3의 `calc`에서 3장의 동치를 쓰는 셋째 줄을 빼면 최적화하지 않은 코드에 대한 같은 정리를 얻는다. 정리 4.3과 정리 5.2만으로 `calc`를 써서 `compile_after`를 증명한다.
-
-```
-cp -n exercises/05/C05-PLAIN.lean MyC05Plain.lean
-python3 check_exercise.py C05-PLAIN MyC05Plain.lean
-```
-
-[풀이](chapter-05/index.html#sol-C05-PLAIN)
-
-:::disclosure
-힌트 · 화면에는 같아 보이는 양변
-
-§5.4의 `calc`를 그대로 따라 쓰되 `opt`를 지운다. 둘째 줄에서 `rw [compile_stack]` 뒤에 양변이 똑같아 보이는데도 목표가 남으면 §5.4 끝의 `match` 보조 함수 이야기를 다시 읽자.
+§4.5의 표에서 두 식이 다른 오류를 내는 줄을 보라. 그 줄의 두 입력은 어떤 모양인가?
 :::
 
 # 과제
@@ -945,42 +473,102 @@ tag := "ch05-homework"
 number := false
 %%%
 
-호출자의 코드와 언어를 넓히는 과제다.
+언어와 규칙을 넓히는 과제다. 시작 파일을 복사하고 검사하는 방법은 연습과 같다.
 
-## C05-REJECT · 준비 코드 뒤의 소스 오류
+과제 [C05-SCALE](chapter-05/index.html#C05-SCALE)과 7장의 과제는 2장의 확장 언어 `SExpr` 위의 순회를 함께 쓴다. `SExpr`는 정수 배율 $`a`를 가진 스칼라곱 $`a·e`를 더한 언어이고, 아래 세 정의는 $`\mathrm{walk}`, $`\mathrm{cancelPair}`, $`\mathrm{opt}`에 스칼라곱 가지 하나를 더한 것이다. 스칼라곱 가지는 자식만 접고 배율은 그대로 둔다.
+
+```lean
+def swalk (f : SExpr → SExpr) : SExpr → SExpr
+  | .lit m => .lit m
+  | .var x => .var x
+  | .trans e => f (swalk f e)
+  | .add l r => .add (swalk f l) (swalk f r)
+  | .scale a e => .scale a (swalk f e)
+
+def scancel : SExpr → SExpr
+  | .trans d => d
+  | c => .trans c
+
+def sopt (e : SExpr) : SExpr := swalk scancel e
+```
+
+## C05-LITERAL · 리터럴 접기
 %%%
-tag := "C05-REJECT"
+tag := "C05-LITERAL"
 %%%
 
-호출자가 준비 코드 `setup`, 접은 식의 코드, 후속 코드 `k`를 차례로 놓는다. `setup`이 성공해 스택 `prepared`를 남겼다는 가정(`ready`) 아래에서, 소스가 실패하면 전체 실행이 그 소스 오류를 낸다는 것을 증명한다. 먼저 `reject`를 증명한다. 첫 목표에 곧바로 `rw [optimized_after]`를 쓰면 실패한다. 지금 `run`이 맨 먼저 실행하는 코드가 무엇인지 보고, 정리 4.3과 정리 5.3이 각각 어디에 필요한지 표시하라. 이어서 `ready`를 빼면 같은 결론이 거짓임을 $`x=D`, 준비 코드 $`[\mathrm{transpose}]`, 빈 시작 스택으로 보인다(`ready_needed`).
+규칙에 $`T(⟨m⟩)⟶⟨τ(m)⟩`를 더한다. 새 판단 `Rewrites₂`는 `Rewrites`의 네 규칙에 `lit`을 더한 것이다.
+
+1. 정리 4.4의 새 가지를 증명한다(`Rewrites₂.sound`의 `lit` 가지).
+1. 본문의 `walk_equiv`를 재사용해 리터럴까지 접는 순회 `walk foldLiteral`의 보존을 얻는다. 어느 자식에서 `walk_equiv`의 가정 `∀ c, f c ≈ T(c)`가 처음으로 새 증명을 요구하는지 `foldLiteral_equiv`의 경우 나눔에서 찾아라.
+1. $`T(⟨B⟩)`에 $`\mathrm{opt}`는 아무것도 하지 않지만 `walk foldLiteral`은 계산한다. 결과를 `foldedB`에 적어라(`foldedB_spec`).
 
 ```
-cp -n exercises/05/C05-REJECT.lean MyC05Reject.lean
-python3 check_exercise.py C05-REJECT MyC05Reject.lean
+cp -n exercises/05/C05-LITERAL.lean MyC05Literal.lean
+python3 check_exercise.py C05-LITERAL MyC05Literal.lean
 ```
 
-[풀이](chapter-05/index.html#sol-C05-REJECT)
+[풀이](chapter-05/index.html#sol-C05-LITERAL)
 
 :::disclosure
-힌트 1 · 준비 코드부터 자르기
+힌트 · 리터럴 하나의 전치
 
-정리 4.3(`run_append`)으로 `setup`과 나머지를 자르고, `ready`로 `setup`의 결과를 대입한다. 남는 실행은 `prepared`에서 시작한다.
+`eval ρ (.trans (.lit m))`와 `eval ρ (.lit (transpose m))`를 각각 펼쳐 보자. 둘 다 같은 `Except.ok` 값이다.
 :::
+
+## C05-IDEMPOTENT · 고정점과 멱등성
+%%%
+tag := "C05-IDEMPOTENT"
+%%%
+
+§5.2 끝에서 진술한 실용 보조정리를 증명하고, 정리 5.4과 합쳐 멱등성을 얻는다.
+
+1. $`\mathrm{NoPair}(e)`이면 $`\mathrm{opt}(e)=e`이다(`opt_fixed`).
+1. 이 사실과 정리 5.4로 $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`를 얻는다(`opt_idem`).
+
+```
+cp -n exercises/05/C05-IDEMPOTENT.lean MyC05Idempotent.lean
+python3 check_exercise.py C05-IDEMPOTENT MyC05Idempotent.lean
+```
+
+[풀이](chapter-05/index.html#sol-C05-IDEMPOTENT)
 
 :::disclosure
-힌트 2 · 거짓임을 계산으로
+힌트 · 전치 가지
 
-§5.5의 `rightFirst_wrong`처럼 가정을 한 입력에 적용하고, `congrArg observeStack`으로 관찰을 비교한 뒤 `revert`와 `decide`로 계산한다.
+`simp only [opt, walk] at *`로 `opt`를 펼치고 귀납가정을 쓰면 목표는 `cancelPair c = .trans c`가 된다. `h.1`이 $`c`가 전치로 시작하지 않는다고 말하므로 `cases c`로 나눈다.
 :::
 
-## C05-SCALE · 스칼라곱의 번역
+## C05-REACH · `opt e`는 규칙으로 도달
+%%%
+tag := "C05-REACH"
+%%%
+
+`Steps`는 `Rewrites`를 0번 이상 쓴 것이다. 시작 파일은 보조정리 세 개 `steps_append`, `steps_congrT`, `steps_congrAdd`를 준다. 이를 써서 $`\mathrm{opt}(e)`가 $`e`에서 규칙 유한 번으로 얻어짐을 증명한다(`opt_steps`). 심화 과제다.
+
+```
+cp -n exercises/05/C05-REACH.lean MyC05Reach.lean
+python3 check_exercise.py C05-REACH MyC05Reach.lean
+```
+
+[풀이](chapter-05/index.html#sol-C05-REACH)
+
+:::disclosure
+힌트 · 전치 가지를 두 단계로
+
+먼저 귀납가정을 전치 안으로 옮겨 $`T(c)⟶^{*}T(\mathrm{opt}(c))`를 얻는다. 그다음 `cases hc : opt c`로 $`\mathrm{cancelPair}`가 쌍을 지우는 경우와 $`T`를 되붙이는 경우를 나눈다.
+:::
+
+## C05-SCALE · 스칼라곱
 %%%
 tag := "C05-SCALE"
 %%%
 
-정수 배율 $`a`를 가진 $`a·e`를 소스와 기계에 더한 확장이다. 이어 푸는 독자를 위한 과제다. 확장 소스 `SExpr`와 `seval`은 2장, 순회 `sopt`는 3장, 확장 명령 `ScaleInstr`와 `stepScale`, `runScale`은 4장의 것을 쓴다. 정리 4.3의 확장(4장 과제 [C04-APPEND](chapter-04/index.html#C04-APPEND))과 `sopt`가 값을 보존한다는 사실(3장 과제 [C03-SCALE](chapter-03/index.html#C03-SCALE)의 `swalk_value`에 `scancel`의 국소 법칙을 더해 얻는다)은 앞 장 과제의 결과이므로, 시작 파일은 그 둘을 명제 `ScaleAppend`와 `SoptPreserves`로 적고 가정으로 받는다. 장 끝의 풀이는 두 명제도 증명하므로, 확장한 정리는 결국 가정 없이 성립한다. 이 장이 소유하는 것은 번역의 새 절 $`G(a·e)=G(e)++[\mathrm{scale}\ a]`와 정리 5.2·5.3의 새 가지다.
+이어 푸는 독자를 위한 과제다. 스칼라곱 언어 `SExpr`와 평가 `seval`은 2장이, 행렬 연산 `scaleMatrix`는 1장이 정의한다. 이 과제는 위의 공용 정의 `swalk`, `scancel`을 쓴다.
 
-먼저 `scompile`의 새 절을 채운다. 나머지 네 절은 정의 5.1과 같고, 기존 명령은 `base`로 감싼다. 다음으로 정리 5.2의 새 가지를 증명한다. 다른 가지는 본문의 증명과 같다. 새 가지에서는 자식이 실패할 때와 성공할 때를 나눈다. 자식이 성공하면 $`\mathrm{scale}\ a`는 스택이 비어 있지 않은 규칙으로만 실행된다는 것을 확인하라. 이어서 정리 5.3의 확장 `soptimized_after`를 새 귀납 없이 얻는다. 본문의 `calc` 세 줄을 따라가되, 각 줄이 어느 정리를 쓰는지 적어라. 마지막으로 배율 0을 본다. $`x=D`에서 $`0·(x+⟨B⟩)`의 코드는 영행렬을 내지 않는다. 확장 기계도 같은 스택과 오류를 쓰므로 본문의 `observeStack`으로 결과를 읽는다. 결과를 `zeroOnD`에 채우고, 2장 과제의 “무조건 영행렬로 돌려주는 계산”과 어느 규칙에서 어긋나는지 한 문장으로 적는다.
+1. `swalk_value`의 새 가지를 증명한다.
+1. `SNoPair`의 `scale` 절을 완성한다. $`T(a·e)`의 $`T`와 $`e` 사이에 `scale`이 끼어 있을 때 규칙 Pair가 적용되는지를 따져 보자. 절을 정하고 나면 `sopt_normal`의 새 가지와 `scale_not_normal`을 증명한다.
+1. $`x`의 모양이 2×3인 환경에서 $`0·(x+⟨B⟩)`는 2×3 영행렬 `Z23`을 내므로 상수 `⟨Z23⟩`과 값이 같다($`A`와 $`B`로 손으로 확인하라). 그러나 $`x=D`에서는 같지 않다. 후자를 증명한다(`zero_const_not_equiv`).
 
 ```
 cp -n exercises/05/C05-SCALE.lean MyC05Scale.lean
@@ -990,15 +578,9 @@ python3 check_exercise.py C05-SCALE MyC05Scale.lean
 [풀이](chapter-05/index.html#sol-C05-SCALE)
 
 :::disclosure
-힌트 1 · 새 가지는 전치 가지와 같은 모양
+힌트 · 환경 하나로 충분하다
 
-$`G(a·e)`도 자식의 코드 뒤에 명령 하나를 붙인다. 전치 가지처럼 `append`로 자르고, 자식의 귀납가정을 같은 스택 `s`에 쓴 뒤 `seval ρ c`의 결과로 나눈다.
-:::
-
-:::disclosure
-힌트 2 · 가정으로 받은 정리 쓰기
-
-`append`와 `preserve`는 등식을 주는 가정이므로 `rw [append]`, `rw [preserve]`처럼 정리 이름 자리에 쓴다. 둘째 줄의 `rw [scompile_stack append]`는 같은 파일의 `match`를 쓰므로 그것만으로 닫힌다.
+가정 `h`를 `ρD`에 적용한다. 왼쪽 식의 결과가 오류라는 등식은 `rfl`로 증명되고, 그 등식으로 바꿔 쓰면 오류와 `ok`가 같다는 가정이 남는다.
 :::
 
 # 풀이
@@ -1007,302 +589,246 @@ tag := "ch05-solutions"
 number := false
 %%%
 
-## C05-PREDICT
+## C05-APPLY · 손으로 적용하기
 %%%
-tag := "sol-C05-PREDICT"
+tag := "sol-C05-APPLY"
 %%%
 
-저장 스택 $`[A]`에서 후속 $`\mathrm{add}`는 아래의 $`A`를 왼쪽, 위의 $`S`를 오른쪽으로 더해 $`A+S`를 남긴다. 첫 행은 $`−2−1`, $`−1+0`, $`0+1`이므로 $`A+S=[[−3,−1,1],[3,5,7]]`이다. 빈 저장 스택에서는 $`S` 하나뿐이라 $`\mathrm{add}`가 두 값을 꺼내지 못한다. 저장 스택 $`[D]`에서는 왼쪽 $`D`(3×1)와 오른쪽 $`S`(2×3)의 모양이 다르다. `predict_same`의 두 오류는 관찰이 같지만 낸 명령이 다르다. 왼쪽의 오류는 후속 $`\mathrm{add}`가 낸다. 생성 코드의 $`\mathrm{add}`는 $`A`와 $`B`를 더해 성공했다. 오른쪽은 생성 코드의 $`\mathrm{add}`가 $`D`와 $`B`를 더하다 실패하고, 후속 $`\mathrm{add}`는 실행되지 않는다. 관찰 값만으로는 어느 명령의 오류인지 알 수 없다. 정리 5.3은 실행을 두 부분으로 나눠 이를 구별한다.
+$`\mathrm{opt}`는 안쪽부터 접는다. $`\mathrm{cancelPair}(x)=T(x)`, 그 위에서 $`\mathrm{cancelPair}(T(x))=x`, 다시 $`T(x)`, 마지막에 $`x`다. 네 겹은 두 쌍이므로 둘 다 사라지고 $`x`가 남는다. 규칙의 열로는 뿌리에서 Pair를 두 번 쓴다. 첫 걸음은 $`d=T(T(x))`로 네 겹을 두 겹으로 줄이고, 둘째 걸음은 $`d=x`다.
+
+$`T(x)+T(⟨B⟩)`의 두 전치는 각각 잎 $`x`와 $`⟨B⟩`에 한 겹씩만 붙어 있다. `NoPair`의 전치 절은 “자식이 전치로 시작하지 않는다”인데 두 자식은 변수와 리터럴이다. 따라서 $`\mathrm{cancelPair}`가 두 번 모두 $`T`를 되붙여 `opt mixed = mixed`이다. $`T(x)+T(y)`처럼 전치가 낱개로 흩어진 식은 이 장의 규칙으로 줄지 않는다.
 
 ```lean -keep
-def trial (s : Stack) : Observation :=
-  observeStack (run ρA (compile (opt bigE) ++ [.add]) s)
+def four : Expr := .trans (.trans (.trans (.trans (.var "x"))))
+def mixed : Expr := .add (.trans (.var "x")) (.trans (.lit B))
 
-def savedA : Observation := .ok [((2, 3), [[-3, -1, 1], [3, 5, 7]])]
+def ex1aAnswer : Expr := .var "x"
 
-def savedNone : Observation := .error (.stackUnderflow 2)
+theorem ex1a : opt four = ex1aAnswer := by rfl
 
-def savedD : Observation := .error (.eval (.shapeMismatch (3, 1) (2, 3)))
+theorem ex1b : Steps four (.var "x") :=
+  .step (.pair _) (.step (.pair _) (.refl _))
 
-theorem predict_savedA : trial [A] = savedA := by decide
+theorem ex1c : NoPair mixed :=
+  ⟨⟨True.intro, True.intro⟩, True.intro, True.intro⟩
 
-theorem predict_savedNone : trial [] = savedNone := by decide
-
-theorem predict_savedD : trial [D] = savedD := by decide
-
-theorem predict_same :
-    trial [D] = observeStack (run ρD (compile (opt bigE) ++ [.add]) []) := by decide
+theorem ex1d : opt mixed = mixed := by rfl
 ```
 
-## C05-RESUME
+## C05-SYMMETRY · 대칭과 비대칭
 %%%
-tag := "sol-C05-RESUME"
+tag := "sol-C05-SYMMETRY"
 %%%
 
-`buggy`는 $`D`를 올려 전치한 $`τ(D)`(1×3) 하나를 남기고 끝난다. $`k`까지 실행하면 $`\mathrm{add}`가 $`τ(D)` 하나 위에서 실행되어 $`\mathrm{stackUnderflow}(2)`로 실패한다. 두 명령열은 $`[\mathrm{push}\ D,\ \mathrm{transpose}]`와 $`[\mathrm{push}\ D,\ \mathrm{transpose},\ \mathrm{add}]`이고 셋째 칸에서 갈린다. `resume`은 정리 5.3을 후속 코드 `.transpose :: k`에 쓰고, 소스가 $`m`으로 성공한다는 가정을 대입한다. 남는 `run ρ (.transpose :: k) (m :: s)`는 한 걸음 실행이므로 정의대로 계산된다.
+대칭행렬 $`[[0,1],[1,2]]`에서는 $`\mathrm{badDrop}(x)`와 $`T(x)`가 같다. 비대칭 $`[[0,1],[2,3]]`에서는 $`T(x)=[[0,2],[1,3]]`이어서 원소가 갈라진다. 모양 2×2만 비교하면 이 결함은 들키지 않는다.
+
+`xs`가 $`B`(2×3), `ys`가 $`D`(3×1)이면 $`T(x)+T(y)`는 $`\mathrm{mismatch}(3×2,\,1×3)`, $`T(x+y)`는 $`\mathrm{mismatch}(2×3,\,3×1)`이다. 두 식은 피연산자의 좌우 순서를 유지한 채 각 모양의 행과 열만 서로 바뀐다. 두 입력이 모두 정사각형이면 $`(r,r)`과 $`(s,s)`는 행과 열을 바꿔도 같아서 두 식이 같은 오류를 낸다. 예컨대 2×2와 3×3에서는 둘 다 $`\mathrm{mismatch}(2×2,\,3×3)`이다.
 
 ```lean -keep
-def buggy (e : Expr) (_k : List Instr) : List Instr :=
-  compile (opt e) ++ [.transpose]
+def blindM : Matrix := ⟨2, 2, fun i j => Int.ofNat (i.val + j.val)⟩
+def sharpM : Matrix := ⟨2, 2, fun i j => Int.ofNat (2 * i.val + j.val)⟩
 
-def buggyResult : Observation := .ok [((1, 3), [[2, 1, 0]])]
+theorem ex4a_blind :
+    observe (inputs blindM blindM) (badDrop (.var "x")) =
+      observe (inputs blindM blindM) (.trans (.var "x")) := by decide
 
-def expectedResult : Observation := .error (.stackUnderflow 2)
+theorem ex4a_sharp :
+    observe (inputs sharpM sharpM) (badDrop (.var "x")) ≠
+      observe (inputs sharpM sharpM) (.trans (.var "x")) := by decide
 
-theorem buggy_result :
-    observeStack (run ρA (buggy (.lit D) [.add]) []) = buggyResult := by decide
+def xs : Matrix := B
+def ys : Matrix := D
 
-theorem expected_result :
-    observeStack (run ρA (compile (opt (.lit D)) ++ (.transpose :: [.add])) []) =
-      expectedResult := by decide
-
-theorem buggy_code_differs :
-    buggy (.lit D) [.add] ≠ compile (opt (.lit D)) ++ (.transpose :: [.add]) := by
-  intro h
-  cases h
-
-def program (e : Expr) (k : List Instr) : List Instr :=
-  compile (opt e) ++ (.transpose :: k)
-
-theorem program_code (e : Expr) (k : List Instr) :
-    program e k = compile (opt e) ++ ([.transpose] ++ k) := by
-  rfl
-
-theorem resume (ρ : Env) (e : Expr) (m : Matrix) (h : eval ρ e = .ok m)
-    (s : Stack) (k : List Instr) :
-    run ρ (program e k) s = run ρ k (transpose m :: s) := by
-  rw [program, optimized_after, h]
-  rfl
+theorem ex4b :
+    observe (inputs xs ys) distLeft ≠ observe (inputs xs ys) distRight := by decide
 ```
 
-## C05-RIGHT
+## C05-LITERAL · 리터럴 접기
 %%%
-tag := "sol-C05-RIGHT"
+tag := "sol-C05-LITERAL"
 %%%
 
-오른쪽 코드가 시작하기 직전에는 $`\mathrm{push}\ B`가 한 번 실행되어 스택이 $`[B,D]`다. 최종 스택에서는 바깥 $`\mathrm{add}`가 $`B+S=[[0,1,2],[3,4,5]]`를 $`D` 위에 놓는다. `nested_pushes_one`에서는 `eval ρA nested`가 성공하므로 정리 5.2의 첫 가지가 $`m::s`를 준다.
+`walk_equiv`는 가정 `∀ c, f c ≈ T(c)`만 요구한다. $`\mathrm{cancelPair}`에서 `foldLiteral`로 바뀌면 자식이 전치인 경우와 나머지 경우의 증명은 그대로이고, 자식이 리터럴인 경우만 새 의무가 된다. $`T(⟨m⟩)`의 결과는 $`\mathrm{ok}(τ(m))`이고 $`⟨τ(m)⟩`의 결과도 같으므로 `rfl`이다. 새 규칙 `lit`의 건전성도 같은 한 줄이다. `walk_equiv`의 귀납 자체는 다시 하지 않는다. `foldedB`는 $`⟨τ(B)⟩`이고, $`τ(B)`는 모든 원소가 1인 3×2 행렬이다.
 
 ```lean -keep
-def beforeRight : Observation :=
-  .ok [((2, 3), [[1, 1, 1], [1, 1, 1]]), ((3, 1), [[2], [1], [0]])]
+inductive Rewrites₂ : Expr → Expr → Prop where
+  | pair (d : Expr) : Rewrites₂ (.trans (.trans d)) d
+  | lit (m : Matrix) : Rewrites₂ (.trans (.lit m)) (.lit (transpose m))
+  | inT {u v : Expr} : Rewrites₂ u v → Rewrites₂ (.trans u) (.trans v)
+  | inL {u v : Expr} (r : Expr) : Rewrites₂ u v → Rewrites₂ (.add u r) (.add v r)
+  | inR (l : Expr) {u v : Expr} : Rewrites₂ u v → Rewrites₂ (.add l u) (.add l v)
 
-def finalNested : Observation :=
-  .ok [((2, 3), [[0, 1, 2], [3, 4, 5]]), ((3, 1), [[2], [1], [0]])]
+theorem Rewrites₂.sound {u v : Expr} (h : Rewrites₂ u v) : u ≈ v := by
+  induction h with
+  | pair d => exact trans_trans d
+  | lit m => intro ρ; rfl
+  | inT _ ih => exact congr_trans ih
+  | inL r _ ih => exact congr_addL r ih
+  | inR l _ ih => exact congr_addR l ih
 
-theorem right_start : observeStack (run ρA [.push B] [D]) = beforeRight := by decide
+def foldLiteral : Expr → Expr
+  | .lit m => .lit (transpose m)
+  | .trans d => d
+  | c => .trans c
 
-theorem nested_final : observeStack (run ρA (compile nested) [D]) = finalNested := by
-  decide
+theorem foldLiteral_equiv (c : Expr) : foldLiteral c ≈ .trans c := by
+  cases c with
+  | lit m => intro ρ; rfl
+  | trans d => exact equiv_symm (trans_trans d)
+  | var x => exact equiv_refl _
+  | add l r => exact equiv_refl _
 
-theorem nested_pushes_one (s : Stack) :
-    ∃ m, run ρA (compile nested) s = .ok (m :: s) := by
-  rw [compile_stack]
-  exact ⟨_, rfl⟩
+theorem foldLiteral_walk (e : Expr) : walk foldLiteral e ≈ e :=
+  walk_equiv foldLiteral foldLiteral_equiv e
+
+def foldedB : Expr := .lit (transpose B)
+
+theorem foldedB_spec : walk foldLiteral (.trans (.lit B)) = foldedB := rfl
 ```
 
-## C05-ORDER
+## C05-IDEMPOTENT · 고정점과 멱등성
 %%%
-tag := "sol-C05-ORDER"
+tag := "sol-C05-IDEMPOTENT"
 %%%
 
-두 잎은 모두 성공하므로 어느 자식을 먼저 번역하느냐는 이 식에서 결과를 바꾸지 않는다. 차이는 $`\mathrm{add}`가 아래 값을 왼쪽으로 읽는 데서 온다. `compile`은 $`D`를 먼저 올려 소스와 같은 $`\mathrm{mismatch}(3×1,\,2×3)`을 내고, `rightFirst`는 $`B`를 먼저 올려 $`B`가 왼쪽이 되므로 $`\mathrm{mismatch}(2×3,\,3×1)`을 낸다.
+`NoPair`인 식에서는 $`\mathrm{cancelPair}`가 전치를 되붙이기만 한다. 전치 가지는 자식이 전치가 아님(`h.1`)을 보여 $`T`를 그대로 두고, 덧셈 가지는 두 귀납가정을 쓴다. 그러므로 $`\mathrm{opt}(e)`는 정리 5.4로 `NoPair`이고, $`\mathrm{opt}`를 한 번 더 적용해도 변하지 않는다.
 
 ```lean -keep
-def leftFirstError : Observation := .error (.eval (.shapeMismatch (3, 1) (2, 3)))
+theorem opt_fixed (e : Expr) (h : NoPair e) : opt e = e := by
+  induction e with
+  | lit m => rfl
+  | var x => rfl
+  | add l r ihL ihR =>
+    simp only [opt, walk] at *
+    rw [ihL h.1, ihR h.2]
+  | trans c ih =>
+    simp only [opt, walk] at *
+    rw [ih h.2]
+    cases c with
+    | trans d => exact h.1.elim
+    | lit m => rfl
+    | var x => rfl
+    | add l r => rfl
 
-def rightFirstError : Observation := .error (.eval (.shapeMismatch (2, 3) (3, 1)))
-
-theorem compile_order :
-    observeStack (run ρD (compile sumExpr) []) = leftFirstError := by decide
-
-theorem rightFirst_order :
-    observeStack (run ρD (rightFirst sumExpr) []) = rightFirstError := by decide
+theorem opt_idem (e : Expr) : opt (opt e) = opt e := opt_fixed (opt e) (opt_normal e)
 ```
 
-## C05-PLAIN
+## C05-REACH · `opt e`는 규칙으로 도달
 %%%
-tag := "sol-C05-PLAIN"
+tag := "sol-C05-REACH"
 %%%
 
-`calc`의 첫 줄은 정리 4.3, 둘째 줄은 정리 5.2다. 셋째 줄은 소스의 결과로 나눠 $`>>=`를 계산한다. 학습자 파일은 정리 5.2와 다른 파일이므로 둘째 줄의 두 `match`가 서로 다른 보조 함수가 되고, `rw [compile_stack]` 뒤에 `rfl`이 한 번 더 필요하다. 이 책의 장처럼 같은 파일에서는 `rw`만으로 목표가 닫히고 남은 목표가 없으므로 `rfl`을 따로 쓰면 오류가 난다. 아래 풀이의 `<;> rfl`은 `rw`가 남긴 목표에만 `rfl`을 쓰므로 두 경우에 모두 맞는다.
+$`\mathrm{opt}(c)`가 $`T(d)`이면 $`T(\mathrm{opt}(c))=T(T(d))`에서 규칙 하나(`pair`)로 $`d`가 된다. $`\mathrm{cancelPair}(\mathrm{opt}(c))=d`이므로 맞다. 그 밖의 경우 $`\mathrm{cancelPair}`는 $`T`를 되붙이므로 걸음이 0번이다. 덧셈은 왼쪽과 오른쪽을 차례로 고친다.
 
 ```lean -keep
-theorem compile_after (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
-    run ρ (compile e ++ k) s =
-      match eval ρ e with
-      | .ok m => run ρ k (m :: s)
-      | .error d => .error (.eval d) := by
-  calc run ρ (compile e ++ k) s
-      = (run ρ (compile e) s >>= run ρ k) := run_append ρ _ k s
-    _ = ((match eval ρ e with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)) >>= run ρ k) := by rw [compile_stack] <;> rfl
-    _ = _ := by cases eval ρ e <;> rfl
+theorem steps_append {u v w : Expr} (h₁ : Steps u v) (h₂ : Steps v w) : Steps u w := by
+  induction h₁ with
+  | refl _ => exact h₂
+  | step r _ ih => exact .step r (ih h₂)
+
+theorem steps_congrT {u v : Expr} (h : Steps u v) : Steps (.trans u) (.trans v) := by
+  induction h with
+  | refl _ => exact .refl _
+  | step r _ ih => exact .step (.inT r) ih
+
+theorem steps_congrAdd {l l' r r' : Expr} (hl : Steps l l') (hr : Steps r r') :
+    Steps (.add l r) (.add l' r') := by
+  have left : ∀ {a b : Expr}, Steps a b → Steps (.add a r) (.add b r) := by
+    intro a b h
+    induction h with
+    | refl _ => exact .refl _
+    | step s _ ih => exact .step (.inL r s) ih
+  have right : ∀ {a b : Expr}, Steps a b → Steps (.add l' a) (.add l' b) := by
+    intro a b h
+    induction h with
+    | refl _ => exact .refl _
+    | step s _ ih => exact .step (.inR l' s) ih
+  exact steps_append (left hl) (right hr)
+
+theorem opt_steps (e : Expr) : Steps e (opt e) := by
+  induction e with
+  | lit m => exact .refl _
+  | var x => exact .refl _
+  | trans c ih =>
+    have h₁ : Steps (.trans c) (.trans (opt c)) := steps_congrT ih
+    have h₂ : Steps (.trans (opt c)) (cancelPair (opt c)) := by
+      cases hc : opt c with
+      | trans d => exact .step (.pair d) (.refl _)
+      | lit m => exact .refl _
+      | var x => exact .refl _
+      | add l r => exact .refl _
+    exact steps_append h₁ h₂
+  | add l r ihL ihR => exact steps_congrAdd ihL ihR
 ```
 
-## C05-REJECT
-%%%
-tag := "sol-C05-REJECT"
-%%%
-
-맨 먼저 실행하는 코드는 `setup`이다. 정리 4.3으로 `setup`과 나머지를 자르고, `ready`로 `setup`의 결과를 대입한다. 남는 실행은 `prepared`에서 시작하는 `compile (opt e) ++ k`이고, 정리 5.3과 `h`가 소스 오류를 준다. `ready_needed`에서 $`E`는 $`ρ_D`에서 $`\mathrm{mismatch}(3×1,\,2×3)`로 실패하지만, 준비 코드 $`\mathrm{transpose}`가 빈 스택에서 먼저 실패한다.
-
-```lean -keep
-theorem reject (ρ : Env) (e : Expr) (d : EvalError) (h : eval ρ e = .error d)
-    (s prepared : Stack) (setup k : List Instr)
-    (ready : run ρ setup s = .ok prepared) :
-    run ρ (setup ++ (compile (opt e) ++ k)) s = .error (.eval d) := by
-  rw [run_append, ready]
-  change run ρ (compile (opt e) ++ k) prepared = _
-  rw [optimized_after, h]
-
-theorem ready_needed :
-    ¬ ∀ (ρ : Env) (e : Expr) (d : EvalError) (s : Stack) (setup k : List Instr),
-        eval ρ e = .error d →
-          run ρ (setup ++ (compile (opt e) ++ k)) s = .error (.eval d) := by
-  intro h
-  have claim := h ρD bigE (.shapeMismatch (3, 1) (2, 3)) [] [.transpose] [.add] rfl
-  have seen := congrArg observeStack claim
-  revert seen
-  decide
-```
-
-## C05-SCALE
+## C05-SCALE · 스칼라곱
 %%%
 tag := "sol-C05-SCALE"
 %%%
 
-새 절은 자식의 코드가 값을 올린 뒤 그 값 하나에 배율을 곱한다. 정리 5.2의 새 가지는 `append`로 자식 코드와 $`[\mathrm{scale}\ a]`를 자르고, 자식의 귀납가정을 같은 스택 $`s`에 쓴다. 자식이 실패하면 $`>>=`가 오류를 그대로 넘긴다. 성공하면 $`m::s` 위에서 $`\mathrm{scale}\ a`가 한 걸음 실행된다. 정리 5.3의 확장은 첫 줄이 정리 4.3의 확장(`append`), 둘째 줄이 정리 5.2의 확장(`scompile_stack`), 셋째 줄이 `sopt`의 보존(`preserve`)을 쓴다. 배율 0의 코드는 자식의 덧셈이 먼저 실패해 $`\mathrm{mismatch}(3×1,\,2×3)`을 낸다. $`\mathrm{scale}\ 0`은 자식 코드가 성공해 값을 올린 뒤에만 실행되기 때문이다. 무조건 영행렬을 내는 계산은 2장의 스칼라곱 오류 규칙(자식의 오류를 전달)과 어긋난다. 마지막 세 정리가 두 가정을 채운다. `scale_append_holds`는 [C04-APPEND](chapter-04/index.html#C04-APPEND)의 귀납을 되풀이하고, `sopt_preserves`는 `scancel`의 국소 법칙을 먼저 증명한 뒤 [C03-SCALE](chapter-03/index.html#C03-SCALE)의 `swalk_value`처럼 구조적 귀납으로 보존을 증명한다. 두 정리가 있으면 `soptimized_after_closed`가 가정 없이 성립한다.
+$`T`와 그 아래 식 사이에 `scale`이 있으면 $`T(a·T(e))`의 두 $`T`는 이웃이 아니므로 Pair가 적용되지 않는다. 그러므로 `SNoPair (a·e)`는 `SNoPair e`이고 $`a·T(T(x))`는 `SNoPair`가 아니다. $`T(a·T(x))`는 의미상 $`a·x`와 같지만 이 장의 규칙은 지우지 못한다.
+
+$`x=D`이면 $`x+⟨B⟩`가 $`\mathrm{mismatch}(3×1,\,2×3)`으로 실패하고 $`0·e`도 같은 오류를 보고한다. 상수 `⟨Z23⟩`은 성공하므로 $`0·e`를 상수로 바꾸는 최적화는 오류를 지운다. $`x`의 모양이 2×3인 모든 환경($`A`, $`B` 포함)에서는 $`x+⟨B⟩`가 성공하고 $`0·(x+⟨B⟩)`가 2×3 영행렬 `Z23`을 내어 값이 같다. 그러므로 이 후보는 성공하는 입력에서는 옳고 실패하는 입력에서만 어긋난다. 어긋남은 한 환경 $`ρ_D`로 충분하다.
 
 ```lean -keep
-def ScaleAppend : Prop :=
-  ∀ (ρ : Env) (first second : List ScaleInstr) (stack : Stack),
-    runScale ρ (first ++ second) stack = (runScale ρ first stack >>= runScale ρ second)
+def SEquiv (u v : SExpr) : Prop := ∀ ρ, seval ρ u = seval ρ v
 
-def SoptPreserves : Prop :=
-  ∀ (ρ : Env) (e : SExpr), seval ρ (sopt e) = seval ρ e
-
-def scompile : SExpr → List ScaleInstr
-  | .lit m => [.base (.push m)]
-  | .var x => [.base (.load x)]
-  | .trans e => scompile e ++ [.base .transpose]
-  | .add l r => scompile l ++ scompile r ++ [.base .add]
-  | .scale a e => scompile e ++ [.scale a]
-
-theorem scompile_stack (append : ScaleAppend) (ρ : Env) (e : SExpr) (s : Stack) :
-    runScale ρ (scompile e) s =
-      match seval ρ e with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d) := by
-  induction e generalizing s with
-  | lit m => rfl
-  | var x => rfl
-  | trans c ih =>
-    rw [scompile, append, ih]
-    simp only [seval]
-    cases seval ρ c <;> rfl
-  | add l r ihL ihR =>
-    rw [scompile, List.append_assoc, append, ihL]
-    simp only [seval]
-    cases seval ρ l with
-    | error d => rfl
-    | ok a =>
-      change runScale ρ (scompile r ++ [.base .add]) (a :: s) = _
-      rw [append, ihR]
-      cases seval ρ r with
-      | error d => rfl
-      | ok b =>
-        change runScale ρ [.base .add] (b :: a :: s) =
-          match addMatrices a b with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)
-        simp only [runScale, stepScale, step]
-        cases addMatrices a b <;> rfl
-  | scale a c ih =>
-    rw [scompile, append, ih]
-    simp only [seval]
-    cases seval ρ c <;> rfl
-
-theorem soptimized_after (append : ScaleAppend) (preserve : SoptPreserves)
-    (ρ : Env) (e : SExpr) (s : Stack) (k : List ScaleInstr) :
-    runScale ρ (scompile (sopt e) ++ k) s =
-      match seval ρ e with
-      | .ok m => runScale ρ k (m :: s)
-      | .error d => .error (.eval d) := by
-  calc runScale ρ (scompile (sopt e) ++ k) s
-      = (runScale ρ (scompile (sopt e)) s >>= runScale ρ k) := append ρ _ k s
-    _ = ((match seval ρ (sopt e) with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)) >>= runScale ρ k) := by
-        rw [scompile_stack append]
-    _ = _ := by
-        rw [preserve]
-        cases seval ρ e <;> rfl
-
-def zeroScaled : SExpr := .scale 0 (.add (.var "x") (.lit B))
-
-def zeroOnD : Observation := .error (.eval (.shapeMismatch (3, 1) (2, 3)))
-
-theorem zeroScaled_onD :
-    observeStack (runScale ρD (scompile zeroScaled) []) = zeroOnD := by
-  decide
-
-theorem zeroScaled_onA :
-    observeStack (runScale ρA (scompile zeroScaled) []) =
-      .ok [((2, 3), [[0, 0, 0], [0, 0, 0]])] := by
-  decide
-
-theorem scale_append_holds : ScaleAppend := by
-  intro ρ first second stack
-  induction first generalizing stack with
-  | nil => rfl
-  | cons instr code ih =>
-    simp only [List.cons_append, runScale]
-    cases stepScale ρ instr stack with
-    | error reason => rfl
-    | ok next => exact ih next
-
-theorem sopt_preserves : SoptPreserves := by
-  intro ρ e
-  have law :
-      ∀ c, seval ρ (Chapter03.scancel c) = (seval ρ c).map Chapter01.transpose := by
-    intro c
-    cases c with
-    | trans d =>
-      change seval ρ d = ((seval ρ d).map Chapter01.transpose).map Chapter01.transpose
-      cases seval ρ d with
-      | error δ => rfl
-      | ok m =>
-        change Except.ok m = Except.ok (Chapter01.transpose (Chapter01.transpose m))
-        rw [Chapter01.transpose_twice]
-    | lit m => rfl
-    | var x => rfl
-    | add l r => rfl
-    | scale a e => rfl
+theorem swalk_value {ρ : Env} (f : SExpr → SExpr)
+    (law : ∀ c, seval ρ (f c) = (seval ρ c).map transpose) (e : SExpr) :
+    seval ρ (swalk f e) = seval ρ e := by
   induction e with
   | lit m => rfl
   | var x => rfl
   | trans c ih =>
-    change seval ρ (Chapter03.scancel (Chapter03.swalk Chapter03.scancel c)) =
-      (seval ρ c).map Chapter01.transpose
-    rw [law]
-    change (seval ρ (sopt c)).map Chapter01.transpose = _
-    rw [ih]
+    change seval ρ (f (swalk f c)) = (seval ρ c).map transpose
+    rw [law, ih]
   | add l r ihL ihR =>
-    change seval ρ (.add (sopt l) (sopt r)) = _
-    simp only [seval]
+    simp only [swalk, seval]
     rw [ihL, ihR]
-  | scale a c ih =>
-    change (seval ρ (sopt c)).map (Chapter01.scaleMatrix a) = _
-    rw [ih]
-    rfl
+  | scale a c ih => simp only [swalk, seval]; rw [ih]
 
-theorem soptimized_after_closed (ρ : Env) (e : SExpr) (s : Stack) (k : List ScaleInstr) :
-    runScale ρ (scompile (sopt e) ++ k) s =
-      match seval ρ e with
-      | .ok m => runScale ρ k (m :: s)
-      | .error d => .error (.eval d) :=
-  soptimized_after scale_append_holds sopt_preserves ρ e s k
+def SNoPair : SExpr → Prop
+  | .lit _ | .var _ => True
+  | .add l r => SNoPair l ∧ SNoPair r
+  | .trans (.trans _) => False
+  | .trans e => SNoPair e
+  | .scale _ e => SNoPair e
+
+theorem scancel_normal (c : SExpr) (h : SNoPair c) : SNoPair (scancel c) := by
+  cases c with
+  | trans d =>
+    cases d with
+    | trans d' => exact h.elim
+    | lit m => exact h
+    | var x => exact h
+    | add l r => exact h
+    | scale a e => exact h
+  | lit m => exact h
+  | var x => exact h
+  | add l r => exact h
+  | scale a e => exact h
+
+theorem sopt_normal (e : SExpr) : SNoPair (swalk scancel e) := by
+  induction e with
+  | lit m => trivial
+  | var x => trivial
+  | trans c ih => exact scancel_normal _ ih
+  | add l r ihL ihR => exact ⟨ihL, ihR⟩
+  | scale a c ih => exact ih
+
+theorem scale_not_normal : ¬ SNoPair (.scale 2 (.trans (.trans (.var "x")))) :=
+  fun h => h
+
+def Z23 : Matrix := ⟨2, 3, fun _ _ => 0⟩
+
+theorem zero_const_not_equiv :
+    ¬ SEquiv (.scale 0 (.add (.var "x") (.lit B))) (.lit Z23) := by
+  intro h
+  have e1 : seval ρD (.scale 0 (.add (.var "x") (.lit B))) =
+      .error (.shapeMismatch (3, 1) (2, 3)) := rfl
+  have h2 := h ρD
+  rw [e1] at h2
+  cases h2
 ```
 
 ```lean -show

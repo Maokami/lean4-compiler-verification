@@ -1,6 +1,6 @@
 # Lean 4 and Compiler Verification · Verso 원고
 
-영어 원고는 서문 `ToyJaxBook/Preface.lean`과 `ToyJaxBook/Ch00.lean`부터 `ToyJaxBook/Ch05.lean`까지 여섯 장이다(0장 Lean 4 도구 상자, 제1부 1–3장, 제2부 4–5장). 서문과 0장은 번호 없는 장(`number := false`)이고, 0장 제목의 「0.」·「0장」과 절 번호는 원고에 직접 쓴다. [루트 문서](ToyJaxBook.lean)가 장·용어집의 순서와 홈에 보일 서문 첫 두 문장을 정한다. 한국어 원고는 `ToyJaxBook/Translations/Preface.lean`과 `ToyJaxBook/Translations/ChNN.lean`, 홈의 한국어 두 문장은 `ToyJaxBook/Translations/home.html`이다. 절 태그 `chNN-sK`, 과제 `CNN-X`, 풀이 `sol-CNN-X`는 `chapter-NN/index.html` 안의 위치를 가리킨다.
+영어 원고는 서문 `ToyJaxBook/Preface.lean`과 `ToyJaxBook/Ch00.lean`부터 `ToyJaxBook/Ch07.lean`까지 여덟 장이다(0장 Lean 4 도구 상자, 제1부 1–5장, 제2부 6–7장). 서문과 0장은 번호 없는 장(`number := false`)이고, 0장 제목의 「0.」·「0장」과 절 번호는 원고에 직접 쓴다. [루트 문서](ToyJaxBook.lean)가 장·용어집의 순서와 홈에 보일 서문 첫 두 문장을 정한다. 한국어 원고는 `ToyJaxBook/Translations/Preface.lean`과 `ToyJaxBook/Translations/ChNN.lean`, 홈의 한국어 두 문장은 `ToyJaxBook/Translations/home.html`이다. 절의 의미 태그(예: `evaluation-rules`), 과제 `CNN-X`, 풀이 `sol-CNN-X`는 `chapter-NN/index.html` 안의 위치를 가리킨다.
 
 ## 빌드
 

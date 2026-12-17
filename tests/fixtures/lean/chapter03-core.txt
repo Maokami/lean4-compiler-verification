@@ -1,3 +1,0 @@
-'Chapter03.Rewrites.sound' depends on axioms: [propext, Quot.sound]
-'Chapter03.opt_equiv' depends on axioms: [propext]
-'Chapter03.opt_normal' depends on axioms: [propext]

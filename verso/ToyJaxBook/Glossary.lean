@@ -125,7 +125,7 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
 *
   * code generation
   * 코드 생성
-  * Translating an expression into an instruction sequence (Definition 5.1).
+  * Translating an expression into an instruction sequence (Definition 7.1).
   * Chapter 1 · [§1.7](chapter-01/index.html#ch01-s7)
 *
   * tactic
@@ -148,113 +148,113 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * A function that visits every node of an expression tree, as the optimizer `walk` does, children first.
   * Chapter 1 · [Homework](chapter-01/index.html#ch01-homework)
 *
-  * evaluation rule
-  * 평가 규칙
-  * One of the inference rules of Definition 2.1 that say which result an expression has in an environment, success or error.
-  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
-*
-  * derivation
-  * 유도
-  * A finite tree of rule applications whose root is the judgment it proves and whose subtrees prove the premises.
-  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
-*
-  * inductive predicate
-  * 귀납 술어
-  * A predicate defined by rules, written in Lean as an `inductive` type in `Prop`. Its proofs are derivations.
-  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
-*
   * expression tree
   * 식 나무
   * An expression stored as a tree of constructors. It can be stored before its inputs are known.
-  * Chapter 2 · [§2.1](chapter-02/index.html#ch02-s1)
+  * Chapter 2 · [§2.1](chapter-02/index.html#addition-by-hand)
 *
   * judgment
   * 판단
   * A claim such as ρ ⊢ e ⇓ R: in environment ρ the expression e evaluates to the result R. It holds when the rules derive it.
-  * Chapter 2 · [§2.2](chapter-02/index.html#ch02-s2)
+  * Chapter 2 · [§2.2](chapter-02/index.html#results-and-errors)
+*
+  * evaluation rule
+  * 평가 규칙
+  * One of the inference rules of Definition 3.1 that say which result an expression has in an environment, success or error.
+  * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
+*
+  * derivation
+  * 유도
+  * A finite tree of rule applications whose root is the judgment it proves and whose subtrees prove the premises.
+  * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
+*
+  * inductive predicate
+  * 귀납 술어
+  * A predicate defined by rules, written in Lean as an `inductive` type in `Prop`. Its proofs are derivations.
+  * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
 *
   * induction hypothesis
   * 귀납가정
   * In a proof by induction, the statement already assumed for the children of the current constructor.
-  * Chapter 2 · [§2.6](chapter-02/index.html#ch02-s6-derivation-to-eval)
+  * Chapter 3 · [§3.4](chapter-03/index.html#derivation-to-eval)
 *
   * structural induction
   * 구조적 귀납
   * Proving a property of every expression by proving it for each constructor, using the property of its children.
-  * Chapter 2 · [§2.6](chapter-02/index.html#ch02-s6-eval-to-derivation)
+  * Chapter 3 · [§3.4](chapter-03/index.html#eval-to-derivation)
 *
   * determinism / totality
   * 결정성 / 전체성
   * Every expression has at most one result (determinism) and at least one result (totality) in each environment.
-  * Chapter 2 · [§2.6](chapter-02/index.html#ch02-s6-corollaries)
+  * Chapter 3 · [§3.4](chapter-03/index.html#determinism-totality)
 *
   * inversion
   * 역전
   * Reading a derivation backwards: from the shape of a judgment, recover which rule can end it and what its premises must be.
-  * Chapter 2 · [§2.8](chapter-02/index.html#ch02-s8)
+  * Chapter 3 · [§3.5](chapter-03/index.html#reading-derivations)
 *
   * semantic equivalence
   * 의미 동치
   * e₁ ≈ e₂: in every environment the two expressions give the same matrix or the same first error.
-  * Chapter 2 · [§2.8](chapter-02/index.html#ch02-s8)
+  * Chapter 3 · [§3.5](chapter-03/index.html#reading-derivations)
 *
   * correctness
   * 정확성
   * The theorem that running compiled code gives the result of evaluating the source expression, including its error.
-  * Chapter 2 · [§2.8](chapter-02/index.html#ch02-s8)
+  * Chapter 3 · [§3.5](chapter-03/index.html#reading-derivations)
 *
   * rule induction
   * 규칙 귀납
   * Induction on a derivation, with one case for each rule and an induction hypothesis for each premise.
-  * Chapter 3 · [§3.2](chapter-03/index.html#ch03-s2)
+  * Chapter 4 · [§4.2](chapter-04/index.html#pair-rule)
 *
   * context
   * 문맥
   * An expression with one hole (`Ctx`); filling the hole with an expression gives a larger expression. In a Lean proof the word also names the variables and hypotheses above `⊢`.
-  * Chapter 3 · [§3.2](chapter-03/index.html#ch03-s2)
+  * Chapter 4 · [§4.2](chapter-04/index.html#pair-rule)
 *
   * congruence
   * 합동
   * The fact that replacing a subexpression by an equivalent one gives an equivalent expression.
-  * Chapter 3 · [§3.3](chapter-03/index.html#ch03-s3)
-*
-  * idempotence
-  * 멱등성
-  * Applying the optimizer a second time changes nothing: its output is a fixed point.
-  * Chapter 3 · [§3.6](chapter-03/index.html#ch03-s6)
+  * Chapter 4 · [§4.3](chapter-04/index.html#rule-soundness)
 *
   * shape mismatch
   * 모양 불일치
   * The error that an addition returns when its operands have different shapes. It records the left shape and then the right shape.
-  * Chapter 3 · [Solution C03-PROBE](chapter-03/index.html#sol-C03-PROBE)
+  * Chapter 4 · [Solution C04-PROBE](chapter-04/index.html#sol-C04-PROBE)
+*
+  * idempotence
+  * 멱등성
+  * Applying the optimizer a second time changes nothing: its output is a fixed point.
+  * Chapter 5 · [§5.2](chapter-05/index.html#no-pair)
 *
   * instruction sequence
   * 명령열
   * A list of stack-machine instructions run one after another.
-  * Chapter 4 · [Introduction](chapter-04/index.html#ch04)
+  * Chapter 6 · [Introduction](chapter-06/index.html#ch06)
 *
   * initial stack
   * 시작 스택
   * The stack a piece of code starts from. The correctness theorems hold for every initial stack.
-  * Chapter 4 · [Introduction](chapter-04/index.html#ch04)
+  * Chapter 6 · [Introduction](chapter-06/index.html#ch06)
 *
   * stack underflow
   * 스택 부족
   * The machine error raised when an instruction needs more values than the stack holds.
-  * Chapter 4 · [§4.2](chapter-04/index.html#ch04-s2)
+  * Chapter 6 · [§6.2](chapter-06/index.html#instruction-step)
 *
   * prefix / suffix
   * 앞부분 / 뒷부분
   * The instructions that run first / the instructions that run on the stack the prefix leaves behind. Chapter 6 also calls the suffix 후속 코드 (the code that follows).
-  * Chapter 4 · [§4.4](chapter-04/index.html#ch04-s4)
+  * Chapter 6 · [§6.4](chapter-06/index.html#run-append)
 *
   * continuation
   * 후속 코드
-  * The code k that runs after the generated code; Theorem 5.3 allows any continuation.
-  * Chapter 4 · [§4.4](chapter-04/index.html#ch04-s4)
+  * The code k that runs after the generated code; Theorem 7.3 allows any continuation.
+  * Chapter 6 · [§6.4](chapter-06/index.html#run-append)
 *
   * preparation code
   * 준비 코드
   * Code p that runs before the generated code and leaves values on the stack.
-  * Chapter 4 · [C04-OPERANDS](chapter-04/index.html#C04-OPERANDS)
+  * Chapter 6 · [C06-OPERANDS](chapter-06/index.html#C06-OPERANDS)
 :::

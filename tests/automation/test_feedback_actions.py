@@ -391,7 +391,12 @@ class NotificationTests(unittest.TestCase):
                                                'target': 'ko/chapter-02/#ch02-s1-p-0123456789ab'}, 'b' * 40)
         self.assertIn(actions.PUBLIC_SITE + 'ko/chapter-02/#ch02-s1-p-0123456789ab', body)
         self.assertIn('/commit/' + 'b' * 40, body)
-        for target in ('chapter-09/#ch09-s1', 'https://evil.example/', 'chapter-01/#ch01-s1)'):
+        # Sections have semantic tags since the chapters were renumbered.
+        for target in ('chapter-07/#left-first-translation-p-0123456789ab', 'ko/chapter-03/#sol-C03-TRACE'):
+            body = actions.notification(pr, True, {'disposition': 'change', 'target': target}, 'b' * 40)
+            self.assertIn(actions.PUBLIC_SITE + target, body)
+        for target in ('chapter-09/#ch09-s1', 'https://evil.example/', 'chapter-01/#ch01-s1)',
+                       'chapter-03/#Evaluation-rules', 'chapter-03/#a b'):
             self.assertNotIn('교재 문단 보기', actions.notification(pr, True, {'disposition': 'change', 'target': target}, 'b' * 40))
 
     def test_replayed_merge_event_cannot_downgrade_publication(self):

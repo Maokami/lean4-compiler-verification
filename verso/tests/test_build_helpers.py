@@ -229,6 +229,138 @@ class LinkTest(unittest.TestCase):
 
 
 
+class MovedAnchorTest(unittest.TestCase):
+    PAGE = '<html><body><main><h1 id="{}">x</h1></main></body></html>'
+
+    def site(self, root, waiting):
+        for edition in ('', 'ko'):
+            for n, tag in ((1, 'kept'), (2, 'moved-here')):
+                page = root / edition / f'chapter-0{n}' / 'index.html'
+                page.parent.mkdir(parents=True, exist_ok=True)
+                page.write_text(korean_site.waiting_page(f'chapter-0{n}', 'stale')
+                                if edition and n in waiting else self.PAGE.format(tag))
+        mapping = root / 'moved.json'
+        mapping.write_text(json.dumps({'chapter-01': {'old-tag': 'chapter-02/#moved-here'}}))
+        return mapping
+
+    def scripts(self, root):
+        return {edition: 'data-textbook-moved-anchors' in (root / edition / 'chapter-01/index.html').read_text()
+                for edition in ('', 'ko')}
+
+    def test_both_editions_redirect_when_the_translation_is_current(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build_site.install_moved_anchors(root, self.site(root, waiting=()), {1, 2})
+            self.assertEqual(self.scripts(root), {'': True, 'ko': True})
+
+    def test_a_waiting_korean_target_keeps_the_english_redirect(self):
+        # The template would refuse the whole table: the waiting page has no target and no body.
+        for waiting in ({2}, {1}, {1, 2}):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                mapping = self.site(root, waiting)
+                with self.assertRaises(ValueError):
+                    polish.apply_moved_anchors(root, mapping)
+                available = {1, 2} - waiting
+                build_site.install_moved_anchors(root, mapping, available)
+                self.assertEqual(self.scripts(root), {'': True, 'ko': False}, waiting)
+
+    def test_an_edited_target_passage_opens_its_section(self):
+        # Editing a passage changes the hash in its ID; the old address still reaches its section.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mapping = self.site(root, waiting=())
+            mapping.write_text(json.dumps({'chapter-01': {'old-p-aaaaaaaaaaaa': 'chapter-02/#moved-here-p-bbbbbbbbbbbb'}}))
+            with self.assertRaises(ValueError):
+                polish.apply_moved_anchors(root, mapping)
+            build_site.install_moved_anchors(root, mapping, {1, 2})
+            for edition in ('', 'ko'):
+                page = (root / edition / 'chapter-01/index.html').read_text()
+                self.assertIn('chapter-02/#moved-here', page)
+                self.assertNotIn('bbbbbbbbbbbb', page)
+
+    def test_a_korean_page_keeps_the_redirects_to_published_targets(self):
+        # One Korean source page with a published target and a waiting one.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mapping = self.site(root, waiting={2})
+            mapping.write_text(json.dumps({'chapter-01': {'old-tag': 'chapter-02/#moved-here',
+                                                          'old-here': 'chapter-01/#kept'}}))
+            build_site.install_moved_anchors(root, mapping, {1})
+            english, korean = ((root / e / 'chapter-01/index.html').read_text() for e in ('', 'ko'))
+            self.assertIn('old-tag', english)
+            self.assertIn('old-here', english)
+            self.assertIn('old-here', korean)
+            self.assertNotIn('old-tag', korean)
+            self.assertEqual(english.count('data-textbook-moved-anchors'), 1)
+
+
+class MovedLeanAnchorTest(unittest.TestCase):
+    def test_moved_declarations_redirect_to_their_new_module(self):
+        with tempfile.TemporaryDirectory() as directory:
+            stage = Path(directory)
+            (stage / 'lean').mkdir()
+            page = '<html><body><main><span id="{}">x</span></main></body></html>'
+            (stage / 'lean/Ch03.html').write_text(page.format('evaluates_iff'))
+            (stage / 'lean/Ch05.html').write_text(page.format('opt_equiv'))
+            mapping = stage / 'moved.json'
+            mapping.write_text(json.dumps({'Ch03': {'opt_equiv': 'Ch05.html#opt_equiv'}}))
+            build_site.install_moved_lean_anchors(stage, mapping)
+            self.assertIn('data-textbook-moved-anchors', (stage / 'lean/Ch03.html').read_text())
+            check_site.check_moved_lean(stage, mapping)
+            for wrong in ({'Ch03': {'opt_equiv': 'Ch05.html#missing'}},
+                          {'Ch03': {'evaluates_iff': 'Ch05.html#opt_equiv'}}):
+                (stage / 'lean/Ch03.html').write_text(page.format('evaluates_iff'))
+                mapping.write_text(json.dumps(wrong))
+                with self.assertRaises(ValueError):
+                    build_site.install_moved_lean_anchors(stage, mapping)
+
+
+class MovedPassageTest(unittest.TestCase):
+    def test_a_passage_key_leads_to_the_passage_with_its_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            site = Path(directory)
+            for slug, body in (('chapter-02', '<h1 id="sec">x</h1><p id="sec-p-aaaaaaaaaaaa">a</p>'),
+                               ('chapter-03', '<h1 id="other">y</h1><p id="other-p-aaaaaaaaaaaa">a</p>')):
+                (site / slug).mkdir()
+                (site / slug / 'index.html').write_text(body)
+            mapping = site / 'moved.json'
+            # Text that changed (no page has its hash) may fall back to a section.
+            mapping.write_text(json.dumps({'chapter-02': {'old-p-bbbbbbbbbbbb': 'chapter-03/#other'}}))
+            check_site.check_moved_passages(site, mapping)
+            mapping.write_text(json.dumps({'chapter-02': {'old-p-aaaaaaaaaaaa': 'chapter-02/#sec-p-aaaaaaaaaaaa'}}))
+            check_site.check_moved_passages(site, mapping)
+            for wrong in ('chapter-02/#sec', 'chapter-03/#other'):
+                mapping.write_text(json.dumps({'chapter-02': {'old-p-aaaaaaaaaaaa-2': wrong}}))
+                with self.assertRaisesRegex(AssertionError, 'lead elsewhere'):
+                    check_site.check_moved_passages(site, mapping)
+
+    def test_an_edited_target_may_keep_its_old_text_in_other_sections(self):
+        # The review's edit: the chapter 2 table cell `x+⟨B⟩` became `x + ⟨B⟩`, so the
+        # addition-by-hand passage got a new hash while the same cell text stayed in
+        # chapters 4 and 5. The redirect then opens addition-by-hand, which is right.
+        with tempfile.TemporaryDirectory() as directory:
+            site = Path(directory)
+            for slug, body in (
+                    ('chapter-02', '<h2 id="addition-by-hand">x</h2><p id="addition-by-hand-p-cccccccccccc">x + B</p>'),
+                    ('chapter-04', '<h2 id="equivalence-prerequisites">y</h2>'
+                                   '<p id="equivalence-prerequisites-p-06dbc2ae3de4">x+B</p>'),
+                    ('chapter-05', '<h2 id="opt-traversal">z</h2><p id="opt-traversal-p-06dbc2ae3de4">x+B</p>')):
+                (site / slug).mkdir()
+                (site / slug / 'index.html').write_text(body)
+            mapping = site / 'moved.json'
+            moved = {'chapter-02': {'ch02-s1-p-06dbc2ae3de4': 'chapter-02/#addition-by-hand-p-06dbc2ae3de4'},
+                     'chapter-03': {'ch03-prev-p-06dbc2ae3de4': 'chapter-04/#equivalence-prerequisites-p-06dbc2ae3de4',
+                                    'ch03-s5-p-06dbc2ae3de4': 'chapter-05/#opt-traversal-p-06dbc2ae3de4'}}
+            mapping.write_text(json.dumps(moved))
+            check_site.check_moved_passages(site, mapping)
+            # A target whose section is gone too has nothing to fall back to.
+            moved['chapter-02']['ch02-s1-p-06dbc2ae3de4'] = 'chapter-02/#removed-p-06dbc2ae3de4'
+            mapping.write_text(json.dumps(moved))
+            with self.assertRaisesRegex(AssertionError, 'gone with its section'):
+                check_site.check_moved_passages(site, mapping)
+
+
 class StaticAssetTest(unittest.TestCase):
     def test_every_static_file_is_published(self):
         static = Path(__file__).resolve().parents[1] / 'static'

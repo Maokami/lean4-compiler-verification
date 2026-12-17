@@ -1,2 +1,1 @@
-Chapter04.Observation.ok [((2, 3), [[-1, 0, 1], [2, 3, 4]])]
-Chapter04.Observation.error (Chapter04.VMError.eval (Chapter02.EvalError.shapeMismatch (2, 3) (3, 1)))
+'Chapter04.Rewrites.sound' depends on axioms: [propext, Quot.sound]

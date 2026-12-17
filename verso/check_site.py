@@ -38,10 +38,12 @@ EXPECTED_PROJECT = 'ToyJaxBook'
 EXPECTED_RAW_PREFIX = '/Maokami/lean4-compiler-verification/main/verso/ToyJaxBook/'
 EXPECTED_LEAN_CARDS = {
     1: (('Ch01', 'value_trans_trans'),),
-    2: (('Ch02', 'evaluates_iff'),),
-    3: (('Ch03', 'opt_equiv'),),
-    4: (('Ch04', 'run_append'),),
-    5: (('Ch05', 'optimized_after'),),
+    # Chapters 2 and 4 came out of the split of the old chapters 2 and 3, whose cards stayed with
+    # evaluates_iff and opt_equiv.
+    3: (('Ch03', 'evaluates_iff'),),
+    5: (('Ch05', 'opt_equiv'),),
+    6: (('Ch06', 'run_append'),),
+    7: (('Ch07', 'optimized_after'),),
 }
 PROOF_HREF_RE = re.compile(r'^lean/([A-Za-z0-9_.-]+)\.html#([^#]+)$')
 DECL_SPAN_ID_RE = re.compile(r'<span id="([^"]+)">')
@@ -389,6 +391,97 @@ def check_location(site, path, text, parsed, commit):
     assert all(re.fullmatch(r'[^\s<>]{1,240}', anchor) for anchor in anchors), path
 
 
+PASSAGE_ID = re.compile(r'-p-([0-9a-f]{12})(?:-\d+)?$')
+
+
+def check_moved_passages(site, mapping_file):
+    """A moved passage key must lead to a passage with the same text hash when one exists.
+
+    Passage IDs end in a hash of the passage text, so an unchanged passage keeps its hash in
+    whichever chapter and section it now stands. Pointing such a key at a section or at
+    another passage would open the right page at the wrong place.
+
+    A later edit changes the hash of the target passage itself. Its ID is then gone, the
+    build opens the target's section instead (`build_site.install_moved_anchors`), and that
+    section must exist; another passage that still has the old text elsewhere does not make
+    the redirect wrong.
+    """
+    if not mapping_file.exists():
+        return
+    by_hash, ids = {}, {}
+    for path in sorted(Path(site).glob('chapter-*/index.html')):
+        ids[path.parent.name] = set(re.findall(r'\bid="([^"]+)"', path.read_text()))
+        for anchor in ids[path.parent.name]:
+            found = PASSAGE_ID.search(anchor)
+            if found:
+                by_hash.setdefault(found[1], set()).add(f'{path.parent.name}/#{anchor}')
+    wrong = []
+    for chapter, moved in json.loads(mapping_file.read_text()).items():
+        for old, target in moved.items():
+            page, _, anchor = target.partition('/#')
+            section = PASSAGE_ID.sub('', anchor)
+            if section != anchor and anchor not in ids.get(page, ()):
+                if section not in ids.get(page, ()):
+                    wrong.append(f'{chapter}/#{old} -> {target}, which is gone with its section')
+                continue
+            found = PASSAGE_ID.search(old)
+            if found and found[1] in by_hash and target not in by_hash[found[1]]:
+                wrong.append(f'{chapter}/#{old} -> {target}, but the passage is at '
+                             + ', '.join(sorted(by_hash[found[1]])))
+    assert not wrong, 'moved passages lead elsewhere:\n' + '\n'.join(wrong)
+
+
+MOVED_TABLE = re.compile(r'<script data-textbook-moved-anchors>.*?JSON\.parse\(("(?:[^"\\]|\\.)*")\)', re.S)
+
+
+def check_moved_tables(site, mapping_file):
+    """Each published chapter page redirects every old anchor whose target its edition has.
+
+    A Korean chapter that waits for its translation has no table, and the English table is
+    complete; a page keeps an old anchor that it now uses itself (the template skips it).
+    """
+    if not mapping_file.exists():
+        return
+    site = Path(site)
+    ids = {}
+
+    def anchors(path):
+        if path not in ids:
+            ids[path] = set(re.findall(r'\b(?:id|name)="([^"]+)"', path.read_text())) if path.is_file() else set()
+        return ids[path]
+
+    missing = []
+    for source, moved in json.loads(mapping_file.read_text()).items():
+        for edition in ('', 'ko/'):
+            page = site / f'{edition}{source}/index.html'
+            text = page.read_text()
+            if '<main' not in text:
+                continue
+            found = MOVED_TABLE.search(text)
+            table = json.loads(json.loads(found[1])) if found else {}
+            for old, target in moved.items():
+                path, _, anchor = target.partition('#')
+                if old in anchors(page) or anchor not in anchors(site / f'{edition}{path}index.html'):
+                    continue
+                if old not in table:
+                    missing.append(f'{edition}{source}/#{old} -> {target}')
+    assert not missing, 'redirects missing from published pages:\n' + '\n'.join(missing[:20])
+
+
+def check_moved_lean(site, mapping_file):
+    """Every Lean source page carries the redirects of its moved declarations, to live targets."""
+    if not mapping_file.exists():
+        return
+    lean = Path(site) / 'lean'
+    for module, moved in json.loads(mapping_file.read_text()).items():
+        text = (lean / f'{module}.html').read_text()
+        found = MOVED_TABLE.search(text)
+        assert found and json.loads(json.loads(found[1])) == moved, (module, 'moved declaration redirects')
+        for old, target in moved.items():
+            page, _, anchor = target.partition('#')
+            assert anchor in DECL_SPAN_ID_RE.findall((lean / page).read_text()), (module, old, target)
+
+
 def check(site, names=None):
     site = Path(site)
     names = names if names is not None else [n for n in PRACTICE_LIST.read_text().splitlines() if n.strip()]
@@ -558,6 +651,11 @@ def check(site, names=None):
     assert json.loads((site / 'ko/terms.json').read_text()), 'ko/terms.json'
 
     check_lean_sources_and_playground(site)
+
+    # An old passage address leads to the passage itself wherever its text still is.
+    check_moved_passages(site, ROOT / 'moved-anchors.json')
+    check_moved_tables(site, ROOT / 'moved-anchors.json')
+    check_moved_lean(site, ROOT / 'moved-lean-anchors.json')
 
     # No page loads scripts or styles from elsewhere, and internal links resolve.
     for path in sorted(p.relative_to(site).as_posix() for p in site.rglob('*.html')):

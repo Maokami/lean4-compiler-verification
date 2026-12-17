@@ -95,9 +95,9 @@ def main():
         with mutated(pilot / "Chapter01/Core.lean", "\n", "\n#eval 424242\n"):
             expect([PYTHON, CHECK_PILOT, str(pilot)], root,
                    "unexpected output from Chapter01/Core.lean")
-        with mutated(pilot / "Chapter05.lean", "\n", "\naxiom undetected : False\n"):
+        with mutated(pilot / "Chapter07.lean", "\n", "\naxiom undetected : False\n"):
             expect([PYTHON, CHECK_PILOT, str(pilot)], root,
-                   "unfinished proof or axiom in Chapter05.lean")
+                   "unfinished proof or axiom in Chapter07.lean")
         print("Blocked: changed Core output and an axiom in the learner project.")
 
         # (c) An English paragraph edited without re-stamping the Korean chapter.
@@ -132,7 +132,7 @@ def main():
         out.mkdir()
         expect([PYTHON, "verso/build_site.py", "--out", str(out)], root, "choose a fresh directory")
         out.rmdir()
-        chapter = book / "Ch05.lean"
+        chapter = book / "Ch07.lean"
         text = chapter.read_text()
         output = re.compile(r"^```leanOutput [^\n]*\n", re.M).search(text)[0]
         # A tactic proof whose body is replaced by `skip`, which leaves the goal unsolved.
@@ -142,10 +142,10 @@ def main():
             (proof[0], proof[1] + "  skip\n", "an unfinished proof", "unsolved goals"),
         ]:
             with mutated(chapter, old, new):
-                expect([PYTHON, "verso/build_site.py", "--out", str(out)], root, "ToyJaxBook/Ch05.lean", message)
+                expect([PYTHON, "verso/build_site.py", "--out", str(out)], root, "ToyJaxBook/Ch07.lean", message)
             if out.exists() or leftovers(out):
                 raise RuntimeError(f"failed build left output: {leftovers(out)}")
-            print(f"Blocked: {reason} in Ch05.lean stops build_site.py, which leaves no directory.")
+            print(f"Blocked: {reason} in Ch07.lean stops build_site.py, which leaves no directory.")
 
 
 if __name__ == "__main__":

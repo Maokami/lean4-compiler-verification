@@ -2,7 +2,7 @@
   "files": {
     ".copier-answers.yml": {
       "mode": "100644",
-      "sha256": "39b748cdba54f421285bb5940f74846b2414d59e2c33c718df3510e05e101ce7"
+      "sha256": "b839f2f0a84d44a107d92f5b76d45361d8c00776a531dafac9b7a7876a2aa223"
     },
     ".devcontainer/author/devcontainer.json": {
       "mode": "100644",
@@ -22,11 +22,11 @@
     },
     ".github/ISSUE_TEMPLATE/correction.md": {
       "mode": "100644",
-      "sha256": "7af3b6bf575b46227c6d748c7a18d1ee225ebe6436e3f9be5fff1502f3eae4ac"
+      "sha256": "071df6148bf8cd77c70faa91b5ce64b50b9bc8463e407c34bd9cb2d0223da7b4"
     },
     ".github/book.json": {
       "mode": "100644",
-      "sha256": "0a55d83471d4654c4147845808b4c5ee6247bf0c4e51bbf193f485102d4d8216"
+      "sha256": "d712b12bd18b00b784685dff283cac3898ac8ec6a1e1c4f45a8352798240ec97"
     },
     ".github/check_template_drift.py": {
       "mode": "100644",

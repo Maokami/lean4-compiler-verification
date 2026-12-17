@@ -5,764 +5,374 @@ import ToyJaxBook.Ch04
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
 
-#doc (Manual) "Correctness of Code Generation" =>
+#doc (Manual) "Correctness of an Optimizer: Traversal, Preservation, Normal Forms" =>
 %%%
 tag := "ch05"
 file := "chapter-05"
 %%%
 
 :::chapterGuide
-*In this chapter.* Define code generation `compile`, prove stack preservation for arbitrary initial stacks, and combine optimization with sequential execution to prove compiler correctness for any continuation.
+*In this chapter.* Define the one-pass optimizer `opt` by a traversal, lift a local law to semantic preservation by structural induction, and prove that the output contains no adjacent pair of transposes.
 
-*Prerequisites.* Chapter 3 optimizer soundness (`opt_equiv`) and Chapter 4 sequential execution (`run_append`).
+*Prerequisites.* Chapter 4 semantic equivalence, Lemma 4.3 and the congruence facts, and structural induction on expressions.
 
-*Next.* Try the scalar-multiple homework across all five chapters, or browse the full Lean 4 modules in the source viewer and GitHub Codespaces.
+*Next.* Chapter 6 introduces the stack machine and instruction sequences that serve as the compiler target.
 :::
 
-*Lean 4* · [ToyJaxBook.Core.Ch05](lean/Ch05.html) (compiler correctness) · [All Lean sources](lean/index.html)
+*Lean 4* · [ToyJaxBook.Core.Ch05](lean/Ch05.html) (optimizer) · [All Lean sources](lean/index.html)
 
-In Chapter 4 we translated the folded expression $`x+⟨B⟩` by hand into the instructions $`[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add}]` and ran them on the initial stack $`[D]`. When the three instructions finished, the stack was $`[S,D]`, and the saved $`D` had never been read. With the initial stack $`[B]` the three instructions likewise left $`[S,B]`, and only the $`\mathrm{add}` appended after them made $`B` an operand. Now suppose a caller inserts these three instructions in the middle of its own code. The caller has saved the matrix $`D` on the stack, and once it receives the value of $`E` it wants to transpose it. The instructions to run are $`[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add},\ \mathrm{transpose}]` and the initial stack is $`[D]`. If $`x` is $`A`, does the saved $`D` stay in place to the end? If $`x` is $`D`, does the caller's $`\mathrm{transpose}` run? The calculations of Chapter 4 already supply what we need to answer both questions, but they answer them only for three instructions that a person chose by looking at one expression $`E`. The harder question comes next. If a function, rather than a person, produces the instructions from an expression, how do we prove that for every expression, whatever stack the caller has saved and whatever instructions it appends afterwards, the function keeps the value and the first error that the source promised?
+If the evaluation of Chapters 1 and 2 is an idealized interpreter, then the rewrite rules of Chapter 4 are an idealized optimizer. The interpreter takes one expression and one input and returns a value or the first error. The optimizer rewrites the form of an expression before it sees any input. When you close this chapter you should be able to state, for a given transformation, "is the meaning preserved?" and "are the double transposes gone?" as two separate claims with two separate proofs. Concretely, you will prove Theorem 5.2, which says that the optimizer that erases pairs of transposes preserves the value and the first error in every environment, and Theorem 5.4, which says that its output contains no pair of adjacent transposes.
 
-If the evaluation of Chapters 1 and 2 is an idealized interpreter and the machine of Chapter 4 is an idealized processor, then the translation $`G` that this chapter defines is an idealized compiler. An interpreter takes an expression and computes its value at once. A compiler computes nothing itself; it produces instructions for the machine to run. So the claim that a compiler is right can only stand as a theorem saying “running the instructions agrees with evaluating the expression”. When you finish this chapter you should be able to state that theorem in two steps (Theorem 5.2, Theorem 5.3) and prove it case by case. You should also be able to decide, with a theorem, whether a failure of the code a caller appended is an error of the source or an error of the caller's code. Theorem 5.3 of this chapter answers the question posed at the start of the book.
+Consider a transformation that changes nothing. It returns the original expression, so it passes every comparison of Chapter 4. Yet nobody would say that it erased the double transposes. Then what condition should "erased" demand? This chapter splits the demand in two. Theorem 5.2 says that a transformation does not change the result, and Theorem 5.4 says that no two consecutive transposes remain anywhere in the output. The identity transformation satisfies only the first.
 
 ```lean -show
 namespace Chapter05
 
-open Chapter01 (Matrix transpose)
-open Chapter02 (Expr Env EvalError eval addMatrices competing SExpr seval)
-open Chapter03 (A B D ρA ρD sumExpr bigE opt opt_equiv sopt)
-open Chapter04 (Instr Stack VMError step run run_append Observation observeStack
-  ScaleInstr stepScale runScale)
+open Chapter01 (Matrix shape transpose transpose_twice sample column view toRows)
+open Chapter01 (scaleMatrix)
+open Chapter02 (Expr Env eval inputs observe Observation EvalError SExpr seval)
+open Chapter04
 ```
 
-# What we take from earlier chapters
+# Erasing everything in one traversal
 %%%
-tag := "ch05-prev"
-number := false
+tag := "opt-traversal"
 %%%
 
-This chapter uses almost everything the previous four chapters built. A matrix value $`m` consists of a row count, a column count and an integer at each coordinate, and the transpose $`τ(m)` swaps the two axes. The matrices in our examples are $`A` and $`D` from Chapter 1, $`B` added in Chapter 2, and the sum $`S=A+B`.
+The rules do not say which pair to erase. To put them into a compiler we need a function that takes an input expression and returns one expression. The simplest design traverses the expression once from the bottom up and, at every transpose it meets, decides by looking at the already folded child. The function $`\mathrm{walk}\ f` performs the traversal itself, and its argument $`f` decides what to do with one layer of transpose.
+
+*Definition 5.1 (Traversal and optimization).* $`\mathrm{walk}\ f` leaves literals and variables as they are, folds the two children of an addition each in place, and at a transpose $`T(c)` first folds the child $`c` and then applies $`f` to the result. $`\mathrm{cancelPair}(c)` returns $`d` if $`c=T(d)`, and $`T(c)` otherwise. The optimizer is $`\mathrm{opt}=\mathrm{walk}\ \mathrm{cancelPair}`.
+
+```lean (name := walk)
+def walk (f : Expr → Expr) : Expr → Expr
+  | .lit m => .lit m
+  | .var x => .var x
+  | .trans e => f (walk f e)
+  | .add l r => .add (walk f l) (walk f r)
+```
+
+```lean (name := cancelPair)
+def cancelPair : Expr → Expr
+  | .trans d => d
+  | c => .trans c
+
+def opt (e : Expr) : Expr := walk cancelPair e
+```
+
+$`\mathrm{cancelPair}` does the following job: "in the newly built $`T(c)`, if $`c` itself already starts with $`T`, erase that pair". If $`c` is a literal, a variable or an addition there is no pair, so it wraps the $`T` as it is. $`\mathrm{walk}` calls this function only after folding the child, so the function may trust that the child is already folded. The table below shows the folding from the inside out. For example, $`E` gets $`x+⟨B⟩` on the inside because both leaves of the addition node stay as they are; at the inner transpose $`c=x+⟨B⟩` is an addition, so it becomes $`T(x+⟨B⟩)`; and at the outer transpose $`c` starts with $`T`, so the pair is erased and $`x+⟨B⟩` remains.
 
 :::table +header
 *
-  * Name
-  * Shape
-  * Rows
+  * Expression
+  * Folding from the inside out
+  * Result of $`\mathrm{opt}`
 *
-  * $`A`
-  * 2×3
-  * \[−2, −1, 0\], \[1, 2, 3\]
+  * $`T(x)`
+  * $`\mathrm{cancelPair}(x)=T(x)`
+  * $`T(x)`
 *
-  * $`B`
-  * 2×3
-  * \[1, 1, 1\], \[1, 1, 1\]
+  * $`T(T(x))`
+  * $`T(x)` → $`\mathrm{cancelPair}(T(x))=x`
+  * $`x`
 *
-  * $`D`
-  * 3×1
-  * \[2\], \[1\], \[0\]
+  * $`T(T(T(x)))`
+  * $`T(x)` → $`x` → $`\mathrm{cancelPair}(x)=T(x)`
+  * $`T(x)`
 *
-  * $`S=A+B`
-  * 2×3
-  * \[−1, 0, 1\], \[2, 3, 4\]
-*
-  * $`τ(S)`
-  * 3×2
-  * \[−1, 2\], \[0, 3\], \[1, 4\]
+  * $`E=T(T(x+⟨B⟩))`
+  * $`x+⟨B⟩` → $`\mathrm{cancelPair}(x+⟨B⟩)=T(x+⟨B⟩)` → $`\mathrm{cancelPair}(T(x+⟨B⟩))=x+⟨B⟩`
+  * $`x+⟨B⟩`
 :::
 
-There are two environments, the same as in Chapter 3. $`ρ_A` gives $`x` the value $`A`, $`ρ_D` gives $`x` the value $`D`, and both give $`y` the value $`D`. The running example of this book is $`E=T(T(x+⟨B⟩))`. The evaluation of Chapter 2 (Definition 2.1) takes an expression and an environment and returns $`\mathrm{ok}(m)` or $`\mathrm{error}(d)`. Addition computes the left side first; if the left side fails it does not look at the right side, and if the two values have different shapes it fails with $`\mathrm{mismatch}(p,q)`, which puts the left shape first. $`E` gives $`\mathrm{ok}(S)` in $`ρ_A` and $`\mathrm{error}(\mathrm{mismatch}(3×1,\,2×3))` in $`ρ_D`.
+Lean checks the four rows of the table with `rfl`, because unfolding the definitions on both sides computes the same expression. This chapter goes further and lifts such computed examples to the universal Theorem 5.4.
 
-Chapter 3 defined the optimizer $`\mathrm{opt}` (Definition 3.5) and computed $`\mathrm{opt}(E)=x+⟨B⟩`. Theorem 3.6 says that $`\mathrm{opt}(e)≈e` for every expression $`e`, that is, $`\mathrm{eval}\ ρ\ (\mathrm{opt}(e))=\mathrm{eval}\ ρ\ e` in every environment $`ρ`. If the result is a value, it is the same value; if it is an error, it is the same error, down to the order of the two shapes.
-
-Chapter 4 built the machine that runs these expressions. There are four instructions. $`\mathrm{load}\ x` reads the value of $`x` from the environment and pushes it on top of the stack, and $`\mathrm{push}\ m` pushes the matrix $`m`. $`\mathrm{transpose}` replaces the single value on top by its transpose, and fails with $`\mathrm{stackUnderflow}(1)` if the stack is empty. When the stack is $`b::a::s`, $`\mathrm{add}` pops the top $`b` as the right operand and the $`a` below it as the left operand, and places $`a+b` on $`s`. If the shapes differ, it fails by wrapping the same $`\mathrm{mismatch}` error $`d` that the source gives into the machine error $`\mathrm{eval}(d)`, and if there are fewer than two values it fails with $`\mathrm{stackUnderflow}(2)` (Definition 4.1). We write stacks from the top down: $`[S,D]` is the stack with $`S` on top and $`D` below it. Running an instruction sequence, $`\mathrm{run}\ ρ\ p\ s`, executes the instructions one at a time from the front, and if some instruction fails it stops right there with that error (Definition 4.2).
-
-Theorem 4.3 of Chapter 4 is used in the proofs of Theorems 5.2 and 5.3. Running the concatenation $`p++q` of two instruction sequences is the same as running $`p` first and, if it succeeds, running $`q` on the resulting stack. The symbol $`>>=` writes this “pass the stack on if it succeeds, and return the error unchanged if it fails”. $`\mathrm{ok}(v)>>=f` is $`f(v)`, and $`\mathrm{error}(d)>>=f` is $`\mathrm{error}(d)`. Recall also one corollary from Chapter 4: if $`p` ends in an error, then $`p++q` ends in the same error and none of the instructions of $`q` runs. In Lean we take both theorems exactly as the earlier chapters declared them. The block below shows the statements of `run_append` from Chapter 4 and `opt_equiv` from Chapter 3, in that order.
-
-```lean (name := earlierTheorems)
-#check @run_append
-#check @opt_equiv
+```lean (name := opt_examples)
+example : opt (.trans (.var "x")) = .trans (.var "x") := rfl
+example : opt (.trans (.trans (.var "x"))) = .var "x" := rfl
+example : opt (.trans (.trans (.trans (.var "x")))) = .trans (.var "x") := rfl
+example : opt bigE = sumExpr := rfl
 ```
 
-```leanOutput earlierTheorems
-run_append : ∀ (ρ : Env) (first second : List Instr) (stack : Stack),
-  run ρ (first ++ second) stack = run ρ first stack >>= run ρ second
+```lean -show
+#guard observe ρA (opt bigE) == observe ρA bigE
+#guard observe ρD (opt bigE) == observe ρD bigE
 ```
 
-```leanOutput earlierTheorems
-opt_equiv : ∀ (e : Expr), opt e ≈ e
-```
+$`\mathrm{opt}` is a function, not a rule, but its results agree with the rules. $`T(T(T(x)))` gives $`T(x)` whichever position is erased, and the function also returns $`T(x)`. What this chapter proves, however, is not "the function's result is the rules' result" but "the function does not change the meaning". That $`\mathrm{opt}(e)` can be reached from $`e` by finitely many rule uses is a separate property, treated in the homework problem [C05-REACH](chapter-05/index.html#C05-REACH). The property that Theorem 5.2 proves is $`P(e):\ \mathrm{walk}\ f\ e≈e`, by induction on the structure of the expression. Let us first make the induction principle explicit. Expressions are finite trees, so the following holds.
 
-The stacks in an execution result contain matrices that hold functions, so Lean cannot compare two results directly. We therefore compare them after turning each matrix into its shape and its list of rows. Chapter 4's `observeStack` does to execution results what Chapter 2's `observe` did to evaluation results, and this chapter uses it unchanged. The block below shows the two constructors of `Observation` and the type of `observeStack`.
+*Structural induction on expressions.* If a property $`P` holds (i) for every literal $`⟨m⟩` and (ii) for every variable $`x`, (iii) $`P(c)` implies $`P(T(c))`, and (iv) $`P(l)` and $`P(r)` imply $`P(l+r)`, then $`P(e)` holds for every expression $`e`.
 
-```lean (name := observeStackQuote)
-#check @Observation.ok
-#check @Observation.error
-#check @observeStack
-```
+Here is why. If some expression had $`P(e)` false, there would be a smallest such expression. If it is a leaf, (i) or (ii) rules it out; if it is a transpose or an addition, its children are smaller and satisfy $`P`, so (iii) or (iv) rules it out. Either way we have a contradiction. The premises $`P(c)`, $`P(l)` and $`P(r)` of (iii) and (iv) are the *induction hypotheses*. In this induction on expressions, those two items are the only places where induction hypotheses arise. In the rule induction of §4.3 and §4.4 the derivation tree is the object of the induction and the premises of the rules are the induction hypotheses. Here we split into cases by the form of the expression itself.
 
-```leanOutput observeStackQuote
-Observation.ok : List ((Nat × Nat) × List (List Int)) → Observation
-```
+The condition to demand of the $`f` we pass to $`\mathrm{walk}` is a local law. When $`\mathrm{walk}` applies $`f`, the child is already folded, so we cannot know its form. So $`f` must correctly stand in for $`T(c)` for _every_ child $`c`. We first check this condition for $`\mathrm{cancelPair}`. If $`c=T(d)`, then $`\mathrm{cancelPair}(c)=d`, and Lemma 4.3 with symmetry gives $`d≈T(T(d))=T(c)`. If $`c` is anything else, then $`\mathrm{cancelPair}(c)=T(c)`, and reflexivity suffices.
 
-```leanOutput observeStackQuote
-Observation.error : VMError → Observation
-```
+*Theorem 5.2 (Preservation by a local rule).* If a function $`f:\mathrm{Expr}→\mathrm{Expr}` satisfies $`f(c)≈T(c)` for every child $`c`, then $`\mathrm{walk}\ f\ e≈e` for every expression $`e`. In particular $`\mathrm{opt}(e)≈e`.
 
-```leanOutput observeStackQuote
-observeStack : Except VMError Stack → Observation
-```
+_Proof._ We prove $`P(e):\ \mathrm{walk}\ f\ e≈e` by structural induction on $`e`.
 
-# The translation rules and the two codes of $`E`
-%%%
-tag := "ch05-s1"
-%%%
+_Case leaf ($`e=⟨m⟩` or $`e=x`)._ $`\mathrm{walk}` returns a leaf unchanged, so $`\mathrm{walk}\ f\ e=e` and reflexivity applies.
 
-When you translated $`x+⟨B⟩` into instructions in Chapter 4, you followed rules of your own. To add, both operands must be on the stack, so you push the value of the left operand first, push the value of the right operand on top of it, and then run $`\mathrm{add}`. The right value then lies on top and the left value below it, which matches the order in which $`\mathrm{add}` reads its operands. Transposition works the same way: push the value of the child first, then run $`\mathrm{transpose}`. Writing these rules down for each of the four forms of an expression gives the translation function. This way of producing instructions, reading the tree of an expression from the bottom up and, at an addition, from the left branch first, follows the translation that Xavier Leroy's lectures on compiler verification (_Compiler verification_) use to turn arithmetic expressions into code for a stack machine.
+_Case $`e=T(c)`._ The induction hypothesis is $`\mathrm{walk}\ f\ c≈c`. By definition $`\mathrm{walk}\ f\ (T(c))=f(\mathrm{walk}\ f\ c)`. We connect this expression to $`T(c)` in two steps. The first step is the local law: putting $`\mathrm{walk}\ f\ c` in the place of the child gives $`f(\mathrm{walk}\ f\ c)≈T(\mathrm{walk}\ f\ c)`. The second step moves the induction hypothesis inside the transpose (congruence fact ⓐ): $`T(\mathrm{walk}\ f\ c)≈T(c)`. Joining the two steps by transitivity gives the following chain.
 
-Read the translation $`G(e)` as “an instruction sequence that pushes exactly one value, the value of $`e`, on top of whatever stack is there”. This sentence is not yet a definition but a property we want. The definition is the four equations below, and the fact that this definition really has the property is Theorem 5.2.
+$$`\begin{gathered}\mathrm{walk}\ f\ (T(c))\;=\;f(\mathrm{walk}\ f\ c)\;≈\;T(\mathrm{walk}\ f\ c)\;≈\;T(c)\end{gathered}`
 
-*Definition 5.1 (Code generation).* The code $`G(e)` of an expression $`e` is defined by the following four equations.
+The second step is the same congruence argument as the InT case of Theorem 4.4.
 
-$$`\begin{gathered}G(⟨m⟩)=[\mathrm{push}\ m] \qquad G(x)=[\mathrm{load}\ x] \\ G(T(e))=G(e)++[\mathrm{transpose}] \qquad G(l+r)=G(l)++G(r)++[\mathrm{add}]\end{gathered}`
+_Case $`e=l+r`._ There are two induction hypotheses, $`\mathrm{walk}\ f\ l≈l` and $`\mathrm{walk}\ f\ r≈r`. By definition $`\mathrm{walk}\ f\ (l+r)=(\mathrm{walk}\ f\ l)+(\mathrm{walk}\ f\ r)`. Applying (ⓑ) to the left induction hypothesis shows that this expression is equivalent to $`l+(\mathrm{walk}\ f\ r)`, and applying (ⓒ) to the right induction hypothesis shows that this in turn is equivalent to $`l+r`. This is the same argument as in the InL and InR cases.
 
-The first two equations translate a leaf into a single instruction. Read the third as “run the code of the child $`e`, then transpose the top value”. The fourth equation is the heart of the matter. Read it like this: “(1) $`G(l)` pushes the value of $`l`, and (2) on top of it $`G(r)` pushes the value of $`r`; then (3) $`\mathrm{add}` pops the value of $`r` on top as the right operand and the value of $`l` below it as the left operand, and places their sum.” In (2), $`G(r)` starts not on the empty stack but on a stack that already holds the value of $`l`. This fact becomes the question of §5.2. Also, since $`++` is associative, we wrote the right-hand side of the fourth equation without parentheses. In Lean it groups to the left, as $`(G(l)++G(r))++[\mathrm{add}]`, and this difference causes trouble once, in §5.3.
+Finally, for $`f=\mathrm{cancelPair}` the check above discharges the assumption of the local law, so $`\mathrm{opt}(e)≈e`. □
 
-Let us apply the definition to $`E`. Writing out one equation at a time, from the outside in, gives the following.
-
-$$`\begin{aligned}G(T(T(x+⟨B⟩)))&=G(T(x+⟨B⟩))++[\mathrm{transpose}] \\ &=G(x+⟨B⟩)++[\mathrm{transpose}]++[\mathrm{transpose}] \\ &=G(x)++G(⟨B⟩)++[\mathrm{add}]++[\mathrm{transpose}]++[\mathrm{transpose}] \\ &=[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add},\ \mathrm{transpose},\ \mathrm{transpose}]\end{aligned}`
-
-The code of the original $`E` has five instructions. The expression folded in Chapter 3 is $`\mathrm{opt}(E)=x+⟨B⟩`, so its code is the front part of the third line, namely the three instructions $`G(\mathrm{opt}(E))=[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add}]`. They are the instructions you wrote by hand in Chapter 4. The code before folding and the code after folding differ only in the two trailing $`\mathrm{transpose}` instructions.
-
-Let us follow the first question of the introduction with this code. Here $`x=A`, the initial stack is $`[D]`, and the caller has appended $`[\mathrm{transpose}]` after $`G(\mathrm{opt}(E))`. The table below records the stack after each instruction. The right column shows what happens when the five instructions from before folding are put in the same place.
+A table of where each induction hypothesis comes from and where it is used shows the structure of the proof at a glance.
 
 :::table +header
 *
-  * Instruction run
-  * $`G(\mathrm{opt}(E))++[\mathrm{transpose}]`
-  * $`G(E)++[\mathrm{transpose}]`
+  * Current node
+  * Received as induction hypothesis
+  * Where it is used
 *
-  * (start)
-  * $`[D]`
-  * $`[D]`
-*
-  * $`\mathrm{load}\ x`
-  * $`[A,D]`
-  * $`[A,D]`
-*
-  * $`\mathrm{push}\ B`
-  * $`[B,A,D]`
-  * $`[B,A,D]`
-*
-  * $`\mathrm{add}`
-  * $`[S,D]`　(end of generated code)
-  * $`[S,D]`
-*
-  * $`\mathrm{transpose}`
-  * $`[τ(S),D]`　(caller's instruction)
-  * $`[τ(S),D]`
-*
-  * $`\mathrm{transpose}`
-  * —
-  * $`[S,D]`　(end of generated code)
-*
-  * $`\mathrm{transpose}`
-  * —
-  * $`[τ(S),D]`　(caller's instruction)
-:::
-
-$`\mathrm{add}` adds the top $`B` as the right operand and the $`A` below it as the left operand, placing $`A+B=S`. When the generated code ends, the stack is $`[S,D]` in both columns. A single value $`S` of the source has been pushed on the initial stack $`[D]`, and $`D` was never read. Then the caller's $`\mathrm{transpose}` turns $`S` into $`τ(S)=[[−1,2],[0,3],[1,4]]`. The final stack is $`[τ(S),D]` in both columns. The right column passes through $`[τ(S),D]` once more on the way, but the stack that the generated code hands to the caller and the final result are the same.
-
-With $`x=D` the same code ends differently. After $`\mathrm{load}\ x` the stack is $`[D,D]`, and after $`\mathrm{push}\ B` it is $`[B,D,D]`. $`\mathrm{add}` tries to add the left $`D` (3×1) and the right $`B` (2×3) and fails with $`\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(3×1,\,2×3)))`. By the corollary of Chapter 4, the caller's $`\mathrm{transpose}` does not run. The wrapped error $`\mathrm{mismatch}(3×1,\,2×3)` is the same as the first error that the source $`E` gives in $`ρ_D`, down to the order of the shapes. So the answers to the two questions are these: on success the saved $`D` remains, and on failure the caller's instructions never start.
-
-Lean's `compile` corresponds line by line to the four equations of Definition 5.1. The pattern on the left is a constructor of expressions, and the right side is the right-hand side of the equation.
-
-```lean (name := compile)
-def compile : Expr → List Instr
-  | .lit m => [.push m]
-  | .var x => [.load x]
-  | .trans e => compile e ++ [.transpose]
-  | .add l r => compile l ++ compile r ++ [.add]
-```
-
-Chapter 2 wrote evaluation in two ways, as rules (an inductive predicate) and as a function, because rules reveal even which premises they require and which they do not. For translation a single function is enough. An expression has exactly one code, and translation itself never fails. What can fail is _running_ the code, and Chapter 4's $`\mathrm{run}` has already fixed what that means. Everything this chapter proves is an equation about “what comes out when $`G(e)` runs”. That is also why the translation is defined to join pieces of code with $`++`. At each such seam, the proof cuts the run with Theorem 4.3.
-
-Let us check the hand calculation above in Lean. Both codes follow by unfolding the definition, so they are `rfl`. We pin the results of running with `#guard`. The first line is the stack $`[S,D]` at the moment the generated code ends, and the second is $`[τ(S),D]` after the caller's transpose has run too.
-
-```lean (name := two_codes)
-example : compile bigE =
-    [.load "x", .push B, .add, .transpose, .transpose] := rfl
-
-example : compile (opt bigE) = [.load "x", .push B, .add] := rfl
-```
-
-```lean (name := handRun)
-#guard observeStack (run ρA (compile (opt bigE)) [D]) ==
-  .ok [((2, 3), [[-1, 0, 1], [2, 3, 4]]), ((3, 1), [[2], [1], [0]])]
-
-#guard observeStack (run ρA (compile (opt bigE) ++ [.transpose]) [D]) ==
-  .ok [((3, 2), [[-1, 2], [0, 3], [1, 4]]), ((3, 1), [[2], [1], [0]])]
-```
-
-# Why a theorem about the empty stack is not enough
-%%%
-tag := "ch05-s2"
-%%%
-
-Chapter 4 showed by calculation that the three instructions a person chose leave the initial stack alone and push just one value on it, both on $`[D]` and on $`[B]`. This chapter wants to prove the same property for the generated code of _every_ expression. How, then, should the theorem treat the initial stack? If we first try the simplest statement, the one that starts on the empty stack, we see exactly what is missing. The first statement that comes to mind is this: “if $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)` then $`\mathrm{run}\ ρ\ (G(e))\ []=\mathrm{ok}([m])`, and if $`\mathrm{eval}\ ρ\ e=\mathrm{error}(d)` then the run gives $`\mathrm{error}(\mathrm{eval}(d))`.” This statement is true. But it cannot be proved by induction on expressions. Let us see why on an expression whose right operand is itself an addition.
-
-```lean (name := nested)
-def nested : Expr := .add (.lit B) (.add (.var "x") (.lit B))
-
-example : compile nested = [.push B, .load "x", .push B, .add, .add] := rfl
-```
-
-The code of $`\mathrm{nested}=⟨B⟩+(x+⟨B⟩)` is $`G(⟨B⟩)=[\mathrm{push}\ B]`, followed by the code of the right expression, $`[\mathrm{load}\ x,\ \mathrm{push}\ B,\ \mathrm{add}]`, and finally the outer $`\mathrm{add}`. Running it in $`ρ_A` on the empty stack, the stack passes through $`[B]`, $`[A,B]`, $`[B,A,B]` and $`[S,B]`, and the last $`\mathrm{add}` places $`B+S`, leaving the single matrix $`[[0,1,2],[3,4,5]]`. At the moment the code of the right expression starts, the stack is not $`[]` but $`[B]`. What the three instructions of the right expression do is push $`S` on top of this $`B`.
-
-If we try to prove the empty-stack statement by induction on $`e`, we get stuck in the addition case. The induction hypothesis, for the children too, speaks only about the empty stack. For the right child $`r` it gives “running $`G(r)` on $`[]` yields $`[b]`”. But what we need is “running $`G(r)` on $`[a]` yields $`[b,a]`”. The child's code runs on a stack that the induction hypothesis says nothing about. The transpose case has no such problem, because in $`G(T(c))` the child's code $`G(c)` starts on the same stack as its parent. The problem arises only in the right branch of an addition.
-
-The remedy is to make the statement stronger. Instead of fixing the initial stack to $`[]`, we let it be an arbitrary $`s`. Then the induction hypothesis also speaks about an arbitrary stack, so in the right branch we can use it with $`a::s` in place of $`s`. The statement to prove became stronger, and yet the proof became possible. This is the same phenomenon as the strengthening of the induction hypothesis that Section 6.7 of _The Hitchhiker’s Guide to Logical Verification_ (from now on, the _Hitchhiker’s Guide_) shows with the evenness predicate, and it is the same reason that Chapter 4 generalized the initial stack with `generalizing` when it proved Theorem 4.3. The empty-stack statement becomes a corollary of the strong statement with $`s=[]`.
-
-The caller's side needs the same generalization. The caller in the introduction saved $`D` on the stack and appended $`\mathrm{transpose}` after the code. The empty-stack statement says nothing about this call. We must handle both the caller's initial stack $`s` and the code $`k` that the caller appends. This chapter handles them in turn. First, Theorem 5.2 states the result of running only the generated code, without $`k`, on an arbitrary $`s`. Then Theorem 5.3 appends $`k` and inserts the optimizer as well. Theorem 4.3 takes care of $`k` in one step, so no new induction is needed.
-
-# Generated code and the initial stack
-%%%
-tag := "ch05-s3"
-%%%
-
-Let us first state the conclusion of the theorem in words. If the source succeeds with $`m`, the generated code pushes the single value $`m` on the initial stack $`s` and leaves $`s` untouched. If the source fails with the first error $`d`, the generated code fails by wrapping that error into the machine error $`\mathrm{eval}(d)`. Theorem 5.2 writes this sentence directly as an equation. Its right-hand side splits into two cases according to the result of evaluating the source.
-
-*Theorem 5.2 (Generated code and the initial stack).* For every environment $`ρ`, expression $`e` and stack $`s`, if $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)` then $`\mathrm{run}\ ρ\ (G(e))\ s=\mathrm{ok}(m::s)`, and if $`\mathrm{eval}\ ρ\ e=\mathrm{error}(d)` then $`\mathrm{run}\ ρ\ (G(e))\ s=\mathrm{error}(\mathrm{eval}(d))`.
-
-_Proof._ By structural induction on $`e`. We take the induction hypothesis to be a statement that holds for *every* stack. That is, the induction hypothesis for a child $`c` says “for every $`s'`, running $`G(c)` on $`s'` gives the result above”.
-
-_Case $`⟨m⟩`._ $`G(⟨m⟩)=[\mathrm{push}\ m]`. One step gives $`\mathrm{ok}(m::s)`, and $`\mathrm{eval}\ ρ\ ⟨m⟩=\mathrm{ok}(m)`. The two sides agree.
-
-_Case $`x`._ Running $`G(x)=[\mathrm{load}\ x]` gives $`\mathrm{ok}(ρ(x)::s)`, and $`\mathrm{eval}\ ρ\ x=\mathrm{ok}(ρ(x))`.
-
-_Case $`T(c)`._ $`G(T(c))=G(c)++[\mathrm{transpose}]`. Cutting the run at the seam with Theorem 4.3 gives $`\mathrm{run}\ ρ\ (G(c))\ s>>=\mathrm{run}\ ρ\ [\mathrm{transpose}]`. We use the induction hypothesis at $`s` on the front part and split on the result of $`c`. If $`c` fails with $`\mathrm{error}(d)`, the front part is $`\mathrm{error}(\mathrm{eval}(d))`, and $`>>=` returns this error unchanged. $`T(c)` also fails with the same $`d`, so the two sides agree. If $`c` succeeds with $`m`, the front part is $`\mathrm{ok}(m::s)`, and then $`\mathrm{transpose}` replaces the top, giving $`\mathrm{ok}(τ(m)::s)`. The value of $`T(c)` is $`τ(m)`, so the two sides agree.
-
-_Case $`l+r`._ Group the code as $`G(l+r)=G(l)++(G(r)++[\mathrm{add}])` (associativity of $`++`). Cut between $`G(l)` and the rest with Theorem 4.3, and use the induction hypothesis at $`s` on the front part.
-
-* _If $`l` fails with $`\mathrm{error}(d)`,_ the front part is $`\mathrm{error}(\mathrm{eval}(d))` and the rest does not run. The source also fails with $`d` without looking at the right side (the left-failure rule of Chapter 2).
-* _If $`l` succeeds with $`a`,_ the front part is $`\mathrm{ok}(a::s)`, and what remains is to run $`G(r)++[\mathrm{add}]` on the stack $`a::s`. Cut again with Theorem 4.3 and use the induction hypothesis on $`G(r)`. This time the stack at which we use the induction hypothesis is not $`s` but $`a::s`. Here we rely on having stated the induction hypothesis for every stack at the start of the proof.
-  * _If $`r` fails with $`\mathrm{error}(d)`,_ $`\mathrm{add}` does not run and the result is $`\mathrm{error}(\mathrm{eval}(d))`. The source also fails with $`d`, by the rule in which the left side succeeds and the right side fails.
-  * _If $`r` succeeds with $`b`,_ the stack is $`b::a::s` and the only instruction left is $`\mathrm{add}`. $`\mathrm{add}` reads the top $`b` as the right operand and the $`a` below it as the left operand, and computes $`a+b`. If the shapes agree, it places the sum $`m` on $`s`, giving $`\mathrm{ok}(m::s)`; otherwise the result is $`\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(\mathrm{shape}\ a,\ \mathrm{shape}\ b)))`. The addition of the source adds the same $`a` and $`b` in the same order, so the two results agree. □
-
-Note that in the last case of addition two orders matched. The first is which child is computed first: the source evaluates from the left, and the code runs $`G(l)` first. The second is which of the two values is read as the left operand: the source puts the value of $`l` on the left, and $`\mathrm{add}` reads the lower value on the stack, that is, the $`a` pushed first, as the left operand. If either of them goes wrong, the difference may not show on inputs that succeed, but the content of the error changes. §5.5 gives an example.
-
-The table below collects where the induction hypothesis and Theorem 4.3 were used.
-
-:::table +header
-*
-  * Case
-  * Seam cut with Theorem 4.3
-  * Stack at which the induction hypothesis is used
-*
-  * $`⟨m⟩`, $`x`
-  * None (one instruction)
-  * None
+  * literal, variable
+  * nothing
+  * The definition computes directly.
 *
   * $`T(c)`
-  * $`G(c)` ∣ $`[\mathrm{transpose}]`
-  * $`s` for $`c`
+  * $`\mathrm{walk}\ f\ c≈c`
+  * The argument of the local law is $`\mathrm{walk}\ f\ c`; the induction hypothesis is used inside the transpose (congruence ⓐ).
 *
   * $`l+r`
-  * $`G(l)` ∣ $`G(r)++[\mathrm{add}]`, then $`G(r)` ∣ $`[\mathrm{add}]`
-  * $`s` for $`l`, $`a::s` for $`r`
+  * $`\mathrm{walk}\ f\ l≈l` and $`\mathrm{walk}\ f\ r≈r`
+  * The left one in congruence ⓑ, the right one in congruence ⓒ.
 :::
 
-Let us check the addition case on $`\mathrm{nested}` from §5.2. In $`ρ_A` with the initial stack $`[]`, the code of the left $`⟨B⟩` leaves $`[B]`. The code of the right $`x+⟨B⟩` starts on $`a::s=[B]`, and Theorem 5.2 for the right expression (whose value is $`S`) gives $`[S,B]`. The last $`\mathrm{add}` places $`B+S`. In $`ρ_D` the right expression fails with $`\mathrm{mismatch}(3×1,\,2×3)`, so the right code fails with the same error on top of $`[B]`, and the outer $`\mathrm{add}` does not run. The source $`\mathrm{nested}` gives the same first error in $`ρ_D`.
+Let us check what this theorem guarantees for the two inputs at the start of the chapter. Since $`\mathrm{opt}(E)=x+⟨B⟩`, the theorem guarantees $`E≈x+⟨B⟩`. This means that both expressions give the value $`S` in $`ρ_A` and the error $`\mathrm{mismatch}(3×1,\,2×3)` in $`ρ_D`. It generalizes the two columns of the table in the introduction to every environment.
 
-One fact follows at once from Theorem 5.2: neither case of the right-hand side contains $`\mathrm{stackUnderflow}`.
+The Lean proof splits into the same four cases with `induction e with`. It first proves, however, a form with one fixed environment. `walk_value` demands an environment `ρ` and the local law only in that environment. The two leaf branches are `rfl`. In the transpose branch the goal is `eval ρ (walk f (.trans c)) = eval ρ (.trans c)`, so we use `change` to restate it in the unfolded form `eval ρ (f (walk f c)) = (eval ρ c).map transpose`. Then the first step of `rw [law, ih]` uses the local law at that place to produce `(eval ρ (walk f c)).map transpose`, and the second step uses the induction hypothesis to turn the result of the child into `eval ρ c`. Once the two sides agree, `rw` closes the proof. In the addition branch, `ihL` and `ihR` are used once each, for the left and the right result.
 
-*Corollary (Generated code never underflows the stack).* For every $`ρ`, $`e`, $`s` and $`n`, $`\mathrm{run}\ ρ\ (G(e))\ s≠\mathrm{error}(\mathrm{stackUnderflow}(n))`.
-
-_Proof._ By Theorem 5.2 the result is either $`\mathrm{ok}(m::s)` or $`\mathrm{error}(\mathrm{eval}(d))`. The first is not an error, and the second is an error built with a different constructor. □
-
-This corollary holds even if the initial stack is empty and even if the shapes of the inputs do not fit. The reason is that an $`\mathrm{add}` inside generated code always runs on the two values that $`G(l)` and $`G(r)` pushed, one each, and a $`\mathrm{transpose}` runs on the value that $`G(c)` pushed. Generated code provides for itself the values it uses. So if a stack underflow occurred anywhere in a run, its cause lies outside the generated code, that is, in the caller's code. §5.6 uses this fact.
-
-The Lean proof splits into the same cases in the same order. The right-hand side of the statement contains a `match`. It writes, inside the statement itself, that the conclusion depends on the result of evaluating the source. When the proof uses `cases eval ρ c`, every `eval ρ c` in the goal becomes a single constructor, and the `match` computes to one branch. This is what `cases eval ρ d with` did in Chapter 3.
-
-```lean (name := compile_stack)
-theorem compile_stack (ρ : Env) (e : Expr) (s : Stack) :
-    run ρ (compile e) s =
-      match eval ρ e with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d) := by
-  induction e generalizing s with
+```lean (name := walk_value)
+theorem walk_value {ρ : Env} (f : Expr → Expr)
+    (law : ∀ c, eval ρ (f c) = (eval ρ c).map transpose) (e : Expr) :
+    eval ρ (walk f e) = eval ρ e := by
+  induction e with
   | lit m => rfl
   | var x => rfl
   | trans c ih =>
-    rw [compile, run_append, ih]
-    simp only [eval]
-    cases eval ρ c <;> rfl
+    change eval ρ (f (walk f c)) = (eval ρ c).map transpose
+    rw [law, ih]
   | add l r ihL ihR =>
-    rw [compile, List.append_assoc, run_append, ihL]
-    simp only [eval]
-    cases eval ρ l with
-    | error d => rfl
-    | ok a =>
-      change run ρ (compile r ++ [.add]) (a :: s) = _
-      rw [run_append, ihR]
-      cases eval ρ r with
-      | error d => rfl
-      | ok b =>
-        change run ρ [.add] (b :: a :: s) =
-          match addMatrices a b with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)
-        simp only [run, step]
-        cases addMatrices a b <;> rfl
+    simp only [walk, eval]
+    rw [ihL, ihR]
 ```
 
-The table below matches each step of the prose proof to the Lean code.
+This proof has two places where it is easy to trip. The first is that `rw` does not unfold definitions by itself. Using `rw [law]` without `change`, the left side of the goal is `eval ρ (walk f c.trans)`, so the pattern `eval ρ (f ?c)` is not found. The order matters too. Using `rw [ih]` first, after `change`, fails because `eval ρ (f (walk f c))` in the goal does not contain `eval ρ (walk f c)`: `walk f c` is hidden as the argument of `f`. The fragment below pins these two failures with `fail_if_success`. The actual errors are “Did not find an occurrence of the pattern `eval ρ (f ?c)`” and “… `eval ρ (walk f c)`”, respectively.
 
-:::table +header
-*
-  * Prose proof
-  * Lean code
-*
-  * Induction on $`e`, with the induction hypothesis for every stack
-  * `induction e generalizing s with`
-*
-  * Leaves: run a single instruction
-  * `| lit m => rfl`, `| var x => rfl`
-*
-  * $`T(c)`: cut with Theorem 4.3, induction hypothesis at $`s`
-  * `rw [compile, run_append, ih]`
-*
-  * $`T(c)`: two cases on the result of $`c`
-  * `simp only [eval]`, `cases eval ρ c <;> rfl`
-*
-  * $`l+r`: associativity, Theorem 4.3, left induction hypothesis at $`s`
-  * `rw [compile, List.append_assoc, run_append, ihL]`
-*
-  * Split on the result of $`l`
-  * `cases eval ρ l with`
-*
-  * Theorem 4.3 and the right induction hypothesis at $`a::s`
-  * `change run ρ (compile r ++ [.add]) (a :: s) = _`, `rw [run_append, ihR]`
-*
-  * Split on the result of $`r`
-  * `cases eval ρ r with`
-*
-  * One step of $`\mathrm{add}` on $`b::a::s`, then split on the result of $`a+b`
-  * `change run ρ [.add] (b :: a :: s) = …`, `simp only [run, step]`, `cases addMatrices a b <;> rfl`
-:::
-
-There is one combinator we have not seen before. `t₁ <;> t₂` means “run `t₁`, then run `t₂` on every goal it leaves”. `cases eval ρ c` leaves two goals, success and failure, and in both the two sides become equal once the definitions compute, so a single `rfl` closes them. We use the combinator to avoid writing the same `rfl` twice. When the proofs of the two branches differ, we write each branch separately with `cases … with`. The addition branch is like that.
-
-The two `change` steps in the addition branch correspond to the prose “what remains is to run … on the stack $`a::s`”. After the preceding lines, the left side of the goal has the form `Except.ok (a :: s) >>= run ρ (compile r ++ [.add])`, which is equal by definition to `run ρ (compile r ++ [.add]) (a :: s)`. Only after `change` writes it in that form does the next `rw [run_append]` find the seam. The last `change` also writes the source-side computation left on the right-hand side as a `match` on `addMatrices a b`, so that both sides can be split on the result of the same expression.
-
-The Lean proof of the corollary has two lines. Theorem 5.2 turns the run into a `match`; then, in the two branches obtained by splitting on the result of the source, `cases h` confirms that the hypothesis `h` is an equation between different constructors. Here too `<;>` applies three tactics to the two branches in turn.
-
-```lean (name := compile_no_underflow)
-theorem compile_no_underflow (ρ : Env) (e : Expr) (s : Stack) (n : Nat) :
-    run ρ (compile e) s ≠ .error (.stackUnderflow n) := by
-  rw [compile_stack]
-  cases eval ρ e <;> intro h <;> cases h
+```lean (name := pitfall_rw)
+example {ρ : Env} (f : Expr → Expr)
+    (law : ∀ c, eval ρ (f c) = (eval ρ c).map transpose)
+    (c : Expr) (ih : eval ρ (walk f c) = eval ρ c) :
+    eval ρ (walk f (.trans c)) = eval ρ (.trans c) := by
+  fail_if_success rw [law]
+  change eval ρ (f (walk f c)) = (eval ρ c).map transpose
+  fail_if_success rw [ih]
+  rw [law, ih]
 ```
 
-There are two places in this proof where it is easy to get stuck. The first is the generalization we saw in §5.2. If we do induction without `generalizing s`, the right induction hypothesis `ihR` speaks only about the stack `s` we received at the start. But the right code runs on `a :: s`. The fragment below isolates that situation. The goal contains `run ρ (compile r) (a :: s)` while the left side of `ihR` is `run ρ (compile r) s`, so `rw [ihR]` cannot find the pattern. `fail_if_success` pins this failure down. The only thing that can close this goal is Theorem 5.2 itself, stated for an arbitrary stack. The `set_option` on the first line turns off the unused-variable warning that arises because the hypothesis is used only inside `fail_if_success`. The same holds for the next fragment.
+The second is that Definition 4.1 contains `∀ ρ`. If we use a theorem proved for a fixed environment, like `walk_value`, directly for `opt e ≈ e`, Lean reports a “Type mismatch”, because the goal has the form `∀ ρ, …`. The second line of the error message shows the environment as unknown, as in `eval ?m.3 (walk cancelPair e) = eval ?m.3 e`. The fix is to introduce an environment with `fun ρ => …` first. `walk_equiv` in the next fragment is this wrapper. The local-law assumption reads as `∀ c, f c ≈ .trans c`, and `law c ρ` is equal by definition to the equation that `walk_value` demands, because `eval ρ (.trans c)` is the same as `(eval ρ c).map transpose`. `cancelPair_equiv` is the check we made earlier. The second clause of `cancelPair` takes every child that is not a transpose, so we must split into the four constructors with `cases c` before `cancelPair c` computes in each case.
 
-```lean (name := pitfall_generalize)
-set_option linter.unusedVariables false in
-example (ρ : Env) (r : Expr) (s : Stack) (a : Matrix)
-    (ihR : run ρ (compile r) s =
-      match eval ρ r with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d)) :
-    run ρ (compile r) (a :: s) =
-      match eval ρ r with
-      | .ok m => .ok (m :: a :: s)
-      | .error d => .error (.eval d) := by
-  fail_if_success rw [ihR]
-  exact compile_stack ρ r (a :: s)
+```lean (name := cancelPair_equiv)
+theorem cancelPair_equiv (c : Expr) : cancelPair c ≈ .trans c := by
+  cases c with
+  | trans d => exact equiv_symm (trans_trans d)
+  | lit m => exact equiv_refl _
+  | var x => exact equiv_refl _
+  | add l r => exact equiv_refl _
 ```
 
-The second is the position of the seam. Lean's `++` groups to the left, so `compile (.add l r)` is `(compile l ++ compile r) ++ [.add]`. Using `rw [run_append]` on it directly cuts the run between `compile l ++ compile r` and `[.add]`. Then `run ρ (compile l) …` does not appear in the goal, and we cannot use the left induction hypothesis. The fragment below shows that failure. The proof of Theorem 5.2 first moves the parentheses with `List.append_assoc` to `compile l ++ (compile r ++ [.add])`, so that the first seam comes right after the left code. This line is the “group the code” step of the prose proof.
+```lean (name := walk_equiv)
+theorem walk_equiv (f : Expr → Expr) (law : ∀ c, f c ≈ .trans c) (e : Expr) :
+    walk f e ≈ e :=
+  fun ρ => walk_value f (fun c => law c ρ) e
 
-```lean (name := pitfall_assoc)
-set_option linter.unusedVariables false in
-example (ρ : Env) (l r : Expr) (s : Stack)
-    (ihL : ∀ s', run ρ (compile l) s' =
-      match eval ρ l with
-      | .ok m => .ok (m :: s')
-      | .error d => .error (.eval d)) :
-    run ρ (compile (.add l r)) s =
-      match eval ρ (.add l r) with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d) := by
-  rw [compile, run_append]
-  fail_if_success rw [ihL]
-  rw [← run_append]
-  exact compile_stack ρ (.add l r) s
-```
-
-# Optimization and continuation code
-%%%
-tag := "ch05-s4"
-%%%
-
-Now let us return to the caller of the introduction. The caller receives the code $`G(\mathrm{opt}(e))` of an expression that has gone through the optimizer of Chapter 3, runs it on its own stack $`s`, and follows it with its own code $`k`. What the caller wants to know is on which stack $`k` starts, or whether $`k` starts at all. The answer must be given by looking only at the source $`e`, the expression _before_ optimization, because $`e` is what the programmer wrote.
-
-*Theorem 5.3 (Optimized code and continuation).* For every environment $`ρ`, expression $`e`, stack $`s` and instruction sequence $`k`, if $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)` then $`\mathrm{run}\ ρ\ (G(\mathrm{opt}(e))++k)\ s=\mathrm{run}\ ρ\ k\ (m::s)`, and if $`\mathrm{eval}\ ρ\ e=\mathrm{error}(d)` then $`\mathrm{run}\ ρ\ (G(\mathrm{opt}(e))++k)\ s=\mathrm{error}(\mathrm{eval}(d))`.
-
-Read it as “if the source succeeds with $`m`, then $`k` starts on the stack $`m::s` with $`m` pushed; if the source fails, $`k` does not start and the first error of the source is the result”. In the first case $`k` decides the final result, which means that $`k` may fail. The theorem does not compute the result of $`k` for us. It only states exactly what input $`k` receives.
-
-_Proof._ A chain of equations that uses three theorems in turn. There is no new induction.
-
-$$`\begin{aligned}&\mathrm{run}\ ρ\ (G(\mathrm{opt}(e))++k)\ s && \\ &=\mathrm{run}\ ρ\ (G(\mathrm{opt}(e)))\ s>>=\mathrm{run}\ ρ\ k && (4.3) \\ &=R_{\mathrm{opt}(e)}>>=\mathrm{run}\ ρ\ k && (5.2) \\ &=R_{e}>>=\mathrm{run}\ ρ\ k && (3.6)\end{aligned}`
-
-The number in parentheses at the right of each line is the number of the theorem that the line uses. Here $`R_u` is the right-hand side of Theorem 5.2, namely the value that is $`\mathrm{ok}(m::s)` if $`\mathrm{eval}\ ρ\ u` is $`\mathrm{ok}(m)`, and $`\mathrm{error}(\mathrm{eval}(d))` if it is $`\mathrm{error}(d)`. The first line cuts between the generated code and the continuation code at the seam. The second line uses Theorem 5.2 not on the original expression but on the optimized expression $`\mathrm{opt}(e)`. This is allowed because Theorem 5.2 holds for every expression. The third line replaces $`R_{\mathrm{opt}(e)}` by $`R_e` using $`\mathrm{eval}\ ρ\ (\mathrm{opt}(e))=\mathrm{eval}\ ρ\ e`, which Theorem 3.6 provides. Finally we compute $`>>=`. If the source succeeds with $`m`, then $`\mathrm{ok}(m::s)>>=\mathrm{run}\ ρ\ k=\mathrm{run}\ ρ\ k\ (m::s)`; if it fails with $`d`, then $`\mathrm{error}(\mathrm{eval}(d))` remains unchanged. □
-
-Each of the three lines cites one result. Theorem 4.3 of Chapter 4 lets us cut code, Theorem 5.2 of this chapter turns running generated code into evaluating the source, and Theorem 3.6 of Chapter 3 guarantees that optimization does not change that evaluation. Theorem 3.6 appears only in the third line. Removing that line leaves the same theorem for the unoptimized code $`G(e)++k`. This theorem, proved with Theorems 4.3 and 5.2 alone, is what you use directly in the exercise [C05-PLAIN](chapter-05/index.html#C05-PLAIN).
-
-In Lean, `calc` carries the chain on paper over as it is. The first line of a `calc` writes the starting expression and the first equation, and each following line has the form `_ = e := h`, where `e` is the next expression and `h` is its justification. The underscore `_` stands for the right-hand expression of the line just above. The justification on each line corresponds to the theorem number in parentheses on paper.
-
-```lean (name := optimized_after)
-theorem optimized_after (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
-    run ρ (compile (opt e) ++ k) s =
-      match eval ρ e with
-      | .ok m => run ρ k (m :: s)
-      | .error d => .error (.eval d) := by
-  calc run ρ (compile (opt e) ++ k) s
-      = (run ρ (compile (opt e)) s >>= run ρ k) := run_append ρ _ k s
-    _ = ((match eval ρ (opt e) with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)) >>= run ρ k) := by rw [compile_stack]
-    _ = (match eval ρ e with
-          | .ok m => run ρ k (m :: s)
-          | .error d => .error (.eval d)) := by
-        rw [opt_equiv e ρ]
-        cases eval ρ e <;> rfl
+theorem opt_equiv (e : Expr) : opt e ≈ e :=
+  walk_equiv cancelPair cancelPair_equiv e
 ```
 
 :::disclosure
-Lean 4 formalization · `Chapter05.optimized_after`
+Lean 4 formalization · `Chapter05.opt_equiv`
 
-The companion module `ToyJaxBook.Core.Ch05` proves compiler correctness with optimization and arbitrary continuations in `optimized_after`. [View full proof](lean/Ch05.html#optimized_after).
+The companion module `ToyJaxBook.Core.Ch05` proves semantic preservation of the optimizer in `opt_equiv`. [View full proof](lean/Ch05.html#opt_equiv).
 :::
 
-The justification of the first line is the term `run_append ρ _ k s`, which applies Theorem 4.3 directly. In the second line, once `rw [compile_stack]` turns the run on the left into the `match` of Theorem 5.2, the two sides are equal and the line is done. The third line uses `opt_equiv e ρ`, that is, the equation `eval ρ (opt e) = eval ρ e` obtained by applying Theorem 3.6 to the environment `ρ`, to change what the `match` inspects, and closes with `rfl` the two branches obtained by splitting on the result of the source. Since $`≈` of Definition 3.1 begins with “for every $`ρ`”, passing the environment `ρ` to `opt_equiv e` gives the equation for that environment.
+All this is one structure: a local law for one node, lifted by a traversal to the whole tree, and then to the optimizer. The same structure is used again in Chapter 7: the theorem that translating and running an optimized expression keeps the result of the original expression uses `opt_equiv`.
 
-The second line hides a trap that comes from the way Lean handles a `match` inside a statement. Each time Lean meets a `match`, it creates an auxiliary function that computes it. This line is finished by `rw` alone because Theorem 5.2, in the same file, has already created a `match` of the same shape, and Lean reuses that auxiliary function. If you write the same `calc` in a different file, the two `match` expressions become different auxiliary functions (for example, `compile_stack.match_1` and the new theorem's `match_1`). Then the weak `rfl` that `rw` tries at the end fails to close the goal, even though the two sides look exactly the same on screen. In that case, use `rfl` once more, because the two auxiliary functions unfold to the same definition. [The solution of C05-PLAIN](chapter-05/index.html#sol-C05-PLAIN) is an example.
+# Are the pairs really gone?
+%%%
+tag := "no-pair"
+%%%
 
-Including the call at the start of the chapter, let us call the same generated code in three ways. Theorem 5.3 tells us what the continuation code receives in each call.
+Theorem 5.2 says that $`\mathrm{opt}` does not change the result, but it does not say that the double transposes are gone, because a transformation that does nothing satisfies the same conclusion. $`\mathrm{unchanged}(e)=e` gives the same result in every $`ρ`, so it satisfies the conclusion of Theorem 5.2. There is also $`\mathrm{walk}\ T`, which only rebuilds the expression. This traversal puts the $`T` back at every transpose, so it satisfies the local law $`T(c)≈T(c)`, and Theorem 5.2 guarantees $`\mathrm{walk}\ T\ e≈e`. Both transformations return their input unchanged. Theorem 5.2 alone cannot tell $`\mathrm{opt}` apart from them. The claim that the double transposes are gone is a property different from preservation, so it needs a different definition and a different proof.
+
+The property we need is "nowhere in the output is there a transpose directly below a transpose". This is a condition on _every_ subtree of the expression. Looking only at the root, $`⟨B⟩+T(T(x))` is an addition and passes the condition, yet its right child contains a pair. So the definition recurses along the structure of the expression.
+
+*Definition 5.3 (NoPair).* $`\mathrm{NoPair}(e)` is the proposition defined by the following recursion. It is true for literals and variables. For $`l+r` it is $`\mathrm{NoPair}(l)∧\mathrm{NoPair}(r)`. For $`T(c)` it says that $`c` does not start with a transpose and $`\mathrm{NoPair}(c)`.
+
+For example, $`x+⟨B⟩` is $`\mathrm{NoPair}`, and $`T(x)+T(⟨B⟩)` is $`\mathrm{NoPair}` too, because its two transposes sit on a variable and a literal. $`T(T(x))` is not $`\mathrm{NoPair}`, since $`c=T(x)` starts with a transpose, and $`⟨B⟩+T(T(x))` is not either, because it fails in the right child. In Lean we write "does not start with a transpose" as the auxiliary proposition `notTrans` and define `NoPair` as a recursive function that returns a `Prop` value. Each pattern corresponds to one constructor, so the definition reads like rules. That `notTrans` returns `False` at a transpose expresses "there is a pair".
+
+```lean (name := NoPair)
+def notTrans : Expr → Prop
+  | .trans _ => False
+  | _ => True
+
+def NoPair : Expr → Prop
+  | .lit _ | .var _ => True
+  | .add l r => NoPair l ∧ NoPair r
+  | .trans e => notTrans e ∧ NoPair e
+```
+
+*Theorem 5.4 (Structure of the output tree).* For every expression $`e`, $`\mathrm{NoPair}(\mathrm{opt}(e))`.
+
+_Proof._ First we show an auxiliary fact: if $`\mathrm{NoPair}(c)` then $`\mathrm{NoPair}(\mathrm{cancelPair}(c))`. If $`c=T(d)`, then $`\mathrm{cancelPair}(c)=d`, and the second component of $`\mathrm{NoPair}(T(d))` is $`\mathrm{NoPair}(d)`. If $`c` is not a transpose, then $`\mathrm{cancelPair}(c)=T(c)`. Here $`c` does not start with a transpose and the assumption gives $`\mathrm{NoPair}(c)`, so $`\mathrm{NoPair}(T(c))`.
+
+Now comes structural induction on $`e`. _Case leaf._ True. _Case $`e=T(c)`._ $`\mathrm{opt}(T(c))=\mathrm{cancelPair}(\mathrm{opt}(c))`. The induction hypothesis gives $`\mathrm{NoPair}(\mathrm{opt}(c))`, and the auxiliary fact shows that wrapping $`\mathrm{cancelPair}` around it keeps $`\mathrm{NoPair}`. _Case $`e=l+r`._ Pairing the two induction hypotheses gives $`\mathrm{NoPair}(\mathrm{opt}(l)+\mathrm{opt}(r))`. □
+
+The first case of the auxiliary fact does the most work in this proof. If the folded child $`c'=\mathrm{opt}(c)` is $`T(d)`, then $`T(c')=T(T(d))` is a pair, so $`\mathrm{cancelPair}` erases that pair and leaves $`d`. The induction hypothesis says that $`c'` is already $`\mathrm{NoPair}`, so $`d` contains no pair either. In the other cases, adding $`T(c')` creates no new pair. This proof uses only the two cases of $`\mathrm{cancelPair}`, so preservation of meaning does not follow from this auxiliary fact alone. Theorem 5.2 proves preservation of meaning separately.
+
+Check it on a concrete expression. $`\mathrm{opt}(⟨B⟩+T(T(T(x))))` folds both children of the addition and gives $`⟨B⟩+T(x)`. That the right child becomes $`T(x)` we saw in the table above. By definition, $`\mathrm{NoPair}(⟨B⟩+T(x))` is the conjunction of $`\mathrm{NoPair}(⟨B⟩)` and $`\mathrm{NoPair}(T(x))`. The first is true because it is a literal. The second is the conjunction of "$`x` does not start with a transpose" (true, it is a variable) and $`\mathrm{NoPair}(x)` (true). The original expression $`⟨B⟩+T(T(T(x)))`, on the other hand, is not $`\mathrm{NoPair}`: in the right child, the first component of $`\mathrm{NoPair}(T(T(T(x))))`, "$`T(T(x))` does not start with a transpose", is false. Theorem 5.4 makes this check for every expression at once.
+
+The Lean proof has the same structure. The `cases c` in `cancel_normal` splits into four constructors for the same reason as in `cancelPair_equiv` earlier. `h.2` takes the second component of `NoPair (.trans d)`, and `⟨True.intro, h⟩` builds the pair saying that `notTrans` holds and `NoPair` holds.
+
+```lean (name := cancel_normal)
+theorem cancel_normal (c : Expr) (h : NoPair c) : NoPair (cancelPair c) := by
+  cases c with
+  | trans d => exact h.2
+  | lit m => exact ⟨True.intro, h⟩
+  | var x => exact ⟨True.intro, h⟩
+  | add l r => exact ⟨True.intro, h⟩
+```
+
+```lean (name := opt_normal)
+theorem opt_normal (e : Expr) : NoPair (opt e) := by
+  induction e with
+  | lit m => trivial
+  | var x => trivial
+  | trans c ih => exact cancel_normal _ ih
+  | add l r ihL ihR => exact ⟨ihL, ihR⟩
+```
+
+Now compare the two counterexamples. The word "identity" is used at two levels, so we must first tell them apart. The _whole_ transformation may be the identity, or the _local function_ passed to the traversal $`\mathrm{walk}` may be the identity. The table below collects which transformation satisfies and which violates each theorem.
 
 :::table +header
 *
-  * $`x`
-  * Initial stack $`s`
-  * Continuation code $`k`
-  * What Theorem 5.3 says
-  * Final result
+  * Transformation
+  * Level that is the identity
+  * Theorem 5.2 (preservation of meaning)
+  * Theorem 5.4 (NoPair)
 *
-  * $`A`
-  * $`[D]`
-  * $`[\mathrm{transpose}]`
-  * Run $`k` on $`[S,D]`
-  * $`\mathrm{ok}([τ(S),D])`
+  * $`\mathrm{unchanged}`, $`\mathrm{walk}\ T`
+  * whole transformation
+  * satisfied
+  * violated: $`T(T(x))` remains.
 *
-  * $`A`
-  * $`[]`
-  * $`[\mathrm{add}]`
-  * Run $`k` on $`[S]`
-  * $`\mathrm{error}(\mathrm{stackUnderflow}(2))`
+  * $`\mathrm{walk}\ \mathrm{badDrop}`
+  * local function ($`\mathrm{badDrop}(c)=c`)
+  * violated: $`T(x)` becomes $`x`.
+  * satisfied: no transposes.
 *
-  * $`D`
-  * $`[]`
-  * $`[\mathrm{add}]`
-  * Source error; $`k` does not run
-  * $`\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(3×1,\,2×3)))`
+  * $`\mathrm{opt}`
+  * neither
+  * satisfied
+  * satisfied
 :::
 
-The first call is the one we ran by hand in §5.1. In the second call the whole run fails even though the source succeeds. When the generated code ends, the stack holds only $`S`, and the continuation $`\mathrm{add}` fails trying to pop two values. This failure is not the fault of the source or of the translation but of the caller, who prepared only one operand. The third call has the same continuation code but a different error. The source fails first, so the continuation $`\mathrm{add}` never starts. The three `#guard` lines below pin the last column of the table.
+The transformation in the first row keeps the meaning but has no structure. For $`e=T(T(x))`, $`\mathrm{unchanged}(e)=e`, and $`\mathrm{notTrans}(T(x))`, the first component of $`\mathrm{NoPair}(e)`, is false. The $`\mathrm{walk}\ \mathrm{badDrop}` of the second row has the structure but loses the meaning. This transformation erases every transpose, so its output contains no transpose at all, and $`\mathrm{NoPair}(\mathrm{walk}\ \mathrm{badDrop}\ e)` holds for every expression. Viewed as a local function too, $`\mathrm{NoPair}(c)` trivially implies $`\mathrm{NoPair}(\mathrm{badDrop}(c))`. Instead, it violates the _assumption_ of Theorem 5.2. With $`c=x` and $`ρ=ρ_A`, the value of $`\mathrm{badDrop}(x)` is $`A`, which is 2×3, and the value of $`T(x)` is $`τ(A)`, which is 3×2. The shapes differ, so $`\mathrm{badDrop}(c)≈T(c)` does not hold for every $`c`. With a function that violates the assumption, the conclusion breaks too: for $`e=T(x)`, $`\mathrm{walk}\ \mathrm{badDrop}\ e=x` is not equivalent to $`T(x)`. The two defects violate different theorems, so they need different proofs.
 
-```lean (name := three_calls)
-#guard observeStack (run ρA (compile (opt bigE) ++ [.transpose]) [D]) ==
-  .ok [((3, 2), [[-1, 2], [0, 3], [1, 4]]), ((3, 1), [[2], [1], [0]])]
-#guard observeStack (run ρA (compile (opt bigE) ++ [.add]) []) ==
-  .error (.stackUnderflow 2)
-#guard observeStack (run ρD (compile (opt bigE) ++ [.add]) []) ==
-  .error (.eval (.shapeMismatch (3, 1) (2, 3)))
+```lean (name := unchanged)
+def unchanged (e : Expr) : Expr := e
+
+theorem unchanged_equiv (e : Expr) : unchanged e ≈ e := equiv_refl e
+
+theorem unchanged_not_normal : ¬ NoPair (unchanged (.trans (.trans (.var "x")))) :=
+  fun h => h.1
 ```
 
-The same conclusion can also be reached by a different road: prove directly, by induction on expressions, a single statement that generalizes the initial stack $`s` and the continuation code $`k` _together_. That statement is Theorem 5.3 without $`\mathrm{opt}`. Its statement and proof are in the fold below.
-
-:::disclosure
-The direct induction: the Lean proof of `compile_correct_direct`
-
-```lean
-theorem compile_correct_direct (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
-    run ρ (compile e ++ k) s =
-      match eval ρ e with
-      | .ok m => run ρ k (m :: s)
-      | .error d => .error (.eval d) := by
-  induction e generalizing s k with
+```lean (name := walk_trans_id)
+theorem walk_trans_id (e : Expr) : walk Expr.trans e = e := by
+  induction e with
   | lit m => rfl
   | var x => rfl
-  | trans c ih =>
-    simp only [compile, List.append_assoc, List.cons_append, List.nil_append, ih, eval]
-    cases eval ρ c <;> rfl
-  | add l r ihL ihR =>
-    simp only [compile, List.append_assoc, List.cons_append, List.nil_append, ihL, eval]
-    cases eval ρ l with
-    | error d => rfl
-    | ok a =>
-      change run ρ (compile r ++ .add :: k) (a :: s) = _
-      rw [ihR]
-      cases eval ρ r with
-      | error d => rfl
-      | ok b =>
-        change (do
-          let next ← step ρ .add (b :: a :: s)
-          run ρ k next) =
-            match addMatrices a b with
-            | .ok m => run ρ k (m :: s)
-            | .error d => .error (.eval d)
-        simp only [step]
-        cases addMatrices a b <;> rfl
-```
-:::
+  | trans c ih => simp only [walk, ih]
+  | add l r ihL ihR => simp only [walk, ihL, ihR]
 
-Both proofs are valid. There is a reason this chapter splits the work in two. The addition branch of the direct induction must handle a goal in which the continuation code is unfolded to `.add :: k`, so what the generated code does and what the caller's code does are mixed in one goal. In the split proof, Theorem 5.2 handles only the generated code, so its statement is short, and it yields properties of the generated code itself at once, like the corollary above. Theorem 4.3 takes care of appending the caller's code, and Theorem 3.6 takes care of inserting the optimizer. Theorem 5.3 only joins these three results, so it needs no induction. When the same theorem is rebuilt for a different code generator, only Theorem 5.2 changes.
-
-# Why translation must start from the left
-%%%
-tag := "ch05-s5"
-%%%
-
-Consider the mistake of swapping the order of the two children's code in the addition equation of Definition 5.1. That is the translation with $`G'(l+r)=G'(r)++G'(l)++[\mathrm{add}]`. The other three equations stay as they are. Section 9.4 of the _Hitchhiker’s Guide_ shows how the semantics changes when one variable is written wrongly in the substitution rule. Here let us see which theorem is violated by the mistake of swapping the order in one equation. In Lean this translation is `rightFirst`.
-
-```lean (name := rightFirst)
-def rightFirst : Expr → List Instr
-  | .lit m => [.push m]
-  | .var x => [.load x]
-  | .trans e => rightFirst e ++ [.transpose]
-  | .add l r => rightFirst r ++ rightFirst l ++ [.add]
+theorem walk_trans_equiv (e : Expr) : walk Expr.trans e ≈ e :=
+  walk_equiv Expr.trans (fun _ => equiv_refl _) e
 ```
 
-First let us see that this translation does not reveal its defect on inputs that succeed. Since $`G'(x+⟨B⟩)=[\mathrm{push}\ B,\ \mathrm{load}\ x,\ \mathrm{add}]`, in $`ρ_A` the $`\mathrm{add}` reads the $`B` pushed first as the left operand and the $`A` above it as the right operand, and computes $`B+A`. Integer addition is commutative, so $`B+A=A+B=S`. This holds in general. If two matrices have the same shape, $`b+a` and $`a+b` have the same integer at every coordinate, and the condition that the shapes agree is symmetric too. So on every input where the source succeeds, the code of `rightFirst` leaves the same stack as the code of `compile`. The two theorems in the fold below prove this.
-
-:::disclosure
-`rightFirst` on inputs that succeed: the Lean proofs of `addMatrices_swap` and `rightFirst_ok`
-
-```lean
-theorem addMatrices_swap {a b m : Matrix} (h : addMatrices a b = .ok m) :
-    addMatrices b a = .ok m := by
-  obtain ⟨ra, ca, fa⟩ := a
-  obtain ⟨rb, cb, fb⟩ := b
-  unfold addMatrices at h ⊢
-  by_cases hr : ra = rb
-  · subst hr
-    by_cases hc : ca = cb
-    · subst hc
-      simp only [↓reduceDIte] at h ⊢
-      rw [← h]
-      congr 2
-      funext i j
-      exact Int.add_comm _ _
-    · simp [hc] at h
-  · simp [hr] at h
+```lean (name := badDrop)
+def badDrop (c : Expr) : Expr := c
 ```
 
-```lean
-theorem rightFirst_ok (ρ : Env) (e : Expr) (m : Matrix) (s : Stack)
-    (h : eval ρ e = .ok m) : run ρ (rightFirst e) s = .ok (m :: s) := by
-  induction e generalizing m s with
-  | lit m' => cases h; rfl
-  | var x => cases h; rfl
-  | trans c ih =>
-    cases hc : eval ρ c with
-    | error d =>
-      rw [show eval ρ (.trans c) = (eval ρ c).map transpose from rfl, hc] at h
-      cases h
-    | ok n =>
-      rw [show eval ρ (.trans c) = (eval ρ c).map transpose from rfl, hc] at h
-      cases h
-      rw [rightFirst, run_append, ih n s hc]
-      rfl
-  | add l r ihL ihR =>
-    cases hl : eval ρ l with
-    | error d =>
-      simp only [eval, hl] at h
-      cases h
-    | ok a =>
-      cases hr : eval ρ r with
-      | error d =>
-        simp only [eval, hl, hr] at h
-        cases h
-      | ok b =>
-        simp only [eval, hl, hr] at h
-        change addMatrices a b = .ok m at h
-        rw [rightFirst, List.append_assoc, run_append, ihR b s hr]
-        change run ρ (rightFirst l ++ [.add]) (b :: s) = _
-        rw [run_append, ihL a (b :: s) hl]
-        change run ρ [.add] (a :: b :: s) = _
-        simp only [run, step, addMatrices_swap h]
-        rfl
-```
-:::
-
-So testing only with examples that succeed does not reveal this defect. The defect shows on inputs that fail. Let us look at the expression $`\mathrm{competing}=(x+y)+(T(x)+y)` of [§2.8](chapter-02/index.html#ch02-s8) in $`ρ_A` ($`x=A`, $`y=D`). Both children of this expression fail. We use the definition from Chapter 2 unchanged. The first block below checks with `rfl` that unfolding that definition gives the expression above.
-
-```lean
-example : competing =
-    .add (.add (.var "x") (.var "y")) (.add (.trans (.var "x")) (.var "y")) := rfl
-```
-
-```lean (name := competing)
-example : rightFirst competing =
-    [.load "y", .load "x", .transpose, .add, .load "y", .load "x", .add, .add] := rfl
-
-#guard observeStack (run ρA (compile competing ++ [.add]) []) ==
-  .error (.eval (.shapeMismatch (2, 3) (3, 1)))
-#guard observeStack (run ρA (rightFirst competing ++ [.add]) []) ==
-  .error (.eval (.shapeMismatch (3, 1) (3, 2)))
-```
-
-The source evaluates the left sum $`x+y` first, and since $`A` (2×3) and $`D` (3×1) have different shapes, it fails with $`\mathrm{mismatch}(2×3,\,3×1)`. It does not evaluate the right sum. The code of `compile` also builds $`[D,A]` with $`\mathrm{load}\ x` and $`\mathrm{load}\ y` and fails with the same error at the first $`\mathrm{add}`. This is exactly what Theorem 5.2 says.
-
-The code of `rightFirst` runs the right sum first, and within it the right operand $`y` first. $`\mathrm{load}\ y` gives $`[D]`, $`\mathrm{load}\ x` gives $`[A,D]`, and $`\mathrm{transpose}` gives $`[τ(A),D]`. Here $`τ(A)=[[−2,1],[−1,2],[0,3]]` is 3×2. The following $`\mathrm{add}` reads the top $`τ(A)` as the right operand and the $`D` below it as the left operand, so it fails with $`\mathrm{mismatch}(3×1,\,3×2)`. This differs from the error that the source promised. It differs both in which sum the error comes from and in the order in which the two shapes of that sum are written. This expression has three additions: one in each of the two children $`x+y` and $`T(x)+y`, and one at the root. In $`ρ_A` both children fail, so the addition at the root runs in none of the computations. So the errors that can be reported are the combinations of which child is computed first and fails (two ways) and in which order the two shapes of that sum are written (two ways), four in all. The table below collects them.
-
-:::table +header
-*
-  * Failing sum
-  * Left operand's shape first (the source's order)
-  * Right operand's shape first
-*
-  * Left sum $`x+y`
-  * $`\mathrm{mismatch}(2×3,\,3×1)`　← source, `compile`
-  * $`\mathrm{mismatch}(3×1,\,2×3)`
-*
-  * Right sum $`T(x)+y`
-  * $`\mathrm{mismatch}(3×2,\,3×1)`
-  * $`\mathrm{mismatch}(3×1,\,3×2)`　← `rightFirst`
-:::
-
-The two axes of the table are the two orders noted in §5.3. The rows differ in which child is computed first, that is, in which sum yields the first error. The columns differ in which of the two values has its shape written first by the addition. Placing `evalRight`, the right-first evaluation of Chapter 2, beside them shows that the two axes move independently. Let us follow what the three computations do, and in what order, on the same input $`ρ_A` and the same expression $`\mathrm{competing}`.
-
-_Source evaluation and `compile`._ They compute the left sum $`x+y` of the root first. They obtain the value $`A` of $`x` and the value $`D` of $`y` in turn, and since the two shapes differ they stop with $`\mathrm{mismatch}(2×3,\,3×1)`, which writes the shape of the left operand $`A` first. They do not compute the right sum. This is the top-left cell of the table.
-
-_Chapter 2's `evalRight`._ This evaluation changes only the order, so that every addition evaluates its right operand first. At the root it enters the right sum $`T(x)+y` first, and within it obtains the value $`D` of the right $`y` first, then the value $`τ(A)` of $`T(x)`. The two shapes differ, so it fails, but the error writes the left operand $`τ(A)` first, as the source does. The result is $`\mathrm{mismatch}(3×2,\,3×1)`, and the left sum of the root is not computed. This is the bottom-left cell, where only the row has changed.
-
-_`rightFirst`._ The order in which the code computes values is the same as for `evalRight`. $`\mathrm{load}\ y` gives $`[D]`, $`\mathrm{load}\ x` gives $`[A,D]`, and $`\mathrm{transpose}` gives $`[τ(A),D]`, so the two values that `evalRight` obtained lie on the stack in the same order. The difference lies in the next single step, $`\mathrm{add}`. $`\mathrm{add}` reads the lower $`D` as the left operand and the top $`τ(A)` as the right operand. Because the value computed first lies underneath, the source's left operand $`τ(A)` has moved to the right position. The result is $`\mathrm{mismatch}(3×1,\,3×2)`, the bottom-right cell.
-
-In short, `evalRight` is a variant that changes only the evaluation order, and `rightFirst` is a variant that on top of that also changes the order in which operands are read. The two defects are independent. In $`x+⟨B⟩`, which has a single addition, only the second defect shows. In $`ρ_D` the source and `compile` give $`\mathrm{mismatch}(3×1,\,2×3)`, while `rightFirst` gives $`\mathrm{mismatch}(2×3,\,3×1)`. Both leaves succeed, so whichever child is computed first, the first error arises at the same addition ([C05-ORDER](chapter-05/index.html#C05-ORDER)). Conversely, had this book chosen `evalRight` as the source semantics, `rightFirst`, which only swaps the order of the two children's code, could not keep that semantics either. If the right code runs first, the right value lies underneath, and $`\mathrm{add}` reads the lower value as the left operand; to match the order in which the shapes are written as well, one would need an extra device, such as an instruction that swaps the two values.
-
-Let us see where the proof of Theorem 5.2 breaks down for `rightFirst`. In the addition case, the code of `rightFirst` runs $`G'(r)` on $`s` first, so if the right side fails, it gives the right side's error without looking at the left side. The source must give the left side's error when the left side fails. On inputs where both children fail, the branch “if $`l` fails with $`\mathrm{error}(d)`” of the proof becomes false. On inputs where both children succeed, the stack becomes $`a::b::s` and $`\mathrm{add}` computes $`b+a`. The value is the same by commutativity, but when the shapes differ the error is $`\mathrm{mismatch}(\mathrm{shape}\ b,\ \mathrm{shape}\ a)`, so the last branch becomes false too. The theorem below shows that the statement of Theorem 5.2 is false for `rightFirst`, using a single input: $`\mathrm{competing}`, $`ρ_A` and the empty stack. Like `not_equiv_of_observe` of Chapter 3, it applies the hypothesis to this input, turns both sides into observations with `observeStack`, and lets `decide` confirm by calculation that the two observations differ. `congrArg f h` applies the same function $`f` to both sides of an equation $`h:u=v` to obtain $`f(u)=f(v)`. `revert` moves a hypothesis back into the goal as a premise, so that `decide` computes the whole implication.
-
-```lean (name := rightFirst_wrong)
-theorem rightFirst_wrong :
-    ¬ ∀ (ρ : Env) (e : Expr) (s : Stack),
-        run ρ (rightFirst e) s =
-          match eval ρ e with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d) := by
+```lean (name := badDrop_law)
+theorem badDrop_breaks_law : ¬ ∀ c, badDrop c ≈ .trans c := by
   intro h
-  have same := congrArg observeStack (h ρA competing [])
-  revert same
-  decide
+  exact not_equiv_of_observe (ρ := ρA) (u := badDrop (.var "x")) (by decide)
+    (h (.var "x"))
+
+theorem walk_badDrop_unsound :
+    ¬ walk badDrop (.trans (.var "x")) ≈ .trans (.var "x") :=
+  not_equiv_of_observe (ρ := ρA) (u := walk badDrop (.trans (.var "x"))) (by decide)
 ```
 
-Chapter 2 showed that the rules for evaluating from the right are just as deterministic. So one may well define a language that evaluates from the right, and there is a translation that suits such a language. The conclusion of this chapter is not “left first is the right order” but “the order of translation must follow the order that the source semantics promised”. In Chapter 2 the source of this book promised to evaluate from the left and to write the left shape first, so the translation too must emit the code of the left child first and read the value pushed first as the left operand.
-
-# Boundary cases
-%%%
-tag := "ch05-s6"
-%%%
-
-Just as Section 10.1 of the _Hitchhiker’s Guide_ tested a definition with four "bizarre but interesting" triples, let us test what Theorem 5.3 says at the extremes with four statements. Predict on paper whether each statement is true or false before reading on. In the first, second and fourth statements $`s=[]`.
-
-1. $`\mathrm{run}\ ρ_A\ (G(\mathrm{opt}(E))++[\mathrm{add}])\ []=\mathrm{error}(\mathrm{stackUnderflow}(2))`
-1. $`\mathrm{run}\ ρ_D\ (G(\mathrm{opt}(E))++[\mathrm{add}])\ []=\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(3×1,\,2×3)))`
-1. For every $`ρ`, $`s` and $`k`, $`\mathrm{run}\ ρ\ (G(E)++k)\ s=\mathrm{run}\ ρ\ (G(\mathrm{opt}(E))++k)\ s`
-1. $`\mathrm{run}\ ρ_D\ ([\mathrm{transpose}]++(G(\mathrm{opt}(E))++[\mathrm{add}]))\ []=\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(3×1,\,2×3)))`
-
-*1 is true.* The source succeeds with $`S`, so by Theorem 5.3 the continuation code $`[\mathrm{add}]` starts on $`[S]`, finds only one value there, and fails with $`\mathrm{stackUnderflow}(2)`. The whole run ends in a stack underflow, but by the corollary in §5.3 the generated code never underflows the stack. So the cause lies in the caller's code. Looking only at the result of the run, without Theorem 5.3, we cannot tell whether the $`\mathrm{add}` of the generated code or the caller's $`\mathrm{add}` failed.
-
-*2 is true.* In $`ρ_D` the same continuation code does not start, because the source fails first with $`\mathrm{mismatch}(3×1,\,2×3)`. Had the continuation $`\mathrm{add}` run, it would have found a single value, pushed onto the empty stack, and underflowed as in statement 1, but that failure does not happen. The source's error hides the error of the caller's code. What appears in the result of a run is always the _first_ error.
-
-*3 is true.* The two codes have different numbers of instructions, five and three, and their stacks differ during the run. In the table of §5.1, the run of $`G(E)` passed through $`[τ(S),D]` once more. But by Theorem 5.3, and by the theorem without optimization obtained by removing its third line, both sides equal “$`\mathrm{run}\ ρ\ k\ (m::s)` if $`\mathrm{eval}\ ρ\ E` is $`\mathrm{ok}(m)`, and $`\mathrm{error}(\mathrm{eval}(d))` if it is $`\mathrm{error}(d)`”. No stack and no continuation code lets the caller tell the two codes apart. The “same” of this chapter's theorems means that what is handed to the caller is the same, not that intermediate states or running times are the same. It is the same limitation as that of the $`≈` of Chapter 3, which compared only final results.
-
-*4 is false.* The caller's preparation code $`[\mathrm{transpose}]` comes before the generated code. On the empty stack $`\mathrm{transpose}` fails with $`\mathrm{stackUnderflow}(1)`, and by the corollary of Chapter 4 none of the instructions after it runs. The source's error never gets a chance to appear. Theorem 5.3 is a theorem about runs that _start_ at the generated code. If preparation code $`p` comes first, you must first cut $`p` off with Theorem 4.3 and know separately that $`p` succeeded before you can use Theorem 5.3. If the preparation code is $`[\mathrm{push}\ B]`, which pushes one value, then $`p` succeeds and the same run ends with the source's error. This general statement is `reject` in the homework [C05-REJECT](chapter-05/index.html#C05-REJECT).
-
-```lean (name := prepare)
-#guard observeStack (run ρD ([.transpose] ++ (compile (opt bigE) ++ [.add])) []) ==
-  .error (.stackUnderflow 1)
-#guard observeStack (run ρD ([.push B] ++ (compile (opt bigE) ++ [.add])) []) ==
-  .error (.eval (.shapeMismatch (3, 1) (2, 3)))
+```lean -show
+#guard observe ρA (badDrop (.var "x")) == .ok ((2, 3), [[-2, -1, 0], [1, 2, 3]])
+#guard observe ρA (.trans (.var "x")) == .ok ((3, 2), [[-2, 1], [-1, 2], [0, 3]])
 ```
 
-Putting the four statements together: Theorem 5.3 divides a whole run into three parts, the caller's preparation, the generated code and the caller's continuation code, and determines the result of the middle part from the source alone. If the first part fails, the theorem has no place to apply. The theorem does not prevent failures of the last part for us. Instead, it says exactly which stack the last part receives, or that it receives none at all.
+```lean (name := badDrop_normal)
+theorem badDrop_normal (e : Expr) : NoPair (walk badDrop e) := by
+  induction e with
+  | lit m => trivial
+  | var x => trivial
+  | trans c ih => exact ih
+  | add l r ihL ihR => exact ⟨ihL, ihR⟩
+```
 
-# What this book has not proved
-%%%
-tag := "ch05-s7"
-%%%
+`badDrop_normal` is an induction of the same form as Theorem 5.4, but in the transpose branch `badDrop` returns its argument unchanged, so the induction hypothesis is already the conclusion. The proof `fun h => h.1` of `unchanged_not_normal` uses directly that the first component of the assumption `h : NoPair (T (T x))` is `notTrans (T x)`, that is, `False`. The `not_equiv_of_observe` in `badDrop_breaks_law` is the tool of §4.1.
 
-What this book has proved is that one translation of one small language is right. Let us be clear about the distance to real compilers. Real JAX traces a Python function to build an intermediate representation called a jaxpr. JAX lowers the jaxpr to StableHLO, which the XLA compiler then optimizes and compiles, through several stages, into device-specific code. Each stage has its own representation, and each stage needs a theorem that corresponds to Theorem 5.2 of this chapter. Chaining those theorems repeats many times the way Theorem 5.3 chained Theorem 3.6 and Theorem 5.2, but the representations and meanings between stages are far more complex. A representative example of proving such a whole compiler is the C compiler CompCert (Leroy, “Formal verification of a realistic compiler”, _Communications of the ACM_ 52(7), 2009). Leroy's lectures, which this chapter followed, show the first step of that proof on a language of the same size as the one in this chapter.
-
-There are three more things that we left out of scope. The first is cost. Theorem 5.3 speaks only about results, not about the number of instructions, running time or memory use. It is a fact that $`G(\mathrm{opt}(E))` has two fewer instructions than $`G(E)`, but the claim “optimization makes the run faster” can only be stated once a cost model is defined. The second is the representation of numbers. The matrix entries of this book are exact integers, and their addition is associative and commutative. Real accelerators use floating point, so changing the order of computation can change the value, and the very reason why the values on successful inputs agreed in §5.5 breaks down. The third is the model of the machine. The machine of this chapter has no registers and no memory addresses, and its stack has no length limit. To go down to a real machine, one must put each of these into the model and rebuild the theorems about translation.
-
-One more remark about the form of the theorems. Theorems 5.2 and 5.3 are equations, not implications. For the generated code alone, Theorem 5.2 therefore gives conclusions in both directions. Not only does the code succeed when the source succeeds; it also follows that if the generated code ended with $`\mathrm{ok}(m::s)`, then the source succeeded with $`m`, because the result in the error case is not an $`\mathrm{ok}`. This statement is possible because both the source and the machine are given as deterministic functions. For a nondeterministic language, or a language with runs that do not terminate, the two directions must be proved separately, and the simulation techniques for this are beyond the scope of this book. Leroy's lectures and the CompCert paper mentioned above cover those techniques.
+One more point is worth knowing. A defect that erases a single transpose goes unnoticed if the input is badly chosen. For the symmetric square matrix $`[[0,1],[1,2]]`, $`\mathrm{badDrop}(x)` and $`T(x)` are the same matrix. For the asymmetric square matrix $`[[0,1],[2,3]]`, $`T(x)=[[0,2],[1,3]]`, so the entries differ. For $`A`, which is 2×3, the shapes already differ. Finding a counterexample means knowing in which property a defect shows. Exercise [C05-SYMMETRY](chapter-05/index.html#C05-SYMMETRY) tests this directly on three concrete inputs.
 
 ```lean
-theorem compile_ok_source (ρ : Env) (e : Expr) (s : Stack) (m : Matrix)
-    (h : run ρ (compile e) s = .ok (m :: s)) : eval ρ e = .ok m := by
-  rw [compile_stack] at h
-  cases he : eval ρ e with
-  | error d => rw [he] at h; cases h
-  | ok m' => rw [he] at h; cases h; rfl
+def symmetric : Matrix := ⟨2, 2, fun i j => Int.ofNat (i.val + j.val)⟩
+def asymmetric : Matrix := ⟨2, 2, fun i j => Int.ofNat (2 * i.val + j.val)⟩
+
+#guard observe (inputs symmetric symmetric) (badDrop (.var "x")) ==
+  observe (inputs symmetric symmetric) (.trans (.var "x"))
+#guard observe (inputs asymmetric asymmetric) (badDrop (.var "x")) !=
+  observe (inputs asymmetric asymmetric) (.trans (.var "x"))
+#guard observe (inputs asymmetric asymmetric) (.trans (.var "x")) ==
+  .ok ((2, 2), [[0, 2], [1, 3]])
 ```
 
-The reverse reading stops at the boundary of the generated code. Once a continuation $`k` runs, the final stack is the result of $`k`, and it need not show the source's value. In the examples below the source $`⟨D⟩` succeeds with $`D`, a 3×1 matrix, but after the continuation $`[\mathrm{transpose}]` the stack holds $`τ(D)`, a 1×3 matrix. Theorem 5.3 says how to compute the final result from the source's result, not how to recover the source's result from the final one.
+Finally, we state one practical lemma: if $`\mathrm{NoPair}(e)` then $`\mathrm{opt}(e)=e`. That is, $`\mathrm{opt}` leaves an expression that has no pair untouched. The proof is a structural induction like that of Theorem 5.4; this chapter does not write it out and leaves it to the homework problem [C05-IDEMPOTENT](chapter-05/index.html#C05-IDEMPOTENT). Combining this lemma with Theorem 5.4 gives the idempotence of $`\mathrm{opt}`: $`\mathrm{opt}(e)` is $`\mathrm{NoPair}`, so $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`.
+
+# Limits and the next chapter
+%%%
+tag := "optimizer-limits"
+%%%
+
+$`≈` looks only at the final result. It says nothing about how many additions the computation performed, which matrices it built along the way, or where in memory the values were placed. So the conclusion of this chapter is not "$`\mathrm{opt}(e)` is faster". We may expect that removing double transposes usually reduces the computation, but proving that claim would need a separate cost model. The $`\mathrm{NoPair}` of Theorem 5.4 also guarantees only that no adjacent pair remains; it says nothing about the minimal number of transposes. For example, $`T(x)+T(y)` has two transposes, yet the rules of this chapter stop at it. The direct reason they stop is that there is no adjacent pair. Indeed, $`\mathrm{opt}(T(x)+T(y))` equals its input. Reducing it to $`T(x+y)`, with a single transpose, is a separate matter. The third statement of §4.5 shows that the two expressions are not equivalent, so a distribution rule cannot be added as a sound rule the way the pair-erasure rule was.
 
 ```lean
-example : run ρA (compile (.lit D) ++ [.transpose]) [] = .ok [transpose D] := rfl
-
-example : eval ρA (.lit D) = .ok D := rfl
-
-example : transpose D ≠ D := fun h => by
-  have rows := congrArg Matrix.rows h
-  revert rows
-  decide
+example : opt distLeft = distLeft := rfl
 ```
 
-Now let us return to the question posed at the start of the book. If we rewrite an expression that computes matrices and translate it into stack instructions, how do we prove that on success it passes the same matrix to the next instruction and on failure it reports the same first error? Theorem 5.3 states exactly that question. Each phrase of the question corresponds to a part of the theorem.
+Let us also be clear about what this chapter does not cover. The first is confluence and termination of general rewriting systems. Already for $`T(T(x))+T(T(y))` the results after one step split into two. For this expression both paths reach $`x+y` after two steps, but that is a fact that happens to hold for this one rule. Confluence, the property that diverging paths always meet again, needs a proof in general, and Baader and Nipkow's _Term Rewriting and All That_ covers the methods. Termination of this rule is easy: Pair removes two nodes, so the number of rule uses cannot exceed the size of the expression. Proofs of the general theorems, however, are beyond the scope of this course. The second is generalizing contexts. The context $`C` of this chapter has only one hole. This book needs neither contexts with two holes nor contexts that also change the environment.
 
-:::table +header
-*
-  * Phrase of the question
-  * In Theorem 5.3
-  * Chapter that supplied the ground
-*
-  * If we rewrite an expression
-  * $`\mathrm{opt}(e)`, and $`\mathrm{eval}\ ρ\ (\mathrm{opt}(e))=\mathrm{eval}\ ρ\ e` in the third line
-  * Chapter 3 (Theorem 3.6, and beneath it the law $`τ(τ(m))=m` of Chapter 1)
-*
-  * and translate it into stack instructions
-  * $`G(\cdot)` and $`\mathrm{run}`, Theorem 5.2 in the second line
-  * The machine of Chapter 4, the translation of this chapter
-*
-  * it passes the same matrix to the next instruction
-  * $`\mathrm{run}\ ρ\ k\ (m::s)`
-  * Theorem 4.3 of Chapter 4 (first line)
-*
-  * and reports the same first error
-  * $`\mathrm{error}(\mathrm{eval}(d))`, where $`d` is the first error of the source
-  * Left-first evaluation of Chapter 2
-:::
-
-The proof began with a single coordinate in Chapter 1. The fact that $`(i,j)` comes back to itself via $`(j,i)` became the matrix law $`τ(τ(m))=m`, and in Chapter 3 that law became, through Lemma 3.3, Theorem 3.6 for the whole optimizer. Chapter 2 decided which error is the result when an addition fails, and that promise decided the order of translation in §5.5 of this chapter. Theorem 4.3 of Chapter 4 became the knife that cuts instruction sequences, and it was used in the proofs of Theorems 5.2 and 5.3. The last theorem stood in three lines without a new induction, because each earlier chapter had proved just one thing.
+Finally, let us connect to the next chapter. Imagine that a machine reading one cell at a time runs the folded expression $`x+⟨B⟩`. To perform the addition at the root it needs the value of $`x` and $`B` at the same time. But the machine reads its instructions one line at a time, so after reading $`x` it must keep the value of $`x` somewhere while it reads $`B`. Chapter 6 makes that storage place the machine's stack and sets up the rules by which instructions read and write values on the stack. Theorem 5.2, which this chapter leaves behind, takes one step in the proof of Theorem 7.3 in Chapter 7: running the code of an optimized expression keeps the value and the first error of the source.
 
 # Lean constructs introduced in this chapter
 %%%
-tag := "ch05-s8"
+tag := "constructs-optimizer"
 %%%
 
-We do not explain again the constructs used in earlier chapters (`induction … generalizing`, `cases … with`, `change`, `rw`, `simp only`, `decide`, `fail_if_success`, `#guard`, `#print axioms` and so on).
+We list only names and one-line descriptions. Constructs used in the earlier chapters are not explained again.
 
 :::table +header
 *
@@ -770,54 +380,29 @@ We do not explain again the constructs used in earlier chapters (`induction … 
   * Name
   * One-line description
 *
-  * Tactic
-  * `calc`
-  * Writes a chain of equations with a justification on each line. `_` is the right-hand expression of the previous line.
-*
-  * Tactic
-  * `t₁ <;> t₂`
-  * Applies `t₂` to every goal that `t₁` leaves.
-*
-  * Tactic
-  * `revert h`
-  * Moves the hypothesis `h` back into the goal as a premise. Used to compute a whole implication with `decide`.
-*
-  * Definition or theorem
-  * `List.append_assoc`
-  * `(p ++ q) ++ r = p ++ (q ++ r)`. Moves the seam to be cut with Theorem 4.3 to the front.
-*
-  * Definition or theorem
-  * `congrArg`
-  * Obtains `f u = f v` from an equation `u = v`.
-*
-  * Declaration
-  * `match` inside a statement
-  * Splits the conclusion according to the constructor of a computed value. Each statement gets its own auxiliary function, so in a different file `rfl` may be needed after `rw`.
+  * declaration
+  * recursive definition of a `Prop` value
+  * Defines a proposition by pattern matching (`NoPair`, `notTrans`), using `True`, `False` and `∧`.
 :::
 
-The proofs in the folds of §5.4 and §5.5 use a few tactics that the main text does not: `by_cases` (splits into the case where a proposition is true and the case where it is false), `subst` (eliminates a variable using a hypothesis that is an equation about it), `congr` (reduces an equation whose two sides are built with the same constructor to equations between the arguments) and `funext` (obtains an equation of functions by showing that two functions agree on every argument).
+Some places use the tools of the earlier chapters more widely. The `∧` evidence and the projections of Chapter 3 serve in this chapter as evidence for recursive `Prop` definitions (`⟨True.intro, h⟩`, `h.1`, `h.2`).
 
-Finally, we check the axioms that the central results of this chapter rely on. The three lines correspond to Theorem 5.2, its corollary and Theorem 5.3.
+The last command checks which axioms the two central theorems of this chapter rely on. The two lines below correspond to the corollary of Theorem 5.2 and to Theorem 5.4.
 
 ```lean (name := axioms)
-#print axioms compile_stack
-#print axioms compile_no_underflow
-#print axioms optimized_after
+#print axioms opt_equiv
+#print axioms opt_normal
 ```
 
 ```leanOutput axioms
-'Chapter05.compile_stack' depends on axioms: [propext]
+'Chapter05.opt_equiv' depends on axioms: [propext]
 ```
 
 ```leanOutput axioms
-'Chapter05.compile_no_underflow' depends on axioms: [propext]
+'Chapter05.opt_normal' depends on axioms: [propext]
 ```
 
-```leanOutput axioms
-'Chapter05.optimized_after' depends on axioms: [propext]
-```
-
-All three theorems are reported to rely only on `propext`. It is a standard axiom of Lean's core, the same one that `opt_equiv` of Chapter 3 relies on. This chapter adds no new axioms.
+The output reports that `opt_equiv` and `opt_normal` rely only on `propext`, a standard axiom of the Lean core (it comes from propositional extensionality). If a `sorry` remained in a proof, `sorryAx` would appear in this list.
 
 The practice problems of this chapter are in the [Exercises](chapter-05/index.html#ch05-exercises) and [Homework](chapter-05/index.html#ch05-homework) sections.
 
@@ -827,114 +412,57 @@ tag := "ch05-exercises"
 number := false
 %%%
 
-To prepare the practice files and run the checker, follow the guide at the head of [Chapter 1's exercises](chapter-01/index.html#ch01-exercises). Draw the stacks on paper before you fill in observed values.
+These are hand calculations, counterexamples and short Lean proofs that use the definitions of the main text directly. Write on paper first, before you solve them in Lean. Copying a starter file and running the checker work as described at the head of the [Chapter 1 exercises](chapter-01/index.html#ch01-exercises).
 
-## C05-PREDICT · Three saved stacks
+## C05-APPLY · Applying the rules by hand
 %%%
-tag := "C05-PREDICT"
+tag := "C05-APPLY"
 %%%
 
-In an environment with $`x=A`, the caller appends $`\mathrm{add}` after the code of the folded $`E`. When the generated code ends, $`S` lies on top of the stack, and below it is the stack that the caller saved. For the three saved stacks $`[A]`, $`[]` and $`[D]`, first predict the final observation on paper, then fill in `savedA`, `savedNone` and `savedD`. In every case the generated code succeeds (Theorem 5.2). If something fails, it is the continuation $`\mathrm{add}`.
+Apply the rules and $`\mathrm{opt}` by hand to the fourfold transpose $`T(T(T(T(x))))` and to $`T(x)+T(⟨B⟩)`. First work out on paper the expression that $`\mathrm{opt}` returns, then check that Lean gives the same answer. The starter file defines the two expressions as `four` and `mixed`.
 
-Next, the right side of `predict_same` runs the same code with $`x=D` and an empty saved stack. Check that the two runs give the same observation, and write on paper whether the instruction that raised each error is the $`\mathrm{add}` of the generated code or the $`\mathrm{add}` of the continuation code.
+1. Which expression is `opt four`? Are both pairs gone? Write the answer in `ex1aAnswer` and prove `ex1a`.
+1. Write a sequence of rule uses from `four` to $`x`. It uses the rules twice (`ex1b`).
+1. `mixed` has no pair to erase. Check this with `NoPair` (`ex1c`) and show `opt mixed = mixed` (`ex1d`).
 
 ```
-cp -n exercises/05/C05-PREDICT.lean MyC05Predict.lean
-python3 check_exercise.py C05-PREDICT MyC05Predict.lean
+cp -n exercises/05/C05-APPLY.lean MyC05Apply.lean
+python3 check_exercise.py C05-APPLY MyC05Apply.lean
 ```
 
-[Solution](chapter-05/index.html#sol-C05-PREDICT)
+[Solution](chapter-05/index.html#sol-C05-APPLY)
 
 :::disclosure
-Hint · The two values the continuation `add` reads
+Hint · Fold from the inside out
 
-In all three cases, the stack at the end of the generated code is $`S` on top of the saved stack. The continuation $`\mathrm{add}` reads the top $`S` as the right operand and the value below it as the left operand. Once you have filled in the values, `decide` checks each equation by calculation.
+$`\mathrm{opt}` folds the children first. Starting from the innermost $`T(x)`, apply $`\mathrm{cancelPair}` once per layer and write the steps in a table.
 :::
 
-## C05-RESUME · An implementation that loses the continuation code
+## C05-SYMMETRY · Symmetric and asymmetric
 %%%
-tag := "C05-RESUME"
+tag := "C05-SYMMETRY"
 %%%
 
-`buggy` appends a transpose after the code of the folded expression but throws away the `k` that the caller gave. First, for $`e=⟨D⟩`, $`s=[]` and $`k=[\mathrm{add}]`, fill in what `buggy` actually returns (`buggyResult`) and the result expected when $`k` runs too (`expectedResult`). Next, show that the structures of the instruction sequences differ, as the negation of an equation, `buggy_code_differs`. Finally, repair `program` and prove the structural equation of the instruction sequence, `program_code`, and the equation about running it, `resume`.
+1. Choose a square matrix `blindM` for which `badDrop` applied to $`x` looks the same as $`T(x)`, and a square matrix `sharpM` for which they differ in the entries (`ex4a_blind`, `ex4a_sharp`).
+1. Reproduce the third statement of §4.5 on other inputs. Choose `xs` and `ys` so that, with `xs` put in $`x` and `ys` put in $`y`, $`T(x)+T(y)` and $`T(x+y)` fail with different pairs of shapes (`ex4b`). The two shapes must not both be square. Find the reason in §4.5 and write it down.
 
 ```
-cp -n exercises/05/C05-RESUME.lean MyC05Resume.lean
-python3 check_exercise.py C05-RESUME MyC05Resume.lean
+cp -n exercises/05/C05-SYMMETRY.lean MyC05Symmetry.lean
+python3 check_exercise.py C05-SYMMETRY MyC05Symmetry.lean
 ```
 
-[Solution](chapter-05/index.html#sol-C05-RESUME)
+[Solution](chapter-05/index.html#sol-C05-SYMMETRY)
 
 :::disclosure
-Hint 1 · Where $`k` goes
+Hint 1 · Symmetric about the diagonal
 
-Read the right-hand side of `program_code`. All of $`k` must come after the transpose instruction.
+For a square matrix $`m` to satisfy $`τ(m)=m`, every coordinate must have $`m[i,j]=m[j,i]`. In `sharpM`, put different numbers at $`(0,1)` and $`(1,0)`.
 :::
 
 :::disclosure
-Hint 2 · Using Theorem 5.3
+Hint 2 · The row with different errors
 
-Unfold `program`, use Theorem 5.3 (`optimized_after`) with the continuation code `.transpose :: k`, and change what the `match` inspects with the hypothesis `h`. What remains is one step of execution.
-:::
-
-## C05-RIGHT · Where the right code starts
-%%%
-tag := "C05-RIGHT"
-%%%
-
-Run $`\mathrm{nested}=⟨B⟩+(x+⟨B⟩)` from §5.2 on the initial stack $`[D]` with $`x=A`. Fill in `beforeRight` with the stack just before the code of the right operand starts, and `finalNested` with the final stack. Then show with Theorem 5.2 that, on any initial stack, the generated code pushes only one value on that stack (`nested_pushes_one`).
-
-```
-cp -n exercises/05/C05-RIGHT.lean MyC05Right.lean
-python3 check_exercise.py C05-RIGHT MyC05Right.lean
-```
-
-[Solution](chapter-05/index.html#sol-C05-RIGHT)
-
-:::disclosure
-Hint · How to use Theorem 5.2
-
-After `rw [compile_stack]`, once `eval ρA nested` computes, the `match` reduces to its success branch. That value is the witness for the existential statement.
-:::
-
-## C05-ORDER · `rightFirst` seen through one addition
-%%%
-tag := "C05-ORDER"
-%%%
-
-$`x+⟨B⟩` has only one addition. Fill in `leftFirstError` and `rightFirstError` with the results of the two generators for $`x=D`, and write on paper which of the two changes of §5.5 (the child translated first, the order in which operands are read from the stack) causes their difference.
-
-```
-cp -n exercises/05/C05-ORDER.lean MyC05Order.lean
-python3 check_exercise.py C05-ORDER MyC05Order.lean
-```
-
-[Solution](chapter-05/index.html#sol-C05-ORDER)
-
-:::disclosure
-Hint · Both leaves succeed
-
-In $`ρ_D` both $`x` and $`⟨B⟩` produce values. Can the choice of which child to translate first change the first error, then? Draw the stack just before $`\mathrm{add}` in both codes.
-:::
-
-## C05-PLAIN · Theorem 5.3 without optimization
-%%%
-tag := "C05-PLAIN"
-%%%
-
-Removing the third line of the `calc` of Theorem 5.3, the one that uses the equivalence of Chapter 3, gives the same theorem for unoptimized code. Prove `compile_after` with `calc`, using only Theorems 4.3 and 5.2.
-
-```
-cp -n exercises/05/C05-PLAIN.lean MyC05Plain.lean
-python3 check_exercise.py C05-PLAIN MyC05Plain.lean
-```
-
-[Solution](chapter-05/index.html#sol-C05-PLAIN)
-
-:::disclosure
-Hint · Two sides that look the same on screen
-
-Follow the `calc` of §5.4, but delete `opt`. If in the second line a goal remains after `rw [compile_stack]` even though the two sides look identical, reread the story of the `match` auxiliary functions at the end of §5.4.
+Look at the row of the table in §4.5 where the two expressions give different errors. What shapes do the two inputs of that row have?
 :::
 
 # Homework
@@ -943,42 +471,102 @@ tag := "ch05-homework"
 number := false
 %%%
 
-These homework problems extend the caller's code and the language.
+These problems extend the language and the rules. Copying a starter file and checking it work as in the exercises.
 
-## C05-REJECT · A source error after preparation code
+The homework problem [C05-SCALE](chapter-05/index.html#C05-SCALE) and the homework of Chapter 7 share a traversal over `SExpr`, the extended language of Chapter 2. `SExpr` adds the scalar multiple $`a·e` with an integer factor $`a`, and the three definitions below are $`\mathrm{walk}`, $`\mathrm{cancelPair}` and $`\mathrm{opt}` with one more branch for the scalar multiple. That branch folds only the child and keeps the factor.
+
+```lean
+def swalk (f : SExpr → SExpr) : SExpr → SExpr
+  | .lit m => .lit m
+  | .var x => .var x
+  | .trans e => f (swalk f e)
+  | .add l r => .add (swalk f l) (swalk f r)
+  | .scale a e => .scale a (swalk f e)
+
+def scancel : SExpr → SExpr
+  | .trans d => d
+  | c => .trans c
+
+def sopt (e : SExpr) : SExpr := swalk scancel e
+```
+
+## C05-LITERAL · Folding literals
 %%%
-tag := "C05-REJECT"
+tag := "C05-LITERAL"
 %%%
 
-The caller places preparation code `setup`, the code of the folded expression and continuation code `k`, in that order. Under the hypothesis (`ready`) that `setup` succeeds and leaves the stack `prepared`, prove that if the source fails, the whole run gives that source error. First prove `reject`. Using `rw [optimized_after]` on the first goal right away fails. Look at which code `run` runs first right now, and mark where Theorem 4.3 and where Theorem 5.3 are needed. Then show, with $`x=D`, the preparation code $`[\mathrm{transpose}]` and the empty initial stack, that without `ready` the same conclusion is false (`ready_needed`).
+Add the rule $`T(⟨m⟩)⟶⟨τ(m)⟩`. The new judgment `Rewrites₂` is the four rules of `Rewrites` plus `lit`.
+
+1. Prove the new case of Theorem 4.4 (the `lit` branch of `Rewrites₂.sound`).
+1. Reuse `walk_equiv` from the main text to obtain preservation for `walk foldLiteral`, the traversal that also folds literals. In the case split of `foldLiteral_equiv`, find the child for which the assumption `∀ c, f c ≈ T(c)` of `walk_equiv` first needs a new proof.
+1. $`\mathrm{opt}` does nothing to $`T(⟨B⟩)`, but `walk foldLiteral` computes it. Write the result in `foldedB` (`foldedB_spec`).
 
 ```
-cp -n exercises/05/C05-REJECT.lean MyC05Reject.lean
-python3 check_exercise.py C05-REJECT MyC05Reject.lean
+cp -n exercises/05/C05-LITERAL.lean MyC05Literal.lean
+python3 check_exercise.py C05-LITERAL MyC05Literal.lean
 ```
 
-[Solution](chapter-05/index.html#sol-C05-REJECT)
+[Solution](chapter-05/index.html#sol-C05-LITERAL)
 
 :::disclosure
-Hint 1 · Cut off the preparation code first
+Hint · Transposing a single literal
 
-Cut between `setup` and the rest with Theorem 4.3 (`run_append`), and substitute the result of `setup` using `ready`. The remaining run starts at `prepared`.
+Unfold `eval ρ (.trans (.lit m))` and `eval ρ (.lit (transpose m))` separately. Both are the same `Except.ok` value.
 :::
+
+## C05-IDEMPOTENT · Fixed points and idempotence
+%%%
+tag := "C05-IDEMPOTENT"
+%%%
+
+Prove the practical lemma stated at the end of §5.2, and combine it with Theorem 5.4 to obtain idempotence.
+
+1. If $`\mathrm{NoPair}(e)` then $`\mathrm{opt}(e)=e` (`opt_fixed`).
+1. From this fact and Theorem 5.4, obtain $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)` (`opt_idem`).
+
+```
+cp -n exercises/05/C05-IDEMPOTENT.lean MyC05Idempotent.lean
+python3 check_exercise.py C05-IDEMPOTENT MyC05Idempotent.lean
+```
+
+[Solution](chapter-05/index.html#sol-C05-IDEMPOTENT)
 
 :::disclosure
-Hint 2 · Falsity by calculation
+Hint · The transpose branch
 
-As in `rightFirst_wrong` of §5.5, apply the hypothesis to one input, compare observations with `congrArg observeStack`, then compute with `revert` and `decide`.
+Unfold `opt` with `simp only [opt, walk] at *` and use the induction hypothesis; the goal becomes `cancelPair c = .trans c`. Since `h.1` says that $`c` does not start with a transpose, split with `cases c`.
 :::
 
-## C05-SCALE · Translating scalar multiplication
+## C05-REACH · `opt e` is reachable by the rules
+%%%
+tag := "C05-REACH"
+%%%
+
+`Steps` is zero or more uses of `Rewrites`. The starter file gives three lemmas, `steps_append`, `steps_congrT` and `steps_congrAdd`. Use them to prove that $`\mathrm{opt}(e)` is obtained from $`e` by finitely many rule uses (`opt_steps`). This is an advanced problem.
+
+```
+cp -n exercises/05/C05-REACH.lean MyC05Reach.lean
+python3 check_exercise.py C05-REACH MyC05Reach.lean
+```
+
+[Solution](chapter-05/index.html#sol-C05-REACH)
+
+:::disclosure
+Hint · The transpose branch in two stages
+
+First move the induction hypothesis inside the transpose to get $`T(c)⟶^{*}T(\mathrm{opt}(c))`. Then split with `cases hc : opt c` into the case where $`\mathrm{cancelPair}` erases a pair and the case where it puts the $`T` back.
+:::
+
+## C05-SCALE · Scalar multiples
 %%%
 tag := "C05-SCALE"
 %%%
 
-This extension adds $`a·e`, with an integer factor $`a`, to the source and the machine. It is homework for readers who keep following the scalar-multiplication thread. The extended source `SExpr` and `seval` come from Chapter 2, the traversal `sopt` from Chapter 3, and the extended instructions `ScaleInstr`, `stepScale` and `runScale` from Chapter 4. The extension of Theorem 4.3 (the Chapter 4 homework [C04-APPEND](chapter-04/index.html#C04-APPEND)) and the fact that `sopt` preserves values (it follows from `swalk_value` of the Chapter 3 homework [C03-SCALE](chapter-03/index.html#C03-SCALE) together with the local law of `scancel`) are results of earlier homework, so the starter file writes them as the propositions `ScaleAppend` and `SoptPreserves` and takes them as hypotheses. The solution at the end of the chapter also proves both, so the extended theorem finally holds without hypotheses. What this chapter owns is the new clause of the translation, $`G(a·e)=G(e)++[\mathrm{scale}\ a]`, and the new branches of Theorems 5.2 and 5.3.
+This problem is for readers who continue the scalar strand. The scalar language `SExpr` and its evaluation `seval` are defined in Chapter 2, and the matrix operation `scaleMatrix` in Chapter 1. This problem uses the shared definitions `swalk` and `scancel` above.
 
-First fill in the new clause of `scompile`. The other four clauses are as in Definition 5.1, and the existing instructions are wrapped in `base`. Next prove the new branch of Theorem 5.2. The other branches are the same as in the proof in the main text. In the new branch, split into the case where the child fails and the case where it succeeds. Check that when the child succeeds, $`\mathrm{scale}\ a` runs only by the rule for a non-empty stack. Then obtain the extension of Theorem 5.3, `soptimized_after`, without a new induction. Follow the three lines of the `calc` in the main text, and write down which theorem each line uses. Finally, look at the factor 0. For $`x=D`, the code of $`0·(x+⟨B⟩)` does not produce a zero matrix. The extended machine uses the same stacks and errors, so read the result with `observeStack` from the main text. Fill in the result in `zeroOnD`, and write in one sentence at which rule it departs from the “computation that returns a zero matrix unconditionally” of the Chapter 2 homework.
+1. Prove the new case of `swalk_value`.
+1. Complete the `scale` clause of `SNoPair`. Consider whether the rule Pair applies when a `scale` sits between the $`T` of $`T(a·e)` and $`e`. Once you have decided the clause, prove the new case of `sopt_normal` and `scale_not_normal`.
+1. In an environment where the shape of $`x` is 2×3, $`0·(x+⟨B⟩)` gives the 2×3 zero matrix `Z23`, so it has the same value as the constant `⟨Z23⟩` (check this by hand with $`A` and $`B`). For $`x=D`, however, they differ. Prove the latter (`zero_const_not_equiv`).
 
 ```
 cp -n exercises/05/C05-SCALE.lean MyC05Scale.lean
@@ -988,15 +576,9 @@ python3 check_exercise.py C05-SCALE MyC05Scale.lean
 [Solution](chapter-05/index.html#sol-C05-SCALE)
 
 :::disclosure
-Hint 1 · The new branch has the shape of the transpose branch
+Hint · One environment is enough
 
-The code $`G(a·e)` also appends one instruction after the child's code. As in the transpose branch, cut with `append`, use the child's induction hypothesis at the same stack `s`, then split on the result of `seval ρ c`.
-:::
-
-:::disclosure
-Hint 2 · Using theorems taken as hypotheses
-
-`append` and `preserve` are hypotheses that give equations, so use them where a theorem name would go, as in `rw [append]` and `rw [preserve]`. In the second line, `rw [scompile_stack append]` uses a `match` from the same file, so it closes the goal on its own.
+Apply the assumption `h` to `ρD`. The equation saying that the left expression gives an error is proved by `rfl`; rewriting with it leaves an assumption that equates an error with an `ok` value.
 :::
 
 # Solutions
@@ -1005,302 +587,246 @@ tag := "ch05-solutions"
 number := false
 %%%
 
-## C05-PREDICT
+## C05-APPLY · Applying the rules by hand
 %%%
-tag := "sol-C05-PREDICT"
+tag := "sol-C05-APPLY"
 %%%
 
-With the saved stack $`[A]`, the continuation $`\mathrm{add}` adds the lower $`A` as the left operand and the upper $`S` as the right operand, leaving $`A+S`. Its first row is $`−2−1`, $`−1+0`, $`0+1`, so $`A+S=[[−3,−1,1],[3,5,7]]`. With the empty saved stack only $`S` is there, so $`\mathrm{add}` cannot pop two values. With the saved stack $`[D]`, the left $`D` (3×1) and the right $`S` (2×3) have different shapes. The two errors in `predict_same` give the same observation, but different instructions raise them. The error on the left-hand side of that equation is raised by the continuation $`\mathrm{add}`; the $`\mathrm{add}` of the generated code added $`A` and $`B` and succeeded. On the right, the $`\mathrm{add}` of the generated code fails while adding $`D` and $`B`, and the continuation $`\mathrm{add}` does not run. The observed values alone cannot tell which instruction raised the error. Theorem 5.3 tells them apart by dividing the run into two parts.
+$`\mathrm{opt}` folds from the inside out: $`\mathrm{cancelPair}(x)=T(x)`, above it $`\mathrm{cancelPair}(T(x))=x`, then $`T(x)` again, and finally $`x`. Four layers are two pairs, so both disappear and $`x` remains. As a sequence of rule uses, apply Pair twice at the root. The first step, with $`d=T(T(x))`, reduces four layers to two, and the second step uses $`d=x`.
+
+The two transposes of $`T(x)+T(⟨B⟩)` each sit, one layer deep, on the leaves $`x` and $`⟨B⟩`. The transpose clause of `NoPair` says "the child does not start with a transpose", and the two children are a variable and a literal. So $`\mathrm{cancelPair}` puts the $`T` back both times and `opt mixed = mixed`. An expression with single transposes scattered about, such as $`T(x)+T(y)`, is not reduced by the rules of this chapter.
 
 ```lean -keep
-def trial (s : Stack) : Observation :=
-  observeStack (run ρA (compile (opt bigE) ++ [.add]) s)
+def four : Expr := .trans (.trans (.trans (.trans (.var "x"))))
+def mixed : Expr := .add (.trans (.var "x")) (.trans (.lit B))
 
-def savedA : Observation := .ok [((2, 3), [[-3, -1, 1], [3, 5, 7]])]
+def ex1aAnswer : Expr := .var "x"
 
-def savedNone : Observation := .error (.stackUnderflow 2)
+theorem ex1a : opt four = ex1aAnswer := by rfl
 
-def savedD : Observation := .error (.eval (.shapeMismatch (3, 1) (2, 3)))
+theorem ex1b : Steps four (.var "x") :=
+  .step (.pair _) (.step (.pair _) (.refl _))
 
-theorem predict_savedA : trial [A] = savedA := by decide
+theorem ex1c : NoPair mixed :=
+  ⟨⟨True.intro, True.intro⟩, True.intro, True.intro⟩
 
-theorem predict_savedNone : trial [] = savedNone := by decide
-
-theorem predict_savedD : trial [D] = savedD := by decide
-
-theorem predict_same :
-    trial [D] = observeStack (run ρD (compile (opt bigE) ++ [.add]) []) := by decide
+theorem ex1d : opt mixed = mixed := by rfl
 ```
 
-## C05-RESUME
+## C05-SYMMETRY · Symmetric and asymmetric
 %%%
-tag := "sol-C05-RESUME"
+tag := "sol-C05-SYMMETRY"
 %%%
 
-`buggy` pushes $`D`, transposes it, and ends leaving the single value $`τ(D)` (1×3). If $`k` runs too, $`\mathrm{add}` runs on top of that single $`τ(D)` and fails with $`\mathrm{stackUnderflow}(2)`. The two instruction sequences are $`[\mathrm{push}\ D,\ \mathrm{transpose}]` and $`[\mathrm{push}\ D,\ \mathrm{transpose},\ \mathrm{add}]`, and they differ in the third position. `resume` uses Theorem 5.3 with the continuation code `.transpose :: k` and substitutes the hypothesis that the source succeeds with $`m`. What remains, `run ρ (.transpose :: k) (m :: s)`, is a single step of execution, so it computes by definition.
+For the symmetric matrix $`[[0,1],[1,2]]`, $`\mathrm{badDrop}(x)` and $`T(x)` are the same. For the asymmetric $`[[0,1],[2,3]]`, $`T(x)=[[0,2],[1,3]]`, so the entries differ. Comparing only the shape 2×2 would never reveal this defect.
+
+If `xs` is $`B` (2×3) and `ys` is $`D` (3×1), then $`T(x)+T(y)` gives $`\mathrm{mismatch}(3×2,\,1×3)` and $`T(x+y)` gives $`\mathrm{mismatch}(2×3,\,3×1)`. The two expressions keep the left-right order of the operands, and only the rows and columns of each shape are swapped. If both inputs are square, then $`(r,r)` and $`(s,s)` stay the same when rows and columns are swapped, so the two expressions give the same error. For example, for 2×2 and 3×3 both give $`\mathrm{mismatch}(2×2,\,3×3)`.
 
 ```lean -keep
-def buggy (e : Expr) (_k : List Instr) : List Instr :=
-  compile (opt e) ++ [.transpose]
+def blindM : Matrix := ⟨2, 2, fun i j => Int.ofNat (i.val + j.val)⟩
+def sharpM : Matrix := ⟨2, 2, fun i j => Int.ofNat (2 * i.val + j.val)⟩
 
-def buggyResult : Observation := .ok [((1, 3), [[2, 1, 0]])]
+theorem ex4a_blind :
+    observe (inputs blindM blindM) (badDrop (.var "x")) =
+      observe (inputs blindM blindM) (.trans (.var "x")) := by decide
 
-def expectedResult : Observation := .error (.stackUnderflow 2)
+theorem ex4a_sharp :
+    observe (inputs sharpM sharpM) (badDrop (.var "x")) ≠
+      observe (inputs sharpM sharpM) (.trans (.var "x")) := by decide
 
-theorem buggy_result :
-    observeStack (run ρA (buggy (.lit D) [.add]) []) = buggyResult := by decide
+def xs : Matrix := B
+def ys : Matrix := D
 
-theorem expected_result :
-    observeStack (run ρA (compile (opt (.lit D)) ++ (.transpose :: [.add])) []) =
-      expectedResult := by decide
-
-theorem buggy_code_differs :
-    buggy (.lit D) [.add] ≠ compile (opt (.lit D)) ++ (.transpose :: [.add]) := by
-  intro h
-  cases h
-
-def program (e : Expr) (k : List Instr) : List Instr :=
-  compile (opt e) ++ (.transpose :: k)
-
-theorem program_code (e : Expr) (k : List Instr) :
-    program e k = compile (opt e) ++ ([.transpose] ++ k) := by
-  rfl
-
-theorem resume (ρ : Env) (e : Expr) (m : Matrix) (h : eval ρ e = .ok m)
-    (s : Stack) (k : List Instr) :
-    run ρ (program e k) s = run ρ k (transpose m :: s) := by
-  rw [program, optimized_after, h]
-  rfl
+theorem ex4b :
+    observe (inputs xs ys) distLeft ≠ observe (inputs xs ys) distRight := by decide
 ```
 
-## C05-RIGHT
+## C05-LITERAL · Folding literals
 %%%
-tag := "sol-C05-RIGHT"
+tag := "sol-C05-LITERAL"
 %%%
 
-Just before the right code starts, $`\mathrm{push}\ B` has run once, so the stack is $`[B,D]`. In the final stack, the outer $`\mathrm{add}` places $`B+S=[[0,1,2],[3,4,5]]` on top of $`D`. In `nested_pushes_one`, `eval ρA nested` succeeds, so the first branch of Theorem 5.2 gives $`m::s`.
+`walk_equiv` demands only the assumption `∀ c, f c ≈ T(c)`. When `foldLiteral` replaces $`\mathrm{cancelPair}`, the proofs for a transpose child and for the remaining children stay the same, and only a literal child brings a new obligation. The result of $`T(⟨m⟩)` is $`\mathrm{ok}(τ(m))`, and so is the result of $`⟨τ(m)⟩`, so the proof is `rfl`. Soundness of the new rule `lit` is the same one line. The induction of `walk_equiv` itself is not repeated. `foldedB` is $`⟨τ(B)⟩`, and $`τ(B)` is the 3×2 matrix with every entry 1.
 
 ```lean -keep
-def beforeRight : Observation :=
-  .ok [((2, 3), [[1, 1, 1], [1, 1, 1]]), ((3, 1), [[2], [1], [0]])]
+inductive Rewrites₂ : Expr → Expr → Prop where
+  | pair (d : Expr) : Rewrites₂ (.trans (.trans d)) d
+  | lit (m : Matrix) : Rewrites₂ (.trans (.lit m)) (.lit (transpose m))
+  | inT {u v : Expr} : Rewrites₂ u v → Rewrites₂ (.trans u) (.trans v)
+  | inL {u v : Expr} (r : Expr) : Rewrites₂ u v → Rewrites₂ (.add u r) (.add v r)
+  | inR (l : Expr) {u v : Expr} : Rewrites₂ u v → Rewrites₂ (.add l u) (.add l v)
 
-def finalNested : Observation :=
-  .ok [((2, 3), [[0, 1, 2], [3, 4, 5]]), ((3, 1), [[2], [1], [0]])]
+theorem Rewrites₂.sound {u v : Expr} (h : Rewrites₂ u v) : u ≈ v := by
+  induction h with
+  | pair d => exact trans_trans d
+  | lit m => intro ρ; rfl
+  | inT _ ih => exact congr_trans ih
+  | inL r _ ih => exact congr_addL r ih
+  | inR l _ ih => exact congr_addR l ih
 
-theorem right_start : observeStack (run ρA [.push B] [D]) = beforeRight := by decide
+def foldLiteral : Expr → Expr
+  | .lit m => .lit (transpose m)
+  | .trans d => d
+  | c => .trans c
 
-theorem nested_final : observeStack (run ρA (compile nested) [D]) = finalNested := by
-  decide
+theorem foldLiteral_equiv (c : Expr) : foldLiteral c ≈ .trans c := by
+  cases c with
+  | lit m => intro ρ; rfl
+  | trans d => exact equiv_symm (trans_trans d)
+  | var x => exact equiv_refl _
+  | add l r => exact equiv_refl _
 
-theorem nested_pushes_one (s : Stack) :
-    ∃ m, run ρA (compile nested) s = .ok (m :: s) := by
-  rw [compile_stack]
-  exact ⟨_, rfl⟩
+theorem foldLiteral_walk (e : Expr) : walk foldLiteral e ≈ e :=
+  walk_equiv foldLiteral foldLiteral_equiv e
+
+def foldedB : Expr := .lit (transpose B)
+
+theorem foldedB_spec : walk foldLiteral (.trans (.lit B)) = foldedB := rfl
 ```
 
-## C05-ORDER
+## C05-IDEMPOTENT · Fixed points and idempotence
 %%%
-tag := "sol-C05-ORDER"
+tag := "sol-C05-IDEMPOTENT"
 %%%
 
-Both leaves succeed, so the choice of which child to translate first does not change the result for this expression. The difference comes from $`\mathrm{add}` reading the lower value as the left operand. `compile` pushes $`D` first and gives $`\mathrm{mismatch}(3×1,\,2×3)`, the same as the source; `rightFirst` pushes $`B` first, so $`B` becomes the left operand and it gives $`\mathrm{mismatch}(2×3,\,3×1)`.
+On a `NoPair` expression, $`\mathrm{cancelPair}` only puts transposes back. The transpose branch shows that the child is not a transpose (`h.1`) and so leaves the $`T` in place, and the addition branch uses the two induction hypotheses. Hence $`\mathrm{opt}(e)` is `NoPair` by Theorem 5.4, and applying $`\mathrm{opt}` once more does not change it.
 
 ```lean -keep
-def leftFirstError : Observation := .error (.eval (.shapeMismatch (3, 1) (2, 3)))
+theorem opt_fixed (e : Expr) (h : NoPair e) : opt e = e := by
+  induction e with
+  | lit m => rfl
+  | var x => rfl
+  | add l r ihL ihR =>
+    simp only [opt, walk] at *
+    rw [ihL h.1, ihR h.2]
+  | trans c ih =>
+    simp only [opt, walk] at *
+    rw [ih h.2]
+    cases c with
+    | trans d => exact h.1.elim
+    | lit m => rfl
+    | var x => rfl
+    | add l r => rfl
 
-def rightFirstError : Observation := .error (.eval (.shapeMismatch (2, 3) (3, 1)))
-
-theorem compile_order :
-    observeStack (run ρD (compile sumExpr) []) = leftFirstError := by decide
-
-theorem rightFirst_order :
-    observeStack (run ρD (rightFirst sumExpr) []) = rightFirstError := by decide
+theorem opt_idem (e : Expr) : opt (opt e) = opt e := opt_fixed (opt e) (opt_normal e)
 ```
 
-## C05-PLAIN
+## C05-REACH · `opt e` is reachable by the rules
 %%%
-tag := "sol-C05-PLAIN"
+tag := "sol-C05-REACH"
 %%%
 
-The first line of the `calc` is Theorem 4.3 and the second is Theorem 5.2. The third splits on the result of the source and computes $`>>=`. The learner's file is a different file from the one with Theorem 5.2, so the two `match` expressions in the second line become different auxiliary functions, and `rfl` is needed once more after `rw [compile_stack]`. In the same file, as in this chapter of the book, `rw` alone closes the goal and no goal is left, so a separate `rfl` would be an error. The `<;> rfl` in the solution below applies `rfl` only to the goals that `rw` leaves, so it fits both cases.
+If $`\mathrm{opt}(c)` is $`T(d)`, then $`T(\mathrm{opt}(c))=T(T(d))` becomes $`d` by one rule use (`pair`). This is right because $`\mathrm{cancelPair}(\mathrm{opt}(c))=d`. In the other cases $`\mathrm{cancelPair}` puts the $`T` back, so there are zero steps. An addition rewrites the left and then the right.
 
 ```lean -keep
-theorem compile_after (ρ : Env) (e : Expr) (s : Stack) (k : List Instr) :
-    run ρ (compile e ++ k) s =
-      match eval ρ e with
-      | .ok m => run ρ k (m :: s)
-      | .error d => .error (.eval d) := by
-  calc run ρ (compile e ++ k) s
-      = (run ρ (compile e) s >>= run ρ k) := run_append ρ _ k s
-    _ = ((match eval ρ e with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)) >>= run ρ k) := by rw [compile_stack] <;> rfl
-    _ = _ := by cases eval ρ e <;> rfl
+theorem steps_append {u v w : Expr} (h₁ : Steps u v) (h₂ : Steps v w) : Steps u w := by
+  induction h₁ with
+  | refl _ => exact h₂
+  | step r _ ih => exact .step r (ih h₂)
+
+theorem steps_congrT {u v : Expr} (h : Steps u v) : Steps (.trans u) (.trans v) := by
+  induction h with
+  | refl _ => exact .refl _
+  | step r _ ih => exact .step (.inT r) ih
+
+theorem steps_congrAdd {l l' r r' : Expr} (hl : Steps l l') (hr : Steps r r') :
+    Steps (.add l r) (.add l' r') := by
+  have left : ∀ {a b : Expr}, Steps a b → Steps (.add a r) (.add b r) := by
+    intro a b h
+    induction h with
+    | refl _ => exact .refl _
+    | step s _ ih => exact .step (.inL r s) ih
+  have right : ∀ {a b : Expr}, Steps a b → Steps (.add l' a) (.add l' b) := by
+    intro a b h
+    induction h with
+    | refl _ => exact .refl _
+    | step s _ ih => exact .step (.inR l' s) ih
+  exact steps_append (left hl) (right hr)
+
+theorem opt_steps (e : Expr) : Steps e (opt e) := by
+  induction e with
+  | lit m => exact .refl _
+  | var x => exact .refl _
+  | trans c ih =>
+    have h₁ : Steps (.trans c) (.trans (opt c)) := steps_congrT ih
+    have h₂ : Steps (.trans (opt c)) (cancelPair (opt c)) := by
+      cases hc : opt c with
+      | trans d => exact .step (.pair d) (.refl _)
+      | lit m => exact .refl _
+      | var x => exact .refl _
+      | add l r => exact .refl _
+    exact steps_append h₁ h₂
+  | add l r ihL ihR => exact steps_congrAdd ihL ihR
 ```
 
-## C05-REJECT
-%%%
-tag := "sol-C05-REJECT"
-%%%
-
-The code that runs first is `setup`. Theorem 4.3 cuts between `setup` and the rest, and `ready` substitutes the result of `setup`. The remaining run is `compile (opt e) ++ k` starting at `prepared`, and Theorem 5.3 together with `h` gives the source error. In `ready_needed`, $`E` fails in $`ρ_D` with $`\mathrm{mismatch}(3×1,\,2×3)`, but the preparation code $`\mathrm{transpose}` fails first on the empty stack.
-
-```lean -keep
-theorem reject (ρ : Env) (e : Expr) (d : EvalError) (h : eval ρ e = .error d)
-    (s prepared : Stack) (setup k : List Instr)
-    (ready : run ρ setup s = .ok prepared) :
-    run ρ (setup ++ (compile (opt e) ++ k)) s = .error (.eval d) := by
-  rw [run_append, ready]
-  change run ρ (compile (opt e) ++ k) prepared = _
-  rw [optimized_after, h]
-
-theorem ready_needed :
-    ¬ ∀ (ρ : Env) (e : Expr) (d : EvalError) (s : Stack) (setup k : List Instr),
-        eval ρ e = .error d →
-          run ρ (setup ++ (compile (opt e) ++ k)) s = .error (.eval d) := by
-  intro h
-  have claim := h ρD bigE (.shapeMismatch (3, 1) (2, 3)) [] [.transpose] [.add] rfl
-  have seen := congrArg observeStack claim
-  revert seen
-  decide
-```
-
-## C05-SCALE
+## C05-SCALE · Scalar multiples
 %%%
 tag := "sol-C05-SCALE"
 %%%
 
-The new clause runs the child's code, which pushes a value, and then multiplies that single value by the factor. The new branch of Theorem 5.2 cuts between the child's code and $`[\mathrm{scale}\ a]` with `append`, and uses the child's induction hypothesis at the same stack $`s`. If the child fails, $`>>=` passes the error on unchanged. If it succeeds, $`\mathrm{scale}\ a` runs one step on $`m::s`. In the extension of Theorem 5.3, the first line uses the extension of Theorem 4.3 (`append`), the second the extension of Theorem 5.2 (`scompile_stack`), and the third the preservation of values by `sopt` (`preserve`). The code with factor 0 gives $`\mathrm{mismatch}(3×1,\,2×3)`, because the addition in the child fails first: $`\mathrm{scale}\ 0` runs only after the child's code has succeeded and pushed a value. A computation that returns a zero matrix unconditionally departs from Chapter 2's error rule for scalar multiplication (which passes on the child's error). The last three theorems fill the two hypotheses. `scale_append_holds` repeats the induction of [C04-APPEND](chapter-04/index.html#C04-APPEND), and `sopt_preserves` first proves the local law of `scancel` and then preservation by structural induction, as `swalk_value` does in [C03-SCALE](chapter-03/index.html#C03-SCALE). With both, `soptimized_after_closed` holds without hypotheses.
+If a `scale` sits between a $`T` and the expression below it, the two $`T`s of $`T(a·T(e))` are not neighbors, so Pair does not apply. Therefore `SNoPair (a·e)` is `SNoPair e`, and $`a·T(T(x))` is not `SNoPair`. $`T(a·T(x))` means the same as $`a·x`, but the rules of this chapter cannot erase it.
+
+For $`x=D`, $`x+⟨B⟩` fails with $`\mathrm{mismatch}(3×1,\,2×3)`, and $`0·e` reports the same error. The constant `⟨Z23⟩` succeeds, so an optimization that replaces $`0·e` by a constant erases an error. In every environment where the shape of $`x` is 2×3 (including $`A` and $`B`), $`x+⟨B⟩` succeeds and $`0·(x+⟨B⟩)` gives the 2×3 zero matrix `Z23`, the same value. So this candidate is right on inputs where the expression succeeds and goes wrong only on inputs where it fails. One environment, $`ρ_D`, is enough to show the discrepancy.
 
 ```lean -keep
-def ScaleAppend : Prop :=
-  ∀ (ρ : Env) (first second : List ScaleInstr) (stack : Stack),
-    runScale ρ (first ++ second) stack = (runScale ρ first stack >>= runScale ρ second)
+def SEquiv (u v : SExpr) : Prop := ∀ ρ, seval ρ u = seval ρ v
 
-def SoptPreserves : Prop :=
-  ∀ (ρ : Env) (e : SExpr), seval ρ (sopt e) = seval ρ e
-
-def scompile : SExpr → List ScaleInstr
-  | .lit m => [.base (.push m)]
-  | .var x => [.base (.load x)]
-  | .trans e => scompile e ++ [.base .transpose]
-  | .add l r => scompile l ++ scompile r ++ [.base .add]
-  | .scale a e => scompile e ++ [.scale a]
-
-theorem scompile_stack (append : ScaleAppend) (ρ : Env) (e : SExpr) (s : Stack) :
-    runScale ρ (scompile e) s =
-      match seval ρ e with
-      | .ok m => .ok (m :: s)
-      | .error d => .error (.eval d) := by
-  induction e generalizing s with
-  | lit m => rfl
-  | var x => rfl
-  | trans c ih =>
-    rw [scompile, append, ih]
-    simp only [seval]
-    cases seval ρ c <;> rfl
-  | add l r ihL ihR =>
-    rw [scompile, List.append_assoc, append, ihL]
-    simp only [seval]
-    cases seval ρ l with
-    | error d => rfl
-    | ok a =>
-      change runScale ρ (scompile r ++ [.base .add]) (a :: s) = _
-      rw [append, ihR]
-      cases seval ρ r with
-      | error d => rfl
-      | ok b =>
-        change runScale ρ [.base .add] (b :: a :: s) =
-          match addMatrices a b with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)
-        simp only [runScale, stepScale, step]
-        cases addMatrices a b <;> rfl
-  | scale a c ih =>
-    rw [scompile, append, ih]
-    simp only [seval]
-    cases seval ρ c <;> rfl
-
-theorem soptimized_after (append : ScaleAppend) (preserve : SoptPreserves)
-    (ρ : Env) (e : SExpr) (s : Stack) (k : List ScaleInstr) :
-    runScale ρ (scompile (sopt e) ++ k) s =
-      match seval ρ e with
-      | .ok m => runScale ρ k (m :: s)
-      | .error d => .error (.eval d) := by
-  calc runScale ρ (scompile (sopt e) ++ k) s
-      = (runScale ρ (scompile (sopt e)) s >>= runScale ρ k) := append ρ _ k s
-    _ = ((match seval ρ (sopt e) with
-          | .ok m => .ok (m :: s)
-          | .error d => .error (.eval d)) >>= runScale ρ k) := by
-        rw [scompile_stack append]
-    _ = _ := by
-        rw [preserve]
-        cases seval ρ e <;> rfl
-
-def zeroScaled : SExpr := .scale 0 (.add (.var "x") (.lit B))
-
-def zeroOnD : Observation := .error (.eval (.shapeMismatch (3, 1) (2, 3)))
-
-theorem zeroScaled_onD :
-    observeStack (runScale ρD (scompile zeroScaled) []) = zeroOnD := by
-  decide
-
-theorem zeroScaled_onA :
-    observeStack (runScale ρA (scompile zeroScaled) []) =
-      .ok [((2, 3), [[0, 0, 0], [0, 0, 0]])] := by
-  decide
-
-theorem scale_append_holds : ScaleAppend := by
-  intro ρ first second stack
-  induction first generalizing stack with
-  | nil => rfl
-  | cons instr code ih =>
-    simp only [List.cons_append, runScale]
-    cases stepScale ρ instr stack with
-    | error reason => rfl
-    | ok next => exact ih next
-
-theorem sopt_preserves : SoptPreserves := by
-  intro ρ e
-  have law :
-      ∀ c, seval ρ (Chapter03.scancel c) = (seval ρ c).map Chapter01.transpose := by
-    intro c
-    cases c with
-    | trans d =>
-      change seval ρ d = ((seval ρ d).map Chapter01.transpose).map Chapter01.transpose
-      cases seval ρ d with
-      | error δ => rfl
-      | ok m =>
-        change Except.ok m = Except.ok (Chapter01.transpose (Chapter01.transpose m))
-        rw [Chapter01.transpose_twice]
-    | lit m => rfl
-    | var x => rfl
-    | add l r => rfl
-    | scale a e => rfl
+theorem swalk_value {ρ : Env} (f : SExpr → SExpr)
+    (law : ∀ c, seval ρ (f c) = (seval ρ c).map transpose) (e : SExpr) :
+    seval ρ (swalk f e) = seval ρ e := by
   induction e with
   | lit m => rfl
   | var x => rfl
   | trans c ih =>
-    change seval ρ (Chapter03.scancel (Chapter03.swalk Chapter03.scancel c)) =
-      (seval ρ c).map Chapter01.transpose
-    rw [law]
-    change (seval ρ (sopt c)).map Chapter01.transpose = _
-    rw [ih]
+    change seval ρ (f (swalk f c)) = (seval ρ c).map transpose
+    rw [law, ih]
   | add l r ihL ihR =>
-    change seval ρ (.add (sopt l) (sopt r)) = _
-    simp only [seval]
+    simp only [swalk, seval]
     rw [ihL, ihR]
-  | scale a c ih =>
-    change (seval ρ (sopt c)).map (Chapter01.scaleMatrix a) = _
-    rw [ih]
-    rfl
+  | scale a c ih => simp only [swalk, seval]; rw [ih]
 
-theorem soptimized_after_closed (ρ : Env) (e : SExpr) (s : Stack) (k : List ScaleInstr) :
-    runScale ρ (scompile (sopt e) ++ k) s =
-      match seval ρ e with
-      | .ok m => runScale ρ k (m :: s)
-      | .error d => .error (.eval d) :=
-  soptimized_after scale_append_holds sopt_preserves ρ e s k
+def SNoPair : SExpr → Prop
+  | .lit _ | .var _ => True
+  | .add l r => SNoPair l ∧ SNoPair r
+  | .trans (.trans _) => False
+  | .trans e => SNoPair e
+  | .scale _ e => SNoPair e
+
+theorem scancel_normal (c : SExpr) (h : SNoPair c) : SNoPair (scancel c) := by
+  cases c with
+  | trans d =>
+    cases d with
+    | trans d' => exact h.elim
+    | lit m => exact h
+    | var x => exact h
+    | add l r => exact h
+    | scale a e => exact h
+  | lit m => exact h
+  | var x => exact h
+  | add l r => exact h
+  | scale a e => exact h
+
+theorem sopt_normal (e : SExpr) : SNoPair (swalk scancel e) := by
+  induction e with
+  | lit m => trivial
+  | var x => trivial
+  | trans c ih => exact scancel_normal _ ih
+  | add l r ihL ihR => exact ⟨ihL, ihR⟩
+  | scale a c ih => exact ih
+
+theorem scale_not_normal : ¬ SNoPair (.scale 2 (.trans (.trans (.var "x")))) :=
+  fun h => h
+
+def Z23 : Matrix := ⟨2, 3, fun _ _ => 0⟩
+
+theorem zero_const_not_equiv :
+    ¬ SEquiv (.scale 0 (.add (.var "x") (.lit B))) (.lit Z23) := by
+  intro h
+  have e1 : seval ρD (.scale 0 (.add (.var "x") (.lit B))) =
+      .error (.shapeMismatch (3, 1) (2, 3)) := rfl
+  have h2 := h ρD
+  rw [e1] at h2
+  cases h2
 ```
 
 ```lean -show
