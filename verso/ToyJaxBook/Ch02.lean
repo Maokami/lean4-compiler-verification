@@ -85,7 +85,7 @@ The matrix $`S` that $`E` produces in $`ρ_A` is written $`\mathrm{ok}(S)`. The 
 
 With results, the shape check of Definition 2.1 is a function: $`\mathrm{add}(a,b)` is $`\mathrm{ok}(a+b)` when the shapes are equal and $`\mathrm{error}(\mathrm{mismatch}(\mathrm{shape}(a),\mathrm{shape}(b)))` otherwise.
 
-The order of the pair matters. The error of $`D+B` is $`\mathrm{mismatch}(3×1,2×3)` and that of $`B+D` is $`\mathrm{mismatch}(2×3,3×1)`. When the sum exists, swapping the two sides gives the same matrix, because integer addition is commutative. To claim that $`l+r` and $`r+l` always give the same result, we would also have to check the failing cases, and there the claim is false.
+The order of the pair matters. The error of $`D+B` is $`\mathrm{mismatch}(3×1,2×3)` and that of $`B+D` is $`\mathrm{mismatch}(2×3,3×1)`. When the sum exists, swapping the two sides gives the same matrix, because integer addition is commutative. To claim that $`l+r` and $`r+l` always give the same result, we would also have to check the failing cases, and the two errors above already show that the claim is false.
 
 Now consider an expression with two failing additions. In $`ρ_A`, take $`(x+y)+(T(x)+y)`, where $`x` is $`A` and $`y` is $`D`. On its own, the left addition fails with $`\mathrm{mismatch}(2×3,3×1)`. On its own, the right addition fails with $`\mathrm{mismatch}(3×2,3×1)`, because $`T(x)` has the $`3×2` value $`τ(A)`. The outer addition never receives two matrices. The shape check alone cannot decide which of the two failures is the result of the whole expression.
 
@@ -509,7 +509,7 @@ number := false
 
 * David Thrane Christiansen, _Functional Programming in Lean_, online edition tested with Lean 4.33.0, §4.3 [“Example: Arithmetic in Monads”](https://lean-lang.org/functional_programming_in_lean/Monads/Example___-Arithmetic-in-Monads/) (read 2026-12-17). An evaluator for integer expressions whose division may fail, first with `Option` and then with `Except`, written with the same `bind` as `eval`.
 * Benjamin C. Pierce, _Types and Programming Languages_, MIT Press, 2002, chapter 3, §3.3 “Induction on Terms”. Structural induction on the terms of a small language, the principle behind the proof of Theorem 2.5.
-* Jeremy Avigad, Leonardo de Moura, Soonho Kong and Sebastian Ullrich, _Theorem Proving in Lean 4_, online edition for Lean 4, §8.3 [“Structural Recursion and Induction”](https://lean-lang.org/theorem_proving_in_lean4/Induction-and-Recursion/#structural-recursion-and-induction) (read 2026-12-17). How Lean accepts a recursive definition such as `eval` and what `induction` produces.
+* Jeremy Avigad, Leonardo de Moura, Soonho Kong and Sebastian Ullrich, _Theorem Proving in Lean 4_, online edition for Lean 4.33.0, §8.3 [“Structural Recursion and Induction”](https://lean-lang.org/theorem_proving_in_lean4/Induction-and-Recursion/#structural-recursion-and-induction) (read 2026-12-17). How Lean accepts a recursive definition such as `eval` and what `induction` produces.
 
 # Exercises
 %%%

@@ -1,4 +1,4 @@
--- English SHA-256: 6b842b23157ebd866359850ad0366f660e4e27a687cf92f593c1cbdc34ba752b
+-- English SHA-256: d172fb16b324771288ed22832c69dafc7d4ee313388376616b146d8fbe8c6e04
 -- Terminology SHA-256: d2c0334263e4bc397fef70c355e671e1326da29d09ce1fd10b95ad2ffb618b2b
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -23,7 +23,7 @@ file := "chapter-02"
 
 *Lean 4* · [이 장의 Lean 파일](lean/Ch02.html) · [전체 Lean 소스](lean/index.html)
 
-배열 컴파일러는 피연산자의 모양이 맞지 않는 덧셈을 거부하고, 찾아낸 두 모양을 오류 메시지에 적는다. 한 프로그램에 그런 덧셈이 여럿 있어도 실행은 그중 하나에서 멈추고 그 오류를 보고한다. 최적화기는 그 하나를 바꾸면 안 된다.
+배열 컴파일러는 피연산자의 모양이 맞지 않는 덧셈을 거부하고, 찾아낸 두 모양을 오류 메시지에 적는다. 한 프로그램에 그런 덧셈이 여럿 있어도 실행은 그중 하나에서 멈추고 그 오류를 보고한다. 최적화한 프로그램도 같은 오류를 보고해야 한다.
 
 *덧셈이 실패하면 어느 오류가 식의 결과인가?*
 
@@ -87,7 +87,7 @@ $`ρ_A`에서 $`E`가 내는 행렬 $`S`는 $`\mathrm{ok}(S)`로 적는다. $`ρ
 
 결과를 쓰면 정의 2.1의 모양 검사는 함수가 된다. $`\mathrm{add}(a,b)`는 두 모양이 같으면 $`\mathrm{ok}(a+b)`이고, 다르면 $`\mathrm{error}(\mathrm{mismatch}(\mathrm{shape}(a),\mathrm{shape}(b)))`다.
 
-쌍의 순서에는 뜻이 있다. $`D+B`의 오류는 $`\mathrm{mismatch}(3×1,2×3)`이고 $`B+D`의 오류는 $`\mathrm{mismatch}(2×3,3×1)`이다. 합이 있을 때는 정수 덧셈의 교환법칙 덕분에 두 변을 바꿔도 같은 행렬이 나온다. 그러나 $`l+r`과 $`r+l`이 언제나 같은 결과를 낸다고 주장하려면 실패하는 경우까지 확인해야 하고, 거기서 이 주장은 거짓이다.
+쌍의 순서에는 뜻이 있다. $`D+B`의 오류는 $`\mathrm{mismatch}(3×1,2×3)`이고 $`B+D`의 오류는 $`\mathrm{mismatch}(2×3,3×1)`이다. 합이 있을 때는 정수 덧셈의 교환법칙 덕분에 두 변을 바꿔도 같은 행렬이 나온다. 그러나 $`l+r`과 $`r+l`이 언제나 같은 결과를 낸다고 주장하려면 실패하는 경우까지 확인해야 하는데, 위의 두 오류가 이미 이 주장이 거짓임을 보여 준다.
 
 이번에는 실패하는 덧셈이 둘인 식을 보자. $`ρ_A`에서 $`(x+y)+(T(x)+y)`를 생각한다. $`x`는 $`A`, $`y`는 $`D`다. 왼쪽 덧셈만 따로 보면 $`\mathrm{mismatch}(2×3,3×1)`로 실패한다. 오른쪽 덧셈만 따로 보면 $`T(x)`의 값 $`τ(A)`가 $`3×2`이므로 $`\mathrm{mismatch}(3×2,3×1)`로 실패한다. 바깥 덧셈은 두 행렬을 한 번도 받지 못한다. 두 실패 중 어느 것이 식 전체의 결과인지는 모양 검사만으로 정할 수 없다.
 
@@ -511,7 +511,7 @@ number := false
 
 * David Thrane Christiansen, _Functional Programming in Lean_, Lean 4.33.0으로 검사한 온라인판, §4.3 [「Example: Arithmetic in Monads」](https://lean-lang.org/functional_programming_in_lean/Monads/Example___-Arithmetic-in-Monads/) (2026-12-17 열람). 나눗셈이 실패할 수 있는 정수 식의 평가기를 `Option`으로, 이어서 `Except`로 쓴다. `eval`과 같은 `bind`를 쓴다.
 * Benjamin C. Pierce, _Types and Programming Languages_, MIT Press, 2002, 3장 §3.3 「Induction on Terms」. 작은 언어의 항에 대한 구조적 귀납을 다룬다. 정리 2.5의 증명이 기대는 원리다.
-* Jeremy Avigad, Leonardo de Moura, Soonho Kong, Sebastian Ullrich, _Theorem Proving in Lean 4_, Lean 4용 온라인판, §8.3 [「Structural Recursion and Induction」](https://lean-lang.org/theorem_proving_in_lean4/Induction-and-Recursion/#structural-recursion-and-induction) (2026-12-17 열람). `eval` 같은 재귀 정의를 Lean이 받아들이는 방식과 `induction`이 만드는 목표를 설명한다.
+* Jeremy Avigad, Leonardo de Moura, Soonho Kong, Sebastian Ullrich, _Theorem Proving in Lean 4_, Lean 4.33.0용 온라인판, §8.3 [「Structural Recursion and Induction」](https://lean-lang.org/theorem_proving_in_lean4/Induction-and-Recursion/#structural-recursion-and-induction) (2026-12-17 열람). `eval` 같은 재귀 정의를 Lean이 받아들이는 방식과 `induction`이 만드는 목표를 설명한다.
 
 # 연습
 %%%
