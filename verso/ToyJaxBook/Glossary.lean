@@ -18,6 +18,16 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * Meaning
   * First use
 *
+  * proposition
+  * 명제
+  * A statement that may be true or false; a proof is a term of its type. In Lean an equality such as `2 + 3 = 5` is a proposition of type `Prop`, and so is `2 + 3 = 6`, which has no proof.
+  * Chapter 0 · [§0.4](chapter-00/index.html#ch00-propositions)
+*
+  * tactic
+  * 전술
+  * A step after `by` that changes the current goal, such as `rfl`, `exact` or `rw`.
+  * Chapter 0 · [§0.4](chapter-00/index.html#ch00-propositions)
+*
   * rewrite
   * 재작성
   * Replace a subterm that matches the left side of an equality by its right side, as `rw` does.
@@ -58,80 +68,45 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * One step of the stack machine, such as loading an input, pushing a literal, transposing or adding.
   * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
 *
-  * stack
-  * 스택
-  * The list of matrices that instructions read from and write to. The top of the stack comes first.
-  * Chapter 1 · [Introduction](chapter-01/index.html#ch01)
-*
   * counterexample
   * 반례
   * An input on which a candidate implementation and the intended one give different results.
-  * Chapter 1 · [§1.2](chapter-01/index.html#ch01-s2)
+  * Chapter 1 · [§1.8](chapter-01/index.html#fake-transpose)
 *
   * environment
   * 환경
   * A function from input names to matrices. Evaluation looks up each input in it.
-  * Chapter 1 · [§1.2](chapter-01/index.html#ch01-s2)
+  * Chapter 1 · [§1.3](chapter-01/index.html#expressions-and-environments)
 *
   * node / leaf / root
   * 마디 / 잎 / 뿌리
   * A position in an expression tree / a node without children / the node at the top of the tree.
-  * Chapter 1 · [§1.3](chapter-01/index.html#ch01-s3)
+  * Chapter 1 · [§1.3](chapter-01/index.html#expressions-and-environments)
 *
   * error
   * 오류
   * The failure value of an evaluation or a run, carried by `.error`.
-  * Chapter 1 · [§1.4](chapter-01/index.html#ch01-s4)
+  * Chapter 1 · [§1.4](chapter-01/index.html#value-of-an-expression)
 *
   * goal
   * 목표
   * The proposition that remains to be proved at a point in a proof. Lean shows it after `⊢`.
-  * Chapter 1 · [§1.5](chapter-01/index.html#ch01-s5)
+  * Chapter 1 · [§1.6](chapter-01/index.html#matrices-in-lean)
 *
   * constructor
   * 생성자
   * One way of building a value of an inductive type, such as a literal, an input, a transpose or an addition.
-  * Chapter 1 · [§1.6](chapter-01/index.html#ch01-s6)
-*
-  * proposition
-  * 명제
-  * A statement that may be true or false; a proof is a term of its type. In Lean an equality such as `2 + 3 = 5` is a proposition of type `Prop`, and so is `2 + 3 = 6`, which has no proof.
-  * Chapter 1 · [§1.6](chapter-01/index.html#ch01-s6)
+  * Chapter 1 · [§1.7](chapter-01/index.html#values-in-lean)
 *
   * pattern matching
   * 패턴 매칭
   * Defining a function by giving one case for each constructor.
-  * Chapter 1 · [§1.6](chapter-01/index.html#ch01-s6)
+  * Chapter 1 · [§1.7](chapter-01/index.html#values-in-lean)
 *
   * proof term
   * 증명 항
   * A term whose type is a proposition. Giving Lean such a term proves the proposition.
-  * Chapter 1 · [§1.6](chapter-01/index.html#ch01-s6)
-*
-  * evaluation / evaluator
-  * 평가 / 평가기
-  * Computing the matrix or error that an expression gives in an environment / the function `eval` that computes it.
-  * Chapter 1 · [§1.7](chapter-01/index.html#ch01-s7)
-*
-  * first error
-  * 첫 오류
-  * The error an evaluation reports. Addition evaluates its left operand first, so the result is the error of the leftmost failing addition.
-  * Chapter 1 · [§1.7](chapter-01/index.html#ch01-s7)
-*
-  * stack machine / VM
-  * 스택 기계 / VM
-  * The function that runs a list of instructions on a starting stack and returns the final stack or the first error.
-  * Chapter 1 · [§1.7](chapter-01/index.html#ch01-s7)
-*
-  * code generation
-  * 코드 생성
-  * Translating an expression into an instruction sequence (Definition 7.1).
-  * Chapter 1 · [§1.7](chapter-01/index.html#ch01-s7)
-*
-  * tactic
-  * 전술
-  * A step after `by` that changes the current goal, such as `rfl`, `exact` or `rw`.
-  * Chapter 1 · [§1.8](chapter-01/index.html#ch01-s8)
+  * Chapter 1 · [§1.7](chapter-01/index.html#values-in-lean)
 *
   * checker
   * 검사기
@@ -147,6 +122,16 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * 순회
   * A function that visits every node of an expression tree, as the optimizer `walk` does, children first.
   * Chapter 1 · [Homework](chapter-01/index.html#ch01-homework)
+*
+  * evaluation / evaluator
+  * 평가 / 평가기
+  * Computing the matrix or error that an expression gives in an environment / the function `eval` that computes it.
+  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
+*
+  * first error
+  * 첫 오류
+  * The error an evaluation reports. Addition evaluates its left operand first, so the result is the error of the leftmost failing addition.
+  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
 *
   * expression tree
   * 식 나무
@@ -228,6 +213,16 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * Applying the optimizer a second time changes nothing: its output is a fixed point.
   * Chapter 5 · [§5.2](chapter-05/index.html#no-pair)
 *
+  * stack
+  * 스택
+  * The list of matrices that instructions read from and write to. The top of the stack comes first.
+  * Chapter 6 · [Introduction](chapter-06/index.html#ch06)
+*
+  * stack machine / VM
+  * 스택 기계 / VM
+  * The function that runs a list of instructions on a starting stack and returns the final stack or the first error.
+  * Chapter 6 · [Introduction](chapter-06/index.html#ch06)
+*
   * instruction sequence
   * 명령열
   * A list of stack-machine instructions run one after another.
@@ -257,4 +252,9 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * 준비 코드
   * Code p that runs before the generated code and leaves values on the stack.
   * Chapter 6 · [C06-OPERANDS](chapter-06/index.html#C06-OPERANDS)
+*
+  * code generation
+  * 코드 생성
+  * Translating an expression into an instruction sequence (Definition 7.1).
+  * Chapter 7 · [Introduction](chapter-07/index.html#ch07)
 :::

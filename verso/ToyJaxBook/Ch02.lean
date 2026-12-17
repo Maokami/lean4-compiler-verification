@@ -35,7 +35,7 @@ open Chapter01 (scaleMatrix transpose_scale)
 tag := "addition-by-hand"
 %%%
 
-We add one node with two children to the expression trees of Definition 1.1. The literal $`⟨m⟩` and the variable $`x` are leaves, the transpose $`T(e)` has one child, and the addition $`l+r` has a left child $`l` and a right child $`r`. Parentheses are only notation for writing such a tree down. As in Chapter 1, an environment $`ρ` gives one matrix for every name, so reading $`x` always succeeds.
+We add one node with two children to the expression trees of Definition 1.3. The literal $`⟨m⟩` and the variable $`x` are leaves, the transpose $`T(e)` has one child, and the addition $`l+r` has a left child $`l` and a right child $`r`. Parentheses are only notation for writing such a tree down. As in Chapter 1, an environment $`ρ` gives one matrix for every name, so reading $`x` always succeeds.
 
 Let the running expression be $`E=T(T(x+⟨B⟩))`. The two rows of $`A` are $`[−2,−1,0]` and $`[1,2,3]`, and both rows of $`B` are $`[1,1,1]`. The environment $`ρ_A` gives $`A` to $`x` and $`D` to every other name. The environment $`ρ_D` gives $`D` to $`x` as well. The three rows of $`D` are $`[2]`, $`[1]` and $`[0]`. The value of $`⟨B⟩` is $`B` in every environment.
 
@@ -60,7 +60,7 @@ First compute the inner addition in $`ρ_A`. Both $`A` and $`B` are $`2×3`. The
   * $`[[−1,0,1],[2,3,4]]`
 :::
 
-Transposition as in Definition 1.2 swaps rows and columns. The $`0` we just computed moves to $`(1,0)` under the first transpose and returns to $`(0,1)` under the second. Writing out all six entries again confirms that the second transpose gives back $`S`. We have used the same matrix law that let us remove a double transpose in Theorem 1.3, this time _after the sum has already been computed_.
+Transposition as in Definition 1.1 swaps rows and columns. The $`0` we just computed moves to $`(1,0)` under the first transpose and returns to $`(0,1)` under the second. Writing out all six entries again confirms that the second transpose gives back $`S`. We have used the same matrix law that let us remove a double transpose in Theorem 1.5, this time _after the sum has already been computed_.
 
 In $`ρ_D` both leaves can be read, but the next step is stuck. The entry of $`D` in the second row and third column, at $`(1,2)`, does not exist. Nothing says what to add to the $`1` at the same position of $`B`. Conversely, the third row and first column of $`D`, at $`(2,0)`, holds $`0`, but $`B` has no third row. The fact that part of the sum can be computed, in the first column of the first two rows, does not determine the shape of the whole sum. Here we add two matrices only when the two inputs have _the same_ range of coordinates.
 
@@ -264,7 +264,7 @@ tag := "earlier-expressions"
 
 In the previous chapter every variable of $`ρ` had a value and transposition always returned a matrix. After we switch to an evaluator that allows errors, what is the result when we read $`T(T(x))` again? `eval` should give the same matrix as in Chapter 1, only marked as a success. An expression that never meets an addition has no place to fail, and the computations for literals, variables and transposes produce the same matrices as the values of Chapter 1.
 
-Let $`L_1` be the set of expressions built with the three constructors of Definition 1.1. The inclusion $`ι:L_1→\mathrm{Expr}` sends each of those three kinds of node to the same kind of node in the new expressions. Under a transpose it sends the child first. For example, $`ι(T(T(x)))` is $`T(T(x))` read as an expression of Chapter 2. In Lean the two types are distinct, so `embed` implements the inclusion directly.
+Let $`L_1` be the set of expressions built with the three constructors of Definition 1.3. The inclusion $`ι:L_1→\mathrm{Expr}` sends each of those three kinds of node to the same kind of node in the new expressions. Under a transpose it sends the child first. For example, $`ι(T(T(x)))` is $`T(T(x))` read as an expression of Chapter 2. In Lean the two types are distinct, so `embed` implements the inclusion directly.
 
 ```lean
 def embed : Chapter01.Expr → Expr
@@ -277,11 +277,11 @@ The value function of Chapter 1 is `Chapter01.value`, and its result type is `Ma
 
 *Theorem 2.1 (Values of earlier expressions).* For every environment $`ρ` and every expression $`u∈L_1` of Chapter 1, $`\mathrm{eval}\ ρ\ (ι(u))=\mathrm{ok}(v_ρ(u))`.
 
-*Case literal.* $`ι(⟨m⟩)` is the literal that holds the same $`m`. By the evaluation equation for literals the result is $`\mathrm{ok}(m)`, and the value given by Definition 1.2 is $`m`, so the conclusion follows.
+*Case literal.* $`ι(⟨m⟩)` is the literal that holds the same $`m`. By the evaluation equation for literals the result is $`\mathrm{ok}(m)`, and the value given by Definition 1.4 is $`m`, so the conclusion follows.
 
 *Case variable.* $`ι(x)` reads the same name $`x`. The new evaluation function returns $`\mathrm{ok}(ρ(x))`, and the old value function returns $`ρ(x)`.
 
-*Case transpose.* The induction hypothesis for the child $`u` is $`\mathrm{eval}\ ρ\ (ι(u))=\mathrm{ok}(v_ρ(u))`. We put this equation into the place of the child result in the evaluation equation for transposition. Since a successful matrix arrives, the result of the transpose is $`\mathrm{ok}(τ(v_ρ(u)))`. By Definition 1.2 this is $`\mathrm{ok}(v_ρ(T(u)))`. The transposed matrices are the same because the induction hypothesis provides _success_ and _the matrix value of Chapter 1_ at once.
+*Case transpose.* The induction hypothesis for the child $`u` is $`\mathrm{eval}\ ρ\ (ι(u))=\mathrm{ok}(v_ρ(u))`. We put this equation into the place of the child result in the evaluation equation for transposition. Since a successful matrix arrives, the result of the transpose is $`\mathrm{ok}(τ(v_ρ(u)))`. By Definition 1.4 this is $`\mathrm{ok}(v_ρ(T(u)))`. The transposed matrices are the same because the induction hypothesis provides _success_ and _the matrix value of Chapter 1_ at once.
 
 In the three cases of the Lean proof, `value_lit`, `value_var` and `value_trans` are equations taken from the previous chapter. In the transpose case, unfolding `embed` lets `eval_trans` apply to the outer expression, and `ih` rewrites the inner computation to a success. At the end, the success branch of `Except.bind` matches the value of the transpose in Chapter 1.
 
@@ -299,7 +299,7 @@ theorem eval_embed (ρ : Env) (u : Chapter01.Expr) :
     simp only [embed, eval_trans, ih, Chapter01.value_trans, Except.bind]
 ```
 
-So applying Theorem 2.1 and then Theorem 1.3 to $`T(T(x))` in $`ρ_A` gives $`\mathrm{ok}(A)`. $`T(T(x+⟨B⟩))` contains the new addition, so this argument does not give the result of `eval`. That expression needs the success and failure derivations of §3.2.
+So applying Theorem 2.1 and then Theorem 1.5 to $`T(T(x))` in $`ρ_A` gives $`\mathrm{ok}(A)`. $`T(T(x+⟨B⟩))` contains the new addition, so this argument does not give the result of `eval`. That expression needs the success and failure derivations of §3.2.
 
 # Right-first evaluation
 %%%

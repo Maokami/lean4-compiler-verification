@@ -446,7 +446,7 @@ theorem run_append_error (ρ : Env) (first second : List Instr)
   rfl
 ```
 
-Now let us put the two transpositions back into the original code. In the successful environment, we replace the prefix using the equation saying that the folded code leaves $`S::s`, and compute the stack consumed by the two remaining instructions. The new goal that `change` displays is an equation that turns the top $`τ(τ(S))` back into $`S`. The matrix law `transpose_twice`, Theorem 1.3 of Chapter 1, is used at that point. In the failing environment, we give the equation saying that the folded code yields a shape error to the corollary we just saw. The two transpositions at the end never start.
+Now let us put the two transpositions back into the original code. In the successful environment, we replace the prefix using the equation saying that the folded code leaves $`S::s`, and compute the stack consumed by the two remaining instructions. The new goal that `change` displays is an equation that turns the top $`τ(τ(S))` back into $`S`. The matrix law `transpose_twice`, Theorem 1.5 of Chapter 1, is used at that point. In the failing environment, we give the equation saying that the folded code yields a shape error to the corollary we just saw. The two transpositions at the end never start.
 
 ```lean (name := original_runs)
 example (rest : Stack) : run ρA originalCode rest = .ok (S :: rest) := by
