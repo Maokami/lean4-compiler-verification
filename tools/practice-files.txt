@@ -32,6 +32,8 @@ pilot/checks/01/C01-SCALE.lean
 pilot/checks/01/C01-SWAP.lean
 pilot/checks/01/C01-VALUE.lean
 pilot/checks/01/C01-ZERO.lean
+pilot/checks/02/C02-LEFT.lean
+pilot/checks/02/C02-NOERR.lean
 pilot/checks/02/C02-PROBE.lean
 pilot/checks/02/C02-SCALE.lean
 pilot/checks/02/C02-SWAP.lean
@@ -76,6 +78,8 @@ pilot/exercises/01/C01-SCALE.lean
 pilot/exercises/01/C01-SWAP.lean
 pilot/exercises/01/C01-VALUE.lean
 pilot/exercises/01/C01-ZERO.lean
+pilot/exercises/02/C02-LEFT.lean
+pilot/exercises/02/C02-NOERR.lean
 pilot/exercises/02/C02-PROBE.lean
 pilot/exercises/02/C02-SCALE.lean
 pilot/exercises/02/C02-SWAP.lean
