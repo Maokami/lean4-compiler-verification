@@ -321,7 +321,7 @@ class MovedPassageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             site = Path(directory)
             for slug, body in (('chapter-02', '<h1 id="sec">x</h1><p id="sec-p-aaaaaaaaaaaa">a</p>'),
-                               ('chapter-03', '<h1 id="other">y</h1><p id="other-p-aaaaaaaaaaaa">a</p>')):
+                               ('chapter-03', '<h1 id="other">y</h1><p id="other-p-dddddddddddd">d</p>')):
                 (site / slug).mkdir()
                 (site / slug / 'index.html').write_text(body)
             mapping = site / 'moved.json'
@@ -334,6 +334,10 @@ class MovedPassageTest(unittest.TestCase):
                 mapping.write_text(json.dumps({'chapter-02': {'old-p-aaaaaaaaaaaa-2': wrong}}))
                 with self.assertRaisesRegex(AssertionError, 'lead elsewhere'):
                     check_site.check_moved_passages(site, mapping)
+            # Text in several places (a table cell, a solution link) does not say where the
+            # reader was, so its key may lead to its new place in the source chapter.
+            (site / 'chapter-03/index.html').write_text('<h1 id="other">y</h1><p id="other-p-aaaaaaaaaaaa">a</p>')
+            check_site.check_moved_passages(site, mapping)
 
     def test_an_edited_target_may_keep_its_old_text_in_other_sections(self):
         # The review's edit: the chapter 2 table cell `x+⟨B⟩` became `x + ⟨B⟩`, so the

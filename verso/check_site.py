@@ -425,7 +425,9 @@ def check_moved_passages(site, mapping_file):
                     wrong.append(f'{chapter}/#{old} -> {target}, which is gone with its section')
                 continue
             found = PASSAGE_ID.search(old)
-            if found and found[1] in by_hash and target not in by_hash[found[1]]:
+            # A text that stands in several places (a table cell, a solution link) does not
+            # say where the reader was; only a passage with its own text has to be followed.
+            if found and len(by_hash.get(found[1], ())) == 1 and target not in by_hash[found[1]]:
                 wrong.append(f'{chapter}/#{old} -> {target}, but the passage is at '
                              + ', '.join(sorted(by_hash[found[1]])))
     assert not wrong, 'moved passages lead elsewhere:\n' + '\n'.join(wrong)
