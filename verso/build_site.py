@@ -36,6 +36,7 @@ from korean_site import check_zero, edition_link, korean_shell, publish
 from lean_playground import enhance_lean_playground
 from lean_sources import write_lean_sources
 from polish import _MOVED_ANCHOR_SCRIPT, apply_moved_anchors, polish_page
+import published_anchors
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
@@ -492,7 +493,7 @@ def render_english(work):
     return stage
 
 
-def install_moved_anchors(stage, mapping_file, available):
+def install_moved_anchors(stage, mapping_file, available, published_file=None):
     """apply_moved_anchors, also while a Korean chapter waits for its translation.
 
     The template installs one redirect table per chapter in both editions and requires every
@@ -510,6 +511,15 @@ def install_moved_anchors(stage, mapping_file, available):
         return dict(pairs)
 
     data = json.loads(mapping_file.read_text(), object_pairs_hook=unique)
+    # An edit gives a published passage a new ID. Unless the table moves its old ID elsewhere,
+    # the old link opens the section that the passage still stands in.
+    for chapter, published in published_anchors.load(published_file).items():
+        page = stage / chapter / 'index.html'
+        present = set(re.findall(r'\bid="([^"]+)"', page.read_text())) if page.is_file() else set()
+        for anchor in sorted(published - present - data.get(chapter, {}).keys()):
+            section = published_anchors.section_of(anchor)
+            if section in present:
+                data.setdefault(chapter, {})[anchor] = f'{chapter}/#{section}'
 
     def ready(slug):
         return re.fullmatch(r'chapter-[0-9]{2}', slug) is not None and int(slug[-2:]) in available

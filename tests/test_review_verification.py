@@ -136,7 +136,7 @@ class ReviewVerificationTest(unittest.TestCase):
     def test_interface_review_reads_hints_commands_and_solution(self):
         self.assertEqual(self.run_cli("C01-GOAL")["status"], "no_findings")
         source = (self.root / "model-input.txt").read_text()
-        for text in ("Hint · Which matrix?", "힌트 · 어느 행렬에 쓰는가", "cp -n exercises/01/C01-GOAL.lean",
+        for text in ("Hint: `transpose_twice` applies to every matrix", "힌트: `transpose_twice`는 모든 행렬에", "cp -n exercises/01/C01-GOAL.lean",
                      "python3 check_exercise.py C01-GOAL", "theorem transpose_three (m : Matrix) :",
                      "pilot/checks/01/C01-GOAL.lean", "The first two transpositions on the left"):
             self.assertIn(text, source)
@@ -147,7 +147,7 @@ class ReviewVerificationTest(unittest.TestCase):
         baseline = self.key("C01-CALC")
         for old, new, changed in (
                 ("so it has the single row", "so it has one row", True),                     # sol-C01-CALC
-                ("Hint · Start with the axes", "Hint · Start with the shape", True),         # C01-CALC hint
+                ("What is the shape of its transpose", "What shape has its transpose", True),  # C01-CALC hint
                 ("The first two transpositions on the left", "The first two on the left", False),  # sol-C01-GOAL
                 ("once to obtain a statement about expressions", "once to get a statement about expressions", False)):  # C01-VALUE
             with self.subTest(old=old):

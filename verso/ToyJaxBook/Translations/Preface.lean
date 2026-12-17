@@ -1,4 +1,4 @@
--- English SHA-256: 58183091f205b2a998da91d617f8e8a4d4b5b26df1f2ddbd0c9d236091c8e17f
+-- English SHA-256: 56a09a65e22c0b4c8dbf86a0f74a2c15a4db4dee69ec6fdb34f85719acb1e642
 -- Terminology SHA-256: e6a5096b7c6fc3e2e032ac3e010374e2b7a9f5c5fd6ef5cbf917ec8bf75f9ba6
 import VersoManual
 
@@ -87,9 +87,9 @@ tag := "preface-roadmap"
   * 정의를 쓰고 그 성질을 Lean이 확인하게 하려면 무엇이 필요한가?
   * 정리 0.4, `totalEntries_append`
 *
-  * 1. 행렬 식과 값
+  * 1. 행렬과 식의 값
   * 컴파일러는 입력을 보기 전에 전치 두 개를 지워도 되는가?
-  * 정리 1.3, `value_trans_trans`
+  * 정리 1.5, `value_trans_trans`
 *
   * 2. 첫 오류의 평가
   * 덧셈이 실패하면 어느 오류가 식의 결과인가?

@@ -40,7 +40,7 @@ tag := "evaluation-rules"
 
 Above the horizontal line we write the judgments that must be established first, or the conditions to check; below it, the judgment they give. If nothing is above the line, the conclusion can be written without any other evaluation judgment. A letter that occurs several times in one rule denotes the same thing each time. In particular, the environment $`ρ` of the premises appears unchanged in the conclusion.
 
-*Definition 3.1 (First-error evaluation).* $`ρ⊢e⇓R` means that the judgment can be derived as a conclusion by finitely many uses of the following eight rules. $`τ` is the matrix transposition of Definition 1.2. In the addition rules, when two values $`a,b` have the same shape, $`\mathrm{sum}(a,b)` is the entrywise sum defined in §2.1. $`\mathrm{shape}(a)` is the shape of $`a`, its numbers of rows and columns in that order.
+*Definition 3.1 (First-error evaluation).* $`ρ⊢e⇓R` means that the judgment can be derived as a conclusion by finitely many uses of the following eight rules. $`τ` is the matrix transposition of Definition 1.1. In the addition rules, when two values $`a,b` have the same shape, $`\mathrm{sum}(a,b)` is the entrywise sum defined in §2.1. $`\mathrm{shape}(a)` is the shape of $`a`, its numbers of rows and columns in that order.
 
 $$`\dfrac{}{ρ⊢⟨m⟩⇓\mathrm{ok}(m)}\;\textsf{Lit}\qquad \dfrac{}{ρ⊢x⇓\mathrm{ok}(ρ(x))}\;\textsf{Var}`
 
@@ -67,7 +67,7 @@ The order in which two premises are written above the line does not itself fix t
 tag := "two-derivations"
 %%%
 
-In $`ρ_A` we first read $`x` to get $`A` and get $`B` from the literal. The two shapes $`2×3` are equal, so we can write the conclusion of _A-ok_. This conclusion becomes the premise of the first transpose, and the conclusion of the first transpose becomes the premise of the second. For the composition of the two transposes we use the matrix law of Theorem 1.3 to read $`τ(τ(S))` as $`S`.
+In $`ρ_A` we first read $`x` to get $`A` and get $`B` from the literal. The two shapes $`2×3` are equal, so we can write the conclusion of _A-ok_. This conclusion becomes the premise of the first transpose, and the conclusion of the first transpose becomes the premise of the second. For the composition of the two transposes we use the matrix law of Theorem 1.5 to read $`τ(τ(S))` as $`S`.
 
 $$`\dfrac{\dfrac{\dfrac{\dfrac{}{ρ_A⊢x⇓\mathrm{ok}(A)}\;\textsf{Var}\quad \dfrac{}{ρ_A⊢⟨B⟩⇓\mathrm{ok}(B)}\;\textsf{Lit}\quad 2×3=2×3}{ρ_A⊢x+⟨B⟩⇓\mathrm{ok}(S)}\;\textsf{A-ok}}{ρ_A⊢T(x+⟨B⟩)⇓\mathrm{ok}(τ(S))}\;\textsf{T-ok}}{ρ_A⊢E⇓\mathrm{ok}(τ(τ(S)))}\;\textsf{T-ok}`
 
@@ -118,7 +118,7 @@ A function can be run on the entries of matrices, while an inductive predicate c
 
 Let us write the two derivations of §3.2 in Lean, with the inputs `ρA`, `ρD` and the expression `bigE` of §2.4.
 
-The inner sum of the successful derivation is built with `addOk`. The constructor needs a derivation for the variable, a derivation for the literal, and the equations for the two axes. The two `rfl` are evidence that on these inputs each axis computes to the same natural number on both sides. Then we use Theorem 1.3 to rewrite the result of the derivation obtained by transposing twice to `.ok S`.
+The inner sum of the successful derivation is built with `addOk`. The constructor needs a derivation for the variable, a derivation for the literal, and the equations for the two axes. The two `rfl` are evidence that on these inputs each axis computes to the same natural number on both sides. Then we use Theorem 1.5 to rewrite the result of the derivation obtained by transposing twice to `.ok S`.
 
 ```lean
 theorem sum_ok : Evaluates ρA sumExpr (.ok S) :=
@@ -162,7 +162,7 @@ A derivation is given, so we look at its last rule. We assume that this directio
 
 *Case Lit.* The derivation is $`ρ⊢⟨m⟩⇓\mathrm{ok}(m)`. `eval_lit` gives exactly that result for the literal. There are no premise derivations, so this case has no induction hypothesis.
 
-*Case Var.* The result of the derivation is $`\mathrm{ok}(ρ(x))`. `eval_var` reads the same name in the same environment and wraps its value as a success. With the environments of Definition 1.1, evaluation never stops for lack of a value.
+*Case Var.* The result of the derivation is $`\mathrm{ok}(ρ(x))`. `eval_var` reads the same name in the same environment and wraps its value as a success. With the environments of Definition 1.3, evaluation never stops for lack of a value.
 
 *Case T-ok.* The derivation of the premise gives the induction hypothesis $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`. When the child computation in the transpose equation is replaced by the right side of this equation, `bind` calls the function that transposes $`m`. The result $`\mathrm{ok}(τ(m))` is the conclusion of the last rule.
 

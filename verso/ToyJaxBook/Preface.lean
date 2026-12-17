@@ -85,9 +85,9 @@ Chapter 0 comes first. The other chapters form two parts: Part 1 gives expressio
   * What do we need to state a definition and have Lean check its properties?
   * Theorem 0.4, `totalEntries_append`
 *
-  * 1. Matrix Expressions and Their Values
+  * 1. Matrices, Expressions, and Their Values
   * May a compiler delete two transposes before it sees the input?
-  * Theorem 1.3, `value_trans_trans`
+  * Theorem 1.5, `value_trans_trans`
 *
   * 2. Evaluation with First Errors
   * When an addition fails, which error is the result of the expression?

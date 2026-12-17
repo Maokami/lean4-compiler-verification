@@ -17,7 +17,6 @@ def output_blocks(source):
 
 def numbers(source):
     A = Mat(2, 3, lambda i, j: 3 * i + j - 2)
-    B = Mat(2, 3, lambda i, j: 1)
     D = Mat(3, 1, lambda i, j: 2 - i)
     P = Mat(2, 2, lambda i, j: i + j)
     Q = Mat(2, 2, lambda i, j: 2 * i + j)
@@ -34,8 +33,7 @@ def numbers(source):
     need(A.rows_text(), "A")
     need(D.rows_text().replace("], [", "], ["), "D")
     assert [A.data[0][0], A.data[1][2]] == [-2, 3]
-    need("$A[0,0]=3·0+0−2=−2$", "A[0,0]")
-    need("$A[1,2]=3·1+2−2=3$", "A[1,2]")
+    need("$A[0,0]=3·0+0−2=−2,\\qquad A[1,2]=3·1+2−2=3.$", "A[0,0] and A[1,2]")
     assert [D.data[i][0] for i in range(3)] == [2, 1, 0]
     # 1.2 τ(A) coordinate by coordinate, τ(τ(A)) = A, the moving 1, τ(D)
     tA = A.t()
@@ -65,7 +63,7 @@ def numbers(source):
     assert differing == [(0, 1), (1, 0)] and (Q.data[0][1], Q.t().data[0][1]) == (1, 2)
     need(Q.t().rows_text(), "τ(Q)")
     need("좌표 $(0,1)$의 원소가 1과 2로 다르다", "Q at (0,1)")
-    need("$Q[0,1]=1$과 $τ(Q)[0,1]=Q[1,0]=2$", "Q at (0,1) in 1.5")
+    need("$Q[0,1]=1$과 $τ(Q)[0,1]=Q[1,0]=2$", "Q at (0,1) in 1.8")
     # 1.4 values of T(T(x)) and the shapes table
     assert ev(rho_a, twice_x)[1].data == A.data and ev(rho_d, twice_x)[1].data == D.data
     assert ev(rho_a, ("T", x))[1].data == tA.data and ev(rho_d, ("T", x))[1].data == tD.data
@@ -81,7 +79,7 @@ def numbers(source):
     for name, shape in shapes.items():
         need(f"${name}$ | ", f"row {name}")
         need(fmt_shape(shape), f"shape of {name}")
-    # 1.5 four boundary statements
+    # 1.8 four boundary statements
     Z03, Z30, Z00 = Mat(0, 3, lambda i, j: 0), Mat(3, 0, lambda i, j: 0), Mat(0, 0, lambda i, j: 0)
     assert Z03.t().shape() == Z30.shape() and Z30.t().shape() == Z03.shape()
     assert Z03.data == [] and Z30.data == [[], [], []] and Z00.data == []
@@ -93,11 +91,6 @@ def numbers(source):
             assert m.t().t().data == m.data and m.t().t().shape() == m.shape()
             assert (m.t().shape() == m.shape()) == (r == c)
     need("$τ(Z_{0×3})=Z_{3×0}$이고 $τ(Z_{3×0})=Z_{0×3}$이다", "empty round trip")
-    # 1.7 the sum and the mismatch the chapter only previews
-    S = Mat(2, 3, lambda i, j: A.data[i][j] + B.data[i][j])
-    need(S.rows_text(), "S = A + B")
-    assert D.rows != B.rows and D.cols != B.cols and (D.rows, B.rows) == (3, 2) and (D.cols, B.cols) == (1, 3)
-    need("행의 수 3과 2, 열의 수 1과 3이 모두 다르다", "D and B")
     # the Lean outputs the manuscript prints (the Verso build checks them against Lean itself)
     shown = [line for block in output_blocks(source) for line in block]
     blocks = {

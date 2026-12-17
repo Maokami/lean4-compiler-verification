@@ -143,7 +143,7 @@ CASES = [
          [("def m₁ : Matrix := ⟨1, 1, fun _ _ => 5⟩", "def m₁ : Matrix := P"),
           ("(((1, 1), [[5]]), ((1, 1), [[5]]))", "(((2, 2), [[0, 1], [1, 2]]), ((2, 2), [[0, 1], [1, 2]]))")],
          ["m₁: once와 twice가 같고 P와 다른 입력이어야 한다"], ["[[5]]"]),
-    case("C01-GOAL", "statement replaced by Theorem 1.3 (a) itself",
+    case("C01-GOAL", "statement replaced by Theorem 1.5 (a) itself",
          [("transpose (transpose (transpose m)) = transpose m := transpose_twice (transpose m)",
            "transpose (transpose m) = m := transpose_twice m")],
          ["Type mismatch\n  transpose_three"], ["transpose_twice (transpose m)"]),
@@ -153,7 +153,7 @@ CASES = [
            "theorem coordinate (i : Fin D.rows) (j : Fin D.cols) :\n"
            "    (transpose (transpose D)).entry i j = D.entry i j := rfl")],
          ["in the application\n  coordinate m"]),
-    case("C01-VALUE", "Theorem 1.3 (b) applied to e instead of T(e)",
+    case("C01-VALUE", "Theorem 1.5 (b) applied to e instead of T(e)",
          [("value_trans_trans ρ (.trans e)", "value_trans_trans ρ e")],
          ["Type mismatch"], ["value_trans_trans ρ (.trans e)"]),
     case("C01-SCALE", "the scale line forgets the factor",

@@ -33,20 +33,8 @@ theorem transpose_entry (m : Matrix) (i : Fin m.cols) (j : Fin m.rows) :
   rfl
 
 theorem transpose_twice (m : Matrix) : transpose (transpose m) = m := by
-  cases m
-  rfl
-
-theorem transpose_twice_rows (m : Matrix) : (transpose (transpose m)).rows = m.rows := rfl
-
-theorem transpose_twice_cols (m : Matrix) : (transpose (transpose m)).cols = m.cols := rfl
-
-theorem transpose_twice_entry (m : Matrix) (i : Fin m.rows) (j : Fin m.cols) :
-    (transpose (transpose m)).entry i j = m.entry i j :=
-  (transpose_entry (transpose m) i j).trans (transpose_entry m j i)
-
-#check @transpose_twice
-#check Fin 3
-#check transpose_twice A
+  cases m with
+  | mk r c f => rfl
 
 inductive Expr where
   | lit (matrix : Matrix)
@@ -67,9 +55,6 @@ theorem value_var (ρ : Env) (x : String) : value ρ (.var x) = ρ x := rfl
 theorem value_trans (ρ : Env) (e : Expr) :
     value ρ (.trans e) = transpose (value ρ e) := rfl
 
-def tx : Expr := .trans (.var "x")
-def tD : Expr := .trans (.lit D)
-
 def inputs (x y : Matrix) : Env :=
   fun name => if name == "x" then x else y
 
@@ -85,15 +70,6 @@ theorem value_trans_trans (ρ : Env) (e : Expr) :
     value ρ (.trans (.trans e)) = value ρ e := by
   rw [value_trans, value_trans, transpose_twice]
 
-def Z03 : Matrix := ⟨0, 3, fun i _ => i.elim0⟩
-def Z30 : Matrix := ⟨3, 0, fun _ j => j.elim0⟩
-def Z00 : Matrix := ⟨0, 0, fun i _ => i.elim0⟩
-
-#eval view Z03
-#eval view Z30
-#eval view Z00
-#eval view (transpose Z03)
-
 def P : Matrix := ⟨2, 2, fun i j => Int.ofNat (i.val + j.val)⟩
 def Q : Matrix := ⟨2, 2, fun i j => Int.ofNat (2 * i.val + j.val)⟩
 
@@ -107,11 +83,18 @@ def once (m : Matrix) : (Nat × Nat) × List (List Int) :=
 #eval [twice A, once A]
 #eval [twice Q, once Q]
 
-theorem undetected : once P = twice P := by decide
-theorem shape_detects : (once A).1 ≠ (twice A).1 := by decide
-theorem entry_detects : (once Q).1 = (twice Q).1 ∧ (once Q).2 ≠ (twice Q).2 := by decide
+#guard once P == twice P
+#guard (once A).1 != (twice A).1
+#guard (once Q).1 == (twice Q).1 && (once Q).2 != (twice Q).2
 
-def B : Matrix := ⟨2, 3, fun _ _ => 1⟩
+def Z03 : Matrix := ⟨0, 3, fun i _ => i.elim0⟩
+def Z30 : Matrix := ⟨3, 0, fun _ j => j.elim0⟩
+def Z00 : Matrix := ⟨0, 0, fun i _ => i.elim0⟩
+
+#eval view Z03
+#eval view Z30
+#eval view Z00
+#eval view (transpose Z03)
 
 def scaleMatrix (a : Int) (m : Matrix) : Matrix :=
   ⟨m.rows, m.cols, fun i j => a * m.entry i j⟩

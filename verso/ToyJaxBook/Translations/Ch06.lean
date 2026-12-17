@@ -1,4 +1,4 @@
--- English SHA-256: 1c6f314d9142babdd0d23e2c52ea9e34e2ea45967d24ed772e3559388eeacc6c
+-- English SHA-256: f13f63d950692f3ba486e1c87aa6f149a903bb57c41e9fd1e90956c121f0326e
 -- Terminology SHA-256: 4504fa9a57d313d6b76841da66a4e274718343c73e4c4199a2cd8939ec36ac7e
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -448,7 +448,7 @@ theorem run_append_error (ρ : Env) (first second : List Instr)
   rfl
 ```
 
-이제 전치 두 개를 원래 코드에 돌려놓자. 성공 환경에서는 접은 코드가 $`S::s`를 남긴다는 등식으로 앞부분을 치환하고, 뒤의 두 명령이 먹는 스택을 구한다. `change`가 보여 주는 새 목표는 꼭대기 $`τ(τ(S))`를 $`S`로 돌리는 등식이다. 1장 정리 1.3의 행렬 법칙 `transpose_twice`가 그 자리에 쓰인다. 실패 환경에서는 접은 코드가 모양 오류를 낸다는 등식을 방금 본 따름에 준다. 뒤의 두 전치는 시작하지 않는다.
+이제 전치 두 개를 원래 코드에 돌려놓자. 성공 환경에서는 접은 코드가 $`S::s`를 남긴다는 등식으로 앞부분을 치환하고, 뒤의 두 명령이 먹는 스택을 구한다. `change`가 보여 주는 새 목표는 꼭대기 $`τ(τ(S))`를 $`S`로 돌리는 등식이다. 1장 정리 1.5의 행렬 법칙 `transpose_twice`가 그 자리에 쓰인다. 실패 환경에서는 접은 코드가 모양 오류를 낸다는 등식을 방금 본 따름에 준다. 뒤의 두 전치는 시작하지 않는다.
 
 ```lean (name := original_runs)
 example (rest : Stack) : run ρA originalCode rest = .ok (S :: rest) := by

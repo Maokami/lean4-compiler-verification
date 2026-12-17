@@ -1,4 +1,15 @@
 {
+  "Ch01": {
+    "B": "Ch02.html#B",
+    "transpose_twice_rows": "Ch01.html#transpose_twice",
+    "transpose_twice_cols": "Ch01.html#transpose_twice",
+    "transpose_twice_entry": "Ch01.html#transpose_twice",
+    "tx": "Ch01.html#doubleT",
+    "tD": "Ch01.html#doubleT",
+    "undetected": "Ch01.html#twice",
+    "shape_detects": "Ch01.html#twice",
+    "entry_detects": "Ch01.html#twice"
+  },
   "Ch02": {
     "Evaluates": "Ch03.html#Evaluates",
     "sum_ok": "Ch03.html#sum_ok",

@@ -269,7 +269,8 @@ class PublicEditionTest(unittest.TestCase):
         self.verify()
 
     def test_unapproved_external_link(self):
-        self.edit("chapter-01/index.html", "https://lean-lang.org/install/", "https://example.org/install/")
+        self.edit("chapter-01/index.html", "https://lean-lang.org/theorem_proving_in_lean4/",
+                  "https://example.org/theorem_proving_in_lean4/")
         with self.assertRaisesRegex(ValueError, "unapproved external link.*example.org"):
             self.verify()
 
