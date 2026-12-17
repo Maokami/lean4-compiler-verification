@@ -14,8 +14,12 @@ For each exercise the site gets, in ``workbooks/chapter-NN/``:
   no autosave and gets only the starter code.
 * ``EXERCISE.en.json`` and ``EXERCISE.ko.json``: one descriptor per edition.
 
-The revision is a digest of the starter and the Lean toolchain, so a changed starter or
-toolchain starts a new revision and earlier work stays available to import. The official
+The revision is a digest of the Lean toolchain, the starter and the learner modules of
+chapters 0..NN (``pilot/ChapterKK.lean`` and ``pilot/ChapterKK/**/*.lean``), the
+environment a saved solution runs against. A change to any of them, such as a chapter PR
+that renames or removes a Core declaration, starts a new revision for that chapter and
+the later ones: the reader gets the new starter, and earlier work stays available to
+import instead of being restored against modules it no longer compiles with. The official
 Playground project is derived from the toolchain, so it follows the book's Lean version.
 """
 import hashlib
@@ -60,6 +64,18 @@ def fallback_project(toolchain):
     return f'lean-{match[1]}'
 
 
+def environment(n, pilot=PILOT):
+    """The learner modules of chapters 0..n, as paths relative to the pilot project."""
+    paths = []
+    for k in range(n + 1):
+        root = pilot / f'Chapter{k:02}.lean'
+        if not root.is_file():
+            raise ValueError(f'Missing learner module: {root}')
+        paths.append(root)
+        paths.extend(sorted((pilot / f'Chapter{k:02}').rglob('*.lean')))
+    return [p.relative_to(pilot).as_posix() for p in paths]
+
+
 def starters(n):
     """The exercises of chapter n, as (name, starter path), in name order."""
     folder = PILOT / 'exercises' / f'{n:02}'
@@ -84,8 +100,15 @@ def standalone(n, starter):
     return '\n'.join(parts)
 
 
-def revision(source):
-    return hashlib.sha256(f'{toolchain()}\n{source}'.encode()).hexdigest()[:16]
+def revision(n, source, pilot=PILOT):
+    """A digest of the toolchain, the starter and every learner module of chapters 0..n."""
+    digest = hashlib.sha256()
+    entries = [('lean-toolchain', toolchain(pilot)), ('starter', source)]
+    entries += [(path, (pilot / path).read_text()) for path in environment(n, pilot)]
+    for label, text in entries:
+        data = text.encode()
+        digest.update(f'{label}\n{len(data)}\n'.encode() + data)
+    return digest.hexdigest()[:16]
 
 
 def descriptor(settings, n, name, edition, source):
@@ -94,7 +117,7 @@ def descriptor(settings, n, name, edition, source):
         'edition': edition,
         'chapter': f'chapter-{n:02}',
         'exercise': name,
-        'revision': revision(source),
+        'revision': revision(n, source),
         'starter': f'./{name}.lean',
         'fallbackStarter': f'./{name}.standalone.lean',
         'editor': settings['editor'],

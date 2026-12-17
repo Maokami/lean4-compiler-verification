@@ -356,6 +356,21 @@ def chapter_section(page, tag):
     return page[start:i]
 
 
+def workbook_revision(pilot, n, starter):
+    """Recompute a revision from the published learner project: toolchain, starter, chapters 0..n."""
+    entries = [('lean-toolchain', (pilot / 'lean-toolchain').read_text().strip()), ('starter', starter)]
+    for k in range(n + 1):
+        root = pilot / f'Chapter{k:02}.lean'
+        assert root.is_file(), ('workbook environment', root)
+        for path in [root, *sorted((pilot / f'Chapter{k:02}').rglob('*.lean'))]:
+            entries.append((path.relative_to(pilot).as_posix(), path.read_text()))
+    digest = hashlib.sha256()
+    for label, text in entries:
+        data = text.encode()
+        digest.update(f'{label}\n{len(data)}\n'.encode() + data)
+    return digest.hexdigest()[:16]
+
+
 def official_playground_project(pilot):
     """The official Playground project of the published toolchain: lean-vX.Y.Z."""
     toolchain = (pilot / 'lean-toolchain').read_text().strip()
@@ -369,6 +384,7 @@ def check_workbooks(site, n, text, ko, slug, exercises):
 
     The editor starter is the published learner starter itself; the official Playground
     starter adds the Core files the editor project provides. Both editions share a revision,
+    recomputed here from the published learner project (toolchain, starter, chapters 0..n),
     and the official Playground project follows the published toolchain.
     """
     views = WORKBOOK_VIEW.findall(text)
@@ -386,10 +402,12 @@ def check_workbooks(site, n, text, ko, slug, exercises):
         assert set(data) == WORKBOOK_KEYS, (slug, name, sorted(data))
         assert (data['book'], data['edition'], data['chapter'], data['exercise']) == (
             'lean4-compiler-verification', edition, f'chapter-{n:02}', name), (slug, data)
-        assert re.fullmatch(r'[0-9a-f]{16}', data['revision']), (slug, data['revision'])
+        pilot = site / 'pilot'
+        published = (pilot / 'exercises' / f'{n:02}' / f'{name}.lean').read_text()
+        assert data['revision'] == workbook_revision(pilot, n, published), (slug, name, 'revision', data['revision'])
         assert (data['starter'], data['fallbackStarter']) == (f'./{name}.lean', f'./{name}.standalone.lean'), data
         assert data['editor'] == WORKBOOK_EDITOR and data['project'] == EXPECTED_PROJECT, (slug, data)
-        assert data['fallbackProject'] == official_playground_project(site / 'pilot'), (slug, name, data['fallbackProject'])
+        assert data['fallbackProject'] == official_playground_project(pilot), (slug, name, data['fallbackProject'])
         other = json.loads((folder / f'{name}.{"en" if ko else "ko"}.json').read_text())
         assert {k: v for k, v in other.items() if k != 'edition'} == {
             k: v for k, v in data.items() if k != 'edition'}, (slug, name, 'editions share a revision')

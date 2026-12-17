@@ -1,4 +1,4 @@
-"""Unit tests for the workbook descriptors and their site check."""
+"""Unit tests for the workbook descriptors: revisions follow the learner modules, checks recompute them."""
 import json
 from pathlib import Path
 import shutil
@@ -22,11 +22,41 @@ def copy_pilot(target, chapters):
     shutil.copytree(workbooks.PILOT / 'exercises' / f'{chapters:02}', target / 'exercises' / f'{chapters:02}')
 
 
-class FallbackProjectTest(unittest.TestCase):
+class RevisionTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.pilot = Path(self.temp.name) / 'pilot'
+        copy_pilot(self.pilot, 2)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_core_change_starts_a_new_revision_for_its_chapter_and_later(self):
+        source = 'import Chapter02\n'
+        before = [workbooks.revision(n, source, self.pilot) for n in range(3)]
+        core = self.pilot / 'Chapter01' / 'Core.lean'
+        core.write_text(core.read_text() + '\n-- renamed a declaration\n')
+        after = [workbooks.revision(n, source, self.pilot) for n in range(3)]
+        self.assertEqual(before[0], after[0])
+        self.assertNotEqual(before[1], after[1])
+        self.assertNotEqual(before[2], after[2])
+
+    def test_starter_and_toolchain_start_a_new_revision(self):
+        base = workbooks.revision(1, 'import Chapter01\n', self.pilot)
+        self.assertNotEqual(base, workbooks.revision(1, 'import Chapter01\n-- edited\n', self.pilot))
+        (self.pilot / 'lean-toolchain').write_text('leanprover/lean4:v4.37.0\n')
+        self.assertNotEqual(base, workbooks.revision(1, 'import Chapter01\n', self.pilot))
+
     def test_fallback_project_follows_the_toolchain(self):
         self.assertEqual(workbooks.fallback_project('leanprover/lean4:v4.36.0'), 'lean-v4.36.0')
         with self.assertRaises(ValueError):
             workbooks.fallback_project('leanprover/lean4:nightly-2026-01-01')
+
+    def test_check_recomputes_like_the_build(self):
+        for n in range(3):
+            source = f'import Chapter{n:02}\n'
+            self.assertEqual(check_site.workbook_revision(self.pilot, n, source),
+                             workbooks.revision(n, source, self.pilot))
 
 
 class CheckWorkbooksTest(unittest.TestCase):
@@ -58,9 +88,20 @@ class CheckWorkbooksTest(unittest.TestCase):
     def test_built_descriptors_pass(self):
         self.check()
 
+    def test_made_up_revision_in_both_editions_fails(self):
+        self.edit(revision='0000000000000000')
+        with self.assertRaisesRegex(AssertionError, 'revision'):
+            self.check()
+
     def test_other_lean_release_in_both_editions_fails(self):
         self.edit(fallbackProject='lean-v4.0.0')
         with self.assertRaisesRegex(AssertionError, 'lean-v4.0.0'):
+            self.check()
+
+    def test_descriptor_older_than_the_published_core_fails(self):
+        core = self.site / 'pilot' / 'Chapter01' / 'Core.lean'
+        core.write_text(core.read_text() + '\n-- removed a declaration\n')
+        with self.assertRaisesRegex(AssertionError, 'revision'):
             self.check()
 
 
