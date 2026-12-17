@@ -35,7 +35,7 @@ namespace Chapter01
 tag := "matrices-and-shapes"
 %%%
 
-A matrix $`m` has a number of rows $`r`, a number of columns $`c`, and an integer $`m[i,j]` at every coordinate $`(i,j)` with $`i<r` and $`j<c`. Indices count from 0, so $`m[1,0]` is the first entry of the second row. The pair $`r×c` is the *shape* of $`m`. Two matrices are equal when they have the same shape and the same entry at every coordinate. All entries in the book are integers.
+A matrix $`m` has a number of rows $`r`, a number of columns $`c`, and an integer $`m[i,j]` at every coordinate $`(i,j)` of natural numbers with $`i<r` and $`j<c`. Indices count from 0, so $`m[1,0]` is the first entry of the second row. The pair $`r×c` is the *shape* of $`m`. Two matrices are equal when they have the same shape and the same entry at every coordinate. All entries in the book are integers.
 
 Two matrices accompany us through the whole book. $`A` has two rows and three columns, and $`D` has three rows and one column. The entries of both follow a rule.
 
@@ -57,7 +57,11 @@ Two matrices accompany us through the whole book. $`A` has two rows and three co
   * $`D[i,0]=2−i`
 :::
 
-Let us rebuild the rows of the table from the rules. $`A[0,0]=3·0+0−2=−2` and $`A[1,2]=3·1+2−2=3`. The first row, at $`j=0,1,2`, is $`−2,−1,0`, and the second row is $`1,2,3`. $`D` has one column, with $`D[0,0]=2`, $`D[1,0]=1` and $`D[2,0]=0`. The shape is information separate from the entries. Section 1.8 meets matrices with no entries at all, which differ only in their shapes.
+Let us rebuild the rows of the table from the rules. Two entries of $`A` are
+
+$$`A[0,0]=3·0+0−2=−2,\qquad A[1,2]=3·1+2−2=3.`
+
+The first row, at $`j=0,1,2`, is $`−2,−1,0`, and the second row is $`1,2,3`. $`D` has one column, with $`D[0,0]=2`, $`D[1,0]=1` and $`D[2,0]=0`. The shape is information separate from the entries. Section 1.8 meets matrices with no entries at all, which differ only in their shapes.
 
 # Transposition by hand
 %%%
@@ -103,7 +107,7 @@ Following a single entry shows the same thing. The 1 in the second row and first
 
 We collect the words of the last two sections in a definition.
 
-*Definition 1.1 (Matrix, shape, transpose).* A matrix $`m` of shape $`r×c` gives an integer $`m[i,j]` for every $`i<r` and $`j<c`. Its transpose $`τ(m)` is the matrix of shape $`c×r` with $`τ(m)[i,j]=m[j,i]`.
+*Definition 1.1 (Matrix, shape, transpose).* A matrix $`m` of shape $`r×c` gives an integer $`m[i,j]` for all natural numbers $`i<r` and $`j<c`. Its transpose $`τ(m)` is the matrix of shape $`c×r` with $`τ(m)[i,j]=m[j,i]`.
 
 The definition hides a condition: the swapped coordinate $`(j,i)` must be a coordinate of $`m`. The next lemma says that it always is.
 
@@ -244,7 +248,7 @@ structure Matrix where
   entry : Fin rows → Fin cols → Int
 ```
 
-`Fin n` is the type of natural numbers less than $`n`, and `i.val` is the natural number inside `i : Fin n`. The two coordinates of `entry` have the types `Fin rows` and `Fin cols`, so Lean rejects a coordinate out of range. The condition $`i<r` and $`j<c` of Definition 1.1 has become part of the type. A list of rows could hold rows of different lengths; this structure cannot. Its shape is read directly from two fields, and Chapter 2 records those fields in its errors.
+`Fin n` is the type of natural numbers less than $`n`. A value `i : Fin n` holds a natural number `i.val` together with a proof of `i.val < n`. The two coordinates of `entry` have the types `Fin rows` and `Fin cols`, so `entry` is only ever applied to coordinates in range. The condition $`i<r` and $`j<c` of Definition 1.1 has become part of the type. A numeral is a different matter: Lean reads `(5 : Fin 3)` modulo 3, as `2`, without an error. A list of rows could hold rows of different lengths; this structure cannot. Its shape is read directly from two fields, and Chapter 2 records those fields in its errors.
 
 Transposition and shape take one line each. `fun i j => …` is a function written without a name. Here it takes a coordinate of the transpose and reads the swapped coordinate of `m`, as in Definition 1.1.
 
@@ -471,7 +475,7 @@ Suppose a fake optimization replaces $`T(T(x))` with $`T(x)`, deleting only one 
   * Same shape; the entries at coordinate $`(0,1)` differ, 1 versus 2.
 :::
 
-Testing with $`P` alone would let the fake pass, because $`P[i,j]=P[j,i]`. $`A` exposes it by its shape and $`Q` by an entry within the same shape. Theorem 1.5 explains all three rows. If the fake were correct, part (b) would force $`τ(m)=m` for every $`m`. That fails for every matrix that is not square, and for the square matrix $`Q` because $`Q[0,1]=1` differs from $`τ(Q)[0,1]=Q[1,0]=2`. One counterexample refutes a transformation, but no number of passing inputs proves one.
+Testing with $`P` alone would let the fake optimization pass, because $`P[i,j]=P[j,i]` makes its two values equal. On $`A` the two values differ in shape, and on $`Q` they have the same shape but differ in one entry. Theorem 1.5 explains all three rows. If the fake optimization were correct, part (b) would force $`τ(m)=m` for every $`m`. That fails for every matrix that is not square, and for the square matrix $`Q` because $`Q[0,1]=1` differs from $`τ(Q)[0,1]=Q[1,0]=2`. One counterexample refutes a transformation, but no number of passing inputs proves one.
 
 In Lean, `twice m` is the value of $`T(T(x))` in the environment that gives `m` to every name, and `once m` is the value of $`T(x)`. Each output line is one row of the table.
 
@@ -599,7 +603,7 @@ The numbered definitions and theorems of this chapter:
   * `transpose_twice`, `value_trans_trans`
 :::
 
-The Lean constructs introduced in this chapter, in the order of the sections:
+The Lean constructs used in this chapter, in the order of the sections:
 
 :::table +header
 *
@@ -607,7 +611,7 @@ The Lean constructs introduced in this chapter, in the order of the sections:
   * What it does
 *
   * `Fin n`, `i.val`
-  * The natural numbers less than `n`; the number inside `i`. Coordinates out of range are rejected by the type.
+  * The natural numbers less than `n`; `i.val` is the number inside `i`, and it is less than `n`.
 *
   * `Int`, `Int.ofNat`
   * The integers; turn a natural number into an integer before subtracting.
@@ -621,11 +625,14 @@ The Lean constructs introduced in this chapter, in the order of the sections:
   * `cases m with | mk r c f`
   * Take a structure apart into its named fields.
 *
-  * `i.elim0`
-  * Use a value of `Fin 0`, which cannot exist, to build anything.
+  * `abbrev`, `.trans (.var "x")`
+  * Seen in Chapter 0: give a type a short name; write a constructor with a leading dot when the type is known.
 *
   * `#guard`
   * Check a Boolean expression when the file is checked.
+*
+  * `i.elim0`
+  * Use a value of `Fin 0`, which cannot exist, to build anything.
 :::
 
 # Further reading
@@ -634,9 +641,9 @@ tag := "ch01-further"
 number := false
 %%%
 
-* The companion textbook _Programming Languages_, Chapter 1, “Arithmetic Expressions”. It writes integer expressions as trees and reads their values by recursion, the design that this chapter carries over to matrices.
-* Mathlib, the mathematics library of Lean, represents a matrix as a function whose row and column indices are types. Its theorem `Matrix.transpose_transpose` is Theorem 1.5 (a). This chapter keeps the shape as two fields instead, because Chapter 2 stores it in its errors.
-* Jeremy Avigad, Leonardo de Moura, Soonho Kong and Sebastian Ullrich, [_Theorem Proving in Lean 4_](https://lean-lang.org/theorem_proving_in_lean4/), the chapter “Structures and Records”.
+* The companion textbook _Programming Languages_, online edition, [Chapter 1, “Arithmetic Expressions”](https://maokami.github.io/programming-languages/chapter-01/index.html) (read 2026-12-17). It writes integer expressions as trees and reads their values by recursion, the design that this chapter carries over to matrices.
+* Mathlib, the mathematics library of Lean, represents a matrix as a function whose row and column indices are types. Its theorem `Matrix.transpose_transpose` in the module `Mathlib.LinearAlgebra.Matrix.Defs` ([documentation](https://leanprover-community.github.io/mathlib4_docs/Mathlib/LinearAlgebra/Matrix/Defs.html#Matrix.transpose_transpose), read 2026-12-17) is Theorem 1.5 (a). This chapter keeps the shape as two fields instead, because Chapter 2 stores it in its errors.
+* Jeremy Avigad, Leonardo de Moura, Soonho Kong and Sebastian Ullrich, _Theorem Proving in Lean 4_, online edition for Lean 4, the chapter [“Structures and Records”](https://lean-lang.org/theorem_proving_in_lean4/Structures-and-Records/).
 
 # Exercises
 %%%
@@ -719,7 +726,7 @@ cp -n exercises/01/C01-COORD.lean MyC01Coord.lean
 python3 check_exercise.py C01-COORD MyC01Coord.lean
 ```
 
-Hint: what does `(transpose m).entry i j` become when you unfold the definition of `transpose`? And when you unfold it twice?
+Hint: in the goal, `i : Fin m.rows` and `j : Fin m.cols`. Unfolding the outer `transpose` once turns the left-hand side into `(transpose m).entry j i`. What does unfolding the inner one give?
 
 [Solution ↓](chapter-01/index.html#sol-C01-COORD)
 

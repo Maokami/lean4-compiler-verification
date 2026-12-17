@@ -33,8 +33,7 @@ def numbers(source):
     need(A.rows_text(), "A")
     need(D.rows_text().replace("], [", "], ["), "D")
     assert [A.data[0][0], A.data[1][2]] == [-2, 3]
-    need("$A[0,0]=3·0+0−2=−2$", "A[0,0]")
-    need("$A[1,2]=3·1+2−2=3$", "A[1,2]")
+    need("$A[0,0]=3·0+0−2=−2,\\qquad A[1,2]=3·1+2−2=3.$", "A[0,0] and A[1,2]")
     assert [D.data[i][0] for i in range(3)] == [2, 1, 0]
     # 1.2 τ(A) coordinate by coordinate, τ(τ(A)) = A, the moving 1, τ(D)
     tA = A.t()

@@ -1,4 +1,4 @@
--- English SHA-256: 938c867cd6a1301442ccb47cfd7ac2b136f443eded70b49f49381c69acdebd7a
+-- English SHA-256: 5988d1061454f7a3c8f88a5cc29ad4d02bc701bd74f82dc3bfc6c70992a4be1d
 -- Terminology SHA-256: a4386f5048f56e2eabe7d6727106d973b708b505772798218f5b51fca1107b38
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -37,7 +37,7 @@ namespace Chapter01
 tag := "matrices-and-shapes"
 %%%
 
-행렬 $`m`은 행의 수 $`r`, 열의 수 $`c`, 그리고 $`i<r`, $`j<c`인 모든 좌표 $`(i,j)`에 놓인 정수 $`m[i,j]`로 이루어진다. 번호는 0부터 세므로 $`m[1,0]`은 둘째 행의 첫째 원소다. 쌍 $`r×c`를 $`m`의 *모양*이라 한다. 두 행렬은 모양이 같고 모든 좌표의 원소가 같을 때 같다. 이 책의 원소는 모두 정수다.
+행렬 $`m`은 행의 수 $`r`, 열의 수 $`c`, 그리고 $`i<r`, $`j<c`인 모든 자연수 좌표 $`(i,j)`에 놓인 정수 $`m[i,j]`로 이루어진다. 번호는 0부터 세므로 $`m[1,0]`은 둘째 행의 첫째 원소다. 쌍 $`r×c`를 $`m`의 *모양*이라 한다. 두 행렬은 모양이 같고 모든 좌표의 원소가 같을 때 같다. 이 책의 원소는 모두 정수다.
 
 책 전체에 행렬 둘이 따라다닌다. $`A`는 두 행 세 열이고 $`D`는 세 행 한 열이다. 두 행렬의 원소는 규칙을 따른다.
 
@@ -59,7 +59,11 @@ tag := "matrices-and-shapes"
   * $`D[i,0]=2−i`
 :::
 
-규칙으로 표의 행을 다시 만들어 보자. $`A[0,0]=3·0+0−2=−2`이고 $`A[1,2]=3·1+2−2=3`이다. 첫째 행은 $`j=0,1,2`에서 $`−2,−1,0`이고 둘째 행은 $`1,2,3`이다. $`D`는 열이 하나여서 $`D[0,0]=2`, $`D[1,0]=1`, $`D[2,0]=0`이다. 모양은 원소와 별개의 정보다. 1.8절에서는 원소가 하나도 없어서 모양으로만 구별되는 행렬을 만난다.
+규칙으로 표의 행을 다시 만들어 보자. $`A`의 두 원소는 다음과 같다.
+
+$$`A[0,0]=3·0+0−2=−2,\qquad A[1,2]=3·1+2−2=3.`
+
+첫째 행은 $`j=0,1,2`에서 $`−2,−1,0`이고 둘째 행은 $`1,2,3`이다. $`D`는 열이 하나여서 $`D[0,0]=2`, $`D[1,0]=1`, $`D[2,0]=0`이다. 모양은 원소와 별개의 정보다. 1.8절에서는 원소가 하나도 없어서 모양으로만 구별되는 행렬을 만난다.
 
 # 전치를 손으로 따라가기
 %%%
@@ -105,7 +109,7 @@ tag := "transpose-by-hand"
 
 두 절에서 쓴 말을 정의 하나로 모은다.
 
-*정의 1.1 (행렬, 모양, 전치).* 모양이 $`r×c`인 행렬 $`m`은 $`i<r`, $`j<c`인 모든 좌표에 정수 $`m[i,j]`를 준다. 이 행렬의 전치 $`τ(m)`은 모양이 $`c×r`이고 $`τ(m)[i,j]=m[j,i]`인 행렬이다.
+*정의 1.1 (행렬, 모양, 전치).* 모양이 $`r×c`인 행렬 $`m`은 $`i<r`, $`j<c`인 모든 자연수 좌표에 정수 $`m[i,j]`를 준다. 이 행렬의 전치 $`τ(m)`은 모양이 $`c×r`이고 $`τ(m)[i,j]=m[j,i]`인 행렬이다.
 
 이 정의에는 조건이 숨어 있다. 맞바꾼 좌표 $`(j,i)`가 $`m`의 좌표여야 한다. 다음 보조정리는 이 조건이 늘 성립한다고 말한다.
 
@@ -246,7 +250,7 @@ structure Matrix where
   entry : Fin rows → Fin cols → Int
 ```
 
-`Fin n`은 $`n`보다 작은 자연수의 타입이고, `i.val`은 `i : Fin n`에 든 자연수다. `entry`의 두 좌표는 타입이 `Fin rows`와 `Fin cols`이므로, Lean은 범위를 벗어난 좌표를 받아들이지 않는다. 정의 1.1의 조건 $`i<r`, $`j<c`가 타입의 일부가 된 것이다. 행의 목록이었다면 길이가 다른 행이 섞일 수 있지만, 이 구조체에서는 그럴 수 없다. 모양은 두 필드에서 바로 읽히며, 2장은 이 두 필드를 오류에 기록한다.
+`Fin n`은 $`n`보다 작은 자연수의 타입이다. 값 `i : Fin n`은 자연수 `i.val`과 `i.val < n`의 증명을 함께 담는다. `entry`의 두 좌표는 타입이 `Fin rows`와 `Fin cols`이므로, `entry`는 범위 안의 좌표에만 적용된다. 정의 1.1의 조건 $`i<r`, $`j<c`가 타입의 일부가 되었다. 숫자 리터럴은 사정이 다르다. Lean은 `(5 : Fin 3)`을 3으로 나눈 나머지 `2`로 읽고 오류를 내지 않는다. 행의 목록이었다면 길이가 다른 행이 섞일 수 있지만, 이 구조체에서는 그럴 수 없다. 모양은 두 필드에서 바로 읽히며, 2장은 이 두 필드를 오류에 기록한다.
 
 전치와 모양은 한 줄씩이다. `fun i j => …`는 이름 없이 쓴 함수다. 여기서는 전치의 좌표를 받아 `m`의 맞바꾼 좌표를 읽는다. 정의 1.1과 같다.
 
@@ -473,7 +477,7 @@ tag := "fake-transpose"
   * 모양은 같고 좌표 $`(0,1)`의 원소가 1과 2로 다르다.
 :::
 
-$`P[i,j]=P[j,i]`이므로 $`P`만으로 시험했다면 가짜가 통과했을 것이다. $`A`는 모양으로, $`Q`는 같은 모양 안의 원소로 가짜를 드러낸다. 표의 세 줄은 모두 정리 1.5로 설명된다. 가짜가 옳다면 (나)에 따라 모든 $`m`에서 $`τ(m)=m`이어야 한다. 정사각이 아닌 행렬은 모두 이를 어기고, 정사각인 $`Q`도 $`Q[0,1]=1`과 $`τ(Q)[0,1]=Q[1,0]=2`가 달라서 어긴다. 반례 하나는 변환을 반박하지만, 통과한 입력이 아무리 많아도 변환이 옳다는 증명은 되지 않는다.
+$`P`만으로 시험했다면 가짜 최적화도 통과했다. $`P[i,j]=P[j,i]`라서 두 값이 같기 때문이다. $`A`에서는 두 값의 모양이 다르고, $`Q`에서는 모양은 같지만 원소 하나가 다르다. 표의 세 줄은 모두 정리 1.5로 설명된다. 가짜 최적화가 옳다면 (나)에 따라 모든 $`m`에서 $`τ(m)=m`이어야 한다. 정사각이 아닌 행렬은 모두 이를 어기고, 정사각인 $`Q`도 $`Q[0,1]=1`과 $`τ(Q)[0,1]=Q[1,0]=2`가 달라서 어긴다. 반례 하나는 변환을 반박하지만, 통과한 입력이 아무리 많아도 변환이 옳다는 증명은 되지 않는다.
 
 Lean에서 `twice m`은 모든 이름에 `m`을 주는 환경에서 $`T(T(x))`의 값이고, `once m`은 $`T(x)`의 값이다. 출력의 각 줄이 표의 한 줄이다.
 
@@ -601,7 +605,7 @@ number := false
   * `transpose_twice`, `value_trans_trans`
 :::
 
-이 장에서 처음 쓴 Lean 구성 요소, 절 순서대로:
+이 장에서 쓴 Lean 구성 요소, 절 순서대로:
 
 :::table +header
 *
@@ -609,7 +613,7 @@ number := false
   * 하는 일
 *
   * `Fin n`, `i.val`
-  * `n`보다 작은 자연수, `i`에 든 수. 범위를 벗어난 좌표는 타입이 거부한다.
+  * `n`보다 작은 자연수. `i.val`은 `i`에 든 수이고 `n`보다 작다.
 *
   * `Int`, `Int.ofNat`
   * 정수. 뺄셈 전에 자연수를 정수로 바꾼다.
@@ -623,11 +627,14 @@ number := false
   * `cases m with | mk r c f`
   * 구조체를 이름 붙인 필드로 푼다.
 *
-  * `i.elim0`
-  * 있을 수 없는 `Fin 0`의 값으로 무엇이든 만든다.
+  * `abbrev`, `.trans (.var "x")`
+  * 0장에서 본 것. 타입에 짧은 이름을 붙이고, 타입을 알 때 생성자 앞에 점을 찍어 쓴다.
 *
   * `#guard`
   * 파일을 검사할 때 참·거짓 식을 확인한다.
+*
+  * `i.elim0`
+  * 있을 수 없는 `Fin 0`의 값으로 무엇이든 만든다.
 :::
 
 # 더 읽을거리
@@ -636,9 +643,9 @@ tag := "ch01-further"
 number := false
 %%%
 
-* 자매 교재 _Programming Languages_(「프로그래밍 언어」) 1장 「산술식」. 정수 식을 나무로 적고 그 값을 재귀로 읽는다. 이 장은 같은 설계를 행렬로 옮겼다.
-* Lean의 수학 라이브러리 Mathlib은 행과 열의 번호가 타입인 함수로 행렬을 나타낸다. Mathlib의 정리 `Matrix.transpose_transpose`가 정리 1.5 (가)다. 이 장은 2장이 오류에 모양을 담아야 하므로 모양을 두 필드로 둔다.
-* Jeremy Avigad, Leonardo de Moura, Soonho Kong, Sebastian Ullrich, [_Theorem Proving in Lean 4_](https://lean-lang.org/theorem_proving_in_lean4/), 「Structures and Records」 장.
+* 자매 교재 _Programming Languages_(「프로그래밍 언어」) 온라인판, [1장 「산술식」](https://maokami.github.io/programming-languages/chapter-01/index.html) (2026-12-17 열람). 정수 식을 나무로 적고 그 값을 재귀로 읽는다. 이 장은 같은 설계를 행렬로 옮겼다.
+* Lean의 수학 라이브러리 Mathlib은 행과 열의 번호가 타입인 함수로 행렬을 나타낸다. 모듈 `Mathlib.LinearAlgebra.Matrix.Defs`의 정리 `Matrix.transpose_transpose`([문서](https://leanprover-community.github.io/mathlib4_docs/Mathlib/LinearAlgebra/Matrix/Defs.html#Matrix.transpose_transpose), 2026-12-17 열람)가 정리 1.5 (가)다. 이 장은 2장이 오류에 모양을 담아야 하므로 모양을 두 필드로 둔다.
+* Jeremy Avigad, Leonardo de Moura, Soonho Kong, Sebastian Ullrich, _Theorem Proving in Lean 4_, Lean 4용 온라인판, [「Structures and Records」](https://lean-lang.org/theorem_proving_in_lean4/Structures-and-Records/) 장.
 
 # 연습
 %%%
@@ -721,7 +728,7 @@ cp -n exercises/01/C01-COORD.lean MyC01Coord.lean
 python3 check_exercise.py C01-COORD MyC01Coord.lean
 ```
 
-힌트: `(transpose m).entry i j`는 `transpose`의 정의를 펼치면 무엇이 되는가? 같은 펼침을 두 번 하면?
+힌트: 목표에서 `i : Fin m.rows`, `j : Fin m.cols`다. 바깥 `transpose`를 한 번 펼치면 왼쪽 변이 `(transpose m).entry j i`가 된다. 안쪽 `transpose`를 펼치면 무엇이 되는가?
 
 [풀이 ↓](chapter-01/index.html#sol-C01-COORD)
 

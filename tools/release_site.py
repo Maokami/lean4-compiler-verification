@@ -68,6 +68,9 @@ CITED_SOURCES = (
     "https://maokami.github.io/lean4-dependent-types/",
     "https://xavierleroy.org/courses/DSSS-2017/slides.pdf",
     "https://classes.cs.uchicago.edu/archive/2026/spring/32001-1/docs/hitchhikers_guide_2026.pdf",
+    # Chapter 1, Further reading.
+    "https://maokami.github.io/programming-languages/chapter-01/index.html",
+    "https://leanprover-community.github.io/mathlib4_docs/Mathlib/LinearAlgebra/Matrix/Defs.html",
 )
 EXTERNAL = (
     "https://lean-lang.org/",
