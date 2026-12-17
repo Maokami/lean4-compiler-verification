@@ -95,7 +95,7 @@ Chapter 0 comes first. The other chapters form two parts: Part 1 gives expressio
 *
   * 3. Big-Step Semantics and Rule Induction
   * Do the evaluation rules give the same results as the evaluator?
-  * Theorem 3.2, `evaluates_iff`
+  * Theorems 3.2 and 3.3, `evaluates_iff`
 *
   * 4. Semantic Equivalence and Rewrite Rules
   * Which rewrites keep both the value and the first error?

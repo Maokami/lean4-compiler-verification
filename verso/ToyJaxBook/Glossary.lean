@@ -146,47 +146,47 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * judgment
   * 판단
   * A claim such as ρ ⊢ e ⇓ R: in environment ρ the expression e evaluates to the result R. It holds when the rules derive it.
-  * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
+  * Chapter 3 · [§3.1](chapter-03/index.html#evaluation-rules)
 *
   * evaluation rule
   * 평가 규칙
   * One of the inference rules of Definition 3.1 that say which result an expression has in an environment, success or error.
-  * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
+  * Chapter 3 · [§3.1](chapter-03/index.html#evaluation-rules)
 *
   * derivation
   * 유도
   * A finite tree of rule applications whose root is the judgment it proves and whose subtrees prove the premises.
-  * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
+  * Chapter 3 · [§3.2](chapter-03/index.html#two-derivations)
 *
   * inductive predicate
   * 귀납 술어
   * A predicate defined by rules, written in Lean as an `inductive` type in `Prop`. Its proofs are derivations.
-  * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
+  * Chapter 3 · [§3.3](chapter-03/index.html#evaluates-predicate)
 *
   * determinism / totality
   * 결정성 / 전체성
   * Every expression has at most one result (determinism) and at least one result (totality) in each environment.
-  * Chapter 3 · [§3.4](chapter-03/index.html#determinism-totality)
+  * Chapter 3 · [§3.6](chapter-03/index.html#determinism-totality)
 *
   * inversion
   * 역전
   * Reading a derivation backwards: from the shape of a judgment, recover which rule can end it and what its premises must be.
-  * Chapter 3 · [§3.5](chapter-03/index.html#reading-derivations)
+  * Chapter 3 · [§3.6](chapter-03/index.html#determinism-totality)
 *
   * semantic equivalence
   * 의미 동치
   * e₁ ≈ e₂: in every environment the two expressions give the same matrix or the same first error.
-  * Chapter 3 · [§3.5](chapter-03/index.html#reading-derivations)
+  * Chapter 4 · [§4.1](chapter-04/index.html#same-result)
 *
   * correctness
   * 정확성
   * The theorem that running compiled code gives the result of evaluating the source expression, including its error.
-  * Chapter 3 · [§3.5](chapter-03/index.html#reading-derivations)
+  * Chapter 7 · [§7.3](chapter-07/index.html#compile-stack)
 *
   * rule induction
   * 규칙 귀납
   * Induction on a derivation, with one case for each rule and an induction hypothesis for each premise.
-  * Chapter 4 · [§4.2](chapter-04/index.html#pair-rule)
+  * Chapter 3 · [§3.4](chapter-03/index.html#derivation-to-eval)
 *
   * context
   * 문맥

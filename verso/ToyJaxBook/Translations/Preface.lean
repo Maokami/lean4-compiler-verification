@@ -1,4 +1,4 @@
--- English SHA-256: 14e0d8d933bc9dcc845ac612efbe79afcd654b5c92c10ea54e8b004637471653
+-- English SHA-256: 4946ab0c531cd9acadba48f120916c267d0cba169eb9de380878cda069313de0
 -- Terminology SHA-256: e6a5096b7c6fc3e2e032ac3e010374e2b7a9f5c5fd6ef5cbf917ec8bf75f9ba6
 import VersoManual
 
@@ -97,7 +97,7 @@ tag := "preface-roadmap"
 *
   * 3. 큰걸음 의미론과 규칙 귀납
   * 평가 규칙은 평가기와 같은 결과를 내는가?
-  * 정리 3.2, `evaluates_iff`
+  * 정리 3.2와 3.3, `evaluates_iff`
 *
   * 4. 의미 동치와 재작성 규칙
   * 어떤 재작성이 값과 첫 오류를 모두 지키는가?
