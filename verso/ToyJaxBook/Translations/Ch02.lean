@@ -1,4 +1,4 @@
--- English SHA-256: f236c0de2f0e96c5a5ff55fb267eca5e86cb104ec82bcb535ea680abcb422682
+-- English SHA-256: 46f5c5bdafdf75709a1a7ca4e5844a3c4dc897e569af949a293cbe0f961e2ce3
 -- Terminology SHA-256: d2c0334263e4bc397fef70c355e671e1326da29d09ce1fd10b95ad2ffb618b2b
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -23,7 +23,7 @@ file := "chapter-02"
 
 *Lean 4* · [이 장의 Lean 파일](lean/Ch02.html) · [전체 Lean 소스](lean/index.html)
 
-배열 컴파일러는 두 변의 모양이 다른 덧셈을 거부하고, 찾아낸 두 모양을 오류 메시지에 적는다. 한 프로그램에 그런 덧셈이 여럿 있어도 컴파일러가 보고하는 오류는 하나이고, 최적화기는 그 하나를 바꾸면 안 된다.
+배열 컴파일러는 피연산자의 모양이 맞지 않는 덧셈을 거부하고, 찾아낸 두 모양을 오류 메시지에 적는다. 한 프로그램에 그런 덧셈이 여럿 있어도 실행은 그중 하나에서 멈추고 그 오류를 보고한다. 최적화기는 그 하나를 바꾸면 안 된다.
 
 *덧셈이 실패하면 어느 오류가 식의 결과인가?*
 

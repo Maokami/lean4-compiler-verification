@@ -21,7 +21,7 @@ file := "chapter-02"
 
 *Lean 4* · [The Lean file of this chapter](lean/Ch02.html) · [All Lean sources](lean/index.html)
 
-An array compiler rejects an addition whose two sides have different shapes, and the message it prints names the two shapes it found. A program may contain several such additions, but the compiler reports one error, and an optimizer must not change which one.
+An array compiler rejects an addition whose operand shapes do not match, and its message names the two shapes it found. A program may contain several such additions, yet a run stops at one of them and reports its error. An optimizer must not change which one.
 
 *When an addition fails, which error is the result of the expression?*
 
