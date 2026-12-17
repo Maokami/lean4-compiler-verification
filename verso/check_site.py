@@ -37,9 +37,9 @@ STATIC = (
 EXPECTED_PROJECT = 'ToyJaxBook'
 EXPECTED_RAW_PREFIX = '/Maokami/lean4-compiler-verification/main/verso/ToyJaxBook/'
 EXPECTED_LEAN_CARDS = {
-    1: (('Ch01', 'value_trans_trans'),),
-    # Chapters 2 and 4 came out of the split of the old chapters 2 and 3, whose cards stayed with
-    # evaluates_iff and opt_equiv.
+    # Chapter 1 shows every proof in the text and has no folded card (one fold per chapter at
+    # most). Chapters 2 and 4 came out of the split of the old chapters 2 and 3, whose cards
+    # stayed with evaluates_iff and opt_equiv.
     3: (('Ch03', 'evaluates_iff'),),
     5: (('Ch05', 'opt_equiv'),),
     6: (('Ch06', 'run_append'),),

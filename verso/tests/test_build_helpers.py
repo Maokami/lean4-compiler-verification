@@ -462,7 +462,9 @@ class UiPlaygroundTest(unittest.TestCase):
                 (site / 'ko/chapter-01/index.html').write_text(polish.polish_page(ch1_ko_raw, is_chapter=True), encoding='utf-8')
 
                 lean_sources.write_lean_sources(site)
-                with unittest.mock.patch.dict(os.environ, {'LEAN_PLAYGROUND_URL': playground_url}, clear=False):
+                # The book's chapter 1 has no card now; the fixture gives it one to exercise the checks.
+                with unittest.mock.patch.dict(os.environ, {'LEAN_PLAYGROUND_URL': playground_url}, clear=False), \
+                        unittest.mock.patch.dict(check_site.EXPECTED_LEAN_CARDS, {1: (('Ch01', 'value_trans_trans'),)}):
                     lean_playground.enhance_lean_playground(site)
                     build_site.settle_home_banner(site)
                     # As the build does: the start buttons carry the home's one Playground entry.

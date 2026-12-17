@@ -80,7 +80,8 @@ class ChapterReviewTest(unittest.TestCase):
                         # The exercise heading and the solution heading.
                         self.assertEqual(sum(t.split(" ")[:2] == ["##", exercise] for t in text), 2, path)
                         self.assertTrue(any(f"cp -n exercises/{chapter}/{exercise}.lean" in t for t in text), path)
-                        self.assertTrue(any(t.startswith(":::disclosure") for t in text), path)
+                        # A hint is a folded block, or an open "Hint:" line as in chapter 1.
+                        self.assertTrue(any(t.startswith((":::disclosure", "Hint:", "힌트:")) for t in text), path)
                         self.assertIn("```lean -keep", text)
                         self.assertIn(f'tag := "sol-{exercise}"', text)
                         others = {p.stem for p in check.parent.glob("*.lean")} - {exercise}
