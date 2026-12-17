@@ -1,4 +1,4 @@
--- English SHA-256: 56a09a65e22c0b4c8dbf86a0f74a2c15a4db4dee69ec6fdb34f85719acb1e642
+-- English SHA-256: 14e0d8d933bc9dcc845ac612efbe79afcd654b5c92c10ea54e8b004637471653
 -- Terminology SHA-256: e6a5096b7c6fc3e2e032ac3e010374e2b7a9f5c5fd6ef5cbf917ec8bf75f9ba6
 import VersoManual
 
@@ -91,9 +91,9 @@ tag := "preface-roadmap"
   * 컴파일러는 입력을 보기 전에 전치 두 개를 지워도 되는가?
   * 정리 1.5, `value_trans_trans`
 *
-  * 2. 첫 오류의 평가
+  * 2. 오류가 있는 평가와 왼쪽 우선
   * 덧셈이 실패하면 어느 오류가 식의 결과인가?
-  * 정리 2.1, `eval_embed`
+  * 정리 2.5, `eval_embed`
 *
   * 3. 큰걸음 의미론과 규칙 귀납
   * 평가 규칙은 평가기와 같은 결과를 내는가?
