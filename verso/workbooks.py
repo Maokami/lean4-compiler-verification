@@ -38,6 +38,7 @@ EXERCISE = re.compile(r'C[0-9]{2}-[A-Z]+')
 HEAD_TAGS = ('<link rel="stylesheet" href="static/workbook-views.css">'
              '<script type="module" src="static/workbook-views.mjs"></script>')
 IMPORT = re.compile(r'^import [A-Za-z0-9_.]+\n', re.M)
+LEADING_IMPORTS = re.compile(r'^(?:import [^\n]*\n)+')
 TOOLCHAIN = re.compile(r'leanprover/lean4:(v4\.[0-9]+\.[0-9]+)')
 
 
@@ -96,7 +97,7 @@ def standalone(n, starter):
     for k in range(n + 1):
         core = (PILOT / f'Chapter{k:02}' / 'Core.lean').read_text()
         parts.append(f'-- pilot/Chapter{k:02}/Core.lean\nsection\n{IMPORT.sub("", core).strip()}\nend\n')
-    parts.append(f'-- pilot/exercises/{n:02}/{starter.name}\n{IMPORT.sub("", starter.read_text()).lstrip()}')
+    parts.append(f'-- pilot/exercises/{n:02}/{starter.name}\n{LEADING_IMPORTS.sub("", starter.read_text())}')
     return '\n'.join(parts)
 
 

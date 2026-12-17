@@ -105,5 +105,17 @@ class CheckWorkbooksTest(unittest.TestCase):
             self.check()
 
 
+class StandaloneTest(unittest.TestCase):
+    def test_blank_lines_after_the_imports_stay_in_the_checked_suffix(self):
+        with tempfile.TemporaryDirectory() as temp:
+            starter = Path(temp) / 'C01-CALC.lean'
+            text = 'import Chapter01\n\n\n-- first line\ndef x := 1\n'
+            starter.write_text(text)
+            result = workbooks.standalone(1, starter)
+        self.assertNotRegex(result, r'(?m)^import ')
+        self.assertTrue(result.endswith('\n\n-- first line\ndef x := 1\n'))
+        self.assertTrue(result.endswith(workbooks.LEADING_IMPORTS.sub('', text)))
+
+
 if __name__ == '__main__':
     unittest.main()
