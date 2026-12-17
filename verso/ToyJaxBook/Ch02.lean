@@ -542,14 +542,14 @@ Hint: the second pair of `.shapeMismatch` is the shape of the right value. Build
 tag := "C02-LEFT"
 %%%
 
-Both expressions below contain two failing additions in $`ρ_A`. `twoErrors` is $`T(y+x)+(T(x)+y)` and `lateError` is $`(x+x)+(T(x)+y)`.
+`twoErrors` is $`T(y+x)+(T(x)+y)` and `lateError` is $`(x+x)+(T(x)+y)`. In $`ρ_A`, each inner addition of `twoErrors` fails when evaluated on its own. In `lateError`, the left sum succeeds and only the right inner addition fails.
 
 ```lean
 def twoErrors : Expr := .add (.trans (.add (.var "y") (.var "x"))) rightSum
 def lateError : Expr := .add (.add (.var "x") (.var "x")) rightSum
 ```
 
-On paper, evaluate each expression in $`ρ_A` left first. Write down which addition creates the reported error, which nodes only pass it on, and which additions are never compared. In Lean, give the two errors as `firstError₁` and `firstError₂`, and prove `first₁` and `first₂`, which say that `eval` reports them.
+On paper, evaluate each expression in $`ρ_A` left first. Write down which addition creates the reported error, which nodes only pass it on without a shape check, and which additions are never evaluated. In Lean, give the two errors as `firstError₁` and `firstError₂`, and prove `first₁` and `first₂`, which say that `eval` reports them.
 
 ```
 cp -n exercises/02/C02-LEFT.lean MyC02Left.lean
@@ -694,7 +694,7 @@ theorem col_mismatch :
 tag := "sol-C02-LEFT"
 %%%
 
-In `twoErrors`, the left side $`T(y+x)` is evaluated first. Its addition compares $`D` and $`A` and creates $`\mathrm{mismatch}(3×1,2×3)`. The transpose above it passes the error on unchanged; it does not swap the pair, because it never receives a matrix. The outer addition then passes the error on without evaluating the right side, so the addition $`T(x)+y` is never compared.
+In `twoErrors`, the left side $`T(y+x)` is evaluated first. Its addition compares $`D` and $`A` and creates $`\mathrm{mismatch}(3×1,2×3)`. The transpose above it passes the error on unchanged; it does not swap the pair, because it never receives a matrix. The outer addition then passes the error on without evaluating the right side, so the addition $`T(x)+y` is never evaluated.
 
 In `lateError`, the left side $`x+x` succeeds with a $`2×3` matrix. The right side is evaluated next, and its addition compares $`τ(A)` and $`D` and creates $`\mathrm{mismatch}(3×2,3×1)`. The outer addition passes it on and never compares shapes itself.
 

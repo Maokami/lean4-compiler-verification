@@ -1,4 +1,4 @@
--- English SHA-256: 46f5c5bdafdf75709a1a7ca4e5844a3c4dc897e569af949a293cbe0f961e2ce3
+-- English SHA-256: 81f91f4cfc2757efbac15927f64669b8aa205027a4528f7a6d822ace7878daad
 -- Terminology SHA-256: d2c0334263e4bc397fef70c355e671e1326da29d09ce1fd10b95ad2ffb618b2b
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -544,14 +544,14 @@ python3 check_exercise.py C02-PROBE MyC02Probe.lean
 tag := "C02-LEFT"
 %%%
 
-아래 두 식은 $`ρ_A`에서 실패하는 덧셈을 둘씩 품고 있다. `twoErrors`는 $`T(y+x)+(T(x)+y)`이고 `lateError`는 $`(x+x)+(T(x)+y)`다.
+`twoErrors`는 $`T(y+x)+(T(x)+y)`이고 `lateError`는 $`(x+x)+(T(x)+y)`다. $`ρ_A`에서 `twoErrors`의 두 안쪽 덧셈은 따로 평가하면 각각 실패한다. `lateError`에서는 왼쪽 합이 성공하고 오른쪽 안쪽 덧셈만 실패한다.
 
 ```lean
 def twoErrors : Expr := .add (.trans (.add (.var "y") (.var "x"))) rightSum
 def lateError : Expr := .add (.add (.var "x") (.var "x")) rightSum
 ```
 
-종이에서는 두 식을 $`ρ_A`에서 왼쪽부터 평가한다. 보고되는 오류를 만든 덧셈, 그 오류를 전달하기만 한 마디, 비교를 한 번도 하지 않는 덧셈을 적는다. Lean에서는 두 오류를 `firstError₁`과 `firstError₂`로 적고, `eval`이 그 오류를 보고한다는 `first₁`과 `first₂`를 증명한다.
+종이에서는 두 식을 $`ρ_A`에서 왼쪽부터 평가한다. 보고되는 오류를 만든 덧셈, 모양 검사 없이 그 오류를 전달하기만 한 마디, 평가되지 않는 덧셈을 적는다. Lean에서는 두 오류를 `firstError₁`과 `firstError₂`로 적고, `eval`이 그 오류를 보고한다는 `first₁`과 `first₂`를 증명한다.
 
 ```
 cp -n exercises/02/C02-LEFT.lean MyC02Left.lean
@@ -696,7 +696,7 @@ theorem col_mismatch :
 tag := "sol-C02-LEFT"
 %%%
 
-`twoErrors`에서는 왼쪽 $`T(y+x)`를 먼저 평가한다. 그 안의 덧셈이 $`D`와 $`A`를 비교해 $`\mathrm{mismatch}(3×1,2×3)`을 만든다. 그 위의 전치는 오류를 그대로 전달한다. 행렬을 받지 않으므로 쌍을 맞바꾸지 않는다. 바깥 덧셈도 오른쪽을 평가하지 않고 오류를 전달하므로, 덧셈 $`T(x)+y`는 비교를 한 번도 하지 않는다.
+`twoErrors`에서는 왼쪽 $`T(y+x)`를 먼저 평가한다. 그 안의 덧셈이 $`D`와 $`A`를 비교해 $`\mathrm{mismatch}(3×1,2×3)`을 만든다. 그 위의 전치는 오류를 그대로 전달한다. 행렬을 받지 않으므로 쌍을 맞바꾸지 않는다. 바깥 덧셈도 오른쪽을 평가하지 않고 오류를 전달하므로, 덧셈 $`T(x)+y`는 평가되지 않는다.
 
 `lateError`에서는 왼쪽 $`x+x`가 $`2×3` 행렬로 성공한다. 다음으로 오른쪽을 평가하고, 그 덧셈이 $`τ(A)`와 $`D`를 비교해 $`\mathrm{mismatch}(3×2,3×1)`을 만든다. 바깥 덧셈은 이 오류를 전달할 뿐 스스로 모양을 비교하지 않는다.
 
