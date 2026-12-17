@@ -1,0 +1,11 @@
+.workbook-frame {
+  display: block;
+  width: 100%;
+  height: max(28rem, 65vh);
+  border: 1px solid currentColor;
+}
+.workbook-fullscreen { margin: 0.75rem; font-family: system-ui, sans-serif; }
+.workbook-fullscreen .workbook-frame { height: max(28rem, 84vh); }
+.workbook-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.workbook-preview { width: 100%; min-height: 12rem; box-sizing: border-box; }
+.workbook-preview:not([hidden]) { display: block; }

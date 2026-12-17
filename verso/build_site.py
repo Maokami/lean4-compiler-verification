@@ -478,7 +478,8 @@ def manifest(site, commit):
 
 
 # Template v0.5.1 static assets are now adopted by the built site (PM item 213).
-UNADOPTED_TEMPLATE_ASSETS = ()
+# The v0.7.1 workbook views stay out of the site until the exercises opt in.
+UNADOPTED_TEMPLATE_ASSETS = ('workbook-drafts.mjs', 'workbook-views.css', 'workbook-views.mjs', 'workbook.html')
 
 
 def render_english(work):

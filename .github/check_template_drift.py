@@ -32,6 +32,10 @@ MANAGED_EXTRAS = {
         "verso/static/textbook-ui.css",
         "verso/static/lean-playground.css",
         "verso/static/lean-playground.js",
+        "verso/static/workbook-drafts.mjs",
+        "verso/static/workbook-views.mjs",
+        "verso/static/workbook-views.css",
+        "verso/static/workbook.html",
     },
     "static-pages": set(),
     "html-split": {
