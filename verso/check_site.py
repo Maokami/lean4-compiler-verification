@@ -21,6 +21,7 @@ from lean_playground import CODESPACES_URL, lean_module_paths, playground_config
 from book_lean import CHAPTERS
 from korean_site import check_zero
 from polish import check_redundant_lean_labels
+import published_anchors
 
 ROOT = Path(__file__).resolve().parent
 BOOK_DIR = ROOT / 'ToyJaxBook'
@@ -433,6 +434,35 @@ def check_moved_passages(site, mapping_file):
     assert not wrong, 'moved passages lead elsewhere:\n' + '\n'.join(wrong)
 
 
+def check_published_anchors(site, mapping_file, snapshot_file):
+    """Every published section tag and passage ID still leads somewhere in both editions.
+
+    An anchor is fine when its page still has it, or when the page's redirect table has it:
+    an entry of `moved-anchors.json`, or the section of a passage whose text changed
+    (`build_site.install_moved_anchors`). A waiting Korean page sends its fragment to the
+    English page, and a Korean table leaves out targets that wait, as the English one does not.
+    """
+    site = Path(site)
+    moved = json.loads(mapping_file.read_text()) if mapping_file.exists() else {}
+    lost = []
+    for chapter, published in published_anchors.load(snapshot_file).items():
+        tables = {}
+        for edition in ('', 'ko/'):
+            page = site / f'{edition}{chapter}/index.html'
+            text = page.read_text() if page.is_file() else ''
+            if '<main' not in text:
+                continue
+            found = MOVED_TABLE.search(text)
+            tables[edition] = set(json.loads(json.loads(found[1]))) if found else set()
+            present = set(re.findall(r'\bid="([^"]+)"', text))
+            for anchor in sorted(published - present - tables[edition]):
+                if edition and (anchor in tables.get('', ()) or anchor in moved.get(chapter, {})):
+                    continue
+                lost.append(f'{edition}{chapter}/#{anchor}')
+    assert not lost, ('published anchors lead nowhere; add them to verso/moved-anchors.json:\n'
+                      + '\n'.join(lost[:40]))
+
+
 MOVED_TABLE = re.compile(r'<script data-textbook-moved-anchors>.*?JSON\.parse\(("(?:[^"\\]|\\.)*")\)', re.S)
 
 
@@ -658,6 +688,7 @@ def check(site, names=None):
     check_moved_passages(site, ROOT / 'moved-anchors.json')
     check_moved_tables(site, ROOT / 'moved-anchors.json')
     check_moved_lean(site, ROOT / 'moved-lean-anchors.json')
+    check_published_anchors(site, ROOT / 'moved-anchors.json', published_anchors.SNAPSHOT)
 
     # No page loads scripts or styles from elsewhere, and internal links resolve.
     for path in sorted(p.relative_to(site).as_posix() for p in site.rglob('*.html')):

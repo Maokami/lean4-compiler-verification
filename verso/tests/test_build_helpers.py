@@ -295,6 +295,22 @@ class MovedAnchorTest(unittest.TestCase):
             self.assertEqual(english.count('data-textbook-moved-anchors'), 1)
 
 
+    def test_published_anchors_lead_somewhere(self):
+        # An edited passage falls back to its section; a lost tag needs a moved-anchors entry.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mapping = self.site(root, waiting=())
+            published = root / 'published.json'
+            published.write_text(json.dumps({'chapter-01': ['kept', 'kept-p-aaaaaaaaaaaa']}))
+            build_site.install_moved_anchors(root, mapping, {1, 2}, published)
+            for edition in ('', 'ko'):
+                self.assertIn('kept-p-aaaaaaaaaaaa', (root / edition / 'chapter-01/index.html').read_text())
+            check_site.check_published_anchors(root, mapping, published)
+            published.write_text(json.dumps({'chapter-01': ['kept', 'kept-p-aaaaaaaaaaaa', 'gone-tag']}))
+            with self.assertRaisesRegex(AssertionError, r'(?s)chapter-01/#gone-tag.*ko/chapter-01/#gone-tag'):
+                check_site.check_published_anchors(root, mapping, published)
+
+
 class MovedLeanAnchorTest(unittest.TestCase):
     def test_moved_declarations_redirect_to_their_new_module(self):
         with tempfile.TemporaryDirectory() as directory:
