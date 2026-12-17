@@ -5,23 +5,27 @@ import ToyJaxBook.Ch01
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
 
-#doc (Manual) "Evaluation with First Errors" =>
+#doc (Manual) "Evaluation with Errors and Left-to-Right Order" =>
 %%%
 tag := "ch02"
 file := "chapter-02"
 %%%
 
 :::chapterGuide
-*In this chapter.* Extend expressions with matrix addition, record the first error of a failing addition in the evaluator `eval`, and prove by structural induction that `eval` keeps the values of the expressions of Chapter 1.
+*In this chapter.* Add matrix addition to expressions, decide by hand which error an expression reports, and prove by induction on expressions that the expressions of Chapter 1 keep their values.
 
-*Prerequisites.* Chapter 1 matrices, shapes, transposition, and equality proofs with `rfl` and `rw`.
+*Prerequisites.* Chapters 0 and 1.
 
-*Next.* Chapter 3 writes the same evaluation as eight rules and proves that the rules and `eval` give the same results.
+*Next.* Chapter 3 writes the same evaluation as rules and proves that the rules and the evaluator give the same results.
 :::
 
-*Lean 4* · [ToyJaxBook.Core.Ch02](lean/Ch02.html) (errors and evaluation) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch02.html) · [All Lean sources](lean/index.html)
 
-In Chapter 1, substituting $`x=A` into the double transpose $`T(T(x))` gave back $`A`. This time we put an addition in that place and form $`T(T(x+⟨B⟩))`. If $`B` has the same shape as $`A`, the inner sum can be computed. If we substitute the column vector $`D` for $`x`, so that both the rows and the columns disagree, what does the outer transpose receive? If the two sides of a larger expression fail with different errors, which one is the result of the whole expression?
+An array compiler rejects an addition whose two sides have different shapes, and the message it prints names the two shapes it found. A program may contain several such additions, but the compiler reports one error, and an optimizer must not change which one.
+
+*When an addition fails, which error is the result of the expression?*
+
+If the value function of Chapter 1 is an idealized interpreter that never fails, the evaluator of this chapter is an idealized interpreter that can stop with an error. We add addition to the expressions, define results that are either a matrix or an error, and fix that the left side of an addition is evaluated first. We then write the evaluator `eval` in Lean and prove by structural induction that it gives the expressions of Chapter 1 their old values.
 
 ```lean -show
 namespace Chapter02
@@ -35,11 +39,11 @@ open Chapter01 (scaleMatrix transpose_scale)
 tag := "addition-by-hand"
 %%%
 
-We add one node with two children to the expression trees of Definition 1.3. The literal $`⟨m⟩` and the variable $`x` are leaves, the transpose $`T(e)` has one child, and the addition $`l+r` has a left child $`l` and a right child $`r`. Parentheses are only notation for writing such a tree down. As in Chapter 1, an environment $`ρ` gives one matrix for every name, so reading $`x` always succeeds.
+We add one node with two children to the expression trees of Definition 1.3. The literal $`⟨m⟩` and the variable $`x` are leaves, the transpose $`T(e)` has one child, and the addition $`l+r` has a left child $`l` and a right child $`r`. As in Chapter 1, an environment $`ρ` gives one matrix to every name, so reading $`x` always succeeds.
 
-Let the running expression be $`E=T(T(x+⟨B⟩))`. The two rows of $`A` are $`[−2,−1,0]` and $`[1,2,3]`, and both rows of $`B` are $`[1,1,1]`. The environment $`ρ_A` gives $`A` to $`x` and $`D` to every other name. The environment $`ρ_D` gives $`D` to $`x` as well. The three rows of $`D` are $`[2]`, $`[1]` and $`[0]`. The value of $`⟨B⟩` is $`B` in every environment.
+Let the running expression be $`E=T(T(x+⟨B⟩))`. The two rows of $`A` are $`[−2,−1,0]` and $`[1,2,3]`, and both rows of $`B` are $`[1,1,1]`. The environment $`ρ_A` gives $`A` to $`x` and $`D` to every other name. The environment $`ρ_D` gives $`D` to $`x` as well. The three rows of $`D` are $`[2]`, $`[1]` and $`[0]`.
 
-First compute the inner addition in $`ρ_A`. Both $`A` and $`B` are $`2×3`. The entry in the first row and second column has coordinate $`(0,1)`. There we add the entry $`−1` of $`A` and the entry $`1` of $`B` and get $`0`. In the second row and third column we get $`3+1=4`. The same calculation at all six positions gives $`S=[[−1,0,1],[2,3,4]]`.
+First compute the inner addition in $`ρ_A`. Both $`A` and $`B` are $`2×3`, so we add at each of the six coordinates. At $`(0,1)` the entry $`−1` of $`A` and the entry $`1` of $`B` give $`0`. At $`(1,2)` we get $`3+1=4`. The six sums form $`S=[[−1,0,1],[2,3,4]]`, and the two transposes then act on $`S`.
 
 :::table +header
 *
@@ -60,33 +64,41 @@ First compute the inner addition in $`ρ_A`. Both $`A` and $`B` are $`2×3`. The
   * $`[[−1,0,1],[2,3,4]]`
 :::
 
-Transposition as in Definition 1.1 swaps rows and columns. The $`0` we just computed moves to $`(1,0)` under the first transpose and returns to $`(0,1)` under the second. Writing out all six entries again confirms that the second transpose gives back $`S`. We have used the same matrix law that let us remove a double transpose in Theorem 1.5, this time _after the sum has already been computed_.
+The $`0` at $`(0,1)` moves to $`(1,0)` under the first transpose and returns under the second. This is Theorem 1.5 (a) applied to $`S`, a matrix computed by an addition.
 
-In $`ρ_D` both leaves can be read, but the next step is stuck. The entry of $`D` in the second row and third column, at $`(1,2)`, does not exist. Nothing says what to add to the $`1` at the same position of $`B`. Conversely, the third row and first column of $`D`, at $`(2,0)`, holds $`0`, but $`B` has no third row. The fact that part of the sum can be computed, in the first column of the first two rows, does not determine the shape of the whole sum. Here we add two matrices only when the two inputs have _the same_ range of coordinates.
+In $`ρ_D` both leaves can be read, but the addition is stuck. $`D` has no entry at $`(1,2)` to add to the $`1` of $`B` there, and $`B` has no third row to match the $`0` of $`D` at $`(2,0)`. The first column of the first two rows could be added, but that does not determine the shape of the whole sum. We therefore add two matrices only when they have the same coordinates.
 
-Equal row counts are not enough. For example, $`2×1` and $`2×3` let us choose a row index, but the second column on the right has no partner. Equal column counts are not enough either. $`3×3` and $`2×3` let us choose a column index, but the third row on the left has no partner. We check both conditions even when there are no entries. Listing the rows of $`0×3` and of $`0×0` gives the empty list in both cases, but after transposition one is 3×0 and the other is 0×0. Adding two 0×3 matrices succeeds with shape 0×3, while adding 0×3 and 0×0 fails because the columns differ. The shape of an expression has two axes, independent of the list of valid entry coordinates.
+Equal row counts are not enough. In $`2×1` and $`2×3` every row index is shared, but the second and third columns on the right have no partner. Equal column counts are not enough either, as $`3×3` and $`2×3` show with the third row on the left. Both axes must agree.
 
-In general, when $`a` and $`b` have the same number of rows and the same number of columns, the shape of $`a+b` is their common shape and its entry at $`(i,j)` is $`a[i,j]+b[i,j]`. If either the rows or the columns disagree, the operation produces an error that records both shapes. We now need a way to write that error down as the result of the whole expression.
+*Definition 2.1 (Matrix addition and the shape check).* Let $`a` be $`r×c` and $`b` be $`r'×c'`. If $`r=r'` and $`c=c'`, the sum $`a+b` is the $`r×c` matrix with $`(a+b)[i,j]=a[i,j]+b[i,j]`. Otherwise the addition fails, and the failure records the two shapes $`r×c` and $`r'×c'`, the left one first.
+
+The next section gives the failure a name and a place in the result of an expression.
 
 # Results and errors
 %%%
 tag := "results-and-errors"
 %%%
 
-We write the matrix $`S` obtained when $`E` finishes in $`ρ_A` as $`\mathrm{ok}(S)`, and the reason why $`E` could not be computed in $`ρ_D` as $`\mathrm{error}(\mathrm{mismatch}(3×1,2×3))`. Matrix values and errors together are called _results_ and written $`R`. In a general error $`\mathrm{mismatch}(p,q)`, $`p` is the shape of the left value and $`q` is the shape of the right value. Transposition applies only to a matrix that was obtained successfully, so the two shapes already recorded in an error do not change.
+The matrix $`S` that $`E` produces in $`ρ_A` is written $`\mathrm{ok}(S)`. The reason why $`E` cannot be computed in $`ρ_D` is written $`\mathrm{error}(\mathrm{mismatch}(3×1,2×3))`.
 
-Recording the shapes in order distinguishes the errors of $`D+B` and $`B+D`. The first is $`(3×1,2×3)` and the second is $`(2×3,3×1)`. This is a separate fact from another one: when the sum exists, swapping the order of integer addition leaves the entries unchanged. To claim that an expression with its left and right sides swapped gives the same result in every environment, we must also check the failing cases.
+*Definition 2.2 (Results and errors).* A *result* $`R` is either $`\mathrm{ok}(m)` for a matrix $`m` or $`\mathrm{error}(d)` for an error $`d`. The only error is $`\mathrm{mismatch}(p,q)`, where $`p` is the shape of the left value of an addition and $`q` the shape of the right value.
 
-Consider an expression with two inner additions. In $`ρ_A`, the $`x` of $`(x+y)+(T(x)+y)` is $`A` and $`y` is $`D`. On its own, the left addition fails with $`(2×3,3×1)`. On its own, the right addition fails with $`(3×2,3×1)`, because the value $`τ(A)` of $`T(x)` is $`3×2`. The outer addition never receives two matrices. The shape check alone cannot decide which of the two failures is the result of the whole expression.
+With results, the shape check of Definition 2.1 is a function: $`\mathrm{add}(a,b)` is $`\mathrm{ok}(a+b)` when the shapes are equal and $`\mathrm{error}(\mathrm{mismatch}(\mathrm{shape}(a),\mathrm{shape}(b)))` otherwise.
 
-This language evaluates the left side first. If the left side fails, its error is the result. Only after the left side has produced a matrix is the right side evaluated. If the right side also produces a matrix, the two shapes are compared. So the result of the expression above is $`\mathrm{error}(\mathrm{mismatch}(2×3,3×1))`, which comes from the left addition. In the inner addition of $`E` both sides are leaves, so both produce matrices, and the first failure happens at the last step, which compares the two shapes. The same phrase ‘addition error’ can mean passing on a child's error or checking two values and creating a new error.
+The order of the pair matters. The error of $`D+B` is $`\mathrm{mismatch}(3×1,2×3)` and that of $`B+D` is $`\mathrm{mismatch}(2×3,3×1)`. When the sum exists, swapping the two sides gives the same matrix, because integer addition is commutative. To claim that $`l+r` and $`r+l` always give the same result, we would also have to check the failing cases, and there the claim is false.
+
+Now consider an expression with two failing additions. In $`ρ_A`, take $`(x+y)+(T(x)+y)`, where $`x` is $`A` and $`y` is $`D`. On its own, the left addition fails with $`\mathrm{mismatch}(2×3,3×1)`. On its own, the right addition fails with $`\mathrm{mismatch}(3×2,3×1)`, because $`T(x)` has the $`3×2` value $`τ(A)`. The outer addition never receives two matrices. The shape check alone cannot decide which of the two failures is the result of the whole expression.
+
+We decide it by an evaluation order: the left side of an addition is evaluated first. If the left side fails, its error is the result, and the right side is never evaluated. Only after the left side produces a matrix is the right side evaluated, and only after both produce matrices are their shapes compared. The result of the expression above is therefore $`\mathrm{error}(\mathrm{mismatch}(2×3,3×1))`, the error of the left addition.
+
+A failing addition can thus do one of two things. It can pass on an error that one of its children produced, or it can compare two matrices and create a new error. In $`E` both children of the addition are leaves, so the error is created at the addition itself. The two transposes above it only pass it on. A transpose acts on matrices, so an error that has been recorded keeps its pair of shapes.
 
 # Matrix addition in Lean
 %%%
 tag := "addition-in-lean"
 %%%
 
-In Lean we reuse `Chapter01.Matrix` and `Chapter01.transpose` unchanged. Besides the three forms of Chapter 1, `Chapter02.Expr` has a constructor `add` that takes two expressions. `Chapter02.Env` is again a function from names to matrices. Bringing expressions that use only three constructors into these four-constructor expressions is the topic of §2.5.
+In Lean we reuse `Chapter01.Matrix` and `Chapter01.transpose`. Besides the three forms of Chapter 1, `Expr` has a constructor `add` with two children. An environment is again a function from names to matrices.
 
 ```lean
 inductive Expr where
@@ -100,7 +112,7 @@ inductive Expr where
 abbrev Env := String → Matrix
 ```
 
-The constructor `shapeMismatch` of `EvalError` takes two shapes, each made of two natural numbers. One `Nat × Nat` holds the rows and the columns in that order. The type of results is `Except EvalError Matrix`, which can hold either a success or an error. Just as Chapter 1 named the environment type, here we use `abbrev` to give the same type the short name `Result`. `.ok` and `.error` are the two constructors of `Except`. `deriving` asks Lean to build a printable representation of errors and a procedure that decides whether two errors are equal.
+Definition 2.2 becomes two declarations. The constructor `shapeMismatch` of `EvalError` takes two shapes, each a pair `Nat × Nat` of rows and columns. A result has the type `Except EvalError Matrix`, whose two constructors `.ok` and `.error` hold a matrix or an error; `Result` is a short name for it. The line `deriving Repr, DecidableEq` asks Lean to generate a way to print errors and a procedure that decides whether two errors are equal, which `==` then uses.
 
 ```lean
 inductive EvalError where
@@ -112,14 +124,14 @@ inductive EvalError where
 abbrev Result := Except EvalError Matrix
 ```
 
-When we add two matrices of the same shape, the types of the coordinates must match too. A row index `i : Fin a.rows` of the left value carries the information that `i` is less than `a.rows`. The entry function on the right needs a `Fin b.rows`. Once we have the row equation `hr : a.rows = b.rows`, `Fin.cast hr i` changes the type of the range while keeping the natural-number part of the index. For the columns we use `hc` and `Fin.cast hc j`. This is why `sumMatrix`, which forms the sum at equal coordinates, takes two pieces of evidence.
+Adding at equal coordinates needs one more step in Lean. A row index of the left matrix has the type `Fin a.rows`, but the entry function of the right matrix expects a `Fin b.rows`. Given a proof `hr : a.rows = b.rows`, the function `Fin.cast hr` turns the first type into the second and keeps the number inside. So `sumMatrix`, the sum of Definition 2.1, takes the two equations as arguments.
 
 ```lean
 def sumMatrix (a b : Matrix) (hr : a.rows = b.rows) (hc : a.cols = b.cols) : Matrix :=
   ⟨a.rows, a.cols, fun i j => a.entry i j + b.entry (Fin.cast hr i) (Fin.cast hc j)⟩
 ```
 
-`addMatrices`, which actually computes the sum, checks the rows first and then the columns. Unlike an ordinary `if`, the success branch of `if hr : …` can use a named piece of evidence `hr` that the condition was true. Only where both checks are true can we use the two `Fin.cast` that we need.
+`addMatrices` performs the shape check of Definition 2.1. It obtains the two equations with a *dependent* `if`. In `if hr : c then t else e`, the branch `t` may use a proof `hr : c`, and the branch `e` a proof `hr : ¬c`. The rows are checked first, then the columns. Only in the branch where both checks succeed do we have the two proofs that `Fin.cast` needs.
 
 ```lean
 def addMatrices (left right : Matrix) : Except EvalError Matrix :=
@@ -131,7 +143,11 @@ def addMatrices (left right : Matrix) : Except EvalError Matrix :=
   else .error (.shapeMismatch (shape left) (shape right))
 ```
 
-`addMatrices_ok` is the equation for the case where the evidence for both checks is already known. Given only the equations to use, `simp only` unfolds `addMatrices` and selects the success branches of both `if` with `dite_eq_left`. The structure inside the result is the same as `sumMatrix` unfolded. If the rows differ, the error comes from the first check; if the rows agree but the columns differ, it comes from the second. `addMatrices_mismatch` states that the error is written the same way in both cases.
+Proofs about evaluation will not unfold `addMatrices` again. They use the two cases of the check, stated once.
+
+*Lemma 2.3 (The two cases of addition).* (a) If $`a` and $`b` have equal rows and equal columns, $`\mathrm{add}(a,b)` is $`\mathrm{ok}` of their sum. (b) Otherwise it is $`\mathrm{error}(\mathrm{mismatch}(\mathrm{shape}(a),\mathrm{shape}(b)))`.
+
+For (a), the lemma `dite_eq_left hr` says that a dependent `if` whose condition has the proof `hr` equals its first branch. `simp only` rewrites with it twice and unfolds `sumMatrix`, and the two sides become the same expression.
 
 ```lean
 theorem addMatrices_ok (a b : Matrix) (hr : a.rows = b.rows) (hc : a.cols = b.cols) :
@@ -139,10 +155,7 @@ theorem addMatrices_ok (a b : Matrix) (hr : a.rows = b.rows) (hc : a.cols = b.co
   simp only [addMatrices, dite_eq_left hr, dite_eq_left hc, sumMatrix]
 ```
 
-:::disclosure
-Lean proof of `addMatrices_mismatch`
-
-`by_cases hr` splits on whether the row counts are equal. If they are, the hypothesis `h` gives `hc`, which says that the columns differ, and `dite_eq_right` selects the failure branch of the second `if`. If the rows differ, we go straight to the failure branch of the first `if`.
+For (b), the failure can come from either check. `by_cases hr` splits on whether the rows are equal. If they are, the hypothesis `h` forces the columns to differ, and `dite_eq_right` selects the failure branch of the second `if`. If they are not, the first `if` already fails. Both branches build the same error, so the statement does not say which check failed.
 
 ```lean
 theorem addMatrices_mismatch (a b : Matrix) (h : ¬ (a.rows = b.rows ∧ a.cols = b.cols)) :
@@ -152,14 +165,25 @@ theorem addMatrices_mismatch (a b : Matrix) (h : ¬ (a.rows = b.rows ∧ a.cols 
     simp only [addMatrices, dite_eq_left hr, dite_eq_right hc]
   · simp only [addMatrices, dite_eq_right hr]
 ```
-:::
 
-# The evaluation function
+# The evaluator and its four equations
 %%%
 tag := "eval-function"
 %%%
 
-The evaluation function `eval` computes the result by matching the outermost constructor of the expression against patterns. The recursive calls for transposition and addition always receive a child expression smaller than the input. Because it walks down a finite expression tree, it determines a result for every input without being given a separate number of steps.
+The evaluation order of §2.2 now becomes a definition, one equation for each kind of node.
+
+*Definition 2.4 (Evaluation with first errors).* For an environment $`ρ`, the result $`\mathrm{eval}_ρ(e)` is defined by recursion on $`e`.
+
+$$`\mathrm{eval}_ρ(⟨m⟩)=\mathrm{ok}(m),\qquad \mathrm{eval}_ρ(x)=\mathrm{ok}(ρ(x))`
+
+For a transpose, if $`\mathrm{eval}_ρ(e)=\mathrm{ok}(m)` then $`\mathrm{eval}_ρ(T(e))=\mathrm{ok}(τ(m))`, and if $`\mathrm{eval}_ρ(e)=\mathrm{error}(d)` then $`\mathrm{eval}_ρ(T(e))=\mathrm{error}(d)`.
+
+For an addition, (1) if $`\mathrm{eval}_ρ(l)=\mathrm{error}(d)`, the result is $`\mathrm{error}(d)`; (2) if $`\mathrm{eval}_ρ(l)=\mathrm{ok}(a)` and $`\mathrm{eval}_ρ(r)=\mathrm{error}(d)`, it is $`\mathrm{error}(d)`; (3) if both are $`\mathrm{ok}(a)` and $`\mathrm{ok}(b)`, it is $`\mathrm{add}(a,b)`.
+
+Case (1) does not look at $`r`. This is where “left first” lives. Each equation refers only to the results of the children, so the recursion reaches the leaves of a finite tree and gives every expression exactly one result.
+
+In Lean, `eval` matches the outermost constructor. The transpose and addition cases are written in a `do` block. A line `let m ← eval ρ e` looks at the result of `eval ρ e`. If it is `.ok m`, the block continues with the matrix `m`. If it is `.error d`, the whole block stops with `.error d`. `return` wraps a matrix in `.ok`.
 
 ```lean
 def eval (ρ : Env) : Expr → Except EvalError Matrix
@@ -174,9 +198,9 @@ def eval (ρ : Env) : Expr → Except EvalError Matrix
     addMatrices left right
 ```
 
-In a `do` block, `let left ← eval ρ l` examines the result of `eval ρ l`. If it is `.ok left`, the matrix `left` is bound and evaluation continues with the next line; if it is `.error d`, the result of the whole block is `.error d`. `return` wraps a matrix obtained inside the block in `.ok`. The last line of the addition block, `addMatrices left right`, already returns an `Except` result, so it stays as it is. Wrapping it in a success again would put even a shape-check error inside a success.
+The last line of the addition case has no `return`, because `addMatrices` already produces a result. Wrapping it in `.ok` again would not type-check, since it would put a result where a matrix is expected.
 
-The four equations below give names to the computation read off from each pattern of the evaluation function, so that we can reuse them. `bind` receives, as a function, the rest of the computation to run when the earlier result is a success. If the earlier result is an error, it returns that error without calling the function. The two `bind` in `eval_add` match the premises that the two propagation rules of Chapter 3 need. Chapters 4 and 7 use the same four equations.
+Proofs refer to the four lines through the equations below. The arrow `←` stands for `Except.bind`. `x.bind f` passes the matrix of a success `x` to `f`, and it returns an error `x` unchanged without calling `f`. All four equations hold by `rfl`. Chapters 3, 4 and 7 use them by name.
 
 ```lean
 theorem eval_lit (ρ : Env) (m : Matrix) : eval ρ (.lit m) = .ok m := rfl
@@ -191,7 +215,7 @@ theorem eval_add (ρ : Env) (l r : Expr) :
       (eval ρ l).bind fun a => (eval ρ r).bind fun b => addMatrices a b := rfl
 ```
 
-Let us write the inputs of §2.1 in Lean. `A` and `D` are `sample` and `column` from Chapter 1, and `S` is the matrix obtained by supplying evidence that the two axes agree. Both environments give `D` to every name other than `"x"`. `inputs x y` is the environment that gives `x` to the name `"x"` and `y` to every other name.
+Now the inputs of §2.1. `A` and `D` are `sample` and `column` from Chapter 1. `inputs x y` gives `x` to the name `"x"` and `y` to every other name.
 
 ```lean
 def inputs (x y : Matrix) : Env :=
@@ -211,7 +235,7 @@ def sumExpr : Expr := .add (.var "x") (.lit B)
 def bigE : Expr := .trans (.trans sumExpr)
 ```
 
-Running the same inputs, we get the two results of `eval` by `rfl`, because the record after both transposes computes to the same value as `S`. `observe` shows a matrix as a value that holds its shape together with its list of entries, and shows an error unchanged. The two lines written with `#guard` compare observations with the expected numbers. Writing one row, or the shapes in the error, differently makes the check fail.
+To compare results with numbers, `observe` shows a matrix as its shape and its list of rows, as `view` does, and keeps an error as it is.
 
 ```lean
 inductive Observation where
@@ -229,6 +253,8 @@ def observe (ρ : Env) (e : Expr) : Observation :=
 def dDB : EvalError := .shapeMismatch (3, 1) (2, 3)
 ```
 
+The two results of $`E` hold by `rfl`. The two `#guard` lines state the same results as numbers, and the remaining lines check the inputs, the sum and the value after one transpose against the table of §2.1. Changing one entry or one shape makes a line fail.
+
 ```lean
 example : eval ρA bigE = .ok S := rfl
 example : eval ρD bigE = .error dDB := rfl
@@ -237,34 +263,22 @@ example : eval ρD bigE = .error dDB := rfl
 #guard observe ρD bigE == .error (.shapeMismatch (3, 1) (2, 3))
 ```
 
-:::disclosure
-Checking the hand calculations of §2.1 in Lean
-
-`view` checks the shapes and rows of the three inputs and of the sum `S`, and we also compare the $`3×2` value after the first transpose with the table. The two matrices `Z03` and `Z00` have no entries, and listing their rows gives the empty list for both; yet the sum of two 0×3 matrices succeeds, while the sum of 0×3 and 0×0 fails because the columns differ.
-
 ```lean
 #guard view A == ((2, 3), [[-2, -1, 0], [1, 2, 3]])
 #guard view B == ((2, 3), [[1, 1, 1], [1, 1, 1]])
 #guard view D == ((3, 1), [[2], [1], [0]])
 #guard view S == ((2, 3), [[-1, 0, 1], [2, 3, 4]])
 #guard observe ρA (.trans sumExpr) == .ok ((3, 2), [[-1, 2], [0, 3], [1, 4]])
-
-def Z03 : Matrix := ⟨0, 3, fun i _ => i.elim0⟩
-def Z00 : Matrix := ⟨0, 0, fun i _ => i.elim0⟩
-
-#guard observe ρA (.add (.lit Z03) (.lit Z03)) == .ok ((0, 3), [])
-#guard observe ρA (.add (.lit Z03) (.lit Z00)) == .error (.shapeMismatch (0, 3) (0, 0))
 ```
-:::
 
-# Are the expressions of Chapter 1 unchanged?
+# Structural induction: the expressions of Chapter 1 are unchanged
 %%%
 tag := "earlier-expressions"
 %%%
 
-In the previous chapter every variable of $`ρ` had a value and transposition always returned a matrix. After we switch to an evaluator that allows errors, what is the result when we read $`T(T(x))` again? `eval` should give the same matrix as in Chapter 1, only marked as a success. An expression that never meets an addition has no place to fail, and the computations for literals, variables and transposes produce the same matrices as the values of Chapter 1.
+The new evaluator should not change the meaning of the old expressions. An expression without addition has no place to fail, so `eval` should give the value of Chapter 1, marked as a success.
 
-Let $`L_1` be the set of expressions built with the three constructors of Definition 1.3. The inclusion $`ι:L_1→\mathrm{Expr}` sends each of those three kinds of node to the same kind of node in the new expressions. Under a transpose it sends the child first. For example, $`ι(T(T(x)))` is $`T(T(x))` read as an expression of Chapter 2. In Lean the two types are distinct, so `embed` implements the inclusion directly.
+Let $`L_1` be the set of expressions built with the three constructors of Definition 1.3. The inclusion $`ι:L_1→\mathrm{Expr}` sends each node to the node of the same kind, and the child of a transpose to its own image. In Lean the two expression types are distinct, so `embed` implements $`ι`.
 
 ```lean
 def embed : Chapter01.Expr → Expr
@@ -273,17 +287,23 @@ def embed : Chapter01.Expr → Expr
   | .trans u => .trans (embed u)
 ```
 
-The value function of Chapter 1 is `Chapter01.value`, and its result type is `Matrix`. The result type of `eval` is `Except EvalError Matrix`, so to compare the two functions we wrap the value of Chapter 1 in `.ok`.
+*Theorem 2.5 (Values of earlier expressions).* For every environment $`ρ` and every $`u∈L_1`, $`\mathrm{eval}_ρ(ι(u))=\mathrm{ok}(v_ρ(u))`.
 
-*Theorem 2.1 (Values of earlier expressions).* For every environment $`ρ` and every expression $`u∈L_1` of Chapter 1, $`\mathrm{eval}\ ρ\ (ι(u))=\mathrm{ok}(v_ρ(u))`.
+Theorem 1.5 (b) needed no induction, because its proof used the value of $`e` only as one matrix. Here two different functions compute the two sides over the whole tree, so the proof must follow the tree down to its leaves. *Structural induction* proves a statement $`P(u)` for every $`u∈L_1` by proving it for each constructor. For the leaves $`⟨m⟩` and $`x` we prove $`P` directly. For $`T(u)` we may assume $`P(u)`, the *induction hypothesis*, and must prove $`P(T(u))`. Every tree is built from leaves by finitely many transposes, so the three cases reach every tree.
 
-*Case literal.* $`ι(⟨m⟩)` is the literal that holds the same $`m`. By the evaluation equation for literals the result is $`\mathrm{ok}(m)`, and the value given by Definition 1.4 is $`m`, so the conclusion follows.
+_Proof._ _Case $`⟨m⟩`._ $`ι(⟨m⟩)=⟨m⟩`, and Definition 2.4 gives $`\mathrm{ok}(m)`. Definition 1.4 gives the value $`m`.
 
-*Case variable.* $`ι(x)` reads the same name $`x`. The new evaluation function returns $`\mathrm{ok}(ρ(x))`, and the old value function returns $`ρ(x)`.
+_Case $`x`._ Both sides read the same name: $`\mathrm{ok}(ρ(x))` and $`ρ(x)`.
 
-*Case transpose.* The induction hypothesis for the child $`u` is $`\mathrm{eval}\ ρ\ (ι(u))=\mathrm{ok}(v_ρ(u))`. We put this equation into the place of the child result in the evaluation equation for transposition. Since a successful matrix arrives, the result of the transpose is $`\mathrm{ok}(τ(v_ρ(u)))`. By Definition 1.4 this is $`\mathrm{ok}(v_ρ(T(u)))`. The transposed matrices are the same because the induction hypothesis provides _success_ and _the matrix value of Chapter 1_ at once.
+_Case $`T(u)`._ The induction hypothesis is $`\mathrm{eval}_ρ(ι(u))=\mathrm{ok}(v_ρ(u))`. Since $`ι(T(u))=T(ι(u))`, the transpose equation of Definition 2.4 receives the success $`\mathrm{ok}(v_ρ(u))`. With Definition 1.4 this gives
 
-In the three cases of the Lean proof, `value_lit`, `value_var` and `value_trans` are equations taken from the previous chapter. In the transpose case, unfolding `embed` lets `eval_trans` apply to the outer expression, and `ih` rewrites the inner computation to a success. At the end, the success branch of `Except.bind` matches the value of the transpose in Chapter 1.
+$$`\mathrm{eval}_ρ(ι(T(u)))=\mathrm{ok}(τ(v_ρ(u)))=\mathrm{ok}(v_ρ(T(u)))`
+
+□
+
+The hypothesis supplies two facts at once: the child succeeds, and its matrix is the value of Chapter 1. With only the first, we would know that the transpose succeeds but not with which matrix.
+
+In Lean, `induction u with` produces one goal per constructor of `Chapter01.Expr`. In the case `trans u ih`, the name `ih` is the induction hypothesis for the child `u`. The proof is the paper proof with each step named.
 
 ```lean
 theorem eval_embed (ρ : Env) (u : Chapter01.Expr) :
@@ -296,40 +316,63 @@ theorem eval_embed (ρ : Env) (u : Chapter01.Expr) :
     rw [Chapter01.value_var]
     rfl
   | trans u ih =>
-    simp only [embed, eval_trans, ih, Chapter01.value_trans, Except.bind]
+    rw [embed, eval_trans, ih, Chapter01.value_trans]
+    rfl
 ```
 
-So applying Theorem 2.1 and then Theorem 1.5 to $`T(T(x))` in $`ρ_A` gives $`\mathrm{ok}(A)`. $`T(T(x+⟨B⟩))` contains the new addition, so this argument does not give the result of `eval`. That expression needs the success and failure derivations of §3.2.
-
-# Right-first evaluation
-%%%
-tag := "right-first-evaluation"
-%%%
-
-A table of subexpression observations is easy on the eye, and it is tempting to read it in execution order. `results ρ e` lists the subexpressions starting from the root, and calls `observe` _separately_ for each expression in the list. The table below shows the observations of $`(x+y)+(T(x)+y)` in $`ρ_A`. A name that occurs twice is listed separately for each position in the tree.
+The table follows the goal of the case `trans` through the four rewrites. Lean writes `.trans u` as `u.trans`; the table shortens `Except.ok` to `.ok` and `Chapter01.value` to `value`.
 
 :::table +header
 *
-  * Observed subexpression
-  * Result of evaluating that expression alone
+  * Step
+  * Goal
 *
-  * $`(x+y)+(T(x)+y)`
-  * $`\mathrm{error}(\mathrm{mismatch}(2×3,3×1))`
+  * Start
+  * `⊢ eval ρ (embed u.trans) = .ok (value ρ u.trans)`
 *
-  * $`x+y`
-  * $`\mathrm{error}(\mathrm{mismatch}(2×3,3×1))`
+  * `embed`
+  * `⊢ eval ρ (embed u).trans = .ok (value ρ u.trans)`
 *
-  * $`x`, $`y` of the left sum
-  * $`\mathrm{ok}(A)`, $`\mathrm{ok}(D)`, in that order
+  * `eval_trans`
+  * `⊢ ((eval ρ (embed u)).bind fun m => .ok (transpose m)) = .ok (value ρ u.trans)`
 *
-  * $`T(x)+y`
-  * $`\mathrm{error}(\mathrm{mismatch}(3×2,3×1))`
+  * `ih`
+  * `⊢ ((.ok (value ρ u)).bind fun m => .ok (transpose m)) = .ok (value ρ u.trans)`
 *
-  * $`T(x)`, the $`x` inside it, the $`y` of the right sum
-  * $`\mathrm{ok}(τ(A))`, $`\mathrm{ok}(A)`, $`\mathrm{ok}(D)`, in that order
+  * `value_trans`
+  * `⊢ ((.ok (value ρ u)).bind fun m => .ok (transpose m)) = .ok (transpose (value ρ u))`
 :::
 
-The last rule of the derivation that passes the failure of the left sum on to the whole is _L-err_. Above it there is only the failing derivation of $`x+y`. The table contains more expressions than that. For example, the failure of the right sum is an observation obtained by giving that expression on its own. Below, `subexpressions` lists the subexpressions in that order, and the expression of the table is named `competing`. In Lean too we can check the whole list; note that its first and fifth elements are errors with different pairs of shapes.
+The rewrite with `ih` is the step “the child succeeds with its old value”. After it, `bind` meets a success, and `rfl` computes both sides to the same result. For $`T(T(x))` in $`ρ_A`, Theorems 2.5 and 1.5 together give $`\mathrm{ok}(A)`. The expression $`E` contains an addition, so Theorem 2.5 says nothing about it. The homework problem [C02-NOERR](chapter-02/index.html#C02-NOERR) extends the theorem to every expression without addition.
+
+# Going further
+%%%
+tag := "ch02-going-further"
+%%%
+
+The main line of the chapter is complete. This section collects three side topics: additions of matrices with no entries, observations of subexpressions taken one at a time, and an evaluator that reads the right side first.
+
+## Additions of matrices with no entries
+%%%
+tag := "empty-additions"
+%%%
+
+The shape check looks at both axes even when there are no entries. The rows of $`Z_{0×3}` and of $`Z_{0×0}` from §1.8 both form the empty list. Yet adding two $`0×3` matrices succeeds with shape $`0×3`, while adding $`0×3` and $`0×0` fails because the columns differ.
+
+```lean
+def Z03 : Matrix := ⟨0, 3, fun i _ => i.elim0⟩
+def Z00 : Matrix := ⟨0, 0, fun i _ => i.elim0⟩
+
+#guard observe ρA (.add (.lit Z03) (.lit Z03)) == .ok ((0, 3), [])
+#guard observe ρA (.add (.lit Z03) (.lit Z00)) == .error (.shapeMismatch (0, 3) (0, 0))
+```
+
+## Observing each subexpression on its own
+%%%
+tag := "subexpression-observations"
+%%%
+
+A table of all subexpressions with their results is easy to read, and it is tempting to read it as the course of the evaluation. `results ρ e` lists the subexpressions from the root, children left to right, and calls `observe` _separately_ for each. Here is `competing`, the expression $`(x+y)+(T(x)+y)` of §2.2, in $`ρ_A`.
 
 ```lean
 def subexpressions (e : Expr) : List Expr :=
@@ -359,7 +402,14 @@ def competing : Expr := .add leftSum rightSum
   .ok ((3, 1), [[2], [1], [0]])]
 ```
 
-We could also define a language that evaluates the right side first. Then a failure on the right is passed on without a left premise, and reporting a failure on the left requires a right success. After both sides succeed, the pair of shapes is still in the order left value, right value. These two decisions are independent. Changing the evaluation order does not require swapping the left and right values of the addition.
+The fifth entry is the error of the right addition. The evaluation of `competing` never computes it, because it stops at the left addition. An observation taken on its own shows what a subexpression would give, not what the evaluation of the whole expression did.
+
+## Right-first evaluation
+%%%
+tag := "right-first-evaluation"
+%%%
+
+We could also define a language that evaluates the right side first. `evalRight` reads `r` into `b` before `l` into `a`, but its last line is still `addMatrices a b`. The evaluation order and the order of the pair in an error are two independent decisions.
 
 ```lean
 def evalRight (ρ : Env) : Expr → Result
@@ -374,7 +424,7 @@ def evalRight (ρ : Env) : Expr → Result
     Chapter02.addMatrices a b
 ```
 
-In the function above the right side is read first, into `b`, yet the last line is `addMatrices a b`. In $`ρ_A`, left-first evaluation gives $`(2×3,3×1)` and right-first evaluation gives $`(3×2,3×1)`. To prove `orders_differ`, `intro h` receives the assumption that the two results are equal, and `cases h` confirms that an equation between two different pairs of natural numbers has no possible case.
+On `competing` in $`ρ_A`, left-first evaluation reports $`\mathrm{mismatch}(2×3,3×1)` and right-first evaluation $`\mathrm{mismatch}(3×2,3×1)`. In the proof of `orders_differ`, `intro h` assumes that the two results are equal, and `cases h` finds that an equation between two different pairs of numbers has no case.
 
 ```lean
 example : eval ρA competing = .error (.shapeMismatch (2, 3) (3, 1)) := rfl
@@ -385,47 +435,81 @@ theorem orders_differ : eval ρA competing ≠ evalRight ρA competing := by
   cases h
 ```
 
-Given the same expression, the candidate `rightFirst` of Chapter 7 translates the right sum $`T(x)+y` first. Inside it, too, it pushes the right $`y` first and then $`T(x)`, so just before the first addition the stack holds $`τ(A),D` from the top down. The machine's `add` reads the top as the right value and the one below it as the left value, so it passes $`D` and $`τ(A)` in that order. That is why the error of this candidate is $`(3×1,3×2)`. `evalRight` evaluates the right $`y` first but still puts $`τ(A)` on the left with `addMatrices a b`, so it returns $`(3×2,3×1)`.
+On $`E`, by contrast, both orders give $`\mathrm{mismatch}(3×1,2×3)` in $`ρ_D`, because both leaves of the addition succeed. The order shows only when two children fail with different errors. Chapter 7 meets the same distinction in a compiler that translates the right side first. There the machine's addition also swaps the two values, so even $`E` exposes it.
 
-Let us look again at the $`E` of [C02-SWAP](chapter-02/index.html#C02-SWAP) in $`ρ_D`. `evalRight` reads the literal $`⟨B⟩` of the inner addition first and $`x` later. Both leaves succeed and $`D,B` are passed to `addMatrices` in that order, so the error pair of `evalRight` is $`(3×1,2×3)`. Left-first `eval` gives the same error. The effect of changing only the evaluation order shows up when two children produce different errors, as in the expression above.
-
-Translating the same $`E` with `rightFirst` pushes $`B` onto the stack first and $`D` on top of it. `add` uses the $`D` it takes from the top as the right value, so the error pair of `rightFirst` is $`(2×3,3×1)`. Execution ends before it reaches the transpose instruction that follows. This error shows that a single addition is enough to reveal the swapped order of operands.
-
-To observe the result of the other side after one child fails, we need a definition that exposes the state in the middle of evaluation. When Chapter 6 executes one instruction, it records the state before the next instruction as a stack.
-
-# Lean constructs introduced in this chapter
+# Summary
 %%%
-tag := "constructs-errors"
+tag := "ch02-summary"
+number := false
 %%%
+
+The numbered definitions and theorems of this chapter:
 
 :::table +header
 *
-  * Kind
-  * Name
-  * What it does in this chapter
+  * Number
+  * Statement
+  * Lean name
 *
-  * Declaration
-  * `deriving`
-  * Asks Lean to generate printing and an equality test for errors.
+  * Definition 2.1
+  * Matrix addition with a check of both axes
+  * `sumMatrix`, `addMatrices`
 *
-  * Computation
-  * `Except`, `do`, `←`, `return`, `bind`
-  * Continues with a successful value and stops at an error.
+  * Definition 2.2
+  * Results and errors
+  * `EvalError`, `Result`
 *
-  * Coordinates
-  * `if` that names its evidence, `Fin.cast`
-  * Obtains evidence that the row and column counts are equal and reads the same-numbered coordinate in two matrices.
+  * Lemma 2.3
+  * The two cases of addition: equal shapes give the sum, other shapes the mismatch of both.
+  * `addMatrices_ok`, `addMatrices_mismatch`
 *
-  * Tactics
-  * `rw … at …`, `simp only`, `intro`, `exact`
-  * Rewrites a hypothesis with an equation or tidies a computation with the given equations; receives a premise or supplies evidence of the goal's type.
+  * Definition 2.4
+  * Evaluation with first errors, left side first
+  * `eval` (`eval_lit`, `eval_var`, `eval_trans`, `eval_add`)
 *
-  * Checking
-  * `#guard`
-  * Compares the observation of a concrete expression with the predicted numbers.
+  * Theorem 2.5
+  * An expression of Chapter 1 evaluates to the success of its old value.
+  * `eval_embed`
 :::
 
-The exercises are in the [Exercises](chapter-02/index.html#ch02-exercises) section and the homework is in the [Homework](chapter-02/index.html#ch02-homework) section.
+The Lean constructs used in this chapter, in the order of the sections:
+
+:::table +header
+*
+  * Construct
+  * What it does
+*
+  * `Except ε α`, `.ok`, `.error`
+  * A value that is either a success holding an `α` or an error holding an `ε`.
+*
+  * `deriving Repr, DecidableEq`
+  * Generate printing and a decision procedure for equality, used by `#eval` and `==`.
+*
+  * `Fin.cast h`
+  * Turn a `Fin n` into a `Fin m` using `h : n = m`, keeping the number.
+*
+  * `if h : c then … else …`
+  * An `if` whose branches receive a proof of `c` or of `¬c`.
+*
+  * `by_cases h : c`
+  * Split a proof into the case `h : c` and the case `h : ¬c`.
+*
+  * `do`, `let x ← …`, `return`
+  * Continue with the matrix of a success and stop at an error; `←` is `Except.bind`.
+*
+  * `induction u with`
+  * Structural induction: one goal per constructor, with a hypothesis for each child.
+:::
+
+# Further reading
+%%%
+tag := "ch02-further"
+number := false
+%%%
+
+* David Thrane Christiansen, _Functional Programming in Lean_, online edition tested with Lean 4.33.0, §4.3 [“Example: Arithmetic in Monads”](https://lean-lang.org/functional_programming_in_lean/Monads/Example___-Arithmetic-in-Monads/) (read 2026-12-17). An evaluator for integer expressions whose division may fail, first with `Option` and then with `Except`, written with the same `bind` as `eval`.
+* Benjamin C. Pierce, _Types and Programming Languages_, MIT Press, 2002, chapter 3, §3.3 “Induction on Terms”. Structural induction on the terms of a small language, the principle behind the proof of Theorem 2.5.
+* Jeremy Avigad, Leonardo de Moura, Soonho Kong and Sebastian Ullrich, _Theorem Proving in Lean 4_, online edition for Lean 4, §8.3 [“Structural Recursion and Induction”](https://lean-lang.org/theorem_proving_in_lean4/Induction-and-Recursion/#structural-recursion-and-induction) (read 2026-12-17). How Lean accepts a recursive definition such as `eval` and what `induction` produces.
 
 # Exercises
 %%%
@@ -433,9 +517,9 @@ tag := "ch02-exercises"
 number := false
 %%%
 
-First write down coordinates or derivation trees by hand, then fill in the blanks. For each result, tell apart the rule where an error first arises and the rules that pass on an error that already exists. To install Lean and to copy and check a starter file, follow the practice guide at the start of the [Chapter 1 Exercises](chapter-01/index.html#ch01-exercises).
+Each problem has a paper part and a Lean part, and you copy and check starter files as in the [Chapter 1 Exercises](chapter-01/index.html#ch01-exercises). For each error, tell apart the addition where it is created and the nodes that only pass it on.
 
-## C02-PROBE · Why both rows and columns must be checked
+## C02-PROBE · Why both rows and columns must be checked ★
 %%%
 tag := "C02-PROBE"
 %%%
@@ -449,27 +533,46 @@ cp -n exercises/02/C02-PROBE.lean MyC02Probe.lean
 python3 check_exercise.py C02-PROBE MyC02Probe.lean
 ```
 
-[Solution](chapter-02/index.html#sol-C02-PROBE)
+Hint: the second pair of `.shapeMismatch` is the shape of the right value. Build a matrix of that shape; any entries will do. Both theorems are equations that computation confirms.
 
-:::disclosure
-Hint · The error tells you the shape
+[Solution ↓](chapter-02/index.html#sol-C02-PROBE)
 
-The second pair of `.shapeMismatch` is the shape of the right value. Build a matrix of that shape; any entries will do. Both theorems are equations that computation confirms.
-:::
+## C02-LEFT · The first of two errors ★
+%%%
+tag := "C02-LEFT"
+%%%
 
-## C02-SWAP · Right-first evaluation and swapped operands
+Both expressions below contain two failing additions in $`ρ_A`. `twoErrors` is $`T(y+x)+(T(x)+y)` and `lateError` is $`(x+x)+(T(x)+y)`.
+
+```lean
+def twoErrors : Expr := .add (.trans (.add (.var "y") (.var "x"))) rightSum
+def lateError : Expr := .add (.add (.var "x") (.var "x")) rightSum
+```
+
+On paper, evaluate each expression in $`ρ_A` left first. Write down which addition creates the reported error, which nodes only pass it on, and which additions are never compared. In Lean, give the two errors as `firstError₁` and `firstError₂`, and prove `first₁` and `first₂`, which say that `eval` reports them.
+
+```
+cp -n exercises/02/C02-LEFT.lean MyC02Left.lean
+python3 check_exercise.py C02-LEFT MyC02Left.lean
+```
+
+Hint: the left side of `twoErrors` fails inside a transpose. Does the transpose change the pair of shapes? In `lateError`, what does the left side produce?
+
+[Solution ↓](chapter-02/index.html#sol-C02-LEFT)
+
+## C02-SWAP · Right-first evaluation and swapped operands ★
 %%%
 tag := "C02-SWAP"
 %%%
 
-With the right-first evaluation `evalRight`, find the results of $`E` and $`⟨B⟩+x` in both environments. The second expression is `swapExpr`, which swaps the operands of `sumExpr`. Left-first `eval` produces the following error in $`ρ_D`.
+With the right-first evaluation `evalRight` of §2.6, find the results of $`E` and $`⟨B⟩+x` in both environments. The second expression is `swapExpr`, which swaps the operands of `sumExpr`. Left-first `eval` produces the following error in $`ρ_D`.
 
 ```lean
 def swapExpr : Expr := .add (.lit B) (.var "x")
 #guard observe ρD swapExpr == .error (.shapeMismatch (2, 3) (3, 1))
 ```
 
-Write down whether, in these two expressions, the ordered pair in the shape error also changes when only the child evaluated first changes. Compare with `competing` and explain in one sentence when an expression gives a different answer from left-first evaluation.
+Write down whether, in these two expressions, the ordered pair in the shape error changes when only the child evaluated first changes. Compare with `competing` and explain in one sentence when an expression gives a different answer from left-first evaluation.
 
 In Lean, fill in the four equations and the successful value `swapAnswer`.
 
@@ -478,13 +581,9 @@ cp -n exercises/02/C02-SWAP.lean MyC02Swap.lean
 python3 check_exercise.py C02-SWAP MyC02Swap.lean
 ```
 
-[Solution](chapter-02/index.html#sol-C02-SWAP)
+Hint: all four equations are confirmed by computation. A new matrix that writes out the entries of `swapAnswer` may not compare by `rfl`. Recall what `addMatrices`, which `evalRight` calls last, builds, and how `S` was defined.
 
-:::disclosure
-Hint · Closing the equations with `rfl`
-
-All four equations are confirmed by computation. A new matrix that writes out the entries of `swapAnswer` may not compare by `rfl`. Recall what `addMatrices`, which `evalRight` calls last, builds, and how `S` was defined.
-:::
+[Solution ↓](chapter-02/index.html#sol-C02-SWAP)
 
 # Homework
 %%%
@@ -520,7 +619,7 @@ theorem seval_scale (ρ : Env) (a : Int) (e : SExpr) :
     seval ρ (.scale a e) = (seval ρ e).bind (fun m => .ok (scaleMatrix a m)) := rfl
 ```
 
-## C02-SCALE · Transpose and scalar multiple
+## C02-SCALE · Transpose and scalar multiple ★★
 %%%
 tag := "C02-SCALE"
 %%%
@@ -534,13 +633,35 @@ cp -n exercises/02/C02-SCALE.lean MyC02Scale.lean
 python3 check_exercise.py C02-SCALE MyC02Scale.lean
 ```
 
-[Solution](chapter-02/index.html#sol-C02-SCALE)
+Hint: unfold the computations on both sides with `simp only [seval]`, then split on the result of `seval ρ e`. In the error branch both sides end with the same error. What matrix equation remains in the success branch?
 
-:::disclosure
-Hint · Split on the result of the child
+[Solution ↓](chapter-02/index.html#sol-C02-SCALE)
 
-Unfold the computations on both sides with `simp only [seval]`, then split on the result of `seval ρ e`. In the error branch both sides end with the same error. What matrix equation remains in the success branch?
-:::
+## C02-NOERR · Expressions without addition do not fail ★★★
+%%%
+tag := "C02-NOERR"
+%%%
+
+Only an addition creates an error. `SAddFree e` says that the extended expression `e` contains no addition.
+
+```lean
+def SAddFree : SExpr → Prop
+  | .lit _ | .var _ => True
+  | .trans e => SAddFree e
+  | .add _ _ => False
+  | .scale _ e => SAddFree e
+```
+
+On paper, prove by structural induction on $`e` that $`\mathrm{seval}_ρ(e)=\mathrm{ok}(m)` for some matrix $`m` whenever $`e` contains no addition. For each of the five constructors, say what the induction hypothesis gives and which matrix you choose. In Lean, prove `seval_no_error`.
+
+```
+cp -n exercises/02/C02-NOERR.lean MyC02Noerr.lean
+python3 check_exercise.py C02-NOERR MyC02Noerr.lean
+```
+
+Hint: begin with `induction e with`. In the case `trans e ih`, the hypothesis `h` is also a proof of `SAddFree e`, so `ih h` gives a matrix and an equation; take them apart with `obtain`. In the case `add`, `h` is a proof of `False`.
+
+[Solution ↓](chapter-02/index.html#sol-C02-NOERR)
 
 # Solutions
 %%%
@@ -566,6 +687,24 @@ theorem row_mismatch :
 theorem col_mismatch :
     observe ρA (.add (.lit A) (.lit colOnly)) =
       .error (.shapeMismatch (2, 3) (2, 1)) := rfl
+```
+
+## C02-LEFT
+%%%
+tag := "sol-C02-LEFT"
+%%%
+
+In `twoErrors`, the left side $`T(y+x)` is evaluated first. Its addition compares $`D` and $`A` and creates $`\mathrm{mismatch}(3×1,2×3)`. The transpose above it passes the error on unchanged; it does not swap the pair, because it never receives a matrix. The outer addition then passes the error on without evaluating the right side, so the addition $`T(x)+y` is never compared.
+
+In `lateError`, the left side $`x+x` succeeds with a $`2×3` matrix. The right side is evaluated next, and its addition compares $`τ(A)` and $`D` and creates $`\mathrm{mismatch}(3×2,3×1)`. The outer addition passes it on and never compares shapes itself.
+
+```lean -keep
+def firstError₁ : EvalError := .shapeMismatch (3, 1) (2, 3)
+def firstError₂ : EvalError := .shapeMismatch (3, 2) (3, 1)
+
+theorem first₁ : eval ρA twoErrors = .error firstError₁ := rfl
+
+theorem first₂ : eval ρA lateError = .error firstError₂ := rfl
 ```
 
 ## C02-SWAP
@@ -602,6 +741,28 @@ theorem seval_trans_scale (ρ : Env) (a : Int) (e : SExpr) :
   cases seval ρ e with
   | ok m => simp only [bind, Except.bind, pure, Except.pure, transpose_scale]
   | error d => rfl
+```
+
+## C02-NOERR
+%%%
+tag := "sol-C02-NOERR"
+%%%
+
+A literal gives $`\mathrm{ok}(m)` and a variable $`\mathrm{ok}(ρ(x))`. For $`T(e)`, the hypothesis $`h` also says that $`e` has no addition, so the induction hypothesis gives $`\mathrm{seval}_ρ(e)=\mathrm{ok}(m)`, and $`T(e)` gives $`\mathrm{ok}(τ(m))`. The case $`a·e` is the same with $`a·m`. An addition contradicts $`h`, so that case needs no matrix. As in Theorem 2.5, the hypothesis must give both the success and its matrix: the matrix chosen for $`T(e)` is built from the matrix of $`e`.
+
+```lean -keep
+theorem seval_no_error (ρ : Env) (e : SExpr) (h : SAddFree e) :
+    ∃ m, seval ρ e = .ok m := by
+  induction e with
+  | lit m => exact ⟨m, rfl⟩
+  | var x => exact ⟨ρ x, rfl⟩
+  | trans e ih =>
+    obtain ⟨m, hm⟩ := ih h
+    exact ⟨transpose m, by simp only [seval, hm]; rfl⟩
+  | add l r => cases h
+  | scale a e ih =>
+    obtain ⟨m, hm⟩ := ih h
+    exact ⟨scaleMatrix a m, by simp only [seval, hm]; rfl⟩
 ```
 
 ```lean -show

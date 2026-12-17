@@ -126,17 +126,27 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * first error
   * 첫 오류
   * The error an evaluation reports. Addition evaluates its left operand first, so the result is the error of the leftmost failing addition.
-  * Chapter 2 · [Introduction](chapter-02/index.html#ch02)
+  * Chapter 2 · [§2.2](chapter-02/index.html#results-and-errors)
 *
   * expression tree
   * 식 나무
   * An expression stored as a tree of constructors. It can be stored before its inputs are known.
   * Chapter 2 · [§2.1](chapter-02/index.html#addition-by-hand)
 *
+  * structural induction
+  * 구조적 귀납
+  * Proving a property of every expression by proving it for each constructor, using the property of its children.
+  * Chapter 2 · [§2.5](chapter-02/index.html#earlier-expressions)
+*
+  * induction hypothesis
+  * 귀납가정
+  * In a proof by induction, the statement already assumed for the children of the current constructor.
+  * Chapter 2 · [§2.5](chapter-02/index.html#earlier-expressions)
+*
   * judgment
   * 판단
   * A claim such as ρ ⊢ e ⇓ R: in environment ρ the expression e evaluates to the result R. It holds when the rules derive it.
-  * Chapter 2 · [§2.2](chapter-02/index.html#results-and-errors)
+  * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
 *
   * evaluation rule
   * 평가 규칙
@@ -152,16 +162,6 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * 귀납 술어
   * A predicate defined by rules, written in Lean as an `inductive` type in `Prop`. Its proofs are derivations.
   * Chapter 3 · [Introduction](chapter-03/index.html#ch03)
-*
-  * induction hypothesis
-  * 귀납가정
-  * In a proof by induction, the statement already assumed for the children of the current constructor.
-  * Chapter 3 · [§3.4](chapter-03/index.html#derivation-to-eval)
-*
-  * structural induction
-  * 구조적 귀납
-  * Proving a property of every expression by proving it for each constructor, using the property of its children.
-  * Chapter 3 · [§3.4](chapter-03/index.html#eval-to-derivation)
 *
   * determinism / totality
   * 결정성 / 전체성
