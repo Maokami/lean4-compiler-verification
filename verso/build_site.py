@@ -37,6 +37,8 @@ from lean_playground import enhance_lean_playground
 from lean_sources import write_lean_sources
 from polish import _MOVED_ANCHOR_SCRIPT, apply_moved_anchors, polish_page
 import published_anchors
+from book_lean import CHAPTERS
+from workbooks import install_workbooks
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
@@ -448,7 +450,10 @@ def add_license_notice(site):
         # Pages with a <base> resolve links from the site root; the Korean waiting pages do not.
         root = '' if '<base href=' in html else '../' * (len(page.relative_to(site).parts) - 1)
         footer = f'<footer class="license-notice" lang="{lang}">{LICENSE_NOTICE[lang].format(root=root)}</footer>'
-        if '</main>' in html:
+        if 'data-workbook-fullscreen' in html:
+            # The full-screen workbook fills its <main> with the editor, so the notice follows it.
+            html = html.replace('</body>', footer + '</body>', 1)
+        elif '</main>' in html:
             html = html.replace('</main>', footer + '</main>', 1)
         else:
             html = html.replace('</html>', footer + '</html>', 1)
@@ -477,9 +482,9 @@ def manifest(site, commit):
     }
 
 
-# Template v0.5.1 static assets are now adopted by the built site (PM item 213).
-# The v0.7.1 workbook views stay out of the site until the exercises opt in.
-UNADOPTED_TEMPLATE_ASSETS = ('workbook-drafts.mjs', 'workbook-views.css', 'workbook-views.mjs', 'workbook.html')
+# Template v0.5.1 static assets are now adopted by the built site (PM item 213),
+# and so are the v0.7.1 workbook views of the exercises (workbooks.py).
+UNADOPTED_TEMPLATE_ASSETS = ()
 
 
 def render_english(work):
@@ -607,6 +612,8 @@ def build(out, destination='issue', site_url=SITE_URL, intake=None, discussions=
         polish_non_chapters(stage)
         write_lean_sources(stage, root=ROOT)
         enhance_lean_playground(stage)
+        # Each exercise opens in the browser with autosave, next to its starter command.
+        install_workbooks(stage, CHAPTERS, korean['available'])
         settle_home_banner(stage)
         add_license_notice(stage)
         check_zero(stage, json.loads((REPO / '.github' / 'book.json').read_text()))

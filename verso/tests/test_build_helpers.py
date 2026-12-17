@@ -385,9 +385,8 @@ class StaticAssetTest(unittest.TestCase):
     def test_every_static_file_is_published(self):
         static = Path(__file__).resolve().parents[1] / 'static'
         names = {p.name for p in static.iterdir() if p.is_file()}
-        unadopted = set(build_site.UNADOPTED_TEMPLATE_ASSETS)
-        self.assertLessEqual(unadopted, names)
-        self.assertEqual(names - unadopted, set(check_site.STATIC))
+        self.assertEqual(names, set(check_site.STATIC))
+        self.assertEqual(build_site.UNADOPTED_TEMPLATE_ASSETS, ())
 
 
 class UiPlaygroundTest(unittest.TestCase):
