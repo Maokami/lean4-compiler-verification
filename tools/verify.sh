@@ -54,6 +54,9 @@ python3 tests/lean/check_pilot.py
 step "Learner submissions"
 python3 tests/lean/check_submissions.py
 
+step "Workbook starters for the official Playground"
+python3 tests/lean/check_workbooks.py
+
 step "Book: Verso build and learner agreement"
 (cd verso && lake build && lake build ToyJaxBook.Core.Ch00 ToyJaxBook.Core.Ch01 ToyJaxBook.Core.Ch02 ToyJaxBook.Core.Ch03 ToyJaxBook.Core.Ch04 ToyJaxBook.Core.Ch05 ToyJaxBook.Core.Ch06 ToyJaxBook.Core.Ch07)
 python3 verso/check_learner.py
