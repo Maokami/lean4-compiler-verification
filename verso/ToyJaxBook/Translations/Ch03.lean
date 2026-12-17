@@ -1,4 +1,4 @@
--- English SHA-256: d89248c49953d28a8858bcacdbd19a0b36505b4c3fda91d61de8725e765902c8
+-- English SHA-256: 674b0ae5474acbf6ddcb815ce89a1f66fda00d38c65dfe3d70f9f1278d8f0622
 -- Terminology SHA-256: eeb32822dab098738d106ecf5b13d36104eabe4e91a9c6e2520ed8f0c4411ff3
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -360,11 +360,11 @@ theorem loose_right :
 tag := "right-first-rules"
 %%%
 
-§2.6의 오른쪽 우선 평가기 `evalRight`에 맞는 규칙은 덧셈의 오류 전파 규칙 두 개만 바꾼다. 오른쪽 오류에는 왼쪽 전제가 필요 없고, 왼쪽 오류에는 오른쪽 성공이 필요하다.
+§2.6의 오른쪽 우선 평가기 `evalRight`에는 따로 판단 $`ρ⊢e⇓'R`을 둔다. 그 규칙은 덧셈의 오류 전파 규칙 두 개만 바꾼다. 오른쪽 오류에는 왼쪽 전제가 필요 없고, 왼쪽 오류에는 오른쪽 성공이 필요하다.
 
-$$`\dfrac{ρ⊢r⇓\mathrm{error}(d)}{ρ⊢l+r⇓\mathrm{error}(d)}\;\textsf{R-err}'\qquad \dfrac{ρ⊢r⇓\mathrm{ok}(b)\quad ρ⊢l⇓\mathrm{error}(d)}{ρ⊢l+r⇓\mathrm{error}(d)}\;\textsf{L-err}'`
+$$`\dfrac{ρ⊢r⇓'\mathrm{error}(d)}{ρ⊢l+r⇓'\mathrm{error}(d)}\;\textsf{R-err}'\qquad \dfrac{ρ⊢r⇓'\mathrm{ok}(b)\quad ρ⊢l⇓'\mathrm{error}(d)}{ρ⊢l+r⇓'\mathrm{error}(d)}\;\textsf{L-err}'`
 
-나머지 여섯 규칙은 정의 3.1과 같으므로 _A-dim_는 여전히 왼쪽 모양을 먼저 적는다. Lean의 `EvaluatesRight`는 `Evaluates`의 생성자에서 두 전파 규칙만 바꾼 술어다.
+나머지 여섯 규칙은 정의 3.1에서 $`⇓`를 $`⇓'`로 바꾼 것이므로 _A-dim_는 여전히 왼쪽 모양을 먼저 적는다. Lean의 `EvaluatesRight`는 `Evaluates`의 생성자에서 두 전파 규칙만 바꾼 술어다.
 
 ```lean
 inductive EvaluatesRight (ρ : Env) : Expr → Result → Prop where

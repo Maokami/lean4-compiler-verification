@@ -358,11 +358,11 @@ Take `competing`, the expression $`(x+y)+(T(x)+y)` of §2.2, in $`ρ_A`. The lef
 tag := "right-first-rules"
 %%%
 
-The rules for the right-first evaluator `evalRight` of §2.6 change only the two error propagation rules of addition. The right error needs no left premise, and the left error needs a right success.
+The right-first evaluator `evalRight` of §2.6 has its own judgment, written $`ρ⊢e⇓'R`. Its rules change only the two error propagation rules of addition. The right error needs no left premise, and the left error needs a right success.
 
-$$`\dfrac{ρ⊢r⇓\mathrm{error}(d)}{ρ⊢l+r⇓\mathrm{error}(d)}\;\textsf{R-err}'\qquad \dfrac{ρ⊢r⇓\mathrm{ok}(b)\quad ρ⊢l⇓\mathrm{error}(d)}{ρ⊢l+r⇓\mathrm{error}(d)}\;\textsf{L-err}'`
+$$`\dfrac{ρ⊢r⇓'\mathrm{error}(d)}{ρ⊢l+r⇓'\mathrm{error}(d)}\;\textsf{R-err}'\qquad \dfrac{ρ⊢r⇓'\mathrm{ok}(b)\quad ρ⊢l⇓'\mathrm{error}(d)}{ρ⊢l+r⇓'\mathrm{error}(d)}\;\textsf{L-err}'`
 
-The other six rules are those of Definition 3.1, so _A-dim_ still records the left shape first. In Lean, `EvaluatesRight` has the constructors of `Evaluates` with the two propagation rules replaced.
+The other six rules are those of Definition 3.1 with $`⇓'` in place of $`⇓`, so _A-dim_ still records the left shape first. In Lean, `EvaluatesRight` has the constructors of `Evaluates` with the two propagation rules replaced.
 
 ```lean
 inductive EvaluatesRight (ρ : Env) : Expr → Result → Prop where
