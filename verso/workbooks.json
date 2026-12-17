@@ -1,5 +1,4 @@
 {
   "editor": "https://plbook-lean.duckdns.org/",
-  "project": "ToyJaxBook",
-  "fallbackProject": "lean-v4.36.0"
+  "project": "ToyJaxBook"
 }

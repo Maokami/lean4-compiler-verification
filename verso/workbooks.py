@@ -15,7 +15,8 @@ For each exercise the site gets, in ``workbooks/chapter-NN/``:
 * ``EXERCISE.en.json`` and ``EXERCISE.ko.json``: one descriptor per edition.
 
 The revision is a digest of the starter and the Lean toolchain, so a changed starter or
-toolchain starts a new revision and earlier work stays available to import.
+toolchain starts a new revision and earlier work stays available to import. The official
+Playground project is derived from the toolchain, so it follows the book's Lean version.
 """
 import hashlib
 from html import escape
@@ -33,18 +34,30 @@ EXERCISE = re.compile(r'C[0-9]{2}-[A-Z]+')
 HEAD_TAGS = ('<link rel="stylesheet" href="static/workbook-views.css">'
              '<script type="module" src="static/workbook-views.mjs"></script>')
 IMPORT = re.compile(r'^import [A-Za-z0-9_.]+\n', re.M)
+TOOLCHAIN = re.compile(r'leanprover/lean4:(v4\.[0-9]+\.[0-9]+)')
 
 
 def config(path=CONFIG):
     data = json.loads(Path(path).read_text())
-    if set(data) != {'editor', 'project', 'fallbackProject'}:
-        raise ValueError(f'{path}: expected editor, project and fallbackProject')
+    if set(data) != {'editor', 'project'}:
+        raise ValueError(f'{path}: expected editor and project')
     if not re.fullmatch(r'https://[a-z0-9.-]+/', data['editor']):
         raise ValueError(f'{path}: editor must be an https origin ending in /')
-    for key in ('project', 'fallbackProject'):
-        if not ID.fullmatch(data[key]):
-            raise ValueError(f'{path}: invalid {key}')
+    if not ID.fullmatch(data['project']):
+        raise ValueError(f'{path}: invalid project')
     return data
+
+
+def toolchain(pilot=PILOT):
+    return (pilot / 'lean-toolchain').read_text().strip()
+
+
+def fallback_project(toolchain):
+    """The official Playground project of a Lean release: leanprover/lean4:vX.Y.Z -> lean-vX.Y.Z."""
+    match = TOOLCHAIN.fullmatch(toolchain)
+    if not match:
+        raise ValueError(f'Unsupported Lean toolchain for the official Playground: {toolchain}')
+    return f'lean-{match[1]}'
 
 
 def starters(n):
@@ -72,8 +85,7 @@ def standalone(n, starter):
 
 
 def revision(source):
-    toolchain = (PILOT / 'lean-toolchain').read_text().strip()
-    return hashlib.sha256(f'{toolchain}\n{source}'.encode()).hexdigest()[:16]
+    return hashlib.sha256(f'{toolchain()}\n{source}'.encode()).hexdigest()[:16]
 
 
 def descriptor(settings, n, name, edition, source):
@@ -87,7 +99,7 @@ def descriptor(settings, n, name, edition, source):
         'fallbackStarter': f'./{name}.standalone.lean',
         'editor': settings['editor'],
         'project': settings['project'],
-        'fallbackProject': settings['fallbackProject'],
+        'fallbackProject': fallback_project(toolchain()),
     }
 
 

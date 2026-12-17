@@ -356,11 +356,20 @@ def chapter_section(page, tag):
     return page[start:i]
 
 
+def official_playground_project(pilot):
+    """The official Playground project of the published toolchain: lean-vX.Y.Z."""
+    toolchain = (pilot / 'lean-toolchain').read_text().strip()
+    match = re.fullmatch(r'leanprover/lean4:(v4\.[0-9]+\.[0-9]+)', toolchain)
+    assert match, ('lean-toolchain', toolchain)
+    return f'lean-{match[1]}'
+
+
 def check_workbooks(site, n, text, ko, slug, exercises):
     """Each exercise has one workbook view after its starter command, and its descriptor and starters.
 
     The editor starter is the published learner starter itself; the official Playground
-    starter adds the Core files the editor project provides. Both editions share a revision.
+    starter adds the Core files the editor project provides. Both editions share a revision,
+    and the official Playground project follows the published toolchain.
     """
     views = WORKBOOK_VIEW.findall(text)
     assert [name for name, _ in views] == exercises, (slug, 'one workbook view per exercise', views)
@@ -380,7 +389,7 @@ def check_workbooks(site, n, text, ko, slug, exercises):
         assert re.fullmatch(r'[0-9a-f]{16}', data['revision']), (slug, data['revision'])
         assert (data['starter'], data['fallbackStarter']) == (f'./{name}.lean', f'./{name}.standalone.lean'), data
         assert data['editor'] == WORKBOOK_EDITOR and data['project'] == EXPECTED_PROJECT, (slug, data)
-        assert re.fullmatch(r'lean-v4\.[0-9]+\.[0-9]+', data['fallbackProject']), (slug, data)
+        assert data['fallbackProject'] == official_playground_project(site / 'pilot'), (slug, name, data['fallbackProject'])
         other = json.loads((folder / f'{name}.{"en" if ko else "ko"}.json').read_text())
         assert {k: v for k, v in other.items() if k != 'edition'} == {
             k: v for k, v in data.items() if k != 'edition'}, (slug, name, 'editions share a revision')
