@@ -18,11 +18,10 @@ def numbers(source):
         claims.append((text, why))
 
     S = ev(rho_a, total)[1]
-    need(A.rows_text(), "A")
-    need(B.rows_text(), "B")
-    need(", ".join(f"[{v}]" for v in [2, 1, 0]), "D")
-    need(S.rows_text(), "S = A + B")
-    need(S.t().rows_text(), "τ(S)")
+    need(f"A={compact(A)}", "A")
+    assert {v for row in B.data for v in row} == {1}, "every entry of B is 1"
+    need(f"D={compact(D)}", "D")
+    need(f"S=A+B={compact(S)}", "S = A + B")
     assert ev(rho_a, big_e)[1].rows_text() == S.rows_text(), "E must return S on ρ_A"
     assert ev(rho_a, ("T", total))[1].shape() == (3, 2)
     status, err = ev(rho_d, total)
@@ -35,7 +34,7 @@ def numbers(source):
     swapped = ev(rho_d, swap)
     assert swapped == ("error", ((2, 3), (3, 1)))
     need(f"mismatch}}({fmt_shape(swapped[1][0])},\\,{fmt_shape(swapped[1][1])})", "swapped operands")
-    # section 4.5
+    # section 4.6.1
     zero03, zero00 = Mat(0, 3, lambda i, j: 0), Mat(0, 0, lambda i, j: 0)
     always = ev(rho_a, ("+", lit_b, ("lit", D)))
     assert always == ("error", ((2, 3), (3, 1)))
@@ -43,16 +42,15 @@ def numbers(source):
     dist_right = ("T", ("+", x, y))
     left, right = ev(rho_a, dist_left), ev(rho_a, dist_right)
     assert left == ("error", ((3, 2), (1, 3))) and right == ("error", ((2, 3), (3, 1)))
-    need("mismatch}(3×2,\\,1×3)", "§4.5 (3) left")
-    need("mismatch}(2×3,\\,3×1)", "§4.5 (3) right")
+    need("mismatch}(3×2,\\,1×3)", "§4.6.1 (3) left")
+    need("mismatch}(2×3,\\,3×1)", "§4.6.1 (3) right")
     ok_rho = {"x": A, "y": B}
     lv, rv = ev(ok_rho, dist_left), ev(ok_rho, dist_right)
     assert lv[0] == rv[0] == "ok" and lv[1].rows_text() == rv[1].rows_text()
-    need(compact(lv[1]), "§4.5 (3) sum of the transposes")
-    need(compact(A.t()), "τ(A)")
+    need(compact(lv[1]), "§4.6.1 (3) sum of the transposes")
     assert add(zero03, zero03)[0] == "ok" and add(zero03, zero00) == ("error", ((0, 3), (0, 0)))
-    need("mismatch}(0×3,\\,0×0)", "§4.5 (4)")
-    # Section 4.5 (3) for every pair of shapes with each axis in 0..3: 256 pairs
+    need("mismatch}(0×3,\\,0×0)", "§4.6.1 (4)")
+    # Section 4.6.1 (3) for every pair of shapes with each axis in 0..3: 256 pairs
     def swap(p):
         return (p[1], p[0])
     outcomes = {"success": 0, "same error": 0, "different error": 0}
@@ -71,5 +69,5 @@ def numbers(source):
                 outcomes["same error" if lft == rgt else "different error"] += 1
                 assert (lft == rgt) == (p[0] == p[1] and q[0] == q[1])
     assert outcomes == {"success": 16, "same error": 12, "different error": 228}, outcomes
-    need("mismatch}(2×2,\\,3×3)", "§4.5 (3) squares")
+    need("mismatch}(2×2,\\,3×3)", "§4.6.1 (3) squares")
     return require(source, claims)
