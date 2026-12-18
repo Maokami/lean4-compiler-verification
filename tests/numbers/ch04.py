@@ -19,7 +19,9 @@ def numbers(source):
 
     S = ev(rho_a, total)[1]
     need(f"A={compact(A)}", "A")
-    assert {v for row in B.data for v in row} == {1}, "every entry of B is 1"
+    entries = {v for row in B.data for v in row}
+    assert len(entries) == 1, "B has one entry value"
+    need(f"$B$의 원소는 모두 {entries.pop()}", "every entry of B")
     need(f"D={compact(D)}", "D")
     need(f"S=A+B={compact(S)}", "S = A + B")
     assert ev(rho_a, big_e)[1].rows_text() == S.rows_text(), "E must return S on ρ_A"
