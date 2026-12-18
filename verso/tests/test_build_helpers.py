@@ -355,6 +355,28 @@ class MovedPassageTest(unittest.TestCase):
             (site / 'chapter-03/index.html').write_text('<h1 id="other">y</h1><p id="other-p-aaaaaaaaaaaa">a</p>')
             check_site.check_moved_passages(site, mapping)
 
+    def test_a_table_cell_is_not_followed_to_another_chapter(self):
+        # Chapter 5 dropped its induction table; the cell `l+r` stays only in chapter 7's
+        # table, which is not where a chapter 5 reader was.
+        with tempfile.TemporaryDirectory() as directory:
+            site = Path(directory)
+            for slug, body in (
+                    ('chapter-05', '<h2 id="local-law">x</h2><p id="local-law-p-aaaaaaaaaaaa">a</p>'),
+                    ('chapter-07', '<h2 id="compile-stack">y</h2><table><tr>'
+                                   '<td><p id="compile-stack-p-6f362c1e6496" data-passage>l+r</p></td>'
+                                   '</tr></table>')):
+                (site / slug).mkdir()
+                (site / slug / 'index.html').write_text(body)
+            mapping = site / 'moved.json'
+            mapping.write_text(json.dumps(
+                {'chapter-05': {'opt-traversal-p-6f362c1e6496': 'chapter-05/#local-law-p-aaaaaaaaaaaa'}}))
+            check_site.check_moved_passages(site, mapping)
+            # The same text in a paragraph of its own is still followed.
+            (site / 'chapter-07/index.html').write_text(
+                '<h2 id="compile-stack">y</h2><p id="compile-stack-p-6f362c1e6496">l+r</p>')
+            with self.assertRaisesRegex(AssertionError, 'lead elsewhere'):
+                check_site.check_moved_passages(site, mapping)
+
     def test_an_edited_target_may_keep_its_old_text_in_other_sections(self):
         # The review's edit: the chapter 2 table cell `x+⟨B⟩` became `x + ⟨B⟩`, so the
         # addition-by-hand passage got a new hash while the same cell text stayed in

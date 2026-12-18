@@ -471,19 +471,25 @@ def check_moved_passages(site, mapping_file):
     build opens the target's section instead (`build_site.install_moved_anchors`), and that
     section must exist; another passage that still has the old text elsewhere does not make
     the redirect wrong.
+
+    A table cell is not followed. Its text is short ("l+r", a column header), and the same
+    words in another chapter's table are not the reader's place: when a chapter drops its
+    table, the last copy elsewhere is a different table.
     """
     if not mapping_file.exists():
         return
     by_hash, ids = {}, {}
+    cell = re.compile(r'<t[dh][^>]*>\s*<p id="([^"]+)"')
     preface = Path(site) / 'preface' / 'index.html'
     if preface.is_file():
         # The preface may hold redirects of its own; its passages do not count for chapter keys.
         ids['preface'] = set(re.findall(r'\bid="([^"]+)"', preface.read_text()))
     for path in sorted(Path(site).glob('chapter-*/index.html')):
         ids[path.parent.name] = set(re.findall(r'\bid="([^"]+)"', path.read_text()))
+        cells = set(cell.findall(path.read_text()))
         for anchor in ids[path.parent.name]:
             found = PASSAGE_ID.search(anchor)
-            if found:
+            if found and anchor not in cells:
                 by_hash.setdefault(found[1], set()).add(f'{path.parent.name}/#{anchor}')
     wrong = []
     for chapter, moved in json.loads(mapping_file.read_text()).items():
