@@ -1,5 +1,5 @@
--- English SHA-256: f52bc9a0122eeb05d43299093451ea7f461d1b166ee9170e9bb3732688eadf1e
--- Terminology SHA-256: e0d886117afb2e866ef98619221dd095faf3a28b36e85e96f4abcb1030084b54
+-- English SHA-256: 07efc9e2bc2a092759a59645c90c5014f32c951574e2725104b8760f41703dfc
+-- Terminology SHA-256: b9537985aa25963c3d467b4c45be931487875bba8dfa4694cda39a406115e6ac
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch03
@@ -44,7 +44,7 @@ file := "chapter-04"
   * `eval`
 *
   * 정의 3.1, 정리 3.2
-  * 귀납 술어로 쓴 규칙, 그리고 유도에 대한 규칙 귀납.
+  * 정의 3.1은 규칙을 귀납 술어로 적는다. 정리 3.2는 $`ρ⊢e⇓R`이면 $`\mathrm{eval}\ ρ\ e=R`이라고 말하며, 유도에 대한 규칙 귀납으로 증명한다.
   * `Evaluates`, `Evaluates.toEval`
 :::
 
@@ -107,6 +107,8 @@ theorem eval_add (ρ : Env) (l r : Expr) :
     eval ρ (.add l r) =
       (eval ρ l).bind fun a => (eval ρ r).bind fun b => Chapter02.addMatrices a b := rfl
 ```
+
+`eval_trans`의 `.map transpose`는 성공값에만 `transpose`를 적용하고 오류는 그대로 넘긴다.
 
 # 같은 결과라는 말
 %%%
@@ -175,7 +177,7 @@ $$`\dfrac{}{\text{T(T(d)) ⟶ d}}\;\textsf{Pair}\qquad \dfrac{\text{u ⟶ v}}{\t
 
 Pair에는 전제가 없다. 어떤 식 $`d`에 대해서도 $`T(T(d))`가 $`d`가 될 수 있다. InT는 “$`u`가 한 걸음에 $`v`로 고쳐지면 $`T(u)`는 $`T(v)`로 고쳐진다”로 읽는다. InL은 덧셈의 왼쪽 피연산자를 고치고 오른쪽 $`r`은 그대로 둔다. InR은 오른쪽을 고치고 왼쪽 $`l`은 그대로 둔다. 리터럴과 변수에는 어느 규칙도 적용되지 않고, 한 번 쓸 때마다 쌍 하나를 지운다.
 
-네 판단의 유도를 보자. 첫째는 뿌리에서 $`d=x+⟨B⟩`로 Pair를 쓴다. 둘째는 $`d=x`인 Pair를 InR 위에 놓는다.
+네 식의 유도를 보자. 첫째는 뿌리에서 $`d=x+⟨B⟩`로 Pair를 쓴다. 둘째는 $`d=x`인 Pair를 InR 위에 놓는다.
 
 $$`\dfrac{}{\text{T(T(x+⟨B⟩)) ⟶ x+⟨B⟩}}\;\textsf{Pair}\qquad \dfrac{\dfrac{}{\text{T(T(x)) ⟶ x}}\;\textsf{Pair}}{\text{⟨B⟩+T(T(x)) ⟶ ⟨B⟩+x}}\;\textsf{InR}`
 
@@ -192,7 +194,7 @@ $$`\dfrac{\dfrac{}{\text{T(T(x)) ⟶ x}}\;\textsf{Pair}}{\text{T(T(x))+T(T(y)) �
 tag := "rule-soundness"
 %%%
 
-한 걸음은 유도의 맨 아래에서 쌍을 지우고, 그 변화를 InT, InL, InR을 거쳐 위로 옮긴다. 그래서 증명에는 두 사실이 필요하다. 지운 자리의 결과가 그대로라는 사실(보조정리 4.3), 그리고 부분식을 동치인 식으로 바꿔도 전체 결과가 그대로라는 사실(보조정리 4.4)이다.
+한 걸음의 유도는 Pair에서 시작한다. Pair는 쌍을 지우는 자리의 판단을 주고, InT, InL, InR은 그 판단을 바깥 식에 적용한다. 그래서 증명에는 두 사실이 필요하다. 지운 자리의 결과가 그대로라는 사실(보조정리 4.3), 그리고 부분식을 동치인 식으로 바꿔도 전체 결과가 그대로라는 사실(보조정리 4.4)이다.
 
 *보조정리 4.3 (전치 한 쌍).* 모든 식 $`d`에 대해 $`T(T(d))≈d`이다.
 
@@ -283,7 +285,7 @@ theorem trans_trans (d : Expr) : Expr.trans (.trans d) ≈ d := by
     rw [transpose_twice]
 ```
 
-`simp only [eval]`은 두 전치를 펼쳐 목표에서 `eval ρ d`를 `do` 블록 두 겹으로 감싼다. `cases eval ρ d with`는 변수가 아니라 계산된 값으로 경우를 나누고, 목표에서 그 식이 나타난 자리를 모두 바꾼다. 성공 가지의 `change`는 `do` 블록이 `ok` 위에서 계산된 뒤의 모양처럼 정의상 같은 꼴로 목표를 다시 적는다. 그러면 `rw`가 정리 1.5를 쓸 수 있다.
+`simp only [eval]`은 두 전치를 펼쳐 목표에서 `eval ρ d`를 `do` 블록 두 겹으로 감싼다. `cases eval ρ d with`는 변수가 아니라 계산된 값으로 경우를 나누고, 목표에서 그 식이 나타난 자리를 모두 바꾼다. 성공 가지에서는 `do` 블록이 `ok` 위에서 계산된다. `change`는 목표를 이 꼴로 다시 적는데, 두 꼴은 정의상 같다. 그러면 `rw`가 정리 1.5를 쓸 수 있다.
 
 보조정리 4.4의 각 부분은 `simp only [eval, h ρ]` 한 줄이다. 이 줄은 `eval`을 펼치고 `h ρ`로 `eval ρ u`를 `eval ρ v`로 바꾼다. (ⓒ)의 두 경우는 따로 다룰 필요가 없다. 펼친 뒤의 양변은 `u` 또는 `v`의 결과가 나오는 자리에서만 다르기 때문이다.
 
@@ -312,12 +314,12 @@ theorem Rewrites.sound {u v : Expr} (h : Rewrites u v) : u ≈ v := by
   | inR l _ ih => exact congr_addR l ih
 ```
 
-표는 경우마다의 목표다. Lean은 전제의 이름 `u`, `v`에 단검표를 붙이고 `Expr.add l u`를 `l.add u`로 적는다. 표에서는 단검표를 뺐다.
+표는 경우마다의 목표다. In 경우마다 있는 전제 `step : Rewrites …`는 귀납가정만 쓰므로 표에서 뺐다. Lean은 전제의 이름 `u`, `v`에 단검표를 붙이고 `Expr.add l u`를 `l.add u`로 적는다. 표에서는 단검표를 뺐다.
 
 :::table +header
 *
   * 경우
-  * 가정
+  * 귀납가정
   * 목표
   * 닫는 항
 *
@@ -533,7 +535,7 @@ theorem not_equiv_dist : ¬ distLeft ≈ distRight :=
   * 다른 오류
 :::
 
-두 입력이 모두 $`r×c`이면 양변이 모두 $`c×r` 행렬로 성공하고, $`(i,j)` 원소는 $`x[j,i]+y[j,i]`다. 모양 $`p`와 $`q`가 다르면 전치한 모양 $`p^{⊤}`와 $`q^{⊤}`도 다르다. 그러면 왼쪽은 $`\mathrm{mismatch}(p^{⊤},q^{⊤})`로, 오른쪽은 $`\mathrm{mismatch}(p,q)`로 실패한다. 두 오류는 두 입력이 모두 정사각일 때만 같다. 그러므로 덧셈에 전치를 분배하는 규칙은 정의 4.1 아래에서 건전하지 않다. 정의가 오류 속의 모양까지 약속하기 때문이다.
+두 입력이 모두 $`r×c`이면 양변이 모두 $`c×r` 행렬로 성공하고, $`(i,j)` 원소는 $`x[j,i]+y[j,i]`다. 모양 $`p`와 $`q`가 다르면 전치한 모양 $`p^{⊤}`와 $`q^{⊤}`도 다르다. 그러면 왼쪽은 $`\mathrm{mismatch}(p^{⊤},q^{⊤})`로, 오른쪽은 $`\mathrm{mismatch}(p,q)`로 실패한다. 두 오류는 두 입력이 모두 정사각일 때만 같다. 그러므로 덧셈에 전치를 분배하는 규칙은 정의 4.1 아래에서 건전하지 않다. 정의는 오류 속의 모양까지 약속한다.
 
 ```lean
 def sq2 : Matrix := ⟨2, 2, fun _ _ => 1⟩
@@ -574,7 +576,7 @@ example : Chapter04.Z00 = Chapter02.Z00 := rfl
 tag := "wrong-rule"
 %%%
 
-Pair를 $`T(d)⟶d`로 잘못 적었다고 하자. 이 규칙은 모든 전치를 지우며, §5.2는 같은 결함을 `badDrop`이라 부른다. $`ρ_A`에서 $`d=x`이면 왼쪽 값은 3×2 행렬 $`τ(A)`, 오른쪽 값은 2×3 행렬 $`A`이므로 정리 4.5의 Pair 경우가 무너진다. 증명하기 전에 규칙을 소리 내어 읽으면 이런 실수를 잡는다.
+Pair를 $`T(d)⟶d`로 잘못 적었다고 하자. 이 규칙의 한 걸음은 그 아래에 무엇이 있든 바깥 전치 한 겹을 지운다. 이 규칙 하나만으로도 건전성의 반례가 나온다. §5.2의 함수 `badDrop`은 최적화기가 방문한 전치마다 같은 잘못을 한다. $`ρ_A`에서 $`d=x`이면 왼쪽 값은 3×2 행렬 $`τ(A)`, 오른쪽 값은 2×3 행렬 $`A`이므로 정리 4.5의 Pair 경우가 무너진다. 증명하기 전에 규칙을 소리 내어 읽으면 이런 실수를 잡는다.
 
 Lean도 이 실수를 잡는다. `BadRewrites`에는 잘못된 규칙 하나만 있다. 이것이 건전하다면 $`d=x`로 적용해 $`T(x)≈x`를 얻는데, $`ρ_A`에서 두 관찰이 다르다.
 
@@ -599,7 +601,7 @@ theorem leaf_stuck (x : String) (v : Expr) : ¬ Rewrites (.var x) v :=
   fun h => nomatch h
 ```
 
-$`T(u)`에서 출발한 걸음은 Pair로 끝나거나 InT로 끝난다. Pair이면 $`u=T(d)`이고 결과는 $`d`다. InT이면 결과는 $`u⟶w`인 $`T(w)`다. `rewrites_trans_inv`는 이 두 갈래를 선언 명제로 적는다. `pair` 가지에서 `d` 대신 `_`를 쓰는 것은 `cases`가 첨자 $`v=d`를 풀면서 `d`를 `v`에 합치기 때문이다.
+$`T(u)`에서 출발한 걸음은 Pair로 끝나거나 InT로 끝난다. Pair이면 $`u=T(d)`이고 결과는 $`d`다. InT이면 결과는 $`u⟶w`인 $`T(w)`다. `rewrites_trans_inv`는 이 두 갈래를 논리합으로 적는다. `pair` 가지에서 `d` 대신 `_`를 쓰는 것은 `cases`가 첨자 $`v=d`를 풀면서 `d`를 `v`에 합치기 때문이다.
 
 ```lean (name := rewrites_trans_inv)
 theorem rewrites_trans_inv {u v : Expr} (h : Rewrites (.trans u) v) :
@@ -609,7 +611,7 @@ theorem rewrites_trans_inv {u v : Expr} (h : Rewrites (.trans u) v) :
   | inT h₁ => exact .inr ⟨_, rfl, h₁⟩
 ```
 
-이 역전을 세 번 쓰면 $`T(T(T(x)))`에서 출발한 모든 걸음이 $`T(x)`를 낸다는 것을 보일 수 있다. Pair는 바로 $`T(x)`를 준다. InT는 $`T(T(x))`에 대한 둘째 역전으로 이어지고, 거기서 Pair는 다시 $`T(x)`를 주고 InT는 $`T(x)`로 이어진다. 그곳에서 Pair는 $`x=T(d)`를 요구하고, InT는 잎 $`x`에서 출발한 걸음을 요구한다. `rcases`는 선언을 나누고 존재 명제를 한 번에 푼다.
+이 역전을 세 번 쓰면 $`T(T(T(x)))`에서 출발한 모든 걸음이 $`T(x)`를 낸다는 것을 보일 수 있다. Pair는 바로 $`T(x)`를 준다. InT는 $`T(T(x))`에 대한 둘째 역전으로 이어지고, 거기서 Pair는 다시 $`T(x)`를 주고 InT는 $`T(x)`로 이어진다. 그곳에서 Pair는 $`x=T(d)`를 요구하고, InT는 잎 $`x`에서 출발한 걸음을 요구한다. `rcases`는 논리합을 나누고 존재 명제를 한 번에 푼다.
 
 ```lean
 theorem three_unique (v : Expr)
@@ -679,36 +681,61 @@ number := false
   * `Steps`, `Steps.sound`
 :::
 
-이 장에서 처음 쓴 Lean 구성 요소, 절 순서대로:
+이 장의 Lean 구성 요소, 절 순서대로. 마지막 칸은 이 장에서 새로 나왔는지, 앞 장의 것을 새로 응용했는지를 적는다.
 
 :::table +header
 *
   * 구성 요소
   * 하는 일
+  * 구분
 *
   * `instance : HasEquiv Expr`
   * `Equiv`를 코어 표기 `≈`에 잇는다.
+  * 새로 나옴
 *
   * 증명으로 쓰는 `fun ρ => …`
   * `∀ ρ`로 시작하는 진술을 환경에서 증명으로 가는 함수로 증명한다.
+  * 새로 나옴
+*
+  * `h ρ`의 `.symm`, `.trans`
+  * `fun ρ` 안에서 환경 하나의 등식을 뒤집고 잇는다.
+  * 3장, §4.1에서 응용
+*
+  * `Except.map`
+  * 성공값에만 함수를 적용하고 오류는 그대로 넘긴다.
+  * 새로 나옴
 *
   * `cases t with`, `t`는 계산된 값
   * `t`의 결과로 경우를 나누고 목표의 `t`를 모두 바꾼다.
+  * 2장, §4.4에서 응용
 *
   * `change`
   * 목표를 정의상 같은 꼴로 다시 적어 `rw`가 맞출 수 있게 한다.
+  * 새로 나옴
 *
   * `simp only [eval, h ρ]`
   * 정의를 펼치고 가정으로 고쳐 쓰는 일을 한 번에 한다.
+  * 0장, §4.4에서 응용
 *
-  * `constructor`, `obtain`, `rintro`
-  * `↔`를 두 방향으로 나누고, `∃`와 `∧`를 풀고, 받으면서 바로 푼다.
+  * `constructor`, `obtain`
+  * `↔`를 두 방향으로 나누고, `∃`와 `∧`를 푼다.
+  * 0장, §4.5에서 응용
+*
+  * `rintro`
+  * 받으면서 바로 푼다.
+  * 새로 나옴
+*
+  * `refl`과 `step`을 가진 `inductive Steps`
+  * 0번 이상의 걸음: 한 걸음 관계의 반사·추이 폐포.
+  * 새로 나옴
 *
   * `nomatch h`
   * 어떤 생성자도 `h`를 만들 수 없을 때 목표를 닫는다.
+  * 새로 나옴
 *
   * `rcases`, `∨`, `.inl`, `.inr`
-  * 선언을 나누고 존재 명제를 한 번에 풀며, `∨`의 어느 한쪽을 만든다.
+  * 논리합을 나누고 존재 명제를 한 번에 풀며, `∨`의 어느 한쪽을 만든다.
+  * 새로 나옴
 :::
 
 마지막 명령은 정리 4.5가 기대는 공리를 나열한다. 둘 다 Lean 코어의 표준 공리이고, 증명에 `sorry`가 남으면 `sorryAx`가 더해진다.
@@ -736,7 +763,7 @@ tag := "ch04-exercises"
 number := false
 %%%
 
-문제마다 종이 부분과 Lean 부분이 있고, 시작 파일은 [1장 연습](chapter-01/index.html#ch01-exercises)처럼 복사하고 검사한다.
+본문의 정의를 바로 써 보는 손계산·반례·짧은 Lean 증명이다. 풀기 전에 종이에 먼저 적어 보자. 시작 파일을 복사하고 검사기를 실행하는 방법은 [1장 연습](chapter-01/index.html#ch01-exercises) 머리의 안내와 같다.
 
 ## C04-CONTEXT · 문맥으로 읽기 ★★
 %%%
@@ -789,7 +816,7 @@ tag := "ch04-homework"
 number := false
 %%%
 
-규칙을 식 전체로 넓히는 과제다. 시작 파일을 복사하고 검사하는 방법은 연습과 같다.
+언어와 규칙을 넓히는 과제다. 시작 파일을 복사하고 검사하는 방법은 연습과 같다.
 
 ## C04-WRAP · 변수마다 전치 두 개 ★★
 %%%

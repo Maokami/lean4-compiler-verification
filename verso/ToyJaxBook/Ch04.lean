@@ -42,7 +42,7 @@ If the evaluator of Chapters 2 and 3 is an idealized interpreter, the rules of t
   * `eval`
 *
   * Definition 3.1, Theorem 3.2
-  * Rules written as an inductive predicate, and rule induction on a derivation.
+  * Definition 3.1 writes the rules as an inductive predicate. Theorem 3.2 says that $`ρ⊢e⇓R` implies $`\mathrm{eval}\ ρ\ e=R`, by rule induction on the derivation.
   * `Evaluates`, `Evaluates.toEval`
 :::
 
@@ -105,6 +105,8 @@ theorem eval_add (ρ : Env) (l r : Expr) :
     eval ρ (.add l r) =
       (eval ρ l).bind fun a => (eval ρ r).bind fun b => Chapter02.addMatrices a b := rfl
 ```
+
+In `eval_trans`, `.map transpose` applies `transpose` to a successful value and passes an error on unchanged.
 
 # What "the same result" means
 %%%
@@ -173,7 +175,7 @@ $$`\dfrac{}{\text{T(T(d)) ⟶ d}}\;\textsf{Pair}\qquad \dfrac{\text{u ⟶ v}}{\t
 
 Pair has no premise: for every expression $`d`, $`T(T(d))` may become $`d`. InT reads “if $`u` rewrites to $`v` in one step, then $`T(u)` rewrites to $`T(v)`”. InL rewrites the left operand of an addition and keeps the right operand $`r`; InR rewrites the right operand and keeps the left operand $`l`. No rule applies to a literal or a variable, and each use erases one pair.
 
-Here are derivations of four judgments. The first uses Pair at the root with $`d=x+⟨B⟩`. The second puts Pair with $`d=x` above InR.
+Here are derivations for four expressions. The first uses Pair at the root with $`d=x+⟨B⟩`. The second puts Pair with $`d=x` above InR.
 
 $$`\dfrac{}{\text{T(T(x+⟨B⟩)) ⟶ x+⟨B⟩}}\;\textsf{Pair}\qquad \dfrac{\dfrac{}{\text{T(T(x)) ⟶ x}}\;\textsf{Pair}}{\text{⟨B⟩+T(T(x)) ⟶ ⟨B⟩+x}}\;\textsf{InR}`
 
@@ -190,7 +192,7 @@ $$`\dfrac{\dfrac{}{\text{T(T(x)) ⟶ x}}\;\textsf{Pair}}{\text{T(T(x))+T(T(y)) �
 tag := "rule-soundness"
 %%%
 
-A rewrite step erases a pair at the bottom of a derivation and carries the change up through InT, InL and InR. So the proof needs two facts. The erased place keeps its result (Lemma 4.3). An expression keeps its result when one of its subexpressions is replaced by an equivalent one (Lemma 4.4).
+A derivation of a step starts from Pair, which gives the judgment for the place where the pair is erased. InT, InL and InR then apply that judgment to the enclosing expressions. So the proof needs two facts. The erased place keeps its result (Lemma 4.3). An expression keeps its result when one of its subexpressions is replaced by an equivalent one (Lemma 4.4).
 
 *Lemma 4.3 (One pair of transposes).* For every expression $`d`, $`T(T(d))≈d`.
 
@@ -281,7 +283,7 @@ theorem trans_trans (d : Expr) : Expr.trans (.trans d) ≈ d := by
     rw [transpose_twice]
 ```
 
-`simp only [eval]` unfolds both transposes, so the goal wraps `eval ρ d` in two `do` blocks. `cases eval ρ d with` splits on a computed value, not on a variable, and replaces every occurrence of that expression in the goal. In the success branch, `change` restates the goal in a form that is equal by definition, here after the `do` blocks compute over `ok`, and `rw` can then use Theorem 1.5.
+`simp only [eval]` unfolds both transposes, so the goal wraps `eval ρ d` in two `do` blocks. `cases eval ρ d with` splits on a computed value, not on a variable, and replaces every occurrence of that expression in the goal. In the success branch, the `do` blocks compute over `ok`. `change` restates the goal in this form, which is equal by definition, and `rw` can then use Theorem 1.5.
 
 Each part of Lemma 4.4 is the single line `simp only [eval, h ρ]`. It unfolds `eval` and replaces `eval ρ u` by `eval ρ v`, using `h ρ`. The two cases of (ⓒ) need no separate treatment: after unfolding, the two sides differ only where the result of `u` or `v` appears.
 
@@ -310,12 +312,12 @@ theorem Rewrites.sound {u v : Expr} (h : Rewrites u v) : u ≈ v := by
   | inR l _ ih => exact congr_addR l ih
 ```
 
-The table shows the goal of each case. Lean marks the names `u` and `v` of the premise with a dagger and writes `l.add u` for `Expr.add l u`; the table drops the dagger.
+The table shows the goal of each case. The table omits the premise `step : Rewrites …` of each In case, because only its induction hypothesis is used. Lean marks the names `u` and `v` of the premise with a dagger and writes `l.add u` for `Expr.add l u`; the table drops the dagger.
 
 :::table +header
 *
   * Case
-  * Hypothesis
+  * Induction hypothesis
   * Goal
   * Closed by
 *
@@ -531,7 +533,7 @@ Other inputs behave differently, as the table shows.
   * different errors
 :::
 
-If both inputs are $`r×c`, both sides succeed with a $`c×r` matrix whose entry at $`(i,j)` is $`x[j,i]+y[j,i]`. If the shapes $`p` and $`q` differ, so do their transposes $`p^{⊤}` and $`q^{⊤}`. Then the left side fails with $`\mathrm{mismatch}(p^{⊤},q^{⊤})` and the right side with $`\mathrm{mismatch}(p,q)`. The errors agree only when both inputs are square. So distributing a transpose over an addition is not sound under Definition 4.1, because the definition also promises the shapes in an error.
+If both inputs are $`r×c`, both sides succeed with a $`c×r` matrix whose entry at $`(i,j)` is $`x[j,i]+y[j,i]`. If the shapes $`p` and $`q` differ, so do their transposes $`p^{⊤}` and $`q^{⊤}`. Then the left side fails with $`\mathrm{mismatch}(p^{⊤},q^{⊤})` and the right side with $`\mathrm{mismatch}(p,q)`. The errors agree only when both inputs are square. So distributing a transpose over an addition is not sound under Definition 4.1. The definition also promises the shapes in an error.
 
 ```lean
 def sq2 : Matrix := ⟨2, 2, fun _ _ => 1⟩
@@ -572,7 +574,7 @@ Definition 4.1 compares more than values. It also compares whether there is an e
 tag := "wrong-rule"
 %%%
 
-Suppose Pair were written as $`T(d)⟶d`. This rule erases every transpose; §5.2 calls the same defect `badDrop`. With $`d=x` in $`ρ_A`, the left side has the 3×2 value $`τ(A)` and the right side the 2×3 value $`A`, so the Pair case of Theorem 4.5 fails. Reading the rules aloud before proving anything catches such a slip.
+Suppose Pair were written as $`T(d)⟶d`. One step by this rule erases a single outer transpose, whatever lies under it. This single rule already gives a counterexample to soundness. The function `badDrop` of §5.2 makes the same mistake at every transpose the optimizer visits. With $`d=x` in $`ρ_A`, the left side has the 3×2 value $`τ(A)` and the right side the 2×3 value $`A`, so the Pair case of Theorem 4.5 fails. Reading the rules aloud before proving anything catches such a slip.
 
 Lean catches it as well. `BadRewrites` has only the wrong rule. If it were sound, applying it with $`d=x` would give $`T(x)≈x`, and the observations in $`ρ_A` differ.
 
@@ -677,36 +679,61 @@ The numbered definitions and theorems of this chapter:
   * `Steps`, `Steps.sound`
 :::
 
-The Lean constructs used for the first time in this chapter, in the order of the sections:
+The Lean constructs of this chapter, in the order of the sections. The last column says whether a construct is new here or applies one from an earlier chapter in a new way.
 
 :::table +header
 *
   * Construct
   * What it does
+  * Status
 *
   * `instance : HasEquiv Expr`
   * Connects `Equiv` to the core notation `≈`.
+  * New
 *
   * `fun ρ => …` as a proof
   * Proves a statement that starts with `∀ ρ` by a function from environments to proofs.
+  * New
+*
+  * `.symm`, `.trans` on `h ρ`
+  * Turn and chain the equation for one environment inside `fun ρ`.
+  * Chapter 3, applied in §4.1
+*
+  * `Except.map`
+  * Applies a function to a successful value and passes an error on unchanged.
+  * New
 *
   * `cases t with`, `t` a computed value
   * Splits on the result of `t` and changes every occurrence of `t` in the goal.
+  * Chapter 2, applied in §4.4
 *
   * `change`
   * Restates the goal in a form that is equal by definition, so that `rw` can match it.
+  * New
 *
   * `simp only [eval, h ρ]`
   * Unfolds a definition and rewrites with a hypothesis in one step.
+  * Chapter 0, applied in §4.4
 *
-  * `constructor`, `obtain`, `rintro`
-  * Split `↔` into two directions; unpack `∃` and `∧`; introduce and unpack at once.
+  * `constructor`, `obtain`
+  * Split `↔` into two directions; unpack `∃` and `∧`.
+  * Chapter 0, applied in §4.5
+*
+  * `rintro`
+  * Introduces and unpacks at once.
+  * New
+*
+  * `inductive Steps` with `refl` and `step`
+  * Zero or more steps: the reflexive and transitive closure of a one-step relation.
+  * New
 *
   * `nomatch h`
   * Closes the goal when no constructor can build `h`.
+  * New
 *
   * `rcases`, `∨`, `.inl`, `.inr`
   * Split a disjunction and unpack an existential at once; build either side of `∨`.
+  * New
 :::
 
 The last command lists the axioms that Theorem 4.5 relies on. Both are standard axioms of the Lean core, and a `sorry` left in a proof would add `sorryAx`.
@@ -734,7 +761,7 @@ tag := "ch04-exercises"
 number := false
 %%%
 
-Each problem has a paper part and a Lean part, and you copy and check starter files as in the [Chapter 1 Exercises](chapter-01/index.html#ch01-exercises).
+These are hand calculations, counterexamples and short Lean proofs that use the definitions of the main text directly. Write on paper first, before you solve them in Lean. Copying a starter file and running the checker work as described at the head of the [Chapter 1 exercises](chapter-01/index.html#ch01-exercises).
 
 ## C04-CONTEXT · Reading through contexts ★★
 %%%
@@ -787,7 +814,7 @@ tag := "ch04-homework"
 number := false
 %%%
 
-These problems extend the rules to whole expressions. Copying a starter file and checking it work as in the exercises.
+These problems extend the language and the rules. Copying a starter file and checking it work as in the exercises.
 
 ## C04-WRAP · Two transposes around every variable ★★
 %%%
