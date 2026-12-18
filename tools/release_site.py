@@ -73,6 +73,8 @@ CITED_SOURCES = (
     # Chapter 1, Further reading.
     "https://maokami.github.io/programming-languages/chapter-01/index.html",
     "https://leanprover-community.github.io/mathlib4_docs/Mathlib/LinearAlgebra/Matrix/Defs.html",
+    # Chapter 3, Further reading.
+    "https://concrete-semantics.org/",
 )
 EXTERNAL = (
     "https://lean-lang.org/",

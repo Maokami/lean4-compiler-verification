@@ -12,18 +12,20 @@ file := "chapter-03"
 %%%
 
 :::chapterGuide
-*In this chapter.* Define eight first-error evaluation rules as an inductive predicate, prove by rule induction and structural induction that they correspond to the evaluator `eval`, and read premises back from a derivation by inversion.
+*In this chapter.* Write the evaluation of Chapter 2 as eight inference rules, prove that the rules and the evaluator give the same results, and read the premises of a rule back from its conclusion.
 
-*Prerequisites.* Chapter 2 expressions with addition, results and errors, and `eval`.
+*Prerequisites.* Chapter 2.
 
-*Next.* Chapter 4 defines semantic equivalence and proves that rules erasing a pair of transposes preserve both values and first errors.
+*Next.* Chapter 4 defines when two expressions have the same meaning and proves that erasing a pair of transposes keeps both values and first errors.
 :::
 
-*Lean 4* · [ToyJaxBook.Core.Ch03](lean/Ch03.html) (rules and derivations) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch03.html) · [All Lean sources](lean/index.html)
 
-If the value function of Chapter 1 is an idealized calculator, the evaluation rules of this chapter are its receipt. The receipt records the matrix or error obtained when the calculation ends, and also which results of subexpressions were needed to obtain it. We read the receipt from the bottom up to check the result, and then prove that the evaluation function can always produce the same receipt. By the end of the chapter you can write the success or failure of an expression with addition as a derivation tree, translate the rules into an inductive predicate in Lean, and prove that they agree with the evaluation function.
+The definition of a programming language often gives the meaning of each construct as an inference rule: from the results of the parts, the result of the whole. An interpreter computes the same results by recursion. A proof about a compiler may start from either description, but only after the two have been shown to agree.
 
-We read the judgment $`ρ⊢e⇓R` as “evaluating the expression $`e` in the environment $`ρ` yields the result $`R`”. The right of $`⇓` can be a success or an error. The notation follows the evaluation judgment and the correspondence theorem of PL Chapter 1, and the big-step semantics in Section 9.3 of _The Hitchhiker’s Guide to Logical Verification_. A single judgment connects an expression with its final result. The computation needed in between appears as premises in the next section.
+*Do the evaluation rules give the same results as the evaluator?*
+
+The evaluator `eval` of Chapter 2 is an idealized interpreter. In this chapter we describe the same interpreter by eight rules, each of which justifies the result of an expression by the results of its children. We translate the rules into an inductive predicate in Lean, prove that they agree with `eval` in both directions, and read premises back from a conclusion by inversion.
 
 ```lean -show
 namespace Chapter03
@@ -38,9 +40,11 @@ open Chapter02
 tag := "evaluation-rules"
 %%%
 
-Above the horizontal line we write the judgments that must be established first, or the conditions to check; below it, the judgment they give. If nothing is above the line, the conclusion can be written without any other evaluation judgment. A letter that occurs several times in one rule denotes the same thing each time. In particular, the environment $`ρ` of the premises appears unchanged in the conclusion.
+A *judgment* $`ρ⊢e⇓R` reads “in the environment $`ρ`, the expression $`e` evaluates to the result $`R`”. The result is a success or an error, as in Definition 2.2. A judgment connects an expression with its final result. The computations needed in between appear as the premises of rules.
 
-*Definition 3.1 (First-error evaluation).* $`ρ⊢e⇓R` means that the judgment can be derived as a conclusion by finitely many uses of the following eight rules. $`τ` is the matrix transposition of Definition 1.1. In the addition rules, when two values $`a,b` have the same shape, $`\mathrm{sum}(a,b)` is the entrywise sum defined in §2.1. $`\mathrm{shape}(a)` is the shape of $`a`, its numbers of rows and columns in that order.
+Above the horizontal line of a rule we write the judgments that must be established first, or the conditions to check; below it, the judgment they give. If nothing is above the line, the conclusion can be written without any other evaluation judgment. A letter that occurs several times in one rule denotes the same thing each time. In particular, the environment $`ρ` of the premises appears unchanged in the conclusion.
+
+*Definition 3.1 (First-error evaluation).* $`ρ⊢e⇓R` means that the judgment can be derived as a conclusion by finitely many uses of the following eight rules. $`τ` is the matrix transposition of Definition 1.1. In the addition rules, when two values $`a,b` have the same shape, $`\mathrm{sum}(a,b)` is their entrywise sum of Definition 2.1. $`\mathrm{shape}(a)` is the shape of $`a`, its numbers of rows and columns in that order.
 
 $$`\dfrac{}{ρ⊢⟨m⟩⇓\mathrm{ok}(m)}\;\textsf{Lit}\qquad \dfrac{}{ρ⊢x⇓\mathrm{ok}(ρ(x))}\;\textsf{Var}`
 
@@ -58,14 +62,16 @@ $$`\dfrac{ρ⊢l⇓\mathrm{ok}(a)\quad ρ⊢r⇓\mathrm{ok}(b)\quad \mathrm{shap
 
 _A-ok_ and _A-dim_ have two judgments that produce matrices and one shape condition. Equal shapes means that each of the two axes is equal. If both are equal, every coordinate fits the entrywise sum of _A-ok_. If either differs, _A-dim_ creates a new error. The first shape of the pair always comes from $`a`, and the second always from $`b`.
 
-Given an expression to prove something about, look first at its outermost node. If a conclusion about $`T(e)` is needed, the candidates are the two transpose rules. Which of them applies becomes clear once a judgment about the child is established. For $`l+r`, first establish the judgment for the left child. If its result is an error, only the left failure rule is needed. If it is a success, examine the result of the right side as well. Only when the right side also succeeds do we check whether the shapes are equal and choose one of the last two rules. The rules can be used to climb up from a fixed conclusion to its justification, and also to go down from small expressions to large ones to find a result.
+To find a conclusion for a given expression, look first at its outermost node. For $`T(e)` the candidates are the two transpose rules, and the judgment for the child decides between them. For $`l+r`, first establish the judgment for the left child. If it is an error, _L-err_ is the only candidate. If it is a success, establish the judgment for the right child as well. Only when both succeed do we compare the shapes and choose _A-ok_ or _A-dim_.
 
-The order in which two premises are written above the line does not itself fix the evaluation order. On paper, reading the lower premise first gives the same rule. The decision that expresses left-first evaluation is that the right error rule requires _a left success_ while the left error rule has _no right premise_. If both propagation rules dropped the success condition on the other side, two failing children could lead to two different conclusions. In §3.4 we prove, as a theorem, that this cannot happen with the present rules.
+The order in which two premises are written above the line does not itself fix the evaluation order. On paper, reading the right premise first gives the same rule. Left-first evaluation lives in the premises: the right error rule requires _a left success_, while the left error rule has _no right premise_. §3.7.1 shows what goes wrong when the success premise is dropped, and §3.6 proves that with the present rules each expression has exactly one result.
 
 # Two derivations of the same expression
 %%%
 tag := "two-derivations"
 %%%
+
+A *derivation* is a finite tree of rule applications. Its root is the judgment it proves, and each premise of a rule is the root of a smaller derivation above it. We write two derivations for the running expression $`E=T(T(x+⟨B⟩))` of Chapter 2, one in each environment.
 
 In $`ρ_A` we first read $`x` to get $`A` and get $`B` from the literal. The two shapes $`2×3` are equal, so we can write the conclusion of _A-ok_. This conclusion becomes the premise of the first transpose, and the conclusion of the first transpose becomes the premise of the second. For the composition of the two transposes we use the matrix law of Theorem 1.5 to read $`τ(τ(S))` as $`S`.
 
@@ -79,7 +85,7 @@ $$`\dfrac{\dfrac{\dfrac{\dfrac{}{ρ_D⊢x⇓\mathrm{ok}(D)}\;\textsf{Var}\quad \
 
 After the last two rules, $`d` still contains the two shapes of the inner addition. The shape $`1×3` of $`T(D)` and the shape $`3×2` of $`T(B)` do not appear, because the transposes are not attached to each child of the addition but wait for the result of the addition. Even with two outer transposes in the failing derivation, the shape check still happens in only one place, at the addition.
 
-Next put this failing expression on the left of an outer addition to form $`E+⟨A⟩`. In $`ρ_D`, attaching the derivation just above as the premise of _L-err_ finishes the job. The _Lit_ judgment for $`⟨A⟩` is true, but it is not part of that derivation. For $`⟨A⟩+E`, with the same $`E` on the right, we use _R-err_. Now we need both the judgment that the left literal was read and the judgment for the failing $`E`. Even when the two conclusions have the same error, the premises needed to reach them differ.
+Two conclusions with the same error can need different premises. Put $`E` on the left of an outer addition: in $`ρ_D` the derivation above becomes the premise of _L-err_, and nothing about the right operand is needed. Put $`E` on the right instead, and _R-err_ also needs a derivation that the left operand succeeds. Exercise [C03-RULE](chapter-03/index.html#C03-RULE) asks for both trees.
 
 # The inductive predicate in Lean
 %%%
@@ -88,7 +94,7 @@ tag := "evaluates-predicate"
 
 Rule _A-ok_ of Definition 3.1 used one equation between shapes, but in Lean that premise splits into two equations, one for the row counts and one for the column counts. The `¬ (… ∧ …)` of _A-dim_ says that the two equations cannot both be obtained. Reading it as requiring rows _and_ columns to differ would give a wrong rule for the inputs of §2.1 that differ in only one axis.
 
-We translate Definition 3.1 into `Evaluates`. The type of `Evaluates ρ e R` is `Prop`. We use the same `inductive` as for a data type that stores computed values, but this time the constructors build evidence for evaluation judgments. For example, `transError` takes a derivation in which the child produced `.error d` and builds a derivation of the judgment that the transpose expression produces the same error. A predicate whose possible derivations are fixed by constructors in this way is called an _inductive predicate_.
+We translate Definition 3.1 into `Evaluates`. The type of `Evaluates ρ e R` is `Prop`. We use the same `inductive` as for a data type that stores computed values, but this time the constructors build evidence for evaluation judgments. For example, `transError` takes a derivation in which the child produced `.error d` and builds a derivation of the judgment that the transpose expression produces the same error. A predicate whose possible derivations are fixed by constructors in this way is called an *inductive predicate*.
 
 ```lean
 inductive Evaluates (ρ : Env) : Expr → Result → Prop where
@@ -112,13 +118,13 @@ inductive Evaluates (ρ : Env) : Expr → Result → Prop where
       Evaluates ρ (.add l r) (.error (.shapeMismatch (shape a) (shape b)))
 ```
 
-In each constructor, what comes before the arrows are the premises of the rule on paper, and what follows the last arrow is the conclusion. _Lit_ and _Var_ became `lit` and `var`, and _T-ok_ and _T-err_ became `transOk` and `transError`. The addition rules _L-err_ and _R-err_ are `addLeftError` and `addRightError`. When both children succeed, _A-ok_ uses `addOk` and _A-dim_ uses `addMismatch`. For example, `addLeftError` has a place to write the right expression `r` but no place to pass a derivation for `r`. The constructor takes the expression as an argument because the conclusion it builds needs it. In contrast, `addRightError` has one more place, for the evidence that the left side became `.ok a`. Lean usually finds the arguments in curly braces from the premises or the goal. This is why, when the error `d` of the result is already written in the goal, we need not give the same error to the constructor again.
+Each rule of Definition 3.1 is one constructor. In a constructor, the types before the arrows are the premises of the rule, and the type after the last arrow is its conclusion. _Lit_ and _Var_ became `lit` and `var`, _T-ok_ and _T-err_ became `transOk` and `transError`, and _L-err_ and _R-err_ became `addLeftError` and `addRightError`. When both children succeed, _A-ok_ uses `addOk` and _A-dim_ uses `addMismatch`.
+
+The premises show up in the arguments. `addLeftError` has a place for the right expression `r` but none for a derivation about it; the constructor needs `r` only to write its conclusion. `addRightError` has one more place, for the evidence that the left side became `.ok a`. Lean usually finds the arguments in curly braces from the premises or the goal. So when the error `d` is already written in the goal, we need not give it to the constructor again.
 
 A function can be run on the entries of matrices, while an inductive predicate can point to the last rule used and to the derivations of its premises. For example, giving the function $`E` and $`ρ_D` produces the same shape error, but the result alone does not tell in which rule the error first arose. In the derivation, _A-dim_, which created the error, and _T-err_, which passed it on twice, are each one node. Conversely, the function lets us check large inputs without drawing derivation trees by hand.
 
-Let us write the two derivations of §3.2 in Lean, with the inputs `ρA`, `ρD` and the expression `bigE` of §2.4.
-
-The inner sum of the successful derivation is built with `addOk`. The constructor needs a derivation for the variable, a derivation for the literal, and the equations for the two axes. The two `rfl` are evidence that on these inputs each axis computes to the same natural number on both sides. Then we use Theorem 1.5 to rewrite the result of the derivation obtained by transposing twice to `.ok S`.
+Now the two derivations of §3.2 in Lean, with the inputs `ρA`, `ρD` and the expression `bigE` of §2.4. The inner sum of the successful derivation is built with `addOk`. The constructor needs a derivation for the variable, a derivation for the literal, and the equations for the two axes. The two `rfl` are evidence that on these inputs each axis computes to the same natural number on both sides. Then we use Theorem 1.5 to rewrite the result of the derivation obtained by transposing twice to `.ok S`.
 
 ```lean
 theorem sum_ok : Evaluates ρA sumExpr (.ok S) :=
@@ -142,41 +148,30 @@ theorem example_error : Evaluates ρD bigE (.error dDB) :=
   .transError (.transError sum_error)
 ```
 
-On two particular inputs, the derivation and the computation gave the same answer. Whether hand-drawn trees and the evaluator agree on every expression we now show with a general theorem.
+On two particular inputs, the derivation and the computation gave the same answer. The next two sections prove that they agree on every expression.
 
-# Correspondence between rules and computation
-%%%
-tag := "rules-and-computation"
-%%%
-
-Suppose someone claims about the failing $`E` that transposition also flips the shapes inside an error. If we accepted that claim, the conclusions of the evaluation rules could differ even when the function gives the same result. Conversely, if we forgot the error rule for differing columns, then for some expressions on which the function produces an error we could not build any derivation. We must check separately whether we can go from derivations to computation and whether we can come back from computation to derivations.
-
-*Theorem 3.2 (Correspondence of rules and computation).* For every environment $`ρ`, expression $`e` and result $`R`, $`ρ⊢e⇓R` holds if and only if $`\mathrm{eval}\ ρ\ e=R`.
-
-## From derivations to computation
+# From derivations to computation
 %%%
 tag := "derivation-to-eval"
 %%%
 
-A derivation is given, so we look at its last rule. We assume that this direction of the theorem can be applied to the smaller derivations above that rule. Once the computed result of each premise is known, we unfold the `eval` equation for the outer expression. Induction on the expression would make us find the last rule again in the transpose and addition cases, but induction on the derivation shows from the start which success or failure was given as a premise.
+Suppose someone claims that a transpose also flips the shapes inside an error. Adding that claim as a rule would give $`E` in $`ρ_D` a conclusion that `eval` never returns. Conversely, if we forgot the error rule for differing columns, some expressions on which `eval` fails would have no derivation at all. The agreement therefore has two directions, and we prove each separately. This section goes from rules to computation.
 
-*Case Lit.* The derivation is $`ρ⊢⟨m⟩⇓\mathrm{ok}(m)`. `eval_lit` gives exactly that result for the literal. There are no premise derivations, so this case has no induction hypothesis.
+*Theorem 3.2 (From rules to computation).* For every environment $`ρ`, expression $`e` and result $`R`, if $`ρ⊢e⇓R` then $`\mathrm{eval}_ρ(e)=R`.
 
-*Case Var.* The result of the derivation is $`\mathrm{ok}(ρ(x))`. `eval_var` reads the same name in the same environment and wraps its value as a success. With the environments of Definition 1.3, evaluation never stops for lack of a value.
+A derivation is given, so we prove the theorem by induction on the derivation. *Rule induction* proves a statement about every derivation with one case per rule. In the case of a rule we may assume the statement for the derivations of its premises, the induction hypotheses, and must prove it for the conclusion. Every derivation is a finite tree, so the cases cover every derivation. The structural induction of §2.5 followed the tree of an expression. Rule induction follows the tree of a derivation, and each case already says which child succeeded and which failed.
 
-*Case T-ok.* The derivation of the premise gives the induction hypothesis $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`. When the child computation in the transpose equation is replaced by the right side of this equation, `bind` calls the function that transposes $`m`. The result $`\mathrm{ok}(τ(m))` is the conclusion of the last rule.
+_Proof._ _Cases Lit and Var._ There are no premises and no hypotheses. The first two equations of Definition 2.4 give $`\mathrm{ok}(m)` and $`\mathrm{ok}(ρ(x))`.
 
-*Case T-err.* This time the induction hypothesis is $`\mathrm{eval}\ ρ\ e=\mathrm{error}(d)`. The transpose computation stops at that error, so the function that transposes a matrix is not called. The conclusion needs not a new error but exactly the $`\mathrm{error}(d)` of the premise.
+_Cases T-ok and T-err._ The hypothesis is $`\mathrm{eval}_ρ(e)=\mathrm{ok}(m)` or $`\mathrm{eval}_ρ(e)=\mathrm{error}(d)`. With the first, the transpose equation gives $`\mathrm{ok}(τ(m))`. With the second, the computation stops at $`d` without transposing, which is the conclusion $`\mathrm{error}(d)`.
 
-*Case L-err.* The smaller derivation we are given is a single failure of the left side $`l`. By the induction hypothesis, $`\mathrm{eval}\ ρ\ l=\mathrm{error}(d)`. At the first `bind` of the addition equation this error becomes the whole result. The right computation never starts, so we do not need the right induction hypothesis either.
+_Case L-err._ The only hypothesis is $`\mathrm{eval}_ρ(l)=\mathrm{error}(d)`. Case (1) of the addition equation gives $`\mathrm{error}(d)`. The right side is never evaluated, so no hypothesis about it is needed.
 
-*Case R-err.* Let the induction hypothesis of the left derivation be $`\mathrm{ok}(a)` and that of the right derivation be $`\mathrm{error}(d)`. The first `bind` passes on $`a`, so the computation reaches the right side. The second `bind` stops at $`d`. No second value is obtained with which to call $`\mathrm{addMatrices}`.
+_Case R-err._ The hypotheses are $`\mathrm{eval}_ρ(l)=\mathrm{ok}(a)` and $`\mathrm{eval}_ρ(r)=\mathrm{error}(d)`, and case (2) gives $`\mathrm{error}(d)`.
 
-*Case A-ok.* The two induction hypotheses give the computation equations saying that the left side produces $`a` and the right side $`b`. After the success branches of both `bind`, the remaining computation is $`\mathrm{addMatrices}\ a\ b`. Feeding the two axis equations received from the last rule to `addMatrices_ok` gives $`\mathrm{ok}(\mathrm{sum}(a,b))`.
+_Cases A-ok and A-dim._ Both hypotheses give matrices, and case (3) leaves $`\mathrm{add}(a,b)`. For _A-ok_, the two axis equations of the rule and Lemma 2.3 (a) give $`\mathrm{ok}(\mathrm{sum}(a,b))`. For _A-dim_, the premise says that the two axis equations do not both hold, and Lemma 2.3 (b) gives the error with the shapes of $`a` and $`b` in that order. □
 
-*Case A-dim.* Here too the two induction hypotheses give two matrices, and the computation reaches $`\mathrm{addMatrices}\ a\ b`. By the condition of the last rule, the equations for the two axes do not both hold. If the rows differ, the first check fails. If the rows are equal, the columns must differ, so the second check fails. `addMatrices_mismatch` records the pair of shapes in the same order in both cases. Hence the error of the function equals the error of the derivation.
-
-Note that in Lean the `h` of `induction h with` is a derivation, not an expression. One goal arises for each constructor that could have been used last, eight in all, and for each premise derivation the computation equation is given as an induction hypothesis. In the proof below, the `addLeftError` case has a single `ih`, and from `addRightError` on we see two, `ihL` and `ihR`.
+In Lean, `induction h with` on the derivation `h` produces one goal for each of the eight constructors. For each premise derivation it supplies an induction hypothesis, which is that premise's computation equation. The case `addLeftError` has one hypothesis `ih`. The cases from `addRightError` on have two, `ihL` and `ihR`.
 
 ```lean
 theorem Evaluates.toEval {ρ : Env} {e : Expr} {R : Result} (h : Evaluates ρ e R) :
@@ -206,26 +201,42 @@ theorem Evaluates.toEval {ρ : Env} {e : Expr} {R : Result} (h : Evaluates ρ e 
     exact addMatrices_mismatch _ _ hne
 ```
 
-`rw` unfolds the computation equation for the root of the current expression and rewrites the earlier result with the induction hypothesis. The final `rfl` of the left error case checks that the computation stops at the error in `bind`. In the cases that reach the right side, `simp only [Except.bind, ihR]` rewrites the second computation. In the last two cases, where that computation succeeds, only the shape-check equation remains. Chapter 4 also splits on the last rule of a given derivation and obtains an induction hypothesis for each premise.
+`rw` unfolds the equation for the root and replaces a child computation by its hypothesis. In the cases that reach the right side, `simp only [Except.bind, ihR]` passes the left success on and rewrites the right computation too. In the last two cases only the shape check remains, and `addMatrices_ok` and `addMatrices_mismatch` of Lemma 2.3 close it. The table follows the goal of the case `addRightError`. Lean marks the names `l`, `r`, `a` and `d` with a dagger, and the table drops it and shortens `Except.ok` and `Except.error`.
 
-## From computation to derivations
+:::table +header
+*
+  * Step
+  * Goal
+*
+  * Start
+  * `⊢ eval ρ (l.add r) = .error d`
+*
+  * `eval_add`
+  * `⊢ ((eval ρ l).bind fun a => (eval ρ r).bind fun b => addMatrices a b) = .error d`
+*
+  * `ihL`
+  * `⊢ ((.ok a).bind fun a => (eval ρ r).bind fun b => addMatrices a b) = .error d`
+*
+  * `simp only [Except.bind, ihR]`
+  * No goals remain.
+:::
+
+The rewrite with `ihL` is the premise “the left side succeeds”. `Except.bind` then moves on to the right computation and keeps $`a` for the final `addMatrices`. `ihR` replaces that computation by `.error d`, and the inner `bind` passes the error on. Both sides become `.error d`. The value `a` drops out of the goal, just as it does not appear in the conclusion of _R-err_. Chapter 4 proves its rewrite rules sound by the same kind of induction.
+
+# From computation to derivations
 %%%
 tag := "eval-to-derivation"
 %%%
 
-This time there is no derivation in hand. First we establish $`ρ⊢e⇓\mathrm{eval}\ ρ\ e` for an arbitrary expression $`e`. The starting point is an expression, so we use structural induction on the four constructors of expressions. For each child we assume a derivation that produces the child's computed result. Which result that is, we learn only after looking at the actual evaluation equation.
+For the other direction no derivation is given, so we build one. We first show that every expression has a derivation of its own computed result. The equation $`\mathrm{eval}_ρ(e)=R` then turns that derivation into one of $`R`.
 
-*Case literal.* The result computes to $`\mathrm{ok}(m)`. _Lit_ is exactly the derivation we need.
+*Theorem 3.3 (From computation to rules).* For every environment $`ρ` and expression $`e`, $`ρ⊢e⇓\mathrm{eval}_ρ(e)`. Hence $`ρ⊢e⇓R` holds if and only if $`\mathrm{eval}_ρ(e)=R`.
 
-*Case variable.* The result computes to $`\mathrm{ok}(ρ(x))`. We build the derivation with _Var_.
+_Proof._ By structural induction on $`e`, as in §2.5. For the leaves, _Lit_ and _Var_ derive $`\mathrm{ok}(m)` and $`\mathrm{ok}(ρ(x))`. For $`T(e)`, split on the computed result of $`e`. The induction hypothesis derives that result, and _T-ok_ or _T-err_ extends the derivation to the result of $`T(e)`.
 
-*Case transpose.* If the computation of the child $`e` is $`\mathrm{ok}(m)`, we rewrite the computed result in the conclusion of the induction hypothesis to this success and obtain $`ρ⊢e⇓\mathrm{ok}(m)`. Adding _T-ok_ gives a derivation of the transposed matrix that the function returned. If the child computation is $`\mathrm{error}(d)`, the induction hypothesis gives a derivation of that failure, and we add _T-err_. In either branch the conclusion matches the computation of the parent.
+For $`l+r`, follow the three cases of Definition 2.4. If $`l` fails, extend its derivation with _L-err_. The right hypothesis is not used. If $`l` gives $`\mathrm{ok}(a)` and $`r` fails, use _R-err_ with both derivations. If both succeed, compare the shapes and use _A-ok_ when both axes agree and _A-dim_ otherwise. For the second claim, Theorem 3.2 gives one direction. For the other, rewrite the conclusion of the first claim with the equation. □
 
-*Case addition.* We first split on the left computation. If it fails, we state the left induction hypothesis for that failure and add _L-err_. This branch does not use the right induction hypothesis. If the left side is $`\mathrm{ok}(a)`, we keep its success derivation and split on the right computation. If the right side fails, the right induction hypothesis gives a derivation of that failure, and we add _R-err_. If the right side is $`\mathrm{ok}(b)` as well, we have derivations of both successes and compare the shapes. If both axes agree, the function returns the entrywise sum and _A-ok_ gives a derivation of that result. If either differs, the function returns an error that holds the pair of the left shape and the right shape, and _A-dim_ gives a derivation of that error.
-
-Now if $`\mathrm{eval}\ ρ\ e=R` is given as a hypothesis, we use that equation to change the final result of the derivation just built to $`R`. The goal at this point is $`ρ⊢e⇓R`. During the induction there is no need to carry an arbitrary $`R` along for comparison; it is enough to build a derivation of the computed result first.
-
-In Lean, `induction e with` creates a case for each of the four expression constructors. `cases h : eval ρ e with` splits on whether the result being computed is a success or an error, and leaves in each branch the equation `h` between the original computation and that result. That is why `rw [h] at ih` can adapt the result of the child derivation to the branch. In the addition case, `by_cases` splits on whether the proposition that joins the two axis equations with `∧` is true. In evidence that it is true, `.1` is the row equation and `.2` the column equation. Evidence that it is false goes directly into the premise of `addMismatch` that at least one of the two axes differs.
+In Lean, `cases h : eval ρ e with` splits on whether the result is a success or an error. In each branch it keeps the equation `h` between the computation and that result. `rw [h] at ih` uses it to rewrite the type of the hypothesis `ih`, so that the child's derivation has the result of the branch. In the addition case, `by_cases` asks whether both axis equations hold. Evidence of the conjunction gives the row equation as `.1` and the column equation as `.2`. Evidence of its negation is exactly the premise of `addMismatch`.
 
 ```lean
 theorem eval_has_derivation (ρ : Env) (e : Expr) : Evaluates ρ e (eval ρ e) := by
@@ -264,7 +275,7 @@ theorem eval_has_derivation (ρ : Env) (e : Expr) : Evaluates ρ e (eval ρ e) :
           exact .addMismatch ihL ihR h
 ```
 
-We combine the two directions as the two proofs of `↔`. The `h` that the right-hand proof `fun h => …` receives is the equation for the computed result. `h ▸ …` rewrites the result of a derivation, written as the left side of the equation, to the right side. In Lean, the “for every environment, expression and result” of Theorem 3.2 can be written `∀ ρ e R, Evaluates ρ e R ↔ eval ρ e = R`. In the theorem below, `ρ`, `e` and `R` are written as arguments after the name of the theorem.
+The two directions combine into one `↔`. Its anonymous constructor `⟨…, …⟩` takes the proof from left to right and then the proof from right to left. In the second, `h ▸ eval_has_derivation ρ e` rewrites the result `eval ρ e` in the type of the derivation with the equation `h : eval ρ e = R`.
 
 ```lean
 theorem evaluates_iff {ρ : Env} {e : Expr} {R : Result} :
@@ -272,20 +283,18 @@ theorem evaluates_iff {ρ : Env} {e : Expr} {R : Result} :
   exact ⟨Evaluates.toEval, fun h => h ▸ eval_has_derivation ρ e⟩
 ```
 
-:::disclosure
-Lean 4 formalization · `Chapter03.evaluates_iff`
-
-The companion module `ToyJaxBook.Core.Ch03` proves the correspondence between `Evaluates` and `eval` in `evaluates_iff`. [View full proof](lean/Ch03.html#evaluates_iff).
-:::
-
-## Two corollaries
+# Determinism, totality and inversion
 %%%
 tag := "determinism-totality"
 %%%
 
-*Determinism.* If both $`ρ⊢e⇓R_1` and $`ρ⊢e⇓R_2` have been derived for the same $`ρ,e`, we apply the forward direction of the theorem to both derivations. Reversing the first equation and chaining it with the second gives $`R_1=\mathrm{eval}\ ρ\ e=R_2`. If the result is a success, the two matrices must agree on both axes and in every entry; if it is an error, the two shapes must agree, including their order. What determinism says is that the result is unique.
+A set of rules can give one expression two different results, as §3.7.1 shows, or none at all, if a rule is missing. With the present rules neither happens, and the two theorems above show it without a new induction.
 
-*Totality.* For any $`ρ,e` we can choose a result. Taking $`R` to be $`\mathrm{eval}\ ρ\ e`, the second proof above built a derivation of exactly that result. This choice does not restrict $`R` to matrix successes. Totality applies to the failing $`E` as well, and in that environment the result that has a derivation is a shape error.
+*Corollary 3.4 (Determinism and totality).* (a) If $`ρ⊢e⇓R_1` and $`ρ⊢e⇓R_2`, then $`R_1=R_2`. (b) For every $`ρ` and $`e` there is a result $`R` with $`ρ⊢e⇓R`.
+
+_Proof._ (a) Theorem 3.2 applied to both derivations gives $`R_1=\mathrm{eval}_ρ(e)=R_2`. (b) Take $`R=\mathrm{eval}_ρ(e)`. Theorem 3.3 gives the derivation. □
+
+Determinism says that there is at most one result, and totality that there is at least one. Two successes agree in shape and in every entry, and two errors agree in their pair of shapes, order included. Totality covers failures too. For $`E` in $`ρ_D` the result that has a derivation is the shape error.
 
 ```lean
 theorem evaluates_deterministic {ρ : Env} {e : Expr} {R₁ R₂ : Result}
@@ -296,14 +305,11 @@ theorem evaluates_total (ρ : Env) (e : Expr) : ∃ R, Evaluates ρ e R :=
   ⟨eval ρ e, eval_has_derivation ρ e⟩
 ```
 
-`.symm` reverses the first computation equation, and `.trans` chains two equations with the same middle term. The `∃ R, …` of totality says that there is some $`R` for which a derivation exists. In Chapter 1 the notation `⟨…, …⟩` held the fields of a matrix structure. Here the goal is an existential proposition, so we build the evidence by giving first the result `eval ρ e` and then a derivation of that result. For instance, feeding `example_error` from the previous section into the forward direction shows that every derivation for $`E` in the same environment has that error as its result.
+`.symm` reverses the first equation, and `.trans` chains two equations with the same middle term. The anonymous constructor builds the evidence for `∃ R, …` from the result `eval ρ e` and a derivation of that result.
 
-# What a derivation lets us read
-%%%
-tag := "reading-derivations"
-%%%
+Sometimes we need less than a whole result: only the premises of the rule that ended a derivation. Suppose $`ρ⊢T(e)⇓\mathrm{error}(d)`. The last rule is a transpose rule, and _T-ok_ concludes a success, so it is _T-err_. Its premise is $`ρ⊢e⇓\mathrm{error}(d)`. Reading a derivation backwards in this way is called *inversion*.
 
-Suppose the result of a transpose expression is $`\mathrm{error}(d)`. To see why the shapes inside the error stayed as they are, read the bottom rule of the derivation backwards. The expression in the conclusion is a transpose, so the last rule is _T-ok_ or _T-err_. The conclusion is a failure, which rules out _T-ok_. Reading the premise of the remaining _T-err_, we can extract a derivation in which the child produced the same $`\mathrm{error}(d)`. For $`E`, using this method twice reaches the error derivation of the inner addition.
+*Lemma 3.5 (Inversion of a transpose error).* If $`ρ⊢T(e)⇓\mathrm{error}(d)`, then $`ρ⊢e⇓\mathrm{error}(d)`.
 
 ```lean
 theorem trans_error_inv {ρ : Env} {e : Expr} {d : Chapter02.EvalError}
@@ -312,51 +318,155 @@ theorem trans_error_inv {ρ : Env} {e : Expr} {d : Chapter02.EvalError}
   | transError hChild => exact hChild
 ```
 
-`cases h with` splits on the last constructor that built `h`. The type of the derivation already records `.trans e` and `.error d`, so constructors that do not fit that form do not appear as cases. Such a proof is called _inversion_. The induction of §3.4 applied a general theorem repeatedly to premise derivations; here inversion only needs to extract one premise from the last rule.
+`cases h with` splits on the last constructor of the derivation `h`. Lean leaves out the constructors whose conclusion cannot have the form of `.trans e` with `.error d`, so only `transError` remains, and its premise is the result. Used twice on $`E` in $`ρ_D`, the lemma reaches the error derivation of the inner addition. Rule induction uses a statement for every premise, while inversion takes apart only the last rule. Homework [C03-DET](chapter-03/index.html#C03-DET) uses both.
 
-Right-first rules are also deterministic and total. The correspondence can be shown by changing the proof of Theorem 3.2 so that the error cases of addition look at the right side first. The shape check after both values are obtained and the proofs for the other expressions carry over unchanged. The correspondence proof for right-first rules is left as an exercise. Semantic equivalence in Chapter 4 and the correctness theorem in Chapter 7 take the left-first results fixed in this chapter as their reference.
+# Going further
+%%%
+tag := "ch03-going-further"
+%%%
 
-# Lean constructs introduced in this chapter
+The main line of the chapter is complete. This section looks at two other sets of rules: one that forgets the evaluation order, and one that evaluates the right side first.
+
+## Rules that forget the order
 %%%
-tag := "constructs-rules"
+tag := "forgetful-rules"
 %%%
+
+The rule _R-err_ asks for a left success. `EvaluatesLoose` drops that premise in one place only. It accepts every derivation of `Evaluates` and adds one rule: an addition may fail with the loose error of its right child, whatever its left child does. The other rules are not restated for the new judgment. _T-err_, for example, still needs a strict derivation of its child, so the new error stops at that addition.
+
+```lean
+inductive EvaluatesLoose (ρ : Env) : Expr → Result → Prop where
+  | strict {e : Expr} {R : Result} : Evaluates ρ e R → EvaluatesLoose ρ e R
+  | addRightError (l : Expr) {r : Expr} {d : EvalError} :
+      EvaluatesLoose ρ r (.error d) → EvaluatesLoose ρ (.add l r) (.error d)
+
+theorem loose_left :
+    EvaluatesLoose ρA competing (.error (.shapeMismatch (2, 3) (3, 1))) :=
+  .strict (.addLeftError rightSum
+    (.addMismatch (.var "x") (.var "y") (fun h => by cases h.1)))
+
+theorem loose_right :
+    EvaluatesLoose ρA competing (.error (.shapeMismatch (3, 2) (3, 1))) :=
+  .addRightError leftSum
+    (.strict (.addMismatch (.transOk (.var "x")) (.var "y") (fun h => by cases h.2)))
+```
+
+Take `competing`, the expression $`(x+y)+(T(x)+y)` of §2.2, in $`ρ_A`. The left addition fails with $`\mathrm{mismatch}(2×3,3×1)`, and _L-err_ passes that error on. The right addition fails with $`\mathrm{mismatch}(3×2,3×1)`, and the new rule passes that one on. The expression now has two results, so the loose rules are not deterministic, and no evaluator can agree with them. The left premise of _R-err_ is what makes Corollary 3.4 (a) true.
+
+## Right-first rules
+%%%
+tag := "right-first-rules"
+%%%
+
+The right-first evaluator `evalRight` of §2.6 has its own judgment, written $`ρ⊢e⇓'R`. Its rules change only the two error propagation rules of addition. The right error needs no left premise, and the left error needs a right success.
+
+$$`\dfrac{ρ⊢r⇓'\mathrm{error}(d)}{ρ⊢l+r⇓'\mathrm{error}(d)}\;\textsf{R-err}'\qquad \dfrac{ρ⊢r⇓'\mathrm{ok}(b)\quad ρ⊢l⇓'\mathrm{error}(d)}{ρ⊢l+r⇓'\mathrm{error}(d)}\;\textsf{L-err}'`
+
+The other six rules are those of Definition 3.1 with $`⇓'` in place of $`⇓`, so _A-dim_ still records the left shape first. In Lean, `EvaluatesRight` has the constructors of `Evaluates` with the two propagation rules replaced.
+
+```lean
+inductive EvaluatesRight (ρ : Env) : Expr → Result → Prop where
+  | lit (m : Matrix) : EvaluatesRight ρ (.lit m) (.ok m)
+  | var (x : String) : EvaluatesRight ρ (.var x) (.ok (ρ x))
+  | transOk {e : Expr} {m : Matrix} :
+      EvaluatesRight ρ e (.ok m) → EvaluatesRight ρ (.trans e) (.ok (transpose m))
+  | transError {e : Expr} {d : EvalError} :
+      EvaluatesRight ρ e (.error d) → EvaluatesRight ρ (.trans e) (.error d)
+  | addRightError (l : Expr) {r : Expr} {d : EvalError} :
+      EvaluatesRight ρ r (.error d) → EvaluatesRight ρ (.add l r) (.error d)
+  | addLeftError {l r : Expr} {b : Matrix} {d : EvalError} :
+      EvaluatesRight ρ r (.ok b) → EvaluatesRight ρ l (.error d) →
+      EvaluatesRight ρ (.add l r) (.error d)
+  | addOk {l r : Expr} {a b : Matrix} :
+      EvaluatesRight ρ l (.ok a) → EvaluatesRight ρ r (.ok b) →
+      (hr : a.rows = b.rows) → (hc : a.cols = b.cols) →
+      EvaluatesRight ρ (.add l r) (.ok (sumMatrix a b hr hc))
+  | addMismatch {l r : Expr} {a b : Matrix} :
+      EvaluatesRight ρ l (.ok a) → EvaluatesRight ρ r (.ok b) →
+      ¬ (a.rows = b.rows ∧ a.cols = b.cols) →
+      EvaluatesRight ρ (.add l r) (.error (.shapeMismatch (shape a) (shape b)))
+```
+
+The right-first rules are deterministic too. One proof repeats Theorem 3.2 for `evalRight` with the two error cases changed. A direct proof needs no evaluator. It uses rule induction on the first derivation, with a hypothesis that holds for every second derivation of the same child. In each case, inversion of the second derivation leaves only the rules whose conclusion has the same form.
+
+For example, let the first derivation end with _R-err_′ and the second with _A-ok_. The hypothesis for $`r` says that every derivation for $`r` has the result $`\mathrm{error}(d)`. But _A-ok_ has a premise that derives $`\mathrm{ok}(b)` for $`r`, so this pair of last rules cannot occur. Homework [C03-DET](chapter-03/index.html#C03-DET) asks for the whole proof in Lean. Chapters 4 and 7 keep the left-first rules of Definition 3.1 as their reference.
+
+# Summary
+%%%
+tag := "ch03-summary"
+number := false
+%%%
+
+The numbered definitions and theorems of this chapter:
 
 :::table +header
 *
-  * Kind
-  * Name
-  * What it does in this chapter
+  * Number
+  * Statement
+  * Lean name
 *
-  * Declaration
-  * `inductive` for an inductive predicate
-  * One constructor per rule builds a derivation of the conclusion from derivations of the premises.
+  * Definition 3.1
+  * First-error evaluation as eight rules
+  * `Evaluates`
 *
-  * Logic
-  * `∀`, `↔`, `▸`
-  * States the correspondence for every expression in both directions, and rewrites the result of a derivation with an equation already obtained.
+  * Theorem 3.2
+  * A derivation of a result means that the evaluator computes that result.
+  * `Evaluates.toEval`
 *
-  * Logic
-  * Conjunction `∧` and projections `.1`·`.2`
-  * Expresses the equations for both axes together and extracts the row and column equations from the evidence.
+  * Theorem 3.3
+  * Every expression has a derivation of its computed result, so the rules and the evaluator agree.
+  * `eval_has_derivation`, `evaluates_iff`
 *
-  * Logic
-  * `∃` and existence evidence `⟨…, …⟩`
-  * Shows that some result exists by giving that result and a derivation. In Chapter 1 the same bracket notation held the fields of a matrix structure.
+  * Corollary 3.4
+  * Each expression has exactly one result in each environment.
+  * `evaluates_deterministic`, `evaluates_total`
 *
-  * Equations
-  * `.symm`·`.trans`
-  * Reverses an equation, and chains two equations with the same middle term.
-*
-  * Tactics
-  * `induction … with`, `cases … with` on a derivation
-  * Induction on a derivation or an expression, and extraction of premises from the last rule of a derivation.
-*
-  * Tactics
-  * `cases h : … with`, `by_cases`
-  * Splits on the result of a computation and keeps the equation for that branch as `h`, or splits on whether a proposition is true.
+  * Lemma 3.5
+  * A failing transpose has a child that fails with the same error.
+  * `trans_error_inv`
 :::
 
-The exercises are in the [Exercises](chapter-03/index.html#ch03-exercises) section and the homework is in the [Homework](chapter-03/index.html#ch03-homework) section.
+The Lean constructs used in this chapter, in the order of the sections:
+
+:::table +header
+*
+  * Construct
+  * What it does
+*
+  * `inductive P : … → Prop`
+  * An inductive predicate: one constructor per rule, whose arguments are the premises.
+*
+  * `rw [h] at h'`
+  * Rewrite the type of the hypothesis `h'` instead of the goal.
+*
+  * `induction h with`, `h` a derivation
+  * Rule induction: one goal per rule, with a hypothesis for each premise.
+*
+  * `cases h : t with`
+  * Split on the value of `t` and keep the equation `h` of each branch.
+*
+  * `⟨…, …⟩` for `↔` and `∃`; `.1`, `.2` for `∧`
+  * Build an equivalence from two directions or existence from a witness; take a conjunction apart.
+*
+  * `h ▸ t`
+  * Rewrite the type of `t` with the equation `h`.
+*
+  * `.symm`, `.trans`
+  * Reverse an equation; chain two equations with the same middle term.
+*
+  * `cases h with`, `h` a derivation
+  * Inversion: one case for each rule that can end `h`.
+:::
+
+# Further reading
+%%%
+tag := "ch03-further"
+number := false
+%%%
+
+* The companion textbook _Programming Languages_, online edition, [Chapter 1, “Arithmetic Expressions”](https://maokami.github.io/programming-languages/chapter-01/index.html), §1.3 “Evaluation judgments” and §1.4 “Correspondence and determinacy” (read 2026-12-18). The judgment notation of this chapter, and the same correspondence in both directions for integer expressions.
+* Anne Baanen, Alexander Bentkamp, Jasmin Blanchette, Xavier Généreux, Johannes Hölzl and Jannis Limperg, [_The Hitchhiker's Guide to Logical Verification_](https://classes.cs.uchicago.edu/archive/2026/spring/32001-1/docs/hitchhikers_guide_2026.pdf), 2026 desktop edition, §6.3 “Rule Induction”, §6.5 “Elimination”, §9.3 “Big-Step Semantics” and §9.4 “Properties of the Big-Step Semantics”. Inductive predicates in Lean, and a big-step semantics whose determinism is proved directly by rule induction, as in C03-DET.
+* Tobias Nipkow and Gerwin Klein, [_Concrete Semantics with Isabelle/HOL_](https://concrete-semantics.org/), Springer, 2014, §7.2 “Big-Step Semantics”, in particular §7.2.3 “Rule Inversion” and §7.2.5 “Execution in IMP is Deterministic”. The same methods for an imperative language, in another proof assistant.
 
 # Exercises
 %%%
@@ -364,9 +474,9 @@ tag := "ch03-exercises"
 number := false
 %%%
 
-First write down coordinates or derivation trees by hand, then fill in the blanks. For each result, tell apart the rule where an error first arises and the rules that pass on an error that already exists. To install Lean and to copy and check a starter file, follow the practice guide at the start of the [Chapter 1 Exercises](chapter-01/index.html#ch01-exercises).
+Each problem has a paper part and a Lean part, and you copy and check starter files as in the [Chapter 1 Exercises](chapter-01/index.html#ch01-exercises). In each derivation, tell apart the rule where an error is created and the rules that only pass it on.
 
-## C03-TRACE · Reading another failing derivation
+## C03-TRACE · Reading another failing derivation ★
 %%%
 tag := "C03-TRACE"
 %%%
@@ -380,13 +490,32 @@ cp -n exercises/03/C03-TRACE.lean MyC03Trace.lean
 python3 check_exercise.py C03-TRACE MyC03Trace.lean
 ```
 
-[Solution](chapter-03/index.html#sol-C03-TRACE)
+Hint: write the derivation from the bottom up. Which constructor concludes the failure of a transpose, and which addition rule supplies its premise? `example_error` in §3.3 has the same form.
 
-:::disclosure
-Hint · Write the derivation from the bottom up
+[Solution ↓](chapter-03/index.html#sol-C03-TRACE)
 
-The goal of `trace_failure` is the failure of a transpose expression. Which constructor produces such a conclusion? Which addition rule has to supply the conclusion its premise needs? `example_error` in §3.3 is a derivation of the same form.
-:::
+## C03-RULE · Naming the rules of a failure ★
+%%%
+tag := "C03-RULE"
+%%%
+
+Put the failing $`E` on either side of an outer addition. `leftFail` is $`E+⟨A⟩` and `rightFail` is $`⟨A⟩+E`.
+
+```lean
+def leftFail : Expr := .add bigE (.lit A)
+def rightFail : Expr := .add (.lit A) bigE
+```
+
+On paper, write the derivation of each expression in $`ρ_D`, with the name of a rule beside every horizontal line. Mark the line where the error is created, and say which judgment one tree needs that the other does not. In Lean, prove `left_fail` and `right_fail`, which give both expressions the error `dDB`.
+
+```
+cp -n exercises/03/C03-RULE.lean MyC03Rule.lean
+python3 check_exercise.py C03-RULE MyC03Rule.lean
+```
+
+Hint: both trees reuse the derivation `example_error` of §3.3. `addLeftError` takes the right expression as an explicit argument, and `addRightError` takes a derivation for the left side.
+
+[Solution ↓](chapter-03/index.html#sol-C03-RULE)
 
 # Homework
 %%%
@@ -394,7 +523,7 @@ tag := "ch03-homework"
 number := false
 %%%
 
-All homework problems use `SExpr` and `seval` from the [Chapter 2 Homework](chapter-02/index.html#ch02-homework) and the rules `SEvaluates` below. Besides the eight rules of Definition 3.1, `SEvaluates` has two new rules for the scalar multiple `scale`.
+C03-BRANCH and C03-ZERO use `SExpr` and `seval` from the [Chapter 2 Homework](chapter-02/index.html#ch02-homework) and the rules `SEvaluates` below. Besides the eight rules of Definition 3.1, `SEvaluates` has two new rules for the scalar multiple `scale`.
 
 ```lean
 inductive SEvaluates (ρ : Env) : SExpr → Result → Prop where
@@ -423,7 +552,7 @@ inductive SEvaluates (ρ : Env) : SExpr → Result → Prop where
       SEvaluates ρ e (.error d) → SEvaluates ρ (.scale a e) (.error d)
 ```
 
-## C03-BRANCH · Adding cases to Theorem 3.2
+## C03-BRANCH · Adding cases to Theorems 3.2 and 3.3 ★★
 %%%
 tag := "C03-BRANCH"
 %%%
@@ -437,15 +566,11 @@ cp -n exercises/03/C03-BRANCH.lean MyC03Branch.lean
 python3 check_exercise.py C03-BRANCH MyC03Branch.lean
 ```
 
-[Solution](chapter-03/index.html#sol-C03-BRANCH)
+Hint: a scalar multiple also takes one child and changes only a successful matrix. Start from the transpose case, and replace `seval_trans` with `seval_scale` and the transpose rules with the scalar rules, which take the factor `a` as an explicit argument.
 
-:::disclosure
-Hint · Follow the transpose case
+[Solution ↓](chapter-03/index.html#sol-C03-BRANCH)
 
-A scalar multiple also takes one child and changes only a successful matrix. In both directions, start from the transpose case and replace `seval_trans` with `seval_scale` and the transpose rules with the scalar rules. The scalar rules take the factor `a` as an explicit argument.
-:::
-
-## C03-ZERO · Before multiplying by 0
+## C03-ZERO · Before multiplying by 0 ★★
 %%%
 tag := "C03-ZERO"
 %%%
@@ -459,13 +584,27 @@ cp -n exercises/03/C03-ZERO.lean MyC03Zero.lean
 python3 check_exercise.py C03-ZERO MyC03Zero.lean
 ```
 
-[Solution](chapter-03/index.html#sol-C03-ZERO)
+Hint: the last rule of `zero_error` does not look at the factor. Build the derivation of the child addition as `sum_error` in §3.3 does. In `zero_const_differs`, take the assumption that the two results are equal and split it with `cases`.
 
-:::disclosure
-Hint · The child comes before the factor
+[Solution ↓](chapter-03/index.html#sol-C03-ZERO)
 
-The last rule of `zero_error` does not look at the factor. Build the derivation of the child addition in the same way as `sum_error` in §3.3. In `zero_const_differs`, take the assumption that the two results are equal and split it with `cases`.
-:::
+## C03-DET · Right-first rules are deterministic ★★★
+%%%
+tag := "C03-DET"
+%%%
+
+Prove the determinism of the right-first rules `EvaluatesRight` of §3.7.2 without an evaluator, by rule induction.
+
+On paper, list the pairs of last rules that can end two derivations of the same addition. For each pair, say which induction hypothesis makes the two results equal, or shows that the pair cannot occur. In Lean, prove `evaluatesRight_deterministic`.
+
+```
+cp -n exercises/03/C03-DET.lean MyC03Det.lean
+python3 check_exercise.py C03-DET MyC03Det.lean
+```
+
+Hint: begin with `induction h₁ generalizing R₂ with`, so that each induction hypothesis holds for every second result. In each case take `h₂` apart with `cases`. When a hypothesis gives an equation between two `.ok`, or between `.ok` and `.error`, `cases` on that equation substitutes the matrices or closes the goal.
+
+[Solution ↓](chapter-03/index.html#sol-C03-DET)
 
 # Solutions
 %%%
@@ -493,6 +632,23 @@ theorem trace_ok :
 theorem trace_failure :
     Evaluates (inputs D A) practiceTree (.error (.shapeMismatch (3, 1) (2, 3))) :=
   .transError (.addMismatch (.var "x") (.var "y") (fun h => by cases h.1))
+```
+
+## C03-RULE
+%%%
+tag := "sol-C03-RULE"
+%%%
+
+In both trees the error is created by _A-dim_ inside $`E`, and the two _T-err_ above it pass it on. The outer rule passes it on once more. `leftFail` ends with _L-err_, whose only premise is the derivation of $`E`; the literal on the right is never evaluated. `rightFail` ends with _R-err_, which also needs the _Lit_ judgment for the literal on the left. With $`d` the error of §3.2 and the tree of §3.2 above $`E`:
+
+$$`\dfrac{ρ_D⊢E⇓\mathrm{error}(d)}{ρ_D⊢E+⟨A⟩⇓\mathrm{error}(d)}\;\textsf{L-err}\qquad \dfrac{\dfrac{}{ρ_D⊢⟨A⟩⇓\mathrm{ok}(A)}\;\textsf{Lit}\quad ρ_D⊢E⇓\mathrm{error}(d)}{ρ_D⊢⟨A⟩+E⇓\mathrm{error}(d)}\;\textsf{R-err}`
+
+```lean -keep
+theorem left_fail : Evaluates ρD leftFail (.error dDB) :=
+  .addLeftError (.lit A) example_error
+
+theorem right_fail : Evaluates ρD rightFail (.error dDB) :=
+  .addRightError (.lit A) example_error
 ```
 
 ## C03-BRANCH
@@ -616,6 +772,53 @@ theorem zero_error : SEvaluates ρD zeroTimesSum (.error dDB) :=
 theorem zero_const_differs : seval ρD zeroTimesSum ≠ seval ρD (.lit Z23) := by
   intro h
   cases h
+```
+
+## C03-DET
+%%%
+tag := "sol-C03-DET"
+%%%
+
+Rule induction on `h₁`, with `R₂` generalized, gives for each premise a hypothesis that holds for every derivation of the same child. A literal and a variable each have one rule. For a transpose, both derivations end with a transpose rule, and the hypothesis for the child decides between success and failure and makes the matrices equal. For an addition, four rules can end each derivation. When both end with the same rule, the hypotheses make the results of the premises equal. A pair whose premises give the same child a success and an error cannot occur. The pair _A-ok_ and _A-dim_ leaves equal matrices with contradictory shape conditions.
+
+```lean -keep
+theorem evaluatesRight_deterministic {ρ : Env} {e : Expr} {R₁ R₂ : Result}
+    (h₁ : EvaluatesRight ρ e R₁) (h₂ : EvaluatesRight ρ e R₂) : R₁ = R₂ := by
+  induction h₁ generalizing R₂ with
+  | lit m => cases h₂; rfl
+  | var x => cases h₂; rfl
+  | transOk _ ih =>
+    cases h₂ with
+    | transOk h => cases ih h; rfl
+    | transError h => cases ih h
+  | transError _ ih =>
+    cases h₂ with
+    | transOk h => cases ih h
+    | transError h => exact ih h
+  | addRightError _ _ ih =>
+    cases h₂ with
+    | addRightError _ hr => exact ih hr
+    | addLeftError hr _ => cases ih hr
+    | addOk _ hr _ _ => cases ih hr
+    | addMismatch _ hr _ => cases ih hr
+  | addLeftError _ _ ihR ihL =>
+    cases h₂ with
+    | addRightError _ hr => cases ihR hr
+    | addLeftError _ hl => exact ihL hl
+    | addOk hl _ _ _ => cases ihL hl
+    | addMismatch hl _ _ => cases ihL hl
+  | addOk _ _ hr hc ihL ihR =>
+    cases h₂ with
+    | addRightError _ hr' => cases ihR hr'
+    | addLeftError _ hl' => cases ihL hl'
+    | addOk hl' hr' _ _ => cases ihL hl'; cases ihR hr'; rfl
+    | addMismatch hl' hr' hne => cases ihL hl'; cases ihR hr'; exact absurd ⟨hr, hc⟩ hne
+  | addMismatch _ _ hne ihL ihR =>
+    cases h₂ with
+    | addRightError _ hr' => cases ihR hr'
+    | addLeftError _ hl' => cases ihL hl'
+    | addOk hl' hr' hr hc => cases ihL hl'; cases ihR hr'; exact absurd ⟨hr, hc⟩ hne
+    | addMismatch hl' hr' _ => cases ihL hl'; cases ihR hr'; rfl
 ```
 
 

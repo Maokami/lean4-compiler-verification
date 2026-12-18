@@ -4,7 +4,8 @@ namespace Chapter03
 
 open Chapter01 (Matrix shape transpose transpose_twice scaleMatrix)
 open Chapter02 (Expr Env EvalError Result sumMatrix addMatrices addMatrices_ok addMatrices_mismatch
-  eval eval_lit eval_var eval_trans eval_add inputs A D B S ρA ρD sumExpr bigE dDB SExpr)
+  eval eval_lit eval_var eval_trans eval_add inputs A D B S ρA ρD sumExpr bigE dDB SExpr
+  competing leftSum rightSum)
 
 inductive Evaluates (ρ : Env) : Expr → Result → Prop where
   | lit (m : Matrix) : Evaluates ρ (.lit m) (.ok m)
@@ -116,6 +117,45 @@ theorem trans_error_inv {ρ : Env} {e : Expr} {d : Chapter02.EvalError}
     (h : Evaluates ρ (.trans e) (.error d)) : Evaluates ρ e (.error d) := by
   cases h with
   | transError hChild => exact hChild
+
+inductive EvaluatesLoose (ρ : Env) : Expr → Result → Prop where
+  | strict {e : Expr} {R : Result} : Evaluates ρ e R → EvaluatesLoose ρ e R
+  | addRightError (l : Expr) {r : Expr} {d : EvalError} :
+      EvaluatesLoose ρ r (.error d) → EvaluatesLoose ρ (.add l r) (.error d)
+
+theorem loose_left :
+    EvaluatesLoose ρA competing (.error (.shapeMismatch (2, 3) (3, 1))) :=
+  .strict (.addLeftError rightSum
+    (.addMismatch (.var "x") (.var "y") (fun h => by cases h.1)))
+
+theorem loose_right :
+    EvaluatesLoose ρA competing (.error (.shapeMismatch (3, 2) (3, 1))) :=
+  .addRightError leftSum
+    (.strict (.addMismatch (.transOk (.var "x")) (.var "y") (fun h => by cases h.2)))
+
+inductive EvaluatesRight (ρ : Env) : Expr → Result → Prop where
+  | lit (m : Matrix) : EvaluatesRight ρ (.lit m) (.ok m)
+  | var (x : String) : EvaluatesRight ρ (.var x) (.ok (ρ x))
+  | transOk {e : Expr} {m : Matrix} :
+      EvaluatesRight ρ e (.ok m) → EvaluatesRight ρ (.trans e) (.ok (transpose m))
+  | transError {e : Expr} {d : EvalError} :
+      EvaluatesRight ρ e (.error d) → EvaluatesRight ρ (.trans e) (.error d)
+  | addRightError (l : Expr) {r : Expr} {d : EvalError} :
+      EvaluatesRight ρ r (.error d) → EvaluatesRight ρ (.add l r) (.error d)
+  | addLeftError {l r : Expr} {b : Matrix} {d : EvalError} :
+      EvaluatesRight ρ r (.ok b) → EvaluatesRight ρ l (.error d) →
+      EvaluatesRight ρ (.add l r) (.error d)
+  | addOk {l r : Expr} {a b : Matrix} :
+      EvaluatesRight ρ l (.ok a) → EvaluatesRight ρ r (.ok b) →
+      (hr : a.rows = b.rows) → (hc : a.cols = b.cols) →
+      EvaluatesRight ρ (.add l r) (.ok (sumMatrix a b hr hc))
+  | addMismatch {l r : Expr} {a b : Matrix} :
+      EvaluatesRight ρ l (.ok a) → EvaluatesRight ρ r (.ok b) →
+      ¬ (a.rows = b.rows ∧ a.cols = b.cols) →
+      EvaluatesRight ρ (.add l r) (.error (.shapeMismatch (shape a) (shape b)))
+
+def leftFail : Expr := .add bigE (.lit A)
+def rightFail : Expr := .add (.lit A) bigE
 
 inductive SEvaluates (ρ : Env) : SExpr → Result → Prop where
   | lit (m : Matrix) : SEvaluates ρ (.lit m) (.ok m)

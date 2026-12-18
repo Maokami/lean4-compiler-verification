@@ -246,6 +246,14 @@ CASES = [
          ["Type mismatch\n  zero_error"], [".addMismatch"]),
     case("C03-ZERO", "correct, the constant side written as its value", passes=True,
          edits=[("seval ρD zeroTimesSum ≠ seval ρD (.lit Z23)", "seval ρD zeroTimesSum ≠ .ok Z23")]),
+    case("C03-RULE", "E+⟨A⟩ derived with R-err, as if the right literal were evaluated",
+         [("  .addLeftError (.lit A) example_error", "  .addRightError (.lit A) example_error")],
+         ["C03-RULE FAIL"], [".addLeftError"]),
+    case("C03-RULE", "correct, the right expression left for Lean to find", passes=True,
+         edits=[("  .addLeftError (.lit A) example_error", "  .addLeftError _ example_error")]),
+    case("C03-DET", "induction without generalizing the second result",
+         [("  induction h₁ generalizing R₂ with", "  induction h₁ with")],
+         ["C03-DET FAIL"]),
     case("C02-SCALE", "proved only for literal children, which never fail",
          [("theorem seval_trans_scale (ρ : Env) (a : Int) (e : SExpr) :\n"
            "    seval ρ (.trans (.scale a e)) = seval ρ (.scale a (.trans e)) := by\n"

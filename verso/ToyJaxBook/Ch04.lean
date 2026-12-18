@@ -104,7 +104,7 @@ example : Chapter04.bigE = Chapter02.bigE := rfl
 #guard observe ρD bigE == .error (.shapeMismatch (3, 1) (2, 3))
 ```
 
-An evaluation result is $`\mathrm{ok}(m)` or $`\mathrm{error}(\mathrm{mismatch}(p,q))`. Here $`p` and $`q` are the shapes of the two operands that could not be added, the left shape first. Chapter 3 wrote evaluation as eight rules (Definition 3.1) and proved that the results these rules justify are exactly the results of the function `eval ρ e` (Theorem 3.2). The eight rules are one for literals, one for variables, two for transposes (the child succeeds, or fails), and four for additions (the left fails; the left succeeds and the right fails; both axes agree and the addition succeeds; an axis differs and it fails). This chapter uses four equations of the function. Each proof is `rfl`, because unfolding the definitions turns both sides into the same term.
+An evaluation result is $`\mathrm{ok}(m)` or $`\mathrm{error}(\mathrm{mismatch}(p,q))`. Here $`p` and $`q` are the shapes of the two operands that could not be added, the left shape first. Chapter 3 wrote evaluation as eight rules (Definition 3.1) and proved that the results these rules justify are exactly the results of the function `eval ρ e` (Theorems 3.2 and 3.3). The eight rules are one for literals, one for variables, two for transposes (the child succeeds, or fails), and four for additions (the left fails; the left succeeds and the right fails; both axes agree and the addition succeeds; an axis differs and it fails). This chapter uses four equations of the function. Each proof is `rfl`, because unfolding the definitions turns both sides into the same term.
 
 ```lean (name := eval_eqs)
 theorem eval_lit (ρ : Env) (m : Matrix) : eval ρ (.lit m) = .ok m := rfl
@@ -304,7 +304,7 @@ The two cases of (ⓒ) correspond to the two additions posed in the introduction
 
 *Theorem 4.4 (Soundness of the rules).* If $`u⟶v` then $`u≈v`.
 
-_Proof._ By rule induction on the derivation of $`u⟶v`. A derivation is a finite tree built from the four rules, so for each rule we may assume that the property holds for the conclusions of its premises (the induction hypotheses) and must show that it holds for the conclusion of the rule. This is the method that Chapter 3 used to prove the forward direction of Theorem 3.2.
+_Proof._ By rule induction on the derivation of $`u⟶v`. A derivation is a finite tree built from the four rules, so for each rule we may assume that the property holds for the conclusions of its premises (the induction hypotheses) and must show that it holds for the conclusion of the rule. This is the method that Chapter 3 used to prove Theorem 3.2.
 
 _Case Pair._ The conclusion is $`T(T(d))⟶d`, and Lemma 4.3 gives $`T(T(d))≈d`.
 

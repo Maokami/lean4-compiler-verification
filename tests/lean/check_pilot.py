@@ -29,6 +29,8 @@ EXAMPLES = {
     "Chapter03.example_ok",
     "Chapter03.sum_error",
     "Chapter03.example_error",
+    "Chapter03.loose_left",
+    "Chapter03.loose_right",
     "Chapter04.not_equiv_comm",
     "Chapter04.not_equiv_dist",
     "Chapter04.not_equiv_zero",
