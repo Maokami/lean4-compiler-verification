@@ -570,20 +570,24 @@ def install_moved_anchors(stage, mapping_file, available, published_file=None):
                     link.symlink_to(page)
             (temp / f'{name}.json').write_text(json.dumps(table))
             apply_moved_anchors(view, temp / f'{name}.json')
-    for edition in (stage, stage / 'ko'):
-        install_front_anchors(edition, settle(edition, front))
+    install_front_anchors(stage, settle(stage, front))
+    # A Korean preface that waits for its translation has none of the targets and sends the
+    # reader to the English page, so the Korean table keeps only the targets it has.
+    install_front_anchors(stage / 'ko', settle(stage / 'ko', front), present_only=True)
 
 
-def install_front_anchors(edition, table):
+def install_front_anchors(edition, table, present_only=False):
     """Install the redirect script of `apply_moved_anchors` on a page that is not a chapter.
 
     Each key of `table` names a page directory of the edition, such as `preface`; every target
-    must be present in the same edition.
+    must be present in the same edition, or with `present_only` is left out when it is not.
     """
     import posixpath
     from urllib.parse import quote
     for source, moved in table.items():
         page = edition / source / 'index.html'
+        if present_only and not page.is_file():
+            continue
         if not re.fullmatch(r'[a-z][a-z0-9-]*', source) or not page.is_file():
             raise ValueError(f'Moved anchor source page missing: {page}')
         text = page.read_text()
@@ -594,9 +598,13 @@ def install_front_anchors(edition, table):
             path, _, anchor = target.partition('#')
             file = edition / path / 'index.html'
             if not file.is_file() or f'id="{anchor}"' not in file.read_text():
+                if present_only:
+                    continue
                 raise ValueError(f'Moved anchor target missing: {file}#{anchor}')
             relative = posixpath.relpath(path, source) + ('/' if path.endswith('/') else '')
             redirects[old] = f"{relative}#{quote(anchor, safe='')}"
+        if not redirects:
+            continue
         encoded = json.dumps(json.dumps(redirects, ensure_ascii=True)).replace('<', '\\u003c')
         before, end, after = text.rpartition('</body>')
         if not end:
