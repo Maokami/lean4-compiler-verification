@@ -135,6 +135,14 @@ def asymmetric : Matrix := ⟨2, 2, fun i j => Int.ofNat (2 * i.val + j.val)⟩
 
 example : opt distLeft = distLeft := rfl
 
+def size : Expr → Nat
+  | .lit _ | .var _ => 1
+  | .trans e => size e + 1
+  | .add l r => size l + size r + 1
+
+example : size bigE = 5 := rfl
+example : size (opt bigE) = 3 := rfl
+
 #print axioms opt_equiv
 #print axioms opt_normal
 
