@@ -132,7 +132,7 @@ For $`T(T(T(x)))` the rules of Chapter 4 give $`T(x)` whichever pair is erased, 
 tag := "local-law"
 %%%
 
-When $`\mathrm{walk}` calls $`f`, the child has already been processed, and nothing is known about its form. So the condition on $`f` must hold for _every_ child. We call it the **local law**: $`f(c)` must stand in for $`T(c)`, that is, $`f(c)≈T(c)` for every expression $`c`. The traversal then lifts the law from one node to the whole tree. Lean proves the lifting first in one environment, which is why the lemma below has two parts.
+When $`\mathrm{walk}` calls $`f`, the child has already been processed, and nothing is known about its form. So the condition on $`f` must hold for _every_ child. We call it the *local law*: $`f(c)` must stand in for $`T(c)`, that is, $`f(c)≈T(c)` for every expression $`c`. The traversal then lifts the law from one node to the whole tree. Lean proves the lifting first in one environment, which is why the lemma below has two parts.
 
 *Lemma 5.2 (Local law).* (a) $`\mathrm{cancelPair}(c)≈T(c)` for every expression $`c`. (b) Let $`ρ` be an environment, and let $`f` satisfy $`\mathrm{eval}\ ρ\ (f(c))=\mathrm{eval}\ ρ\ (T(c))` for every $`c`. Then $`\mathrm{eval}\ ρ\ (\mathrm{walk}\ f\ e)=\mathrm{eval}\ ρ\ e` for every expression $`e`.
 
@@ -235,7 +235,7 @@ Theorem 5.3 does not say that the pairs are gone. A transformation that returns 
 
 The property is that nowhere in the output does a transpose sit directly on a transpose. It concerns _every_ subtree. At its root $`⟨B⟩+T(T(x))` is an addition, yet its right operand holds a pair. So the definition recurses along the expression.
 
-*Definition 5.4 (No pair).* $`\mathrm{NoPair}(e)` is the proposition defined by recursion on $`e`. It is true for literals and variables. For $`l+r` it is $`\mathrm{NoPair}(l)∧\mathrm{NoPair}(r)`. For $`T(c)` it says that $`c` does not start with a transpose and that $`\mathrm{NoPair}(c)`. An expression with $`\mathrm{NoPair}(e)` is in **normal form** for the pair rule.
+*Definition 5.4 (No pair).* $`\mathrm{NoPair}(e)` is the proposition defined by recursion on $`e`. It is true for literals and variables. For $`l+r` it is $`\mathrm{NoPair}(l)∧\mathrm{NoPair}(r)`. For $`T(c)` it says that $`c` does not start with a transpose and that $`\mathrm{NoPair}(c)`. An expression with $`\mathrm{NoPair}(e)` is in *normal form* for the pair rule.
 
 For example, $`x+⟨B⟩` and $`T(x)+T(⟨B⟩)` are in normal form, because their transposes sit on a variable and a literal. $`T(T(x))` is not, and neither is $`⟨B⟩+T(T(x))`, which fails in its right operand.
 
@@ -282,7 +282,7 @@ theorem opt_normal (e : Expr) : NoPair (opt e) := by
   | add l r ihL ihR => exact ⟨ihL, ihR⟩
 ```
 
-One more fact follows the same induction: if $`\mathrm{NoPair}(e)` then $`\mathrm{opt}(e)=e`. With Theorem 5.5 it gives $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`, so a second run of the optimizer changes nothing. This property is **idempotence**. You prove both in the exercise [C05-IDEMPOTENT](chapter-05/index.html#C05-IDEMPOTENT).
+One more fact follows the same induction: if $`\mathrm{NoPair}(e)` then $`\mathrm{opt}(e)=e`. With Theorem 5.5 it gives $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`, so a second run of the optimizer changes nothing. This property is *idempotence*. You prove both in the exercise [C05-IDEMPOTENT](chapter-05/index.html#C05-IDEMPOTENT).
 
 # Both properties are needed
 %%%
@@ -403,7 +403,7 @@ example : opt distLeft = distLeft := rfl
 tag := "confluence"
 %%%
 
-$`T(T(x))+T(T(y))` has two first steps, and they give different expressions (§4.2, §4.5). Both paths reach $`x+y` after two steps. A rewriting system in which any two paths from one expression can always be continued to a common expression is called **confluent**. For the pair rule this holds, and $`\mathrm{opt}` picks one path. For a general system confluence needs a proof, and the methods for it are beyond this book.
+$`T(T(x))+T(T(y))` has two first steps, and they give different expressions (§4.2, §4.5). Both paths reach $`x+y` after two steps. A rewriting system in which any two paths from one expression can always be continued to a common expression is called *confluent*. For the pair rule this holds, and $`\mathrm{opt}` picks one path. For a general system confluence needs a proof, and the methods for it are beyond this book.
 
 ## Rewriting stops
 %%%
@@ -422,7 +422,7 @@ example : size bigE = 5 := rfl
 example : size (opt bigE) = 3 := rfl
 ```
 
-If $`u⟶v` by one step, then $`\mathrm{size}(v)<\mathrm{size}(u)`. Pair takes $`T(T(d))` of size $`\mathrm{size}(d)+2` to $`d`. The other three rules add the same number of nodes on both sides, so the inequality of the premise carries over. A sequence of steps from $`e` therefore has at most $`\mathrm{size}(e)` steps: the size is a natural number and drops by at least one at each step. Such a measure proves **termination**. The homework [C05-TERMINATE](chapter-05/index.html#C05-TERMINATE) carries out the proof in Lean with `omega`.
+If $`u⟶v` by one step, then $`\mathrm{size}(v)<\mathrm{size}(u)`. Pair takes $`T(T(d))` of size $`\mathrm{size}(d)+2` to $`d`. The other three rules add the same number of nodes on both sides, so the inequality of the premise carries over. A sequence of steps from $`e` therefore has at most $`\mathrm{size}(e)` steps: the size is a natural number and drops by at least one at each step. Such a measure proves *termination*. The homework [C05-TERMINATE](chapter-05/index.html#C05-TERMINATE) carries out the proof in Lean with `omega`.
 
 # Summary
 %%%
@@ -510,6 +510,8 @@ The last command lists the axioms that the two central theorems rely on. `propex
 ```leanOutput axioms
 'Chapter05.opt_normal' depends on axioms: [propext]
 ```
+
+The practice problems of this chapter are in the [Exercises](chapter-05/index.html#ch05-exercises) and [Homework](chapter-05/index.html#ch05-homework) sections.
 
 # Further reading
 %%%

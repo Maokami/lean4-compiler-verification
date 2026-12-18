@@ -1,4 +1,4 @@
--- English SHA-256: 6e95c2a91820f345f26f3e4b919cd1ce1089e109604c550a84644523cf7967b9
+-- English SHA-256: dfeada5cfb13aace6968f75088d9a7ca3f7b15a1d9932877c5e69ab35216bec3
 -- Terminology SHA-256: f9592ccbee355592d10f9407884ebdbf441db714a817bcefc2ca0d24968aa050
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -134,7 +134,7 @@ $`T(T(T(x)))`에 4장의 규칙을 쓰면 어느 쌍을 지우든 $`T(x)`가 되
 tag := "local-law"
 %%%
 
-$`\mathrm{walk}`가 $`f`를 부를 때 자식은 이미 처리되었고, 그 모양에 대해서는 아무것도 알 수 없다. 그러므로 $`f`에 거는 조건은 _모든_ 자식에서 성립해야 한다. 이 조건을 **국소 법칙**이라 부른다. $`f(c)`가 $`T(c)`를 대신해야 한다는 것, 곧 모든 식 $`c`에 대해 $`f(c)≈T(c)`라는 조건이다. 그러면 순회가 이 법칙을 노드 하나에서 나무 전체로 끌어올린다. Lean은 먼저 환경 하나에서 끌어올리기를 증명하므로, 아래 보조정리는 두 부분으로 되어 있다.
+$`\mathrm{walk}`가 $`f`를 부를 때 자식은 이미 처리되었고, 그 모양에 대해서는 아무것도 알 수 없다. 그러므로 $`f`에 거는 조건은 _모든_ 자식에서 성립해야 한다. 이 조건을 *국소 법칙*이라 부른다. $`f(c)`가 $`T(c)`를 대신해야 한다는 것, 곧 모든 식 $`c`에 대해 $`f(c)≈T(c)`라는 조건이다. 그러면 순회가 이 법칙을 노드 하나에서 나무 전체로 끌어올린다. Lean은 먼저 환경 하나에서 끌어올리기를 증명하므로, 아래 보조정리는 두 부분으로 되어 있다.
 
 *보조정리 5.2 (국소 법칙).* (a) 모든 식 $`c`에 대해 $`\mathrm{cancelPair}(c)≈T(c)`이다. (b) 환경 $`ρ`와, 모든 $`c`에 대해 $`\mathrm{eval}\ ρ\ (f(c))=\mathrm{eval}\ ρ\ (T(c))`를 만족하는 $`f`를 생각하자. 그러면 모든 식 $`e`에 대해 $`\mathrm{eval}\ ρ\ (\mathrm{walk}\ f\ e)=\mathrm{eval}\ ρ\ e`이다.
 
@@ -237,7 +237,7 @@ tag := "no-pair"
 
 그 성질은 출력의 어디에서도 전치가 전치 바로 위에 놓이지 않는다는 것이다. 이는 _모든_ 부분 나무에 관한 조건이다. $`⟨B⟩+T(T(x))`는 뿌리가 덧셈이지만 오른쪽 피연산자에 쌍이 있다. 그래서 정의는 식을 따라 재귀한다.
 
-*정의 5.4 (쌍 없음).* $`\mathrm{NoPair}(e)`는 $`e`에 대한 재귀로 정의한 명제다. 리터럴과 변수에서는 참이다. $`l+r`에서는 $`\mathrm{NoPair}(l)∧\mathrm{NoPair}(r)`이다. $`T(c)`에서는 $`c`가 전치로 시작하지 않고 $`\mathrm{NoPair}(c)`라는 명제다. $`\mathrm{NoPair}(e)`인 식은 쌍 규칙에 대해 **정규형**이다.
+*정의 5.4 (쌍 없음).* $`\mathrm{NoPair}(e)`는 $`e`에 대한 재귀로 정의한 명제다. 리터럴과 변수에서는 참이다. $`l+r`에서는 $`\mathrm{NoPair}(l)∧\mathrm{NoPair}(r)`이다. $`T(c)`에서는 $`c`가 전치로 시작하지 않고 $`\mathrm{NoPair}(c)`라는 명제다. $`\mathrm{NoPair}(e)`인 식은 쌍 규칙에 대해 *정규형*이다.
 
 예를 들어 $`x+⟨B⟩`와 $`T(x)+T(⟨B⟩)`는 정규형이다. 전치가 변수와 리터럴 위에 놓였기 때문이다. $`T(T(x))`는 정규형이 아니고, 오른쪽 피연산자에서 걸리는 $`⟨B⟩+T(T(x))`도 아니다.
 
@@ -284,7 +284,7 @@ theorem opt_normal (e : Expr) : NoPair (opt e) := by
   | add l r ihL ihR => exact ⟨ihL, ihR⟩
 ```
 
-같은 귀납으로 사실 하나가 더 나온다. $`\mathrm{NoPair}(e)`이면 $`\mathrm{opt}(e)=e`이다. 정리 5.5와 합치면 $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`이므로, 최적화기를 한 번 더 돌려도 아무것도 바뀌지 않는다. 이 성질이 **멱등성**이다. 둘 다 연습 [C05-IDEMPOTENT](chapter-05/index.html#C05-IDEMPOTENT)에서 증명한다.
+같은 귀납으로 사실 하나가 더 나온다. $`\mathrm{NoPair}(e)`이면 $`\mathrm{opt}(e)=e`이다. 정리 5.5와 합치면 $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`이므로, 최적화기를 한 번 더 돌려도 아무것도 바뀌지 않는다. 이 성질이 *멱등성*이다. 둘 다 연습 [C05-IDEMPOTENT](chapter-05/index.html#C05-IDEMPOTENT)에서 증명한다.
 
 # 두 성질이 모두 필요하다
 %%%
@@ -405,7 +405,7 @@ example : opt distLeft = distLeft := rfl
 tag := "confluence"
 %%%
 
-$`T(T(x))+T(T(y))`에는 첫 걸음이 둘 있고, 두 걸음은 서로 다른 식을 낸다(§4.2, §4.5). 두 길 모두 두 걸음 만에 $`x+y`에 닿는다. 한 식에서 출발한 어떤 두 길도 언제나 공통의 식까지 이어 갈 수 있는 재작성 체계를 **합류적**이라 한다. 쌍 규칙은 합류적이고, $`\mathrm{opt}`는 그중 한 길을 고른다. 일반적인 체계에서 합류성은 증명이 필요하고, 그 방법은 이 책의 범위를 넘는다.
+$`T(T(x))+T(T(y))`에는 첫 걸음이 둘 있고, 두 걸음은 서로 다른 식을 낸다(§4.2, §4.5). 두 길 모두 두 걸음 만에 $`x+y`에 닿는다. 한 식에서 출발한 어떤 두 길도 언제나 공통의 식까지 이어 갈 수 있는 재작성 체계를 *합류적*이라 한다. 쌍 규칙은 합류적이고, $`\mathrm{opt}`는 그중 한 길을 고른다. 일반적인 체계에서 합류성은 증명이 필요하고, 그 방법은 이 책의 범위를 넘는다.
 
 ## 고쳐 쓰기는 멈춘다
 %%%
@@ -424,7 +424,7 @@ example : size bigE = 5 := rfl
 example : size (opt bigE) = 3 := rfl
 ```
 
-한 걸음으로 $`u⟶v`이면 $`\mathrm{size}(v)<\mathrm{size}(u)`이다. Pair는 크기가 $`\mathrm{size}(d)+2`인 $`T(T(d))`를 $`d`로 바꾼다. 나머지 세 규칙은 양쪽에 같은 수의 노드를 더하므로 전제의 부등식이 그대로 이어진다. 그러므로 $`e`에서 출발하는 걸음의 열은 걸음이 많아야 $`\mathrm{size}(e)`개다. 크기는 자연수이고 걸음마다 적어도 1씩 줄기 때문이다. 이런 척도가 **종료성**을 증명한다. 과제 [C05-TERMINATE](chapter-05/index.html#C05-TERMINATE)는 이 증명을 Lean에서 `omega`로 완성한다.
+한 걸음으로 $`u⟶v`이면 $`\mathrm{size}(v)<\mathrm{size}(u)`이다. Pair는 크기가 $`\mathrm{size}(d)+2`인 $`T(T(d))`를 $`d`로 바꾼다. 나머지 세 규칙은 양쪽에 같은 수의 노드를 더하므로 전제의 부등식이 그대로 이어진다. 그러므로 $`e`에서 출발하는 걸음의 열은 걸음이 많아야 $`\mathrm{size}(e)`개다. 크기는 자연수이고 걸음마다 적어도 1씩 줄기 때문이다. 이런 척도가 *종료성*을 증명한다. 과제 [C05-TERMINATE](chapter-05/index.html#C05-TERMINATE)는 이 증명을 Lean에서 `omega`로 완성한다.
 
 # 요약
 %%%
@@ -512,6 +512,8 @@ number := false
 ```leanOutput axioms
 'Chapter05.opt_normal' depends on axioms: [propext]
 ```
+
+이 장의 연습 문제는 [연습](chapter-05/index.html#ch05-exercises)과 [과제](chapter-05/index.html#ch05-homework) 절에 있다.
 
 # 더 읽을거리
 %%%
