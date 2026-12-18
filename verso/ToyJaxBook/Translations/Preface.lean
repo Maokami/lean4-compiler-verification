@@ -1,4 +1,4 @@
--- English SHA-256: 4946ab0c531cd9acadba48f120916c267d0cba169eb9de380878cda069313de0
+-- English SHA-256: c52ef0eef681d60708a3197a9c5311991f51f7098c144434defe9fcae855fd5c
 -- Terminology SHA-256: e6a5096b7c6fc3e2e032ac3e010374e2b7a9f5c5fd6ef5cbf917ec8bf75f9ba6
 import VersoManual
 
@@ -101,7 +101,7 @@ tag := "preface-roadmap"
 *
   * 4. 의미 동치와 재작성 규칙
   * 어떤 재작성이 값과 첫 오류를 모두 지키는가?
-  * 정리 4.4, `Rewrites.sound`
+  * 정리 4.5, `Rewrites.sound`
 *
   * 5. 최적화기의 정확성: 순회, 보존, 정규형
   * 한 번의 순회로 전치 쌍을 모두 지우고도 결과를 지킬 수 있는가?
