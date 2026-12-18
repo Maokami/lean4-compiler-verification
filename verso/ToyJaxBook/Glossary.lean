@@ -191,7 +191,7 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * context
   * 문맥
   * An expression with one hole (`Ctx`); filling the hole with an expression gives a larger expression. In a Lean proof the word also names the variables and hypotheses above `⊢`.
-  * Chapter 4 · [§4.2](chapter-04/index.html#pair-rule)
+  * Chapter 4 · [§4.5](chapter-04/index.html#contexts-and-steps)
 *
   * congruence
   * 합동

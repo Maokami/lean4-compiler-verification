@@ -99,7 +99,7 @@ Chapter 0 comes first. The other chapters form two parts: Part 1 gives expressio
 *
   * 4. Semantic Equivalence and Rewrite Rules
   * Which rewrites keep both the value and the first error?
-  * Theorem 4.4, `Rewrites.sound`
+  * Theorem 4.5, `Rewrites.sound`
 *
   * 5. Correctness of an Optimizer: Traversal, Preservation, Normal Forms
   * Can one traversal erase every pair of transposes and keep the result?

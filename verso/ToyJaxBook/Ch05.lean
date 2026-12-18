@@ -14,7 +14,7 @@ file := "chapter-05"
 :::chapterGuide
 *In this chapter.* Define the one-pass optimizer `opt` by a traversal, lift a local law to semantic preservation by structural induction, and prove that the output contains no adjacent pair of transposes.
 
-*Prerequisites.* Chapter 4 semantic equivalence, Lemma 4.3 and the congruence facts, and structural induction on expressions.
+*Prerequisites.* Chapter 4 semantic equivalence, Lemma 4.3, Lemma 4.4 (congruence), and structural induction on expressions.
 
 *Next.* Chapter 6 introduces the stack machine and instruction sequences that serve as the compiler target.
 :::
@@ -112,11 +112,11 @@ _Proof._ We prove $`P(e):\ \mathrm{walk}\ f\ e≈e` by structural induction on $
 
 _Case leaf ($`e=⟨m⟩` or $`e=x`)._ $`\mathrm{walk}` returns a leaf unchanged, so $`\mathrm{walk}\ f\ e=e` and reflexivity applies.
 
-_Case $`e=T(c)`._ The induction hypothesis is $`\mathrm{walk}\ f\ c≈c`. By definition $`\mathrm{walk}\ f\ (T(c))=f(\mathrm{walk}\ f\ c)`. We connect this expression to $`T(c)` in two steps. The first step is the local law: putting $`\mathrm{walk}\ f\ c` in the place of the child gives $`f(\mathrm{walk}\ f\ c)≈T(\mathrm{walk}\ f\ c)`. The second step moves the induction hypothesis inside the transpose (congruence fact ⓐ): $`T(\mathrm{walk}\ f\ c)≈T(c)`. Joining the two steps by transitivity gives the following chain.
+_Case $`e=T(c)`._ The induction hypothesis is $`\mathrm{walk}\ f\ c≈c`. By definition $`\mathrm{walk}\ f\ (T(c))=f(\mathrm{walk}\ f\ c)`. We connect this expression to $`T(c)` in two steps. The first step is the local law: putting $`\mathrm{walk}\ f\ c` in the place of the child gives $`f(\mathrm{walk}\ f\ c)≈T(\mathrm{walk}\ f\ c)`. The second step moves the induction hypothesis inside the transpose (Lemma 4.4 ⓐ): $`T(\mathrm{walk}\ f\ c)≈T(c)`. Joining the two steps by transitivity gives the following chain.
 
 $$`\begin{gathered}\mathrm{walk}\ f\ (T(c))\;=\;f(\mathrm{walk}\ f\ c)\;≈\;T(\mathrm{walk}\ f\ c)\;≈\;T(c)\end{gathered}`
 
-The second step is the same congruence argument as the InT case of Theorem 4.4.
+The second step is the same congruence argument as the InT case of Theorem 4.5.
 
 _Case $`e=l+r`._ There are two induction hypotheses, $`\mathrm{walk}\ f\ l≈l` and $`\mathrm{walk}\ f\ r≈r`. By definition $`\mathrm{walk}\ f\ (l+r)=(\mathrm{walk}\ f\ l)+(\mathrm{walk}\ f\ r)`. Applying (ⓑ) to the left induction hypothesis shows that this expression is equivalent to $`l+(\mathrm{walk}\ f\ r)`, and applying (ⓒ) to the right induction hypothesis shows that this in turn is equivalent to $`l+r`. This is the same argument as in the InL and InR cases.
 
@@ -357,7 +357,7 @@ Finally, we state one practical lemma: if $`\mathrm{NoPair}(e)` then $`\mathrm{o
 tag := "optimizer-limits"
 %%%
 
-$`≈` looks only at the final result. It says nothing about how many additions the computation performed, which matrices it built along the way, or where in memory the values were placed. So the conclusion of this chapter is not "$`\mathrm{opt}(e)` is faster". We may expect that removing double transposes usually reduces the computation, but proving that claim would need a separate cost model. The $`\mathrm{NoPair}` of Theorem 5.4 also guarantees only that no adjacent pair remains; it says nothing about the minimal number of transposes. For example, $`T(x)+T(y)` has two transposes, yet the rules of this chapter stop at it. The direct reason they stop is that there is no adjacent pair. Indeed, $`\mathrm{opt}(T(x)+T(y))` equals its input. Reducing it to $`T(x+y)`, with a single transpose, is a separate matter. The third statement of §4.5 shows that the two expressions are not equivalent, so a distribution rule cannot be added as a sound rule the way the pair-erasure rule was.
+$`≈` looks only at the final result. It says nothing about how many additions the computation performed, which matrices it built along the way, or where in memory the values were placed. So the conclusion of this chapter is not "$`\mathrm{opt}(e)` is faster". We may expect that removing double transposes usually reduces the computation, but proving that claim would need a separate cost model. The $`\mathrm{NoPair}` of Theorem 5.4 also guarantees only that no adjacent pair remains; it says nothing about the minimal number of transposes. For example, $`T(x)+T(y)` has two transposes, yet the rules of this chapter stop at it. The direct reason they stop is that there is no adjacent pair. Indeed, $`\mathrm{opt}(T(x)+T(y))` equals its input. Reducing it to $`T(x+y)`, with a single transpose, is a separate matter. The third statement of §4.6.1 shows that the two expressions are not equivalent, so a distribution rule cannot be added as a sound rule the way the pair-erasure rule was.
 
 ```lean
 example : opt distLeft = distLeft := rfl
@@ -444,7 +444,7 @@ tag := "C05-SYMMETRY"
 %%%
 
 1. Choose a square matrix `blindM` for which `badDrop` applied to $`x` looks the same as $`T(x)`, and a square matrix `sharpM` for which they differ in the entries (`ex4a_blind`, `ex4a_sharp`).
-1. Reproduce the third statement of §4.5 on other inputs. Choose `xs` and `ys` so that, with `xs` put in $`x` and `ys` put in $`y`, $`T(x)+T(y)` and $`T(x+y)` fail with different pairs of shapes (`ex4b`). The two shapes must not both be square. Find the reason in §4.5 and write it down.
+1. Reproduce the third statement of §4.6.1 on other inputs. Choose `xs` and `ys` so that, with `xs` put in $`x` and `ys` put in $`y`, $`T(x)+T(y)` and $`T(x+y)` fail with different pairs of shapes (`ex4b`). The two shapes must not both be square. Find the reason in §4.6.1 and write it down.
 
 ```
 cp -n exercises/05/C05-SYMMETRY.lean MyC05Symmetry.lean
@@ -462,7 +462,7 @@ For a square matrix $`m` to satisfy $`τ(m)=m`, every coordinate must have $`m[i
 :::disclosure
 Hint 2 · The row with different errors
 
-Look at the row of the table in §4.5 where the two expressions give different errors. What shapes do the two inputs of that row have?
+Look at the row of the table in §4.6.1 where the two expressions give different errors. What shapes do the two inputs of that row have?
 :::
 
 # Homework
@@ -497,7 +497,7 @@ tag := "C05-LITERAL"
 
 Add the rule $`T(⟨m⟩)⟶⟨τ(m)⟩`. The new judgment `Rewrites₂` is the four rules of `Rewrites` plus `lit`.
 
-1. Prove the new case of Theorem 4.4 (the `lit` branch of `Rewrites₂.sound`).
+1. Prove the new case of Theorem 4.5 (the `lit` branch of `Rewrites₂.sound`).
 1. Reuse `walk_equiv` from the main text to obtain preservation for `walk foldLiteral`, the traversal that also folds literals. In the case split of `foldLiteral_equiv`, find the child for which the assumption `∀ c, f c ≈ T(c)` of `walk_equiv` first needs a new proof.
 1. $`\mathrm{opt}` does nothing to $`T(⟨B⟩)`, but `walk foldLiteral` computes it. Write the result in `foldedB` (`foldedB_spec`).
 

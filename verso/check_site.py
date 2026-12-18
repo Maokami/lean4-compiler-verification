@@ -477,6 +477,10 @@ def check_moved_passages(site, mapping_file):
     if not mapping_file.exists():
         return
     by_hash, ids = {}, {}
+    preface = Path(site) / 'preface' / 'index.html'
+    if preface.is_file():
+        # The preface may hold redirects of its own; its passages do not count for chapter keys.
+        ids['preface'] = set(re.findall(r'\bid="([^"]+)"', preface.read_text()))
     for path in sorted(Path(site).glob('chapter-*/index.html')):
         ids[path.parent.name] = set(re.findall(r'\bid="([^"]+)"', path.read_text()))
         for anchor in ids[path.parent.name]:
