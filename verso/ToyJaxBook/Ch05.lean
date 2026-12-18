@@ -37,17 +37,17 @@ If the rules of Chapter 4 are an idealized optimizer, the function of this chapt
   * $`u≈v` when $`\mathrm{eval}\ ρ\ u=\mathrm{eval}\ ρ\ v` in every environment $`ρ`; the relation is reflexive, symmetric and transitive.
   * `Equiv`, `equiv_refl`, `equiv_symm`, `equiv_trans`
 *
-  * Lemma 4.3
-  * $`T(T(d))≈d`.
-  * `trans_trans`
-*
-  * Lemma 4.4
-  * If $`u≈v`, then (ⓐ) $`T(u)≈T(v)`, (ⓑ) $`u+r≈v+r` and (ⓒ) $`l+u≈l+v`.
-  * `congr_trans`, `congr_addL`, `congr_addR`
+  * §4.1
+  * If the observations of $`u` and $`v` differ in one environment $`ρ`, then $`u≈v` is false.
+  * `not_equiv_of_observe`
 *
   * Definitions 4.2 and 4.8
   * One rewrite step erases one pair $`T(T(d))` at one place; `Steps` is zero or more steps.
   * `Rewrites`, `Steps`
+*
+  * Lemma 4.3
+  * $`T(T(d))≈d`.
+  * `trans_trans`
 :::
 
 ```lean -show
@@ -422,7 +422,7 @@ example : size bigE = 5 := rfl
 example : size (opt bigE) = 3 := rfl
 ```
 
-If $`u⟶v` by one step, then $`\mathrm{size}(v)<\mathrm{size}(u)`. Pair takes $`T(T(d))` of size $`\mathrm{size}(d)+2` to $`d`. The other three rules add the same number of nodes on both sides, so the inequality of the premise carries over. A sequence of steps from $`e` therefore has at most $`\mathrm{size}(e)` steps: the size is a natural number and drops by at least one at each step. Such a measure proves *termination*. The homework [C05-TERMINATE](chapter-05/index.html#C05-TERMINATE) carries out the proof in Lean with `omega`.
+If $`u⟶v` by one step, then $`\mathrm{size}(v)<\mathrm{size}(u)`. Pair takes $`T(T(d))` of size $`\mathrm{size}(d)+2` to $`d`. The other three rules add the same number of nodes on both sides, so the inequality of the premise carries over. A sequence of steps from $`e` therefore has at most $`\mathrm{size}(e)` steps, because the size is a natural number that drops at each step. Pair in fact removes two nodes, but the bound needs only the drop. The strict inequality is also what the other three rules carry over. Such a measure proves *termination*. The homework [C05-TERMINATE](chapter-05/index.html#C05-TERMINATE) carries out the proof in Lean with `omega`.
 
 # Summary
 %%%
@@ -493,7 +493,7 @@ The Lean constructs of this chapter, in the order of the sections. The last colu
 *
   * `omega` after `simp only [size]`
   * Unfolds a measure and closes the linear inequality that remains.
-  * Chapter 0, applied in §5.5.3
+  * Chapter 0, applied in C05-TERMINATE (§5.5.3)
 :::
 
 The last command lists the axioms that the two central theorems rely on. `propext` is a standard axiom of the Lean core, and a `sorry` left in a proof would add `sorryAx`.

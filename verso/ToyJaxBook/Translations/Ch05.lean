@@ -1,4 +1,4 @@
--- English SHA-256: dfeada5cfb13aace6968f75088d9a7ca3f7b15a1d9932877c5e69ab35216bec3
+-- English SHA-256: cca7e5d15b62db54efa3fbb41e37c181575a90b3a73b970d47e77d740d5fd1e3
 -- Terminology SHA-256: f9592ccbee355592d10f9407884ebdbf441db714a817bcefc2ca0d24968aa050
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -39,17 +39,17 @@ file := "chapter-05"
   * 모든 환경 $`ρ`에서 $`\mathrm{eval}\ ρ\ u=\mathrm{eval}\ ρ\ v`이면 $`u≈v`이다. 이 관계는 반사적·대칭적·추이적이다.
   * `Equiv`, `equiv_refl`, `equiv_symm`, `equiv_trans`
 *
-  * 보조정리 4.3
-  * $`T(T(d))≈d`.
-  * `trans_trans`
-*
-  * 보조정리 4.4
-  * $`u≈v`이면 (ⓐ) $`T(u)≈T(v)`, (ⓑ) $`u+r≈v+r`, (ⓒ) $`l+u≈l+v`이다.
-  * `congr_trans`, `congr_addL`, `congr_addR`
+  * §4.1
+  * 환경 하나 $`ρ`에서 $`u`와 $`v`의 관찰이 다르면 $`u≈v`는 거짓이다.
+  * `not_equiv_of_observe`
 *
   * 정의 4.2와 4.8
   * 한 걸음은 한 자리에서 쌍 $`T(T(d))` 하나를 지운다. `Steps`는 0번 이상의 걸음이다.
   * `Rewrites`, `Steps`
+*
+  * 보조정리 4.3
+  * $`T(T(d))≈d`.
+  * `trans_trans`
 :::
 
 ```lean -show
@@ -176,7 +176,7 @@ _증명._ 환경 $`ρ`를 하나 고정한다. 가정이 $`ρ`에서 보조정�
   * 양변이 같아지고, `rw`가 `rfl`로 목표를 닫는다.
 :::
 
-여기서 `law : ∀ c, eval ρ (f c) = Except.map transpose (eval ρ c)`이고 `ih : eval ρ (walk f c) = eval ρ c`이다. 법칙의 오른쪽은 `eval ρ (.trans c)`를 펼친 것이다. `eval`은 전치를 자식 결과의 `.map transpose`로 보내기 때문이다(정의 2.4).
+여기서 `law : ∀ c, eval ρ (f c) = Except.map transpose (eval ρ c)`이다. 또 `ih : eval ρ (walk f c) = eval ρ c`이다. 법칙의 오른쪽은 `eval ρ (.trans c)`를 펼친 것이다. `eval`은 전치를 자식 결과의 `.map transpose`로 보내기 때문이다(정의 2.4).
 
 ```lean (name := walk_value)
 theorem walk_value {ρ : Env} (f : Expr → Expr)
@@ -424,7 +424,7 @@ example : size bigE = 5 := rfl
 example : size (opt bigE) = 3 := rfl
 ```
 
-한 걸음으로 $`u⟶v`이면 $`\mathrm{size}(v)<\mathrm{size}(u)`이다. Pair는 크기가 $`\mathrm{size}(d)+2`인 $`T(T(d))`를 $`d`로 바꾼다. 나머지 세 규칙은 양쪽에 같은 수의 노드를 더하므로 전제의 부등식이 그대로 이어진다. 그러므로 $`e`에서 출발하는 걸음의 열은 걸음이 많아야 $`\mathrm{size}(e)`개다. 크기는 자연수이고 걸음마다 적어도 1씩 줄기 때문이다. 이런 척도가 *종료성*을 증명한다. 과제 [C05-TERMINATE](chapter-05/index.html#C05-TERMINATE)는 이 증명을 Lean에서 `omega`로 완성한다.
+한 걸음으로 $`u⟶v`이면 $`\mathrm{size}(v)<\mathrm{size}(u)`이다. Pair는 크기가 $`\mathrm{size}(d)+2`인 $`T(T(d))`를 $`d`로 바꾼다. 나머지 세 규칙은 양쪽에 같은 수의 노드를 더하므로 전제의 부등식이 그대로 이어진다. 그러므로 $`e`에서 출발하는 걸음의 열은 걸음이 많아야 $`\mathrm{size}(e)`개다. 크기는 자연수이고 걸음마다 줄기 때문이다. Pair는 실제로 노드를 둘 지우지만, 상계에는 줄어든다는 사실만 필요하다. 나머지 세 규칙이 이어 가는 것도 이 엄격한 부등식이다. 이런 척도가 *종료성*을 증명한다. 과제 [C05-TERMINATE](chapter-05/index.html#C05-TERMINATE)는 이 증명을 Lean에서 `omega`로 완성한다.
 
 # 요약
 %%%
@@ -495,7 +495,7 @@ number := false
 *
   * `simp only [size]` 뒤의 `omega`
   * 척도를 펼치고 남은 선형 부등식을 닫는다.
-  * 0장, §5.5.3에서 응용
+  * 0장, 과제 C05-TERMINATE(§5.5.3)에서 응용
 :::
 
 마지막 명령은 두 중심 정리가 기대는 공리를 나열한다. `propext`는 Lean 코어의 표준 공리이고, 증명에 `sorry`가 남으면 `sorryAx`가 더해진다.
@@ -538,7 +538,7 @@ number := false
 tag := "C05-APPLY"
 %%%
 
-네 번 전치한 $`T(T(T(T(x))))`와 $`T(x)+T(⟨B⟩)`에 규칙과 $`\mathrm{opt}`를 손으로 적용한다. 먼저 종이에서 $`\mathrm{opt}`의 결과 식을 구하고, Lean이 같은 답을 내는지 확인하라. 시작 파일은 두 식을 `four`와 `mixed`로 정의한다.
+네 번 전치한 $`T(T(T(T(x))))`와 $`T(x)+T(⟨B⟩)`에 규칙과 $`\mathrm{opt}`를 손으로 적용한다. 먼저 종이에서 $`\mathrm{opt}`의 결과 식을 구하고, Lean이 같은 답을 내는지 확인한다. 시작 파일은 두 식을 `four`와 `mixed`로 정의한다.
 
 1. `opt four`는 어떤 식인가? 두 쌍이 모두 사라졌는가? 답을 `ex1aAnswer`에 적고 `ex1a`를 증명한다.
 1. `four`에서 $`x`까지 가는 규칙의 열을 쓴다. 규칙을 두 번 쓴다(`ex1b`).
@@ -566,7 +566,7 @@ cp -n exercises/05/C05-SYMMETRY.lean MyC05Symmetry.lean
 python3 check_exercise.py C05-SYMMETRY MyC05Symmetry.lean
 ```
 
-힌트: 정사각행렬 $`m`은 모든 좌표에서 $`m[i,j]=m[j,i]`일 때 꼭 그때 $`τ(m)=m`이므로, `sharpM`에는 $`(0,1)`과 $`(1,0)`에 서로 다른 수를 넣자. `ex4b`는 §4.6.1의 표에서 두 식이 다른 오류를 내는 줄을 보라.
+힌트: 정사각행렬 $`m`은 모든 좌표에서 $`m[i,j]=m[j,i]`일 때 꼭 그때 $`τ(m)=m`이므로, `sharpM`에는 $`(0,1)`과 $`(1,0)`에 서로 다른 수를 넣자. `ex4b`는 §4.6.1의 표에서 두 식이 다른 오류를 내는 줄을 본다.
 
 [풀이 ↓](chapter-05/index.html#sol-C05-SYMMETRY)
 
@@ -638,8 +638,8 @@ tag := "C05-LITERAL"
 규칙에 $`T(⟨m⟩)⟶⟨τ(m)⟩`를 더한다. 새 판단 `Rewrites₂`는 `Rewrites`의 네 규칙에 `lit`을 더한 것이다.
 
 1. 정리 4.5의 새 경우를 증명한다(`Rewrites₂.sound`의 `lit` 경우).
-1. `walk_equiv`(정리 5.3)를 재사용해 리터럴까지 접는 순회 `walk foldLiteral`의 보존을 얻는다. 어느 자식에서 가정 `∀ c, f c ≈ T(c)`가 처음으로 새 증명을 요구하는지 `foldLiteral_equiv`의 경우 나눔에서 찾아라.
-1. $`T(⟨B⟩)`에 $`\mathrm{opt}`는 아무것도 하지 않지만 `walk foldLiteral`은 계산한다. 결과를 `foldedB`에 적어라(`foldedB_spec`).
+1. `walk_equiv`(정리 5.3)를 재사용해 리터럴까지 접는 순회 `walk foldLiteral`의 보존을 얻는다. 어느 자식에서 가정 `∀ c, f c ≈ T(c)`가 처음으로 새 증명을 요구하는지 `foldLiteral_equiv`의 경우 나눔에서 찾는다.
+1. $`T(⟨B⟩)`에 $`\mathrm{opt}`는 아무것도 하지 않지만 `walk foldLiteral`은 계산한다. 결과를 `foldedB`에 적는다(`foldedB_spec`).
 
 ```
 cp -n exercises/05/C05-LITERAL.lean MyC05Literal.lean
@@ -659,7 +659,7 @@ tag := "C05-SCALE"
 
 1. `swalk_value`의 새 경우를 증명한다.
 1. `SNoPair`의 `scale` 절을 완성한다. $`T(a·e)`의 $`T`와 $`e` 사이에 `scale`이 끼어 있을 때 규칙 Pair가 적용되는지를 따져 보자. 절을 정하고 나면 `sopt_normal`의 새 경우와 `scale_not_normal`을 증명한다.
-1. $`x`의 모양이 2×3인 환경에서 $`0·(x+⟨B⟩)`는 2×3 영행렬 `Z23`을 내므로 상수 `⟨Z23⟩`과 값이 같다($`A`와 $`B`로 손으로 확인하라). 그러나 $`x=D`에서는 같지 않다. 후자를 증명한다(`zero_const_not_equiv`).
+1. $`x`의 모양이 2×3인 환경에서 $`0·(x+⟨B⟩)`는 2×3 영행렬 `Z23`을 내므로 상수 `⟨Z23⟩`과 값이 같다($`A`와 $`B`로 손으로 확인한다). 그러나 $`x=D`에서는 같지 않다. 후자를 증명한다(`zero_const_not_equiv`).
 
 ```
 cp -n exercises/05/C05-SCALE.lean MyC05Scale.lean
