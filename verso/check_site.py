@@ -472,13 +472,15 @@ def check_moved_passages(site, mapping_file):
     section must exist; another passage that still has the old text elsewhere does not make
     the redirect wrong.
 
-    A table cell is not followed. Its text is short ("l+r", a column header), and the same
-    words in another chapter's table are not the reader's place: when a chapter drops its
-    table, the last copy elsewhere is a different table.
+    A table cell in another chapter is not followed. Its text is short ("l+r", a column
+    header), and the same words in another chapter's table are not the reader's place: when
+    a chapter drops its table, the last copy elsewhere is a different table. A cell in the
+    key's own chapter is still followed, so a table that moves between sections keeps its
+    links.
     """
     if not mapping_file.exists():
         return
-    by_hash, ids = {}, {}
+    by_hash, ids, cells = {}, {}, set()
     cell = re.compile(r'<t[dh][^>]*>\s*<p id="([^"]+)"')
     preface = Path(site) / 'preface' / 'index.html'
     if preface.is_file():
@@ -486,10 +488,10 @@ def check_moved_passages(site, mapping_file):
         ids['preface'] = set(re.findall(r'\bid="([^"]+)"', preface.read_text()))
     for path in sorted(Path(site).glob('chapter-*/index.html')):
         ids[path.parent.name] = set(re.findall(r'\bid="([^"]+)"', path.read_text()))
-        cells = set(cell.findall(path.read_text()))
+        cells |= {f'{path.parent.name}/#{anchor}' for anchor in cell.findall(path.read_text())}
         for anchor in ids[path.parent.name]:
             found = PASSAGE_ID.search(anchor)
-            if found and anchor not in cells:
+            if found:
                 by_hash.setdefault(found[1], set()).add(f'{path.parent.name}/#{anchor}')
     wrong = []
     for chapter, moved in json.loads(mapping_file.read_text()).items():
@@ -504,6 +506,9 @@ def check_moved_passages(site, mapping_file):
             # A text that stands in several places (a table cell, a solution link) does not
             # say where the reader was; only a passage with its own text has to be followed.
             if found and len(by_hash.get(found[1], ())) == 1 and target not in by_hash[found[1]]:
+                (only,) = by_hash[found[1]]
+                if only in cells and not only.startswith(f'{chapter}/#'):
+                    continue
                 wrong.append(f'{chapter}/#{old} -> {target}, but the passage is at '
                              + ', '.join(sorted(by_hash[found[1]])))
     assert not wrong, 'moved passages lead elsewhere:\n' + '\n'.join(wrong)
