@@ -44,10 +44,8 @@ WORKBOOK_KEYS = {'book', 'edition', 'chapter', 'exercise', 'revision', 'starter'
 EXPECTED_PROJECT = 'ToyJaxBook'
 EXPECTED_RAW_PREFIX = '/Maokami/lean4-compiler-verification/main/verso/ToyJaxBook/'
 EXPECTED_LEAN_CARDS = {
-    # Chapters 1 to 3 show every proof in the text and have no folded card (one fold per chapter
-    # at most). Chapter 4 came out of the split of the old chapter 3, whose card stayed with
-    # opt_equiv.
-    5: (('Ch05', 'opt_equiv'),),
+    # Chapters 1 to 5 show every proof in the text and have no folded card (one fold per chapter
+    # at most).
     6: (('Ch06', 'run_append'),),
     7: (('Ch07', 'optimized_after'),),
 }
