@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -47,8 +47,6 @@ test('the verification job keeps its check name and pinned actions', () => {
     for (const name of ['DISCUSSIONS_REPO_ID', 'DISCUSSIONS_CATEGORY_ID', 'DISCUSSIONS_CHAPTER_CATEGORY_ID', 'LEAN_PLAYGROUND_URL']) {
         assert.equal(site.env[name], '${{ vars.' + name + ' }}', name);
     }
-    const deployChecker = jobs.deploy.steps.find(step => step.run?.includes('public_pages.py check'));
-    assert.equal(deployChecker.env.LEAN_PLAYGROUND_URL, site.env.LEAN_PLAYGROUND_URL, 'deploy check LEAN_PLAYGROUND_URL');
     const script = readFileSync('tools/ci_verify.sh', 'utf8');
     for (const command of ['sh tools/verify.sh', 'python3 tools/release_site.py build "$site"',
                            'node tests/test_release_browser.cjs "$site"', 'node tests/test_feedback_browser.cjs "$site"',
@@ -68,16 +66,18 @@ test('the verification job keeps its check name and pinned actions', () => {
 });
 
 test('only a gated main push or manual run can upload or enter the Pages deployment job', t => {
-    const upload = onlyAction('actions/upload-artifact', 'verify');
+    const upload = onlyAction('actions/upload-pages-artifact', 'verify');
     const deploy = onlyAction('actions/deploy-pages', 'deploy');
-    const pagesUpload = onlyAction('actions/upload-pages-artifact', 'deploy');
-    const download = onlyAction('actions/download-artifact', 'deploy');
-    assert.equal(download.with['artifact-ids'], '${{ needs.verify.outputs.artifact }}');
-    assert.equal(jobs.verify.outputs.artifact, '${{ steps.upload.outputs.artifact-id }}');
-    // Pages receives exactly the downloaded, re-checked build of the verify job.
-    assert.equal(pagesUpload.with.path, download.with.path);
+    // Pages receives the directory tools/ci_verify.sh checked, uploaded a job before
+    // deploy-pages looks it up; no other artifact is uploaded or downloaded.
+    assert.equal(upload.with.path, 'site/');
+    const steps = jobs.verify.steps;
+    assert.equal(steps.indexOf(upload), steps.length - 1);
+    for (const action of ['actions/upload-artifact', 'actions/download-artifact']) {
+        assert.ok(!Object.values(jobs).some(job => job.steps.some(step => step.uses?.startsWith(action + '@'))), action);
+    }
     assert.equal(deploy.id, 'deployment');
-    assert.deepEqual(jobs.deploy.permissions, { actions: 'read', contents: 'read', pages: 'write', 'id-token': 'write' });
+    assert.deepEqual(jobs.deploy.permissions, { contents: 'read', pages: 'write', 'id-token': 'write' });
     assert.deepEqual(workflow.permissions, { contents: 'read' });
     assert.equal(jobs.verify.permissions, undefined);
     assert.equal(jobs.verify.environment, undefined);
@@ -134,7 +134,7 @@ test('a delayed source revision never reaches Pages or the hosted check', t => {
     const head = jobs.deploy.steps.find(step => step.id === 'head');
     const guarded = jobs.deploy.steps.slice(jobs.deploy.steps.indexOf(head) + 1);
     assert.deepEqual(guarded.map(step => step.uses?.split('@')[0] ?? step.run.match(/public_pages\.py (\w+)/)[1]),
-        ['check', 'actions/upload-pages-artifact', 'actions/deploy-pages', 'smoke']);
+        ['actions/deploy-pages', 'smoke']);
     const gh = join(dir, 'gh');
     writeFileSync(gh, '#!/bin/sh\nprintf "%s\\n" "$LATEST"\n');
     chmodSync(gh, 0o700);
@@ -155,7 +155,7 @@ test('a delayed source revision never reaches Pages or the hosted check', t => {
 test('public Pages workflow steps', async t => {
     const dir = mkdtempSync(join(tmpdir(), 'pages-transport-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
-    const checker = jobs.deploy.steps.find(step => step.run?.includes('public_pages.py check'));
+    const site = jobs.verify.steps.find(step => step.id === 'site');
     const smoke = jobs.deploy.steps.at(-1);
     const audit = parse(readFileSync('.github/workflows/pages-audit.yml', 'utf8')).jobs.audit;
     const trusted = 'a'.repeat(64);
@@ -163,9 +163,6 @@ test('public Pages workflow steps', async t => {
     const context = { steps: { site: { outputs: { manifest: trusted } } } };
     const manifest = evaluate(jobs.verify.outputs.manifest, context);
     const needs = { verify: { outputs: { manifest } } };
-    const download = join(dir, 'reader-edition');
-    mkdirSync(download);
-    writeFileSync(join(download, 'release.json'), '{"origin":"download"}');
     // Stand in for the public CLI at the workflow boundary, recording its actual inputs.
     writeFileSync(join(dir, 'python3'), `#!/bin/sh
 set -eu
@@ -193,19 +190,9 @@ esac
             playgroundUrl: readFileSync(env.PG_ENV, 'utf8').trim(),
         };
     }
-    await t.test('check re-verifies the downloaded build against the verify job digest and forwards LEAN_PLAYGROUND_URL', () => {
+    await t.test('the check before the Pages upload accepts an active Playground site only when LEAN_PLAYGROUND_URL matches', () => {
         const pgUrl = 'https://plbook-lean.duckdns.org';
-        const checked = runStep(checker, {
-            EXPECTED_MANIFEST: evaluate(checker.env.EXPECTED_MANIFEST, { needs }),
-            LEAN_PLAYGROUND_URL: evaluate(checker.env.LEAN_PLAYGROUND_URL, { vars: { LEAN_PLAYGROUND_URL: pgUrl } }),
-        });
-        assert.equal(checked.code, 0, checked.stderr);
-        assert.deepEqual(checked.args, ['tools/public_pages.py', 'check', download, trusted]);
-        assert.equal(checked.playgroundUrl, pgUrl);
-    });
-    await t.test('deploy check environment accepts an active Playground site only when LEAN_PLAYGROUND_URL matches', () => {
-        const pgUrl = 'https://plbook-lean.duckdns.org';
-        const deployPgEnv = evaluate(checker.env.LEAN_PLAYGROUND_URL, { vars: { LEAN_PLAYGROUND_URL: pgUrl } });
+        const deployPgEnv = evaluate(site.env.LEAN_PLAYGROUND_URL, { vars: { LEAN_PLAYGROUND_URL: pgUrl } });
         assert.equal(deployPgEnv, pgUrl);
         const probe = `
 import hashlib, os, sys, tempfile
@@ -233,7 +220,7 @@ with tempfile.TemporaryDirectory() as tmp:
         const withoutUrl = spawnSync('python3', ['-c', probe], {
             env: { ...process.env, LEAN_PLAYGROUND_URL: '' }, encoding: 'utf8',
         });
-        assert.notEqual(withoutUrl.status, 0, 'deploy check must reject active Playground links when LEAN_PLAYGROUND_URL is unset');
+        assert.notEqual(withoutUrl.status, 0, 'the check must reject active Playground links when LEAN_PLAYGROUND_URL is unset');
         assert.match(withoutUrl.stderr, /unapproved external link/);
 
         const withUrl = spawnSync('python3', ['-c', probe], {
