@@ -532,6 +532,11 @@ def install_moved_anchors(stage, mapping_file, available, published_file=None):
 
     korean = {source: {old: target for old, target in moved.items() if ready(target.split('/')[0])}
               for source, moved in data.items() if ready(source)}
+    # The template installs tables on chapter pages only; other pages (the preface) get theirs
+    # from install_front_anchors.
+    front = {source: moved for source, moved in data.items()
+             if re.fullmatch(r'chapter-[0-9]{2}', source) is None}
+    data = {source: moved for source, moved in data.items() if source not in front}
 
     def settle(edition, table):
         # A passage ID ends in a hash of its text, so editing a target passage later removes
@@ -565,6 +570,38 @@ def install_moved_anchors(stage, mapping_file, available, published_file=None):
                     link.symlink_to(page)
             (temp / f'{name}.json').write_text(json.dumps(table))
             apply_moved_anchors(view, temp / f'{name}.json')
+    for edition in (stage, stage / 'ko'):
+        install_front_anchors(edition, settle(edition, front))
+
+
+def install_front_anchors(edition, table):
+    """Install the redirect script of `apply_moved_anchors` on a page that is not a chapter.
+
+    Each key of `table` names a page directory of the edition, such as `preface`; every target
+    must be present in the same edition.
+    """
+    import posixpath
+    from urllib.parse import quote
+    for source, moved in table.items():
+        page = edition / source / 'index.html'
+        if not re.fullmatch(r'[a-z][a-z0-9-]*', source) or not page.is_file():
+            raise ValueError(f'Moved anchor source page missing: {page}')
+        text = page.read_text()
+        redirects = {}
+        for old, target in moved.items():
+            if f'id="{old}"' in text:
+                raise ValueError(f'Moved anchor still present on {page}: {old}')
+            path, _, anchor = target.partition('#')
+            file = edition / path / 'index.html'
+            if not file.is_file() or f'id="{anchor}"' not in file.read_text():
+                raise ValueError(f'Moved anchor target missing: {file}#{anchor}')
+            relative = posixpath.relpath(path, source) + ('/' if path.endswith('/') else '')
+            redirects[old] = f"{relative}#{quote(anchor, safe='')}"
+        encoded = json.dumps(json.dumps(redirects, ensure_ascii=True)).replace('<', '\\u003c')
+        before, end, after = text.rpartition('</body>')
+        if not end:
+            raise ValueError(f'Missing body close in {page}')
+        page.write_text(before + _MOVED_ANCHOR_SCRIPT.replace('REDIRECT_TABLE', encoded) + end + after)
 
 
 def install_moved_lean_anchors(stage, mapping_file):
