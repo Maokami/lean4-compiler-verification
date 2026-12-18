@@ -445,7 +445,7 @@ theorem Steps.sound {u v : Expr} (h : Steps u v) : u ≈ v := by
   | step r _ ih => exact equiv_trans r.sound ih
 ```
 
-The two one-step results of $`T(T(x))+T(T(y))` in §4.2 are different expressions. `two_results_differ` proves this with `intro h; cases h`: the left operands of the two additions start with different constructors, so the equation has no case. Both paths still reach $`x+y` in two steps, as the last two examples show. That the paths meet again holds for this expression; it is not a theorem about every rewriting system (§5.3).
+The two one-step results of $`T(T(x))+T(T(y))` in §4.2 are different expressions. `two_results_differ` proves this with `intro h; cases h`: the left operands of the two additions start with different constructors, so the equation has no case. Both paths still reach $`x+y` in two steps, as the last two examples show. That the paths meet again holds for this expression; it is not a theorem about every rewriting system (§5.5.2).
 
 ```lean (name := two_results)
 def twoPairs : Expr := .add (.trans (.trans (.var "x"))) (.trans (.trans (.var "y")))
@@ -574,7 +574,7 @@ Definition 4.1 compares more than values. It also compares whether there is an e
 tag := "wrong-rule"
 %%%
 
-Suppose Pair were written as $`T(d)⟶d`. One step by this rule erases a single outer transpose, whatever lies under it. This single rule already gives a counterexample to soundness. The function `badDrop` of §5.2 makes the same mistake at every transpose the optimizer visits. With $`d=x` in $`ρ_A`, the left side has the 3×2 value $`τ(A)` and the right side the 2×3 value $`A`, so the Pair case of Theorem 4.5 fails. Reading the rules aloud before proving anything catches such a slip.
+Suppose Pair were written as $`T(d)⟶d`. One step by this rule erases a single outer transpose, whatever lies under it. This single rule already gives a counterexample to soundness. The function `badDrop` of §5.4 makes the same mistake at every transpose the optimizer visits. With $`d=x` in $`ρ_A`, the left side has the 3×2 value $`τ(A)` and the right side the 2×3 value $`A`, so the Pair case of Theorem 4.5 fails. Reading the rules aloud before proving anything catches such a slip.
 
 Lean catches it as well. `BadRewrites` has only the wrong rule. If it were sound, applying it with $`d=x` would give $`T(x)≈x`, and the observations in $`ρ_A` differ.
 
@@ -731,9 +731,13 @@ The Lean constructs of this chapter, in the order of the sections. The last colu
   * Closes the goal when no constructor can build `h`.
   * New
 *
-  * `rcases`, `∨`, `.inl`, `.inr`
-  * Split a disjunction and unpack an existential at once; build either side of `∨`.
+  * `rcases`
+  * Splits a disjunction and unpacks an existential at once.
   * New
+*
+  * `.inl`, `.inr`
+  * Build either side of `∨`, as `Or.inl` and `Or.inr` do.
+  * Chapter 0, applied in §4.6.3
 :::
 
 The last command lists the axioms that Theorem 4.5 relies on. Both are standard axioms of the Lean core, and a `sorry` left in a proof would add `sorryAx`.

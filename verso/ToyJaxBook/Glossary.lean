@@ -206,7 +206,7 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * idempotence
   * 멱등성
   * Applying the optimizer a second time changes nothing: its output is a fixed point.
-  * Chapter 5 · [§5.2](chapter-05/index.html#no-pair)
+  * Chapter 5 · [§5.3](chapter-05/index.html#no-pair)
 *
   * stack
   * 스택
