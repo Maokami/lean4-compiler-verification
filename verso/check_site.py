@@ -44,9 +44,8 @@ WORKBOOK_KEYS = {'book', 'edition', 'chapter', 'exercise', 'revision', 'starter'
 EXPECTED_PROJECT = 'ToyJaxBook'
 EXPECTED_RAW_PREFIX = '/Maokami/lean4-compiler-verification/main/verso/ToyJaxBook/'
 EXPECTED_LEAN_CARDS = {
-    # Chapters 1 to 5 show every proof in the text and have no folded card (one fold per chapter
+    # Chapters 1 to 6 show every proof in the text and have no folded card (one fold per chapter
     # at most).
-    6: (('Ch06', 'run_append'),),
     7: (('Ch07', 'optimized_after'),),
 }
 PROOF_HREF_RE = re.compile(r'^lean/([A-Za-z0-9_.-]+)\.html#([^#]+)$')

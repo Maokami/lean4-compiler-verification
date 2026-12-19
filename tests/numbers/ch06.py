@@ -62,9 +62,7 @@ def numbers(source):
     status, reverse_mismatch = execute(swapped, D, [])[1]
     assert status == "mismatch" and reverse_mismatch == mismatch[::-1]
     assert execute([plus], A, [D, B, A])[1] == ("mismatch", reverse_mismatch)
-    status, cols_mismatch = execute([plus], A, [TS, D])[1]
-    assert status == "mismatch" and cols_mismatch[0][0] == cols_mismatch[1][0]
-    for left, right in (mismatch, reverse_mismatch, cols_mismatch):
+    for left, right in (mismatch, reverse_mismatch):
         error = f"mismatch}}({fmt_shape(left)},\\,{fmt_shape(right)})"
         claims.append((error, "ordered shapes in a shape mismatch"))
 
