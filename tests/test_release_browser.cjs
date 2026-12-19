@@ -9,7 +9,7 @@ const { serve, guardedContext } = require('./browser.cjs');
 
 const site = resolve(process.argv[2] || 'site');
 assert.ok(existsSync(resolve(site, 'release.json')), `not a built site: ${site}`);
-const CHAPTERS = ['00', '01', '02', '03', '04', '05', '06', '07'];
+const CHAPTERS = ['00', '01', '02', '03', '04', '05', '06', '07', '08'];
 // A Korean chapter whose translation waits for an English update is a waiting page
 // that links back to the same place in the English chapter (an English-only merge).
 const STALE = new Set(CHAPTERS.filter(n =>

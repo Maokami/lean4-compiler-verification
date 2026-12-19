@@ -1,4 +1,4 @@
--- English SHA-256: 3dcf0e122fddabac7f3b0732e606e55e9aa9725b46b89d69bd345c687b4af2a9
+-- English SHA-256: c1c7b0b5d2da596bada6dc20c1fc48f8b93e09b34a0bdba6cbc27d07388e2de1
 -- Terminology SHA-256: 461e409ee8c845dc9b8e9212ac00f927877dcf8cb3473a06469c57f9d170d41d
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -18,7 +18,7 @@ file := "chapter-07"
 
 *선수 지식.* 2장, 5장, 6장.
 
-*이어지는 내용.* C07-SCALE 과제가 1장에서 시작한 스칼라곱의 줄기를 마무리하고, [Lean 소스](lean/index.html)에는 모든 장의 모듈이 있다.
+*이어지는 내용.* 8장은 실행 전에 식의 모양을 검사하고, 검사를 통과한 식의 생성 코드가 실패할 수 없음을 보인다.
 :::
 
 *Lean 4* · [이 장의 Lean 파일](lean/Ch07.html) · [전체 Lean 소스](lean/index.html)

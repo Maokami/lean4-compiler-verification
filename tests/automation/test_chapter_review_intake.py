@@ -237,6 +237,7 @@ class SelectionTests(Fixture):
 
     def test_dispatch_and_schedule_candidates(self):
         self.assertEqual(intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '05'}, NOW), (['05'], 'explicit'))
+        self.assertEqual(intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '8'}, NOW), (['08'], 'explicit'))
         self.assertEqual(intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': 'auto'}, NOW),
                          (intake.rotation_order(NOW)[:1], 'rotation'))
         # A delayed or re-run scheduled run keeps its original creation week.
@@ -244,7 +245,7 @@ class SelectionTests(Fixture):
         order, mode = intake.candidates('schedule', {}, {'GITHUB_RUN_ID': '5'}, NOW, read=lambda path: created)
         self.assertEqual((order, mode), (intake.rotation_order(datetime(2026, 12, 1, tzinfo=timezone.utc))[:1], 'rotation'))
         with self.assertRaises(ValueError):
-            intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '08'}, NOW)
+            intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '09'}, NOW)
 
     def test_only_default_branch_events_are_eligible(self):
         self.assertTrue(intake.eligible_event('schedule', {}))

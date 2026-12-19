@@ -92,6 +92,21 @@ MODULE_GROUPS = (
             ),
         ),
     ),
+    (
+        "part-3",
+        "Part 3 · Safety and Simulation",
+        "3부 · 안전성과 시뮬레이션",
+        (
+            (
+                "Ch08",
+                8,
+                "Ch. 8",
+                "8장",
+                "Shape inference, shape rules, safety and completeness, and shapes kept by the optimizer",
+                "모양 추론·모양 규칙·안전성과 완전성, 최적화기가 지키는 모양",
+            ),
+        ),
+    ),
 )
 
 

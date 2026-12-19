@@ -16,7 +16,7 @@ file := "chapter-07"
 
 *Prerequisites.* Chapters 2, 5 and 6.
 
-*Next.* The homework C07-SCALE ends the scalar-multiplication thread that began in Chapter 1, and the [Lean sources](lean/index.html) hold the modules of every chapter.
+*Next.* Chapter 8 checks the shapes of an expression before it runs and shows that the generated code of a checked expression cannot fail.
 :::
 
 *Lean 4* · [The Lean file of this chapter](lean/Ch07.html) · [All Lean sources](lean/index.html)

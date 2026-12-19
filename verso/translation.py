@@ -25,7 +25,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parent
 # The chapter numbers, as in verso/book_lean.py. This file runs alone as the trusted
 # fingerprint tool (scripts/translation_intake.py), so it keeps its own copy of the literal.
-CHAPTERS = range(0, 8)
+CHAPTERS = range(0, 9)
 BOOK = ROOT / 'ToyJaxBook'
 KOREAN = BOOK / 'Translations'
 ROW = re.compile(r'^\*\n  \* (.+)\n  \* (.+)\n  \* (.+)\n  \* (.+)$', re.M)
@@ -240,8 +240,9 @@ def check_pair(english, korean):
         for alias in forbidden:
             if alias in b:
                 raise ValueError(f'Unit {i}: glossary forbids {alias}')
+        # An exercise ID such as C08-ERROR names a file, so its word is not a glossary term.
         for pattern, preferred in required:
-            if pattern.search(a) and preferred not in b:
+            if pattern.search(EXERCISE.sub('', a)) and preferred not in b:
                 raise ValueError(f'Unit {i}: missing preferred term {preferred}')
         for label in re.findall(r'\*([a-zA-Z][a-zA-Z -]+)\*', a):
             entry = terms().get(label.lower())
