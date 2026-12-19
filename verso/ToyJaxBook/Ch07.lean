@@ -41,9 +41,9 @@ If the evaluator of Chapter 2 is an idealized interpreter and the machine of Cha
   * The expression `competing` has two children that fail with different errors. `evalRight` evaluates the right operand of every addition first.
   * `competing`, `evalRight`
 *
-  * Theorem 5.3
-  * $`\mathrm{eval}\ ρ\ (\mathrm{opt}(e))=\mathrm{eval}\ ρ\ e` for every $`ρ` and $`e`, and $`\mathrm{opt}(E)=x+⟨B⟩`.
-  * `opt_equiv`
+  * Theorem 5.3 and §5.5.3
+  * $`\mathrm{eval}\ ρ\ (\mathrm{opt}(e))=\mathrm{eval}\ ρ\ e` for every $`ρ` and $`e`, and $`\mathrm{opt}(E)=x+⟨B⟩`. The size $`\mathrm{size}(e)` counts the nodes of $`e`.
+  * `opt_equiv`, `size`
 *
   * Definitions 6.1 and 6.2
   * $`\mathrm{add}` takes the top value $`b` as the right operand and the value $`a` below it as the left one, and wraps a shape error $`d` as $`\mathrm{eval}(d)`. An instruction without enough values gives $`\mathrm{stackUnderflow}(n)`. A run stops at the first error.
@@ -630,7 +630,7 @@ Predict whether each statement is true before you read on. In statements 1, 2 an
 
 *2 is true.* In $`ρ_D` the source fails first, so the continuation never starts. Had it run, it would have underflowed as in statement 1. A run reports only its first error, and here the source's error hides the caller's.
 
-*3 is true.* The two codes have five and three instructions, and their stacks differ during the run: $`G(E)` passes through $`[τ(S),D]` once more (§7.1). But Theorem 7.4 and its version without $`\mathrm{opt}` compute both sides from the same $`\mathrm{eval}\ ρ\ E`. “The same” means the same result for the caller, not the same intermediate stacks, just as $`≈` of Chapter 4 compares only final results.
+*3 is true.* The two codes have five and three instructions, and their stacks differ during the run. $`G(E)` passes through $`[τ(S),D]` once more (§7.1). But Theorem 7.4 and its version without $`\mathrm{opt}` compute both sides from the same $`\mathrm{eval}\ ρ\ E`. “The same” means the same result for the caller, not the same intermediate stacks, just as $`≈` of Chapter 4 compares only final results.
 
 *4 is false.* The preparation code $`[\mathrm{transpose}]` runs first and fails on the empty stack with $`\mathrm{stackUnderflow}(1)`, and by Corollary 6.4 nothing after it runs. Theorem 7.4 is about runs that start with the generated code. Preparation code $`p` must first be cut off with Theorem 6.3 and shown to succeed. With $`[\mathrm{push}\ B]` as preparation code, $`p` succeeds and the same run ends with the source's error. The homework [C07-REJECT](chapter-07/index.html#C07-REJECT) proves this in general.
 
@@ -770,13 +770,13 @@ The Lean constructs of this chapter, in the order of the sections. The last colu
   * Eliminate a variable by an equation; reduce an equation between two constructor applications to their arguments; prove two functions equal pointwise.
   * New in the main text, in `addMatrices_swap` (§7.5); the solution of C02-SWAP named `funext`
 *
+  * `cases he : eval ρ e with`
+  * Splits on a computed result and keeps the equation of each branch.
+  * Chapter 3, applied in §7.5 and §7.6.3
+*
   * `congrArg f h`, `revert h`
   * Apply `f` to both sides of an equation; move a hypothesis back into the goal so that `decide` computes the implication.
   * New
-*
-  * `cases he : eval ρ e with`
-  * Splits on a computed result and keeps the equation of each branch.
-  * Chapter 3, applied in §7.6.3
 *
   * `List.length_append` with `omega`
   * Turns the length of a joined list into a sum, which `omega` combines with induction hypotheses.
@@ -944,7 +944,7 @@ cp -n exercises/07/C07-LENGTH.lean MyC07Length.lean
 python3 check_exercise.py C07-LENGTH MyC07Length.lean
 ```
 
-Hint: use induction on the expression. In each case, `simp only [compile, size, List.length_append, List.length_singleton]` turns the goal into an equation between sums, which `omega` closes with the induction hypotheses.
+Hint: use induction on the expression. The leaf cases are `rfl`. In the other cases, `simp only [compile, size, List.length_append, List.length_singleton]` turns the goal into an equation between sums, with `rightFirst` in place of `compile` for the second theorem, and `omega` closes it with the induction hypotheses.
 
 [Solution ↓](chapter-07/index.html#sol-C07-LENGTH)
 

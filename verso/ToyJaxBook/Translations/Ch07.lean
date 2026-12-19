@@ -1,4 +1,4 @@
--- English SHA-256: c92150aa021e665121988a434b342ea9e3a9e27a02a74a0489427f7fb6cd9313
+-- English SHA-256: 3dcf0e122fddabac7f3b0732e606e55e9aa9725b46b89d69bd345c687b4af2a9
 -- Terminology SHA-256: 461e409ee8c845dc9b8e9212ac00f927877dcf8cb3473a06469c57f9d170d41d
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -43,9 +43,9 @@ file := "chapter-07"
   * 식 `competing`은 두 자식이 서로 다른 오류로 실패한다. `evalRight`는 모든 덧셈에서 오른쪽 피연산자를 먼저 평가한다.
   * `competing`, `evalRight`
 *
-  * 정리 5.3
-  * 모든 $`ρ`와 $`e`에 대해 $`\mathrm{eval}\ ρ\ (\mathrm{opt}(e))=\mathrm{eval}\ ρ\ e`이고, $`\mathrm{opt}(E)=x+⟨B⟩`이다.
-  * `opt_equiv`
+  * 정리 5.3과 §5.5.3
+  * 모든 $`ρ`와 $`e`에 대해 $`\mathrm{eval}\ ρ\ (\mathrm{opt}(e))=\mathrm{eval}\ ρ\ e`이고, $`\mathrm{opt}(E)=x+⟨B⟩`이다. 크기 $`\mathrm{size}(e)`는 $`e`의 마디 수다.
+  * `opt_equiv`, `size`
 *
   * 정의 6.1과 6.2
   * $`\mathrm{add}`는 꼭대기 값 $`b`를 오른쪽 피연산자로, 그 아래 값 $`a`를 왼쪽 피연산자로 읽고, 모양 오류 $`d`를 $`\mathrm{eval}(d)`로 감싼다. 값이 모자라는 명령은 $`\mathrm{stackUnderflow}(n)`을 낸다. 실행은 첫 오류에서 멈춘다.
@@ -298,7 +298,7 @@ theorem compile_stack (ρ : Env) (e : Expr) (s : Stack) :
         cases addMatrices a b <;> rfl
 ```
 
-`t₁ <;> t₂`는 `t₁`이 남긴 모든 목표에 `t₂`를 실행한다. 경우 `trans`에서 `cases eval ρ c`는 성공과 실패를 남기고, `rfl`이 둘 다 닫는다. 경우 `add`에서는 가지마다 필요한 전술이 달라서 `cases … with`로 가지를 따로 쓴다. 두 `change` 줄은 정의상 같은 꼴로 목표를 다시 적는다. 왼쪽 부분을 처리한 뒤 목표에는 `Except.ok (a :: s) >>= run ρ (compile r ++ [.add])`가 있고, `run ρ (compile r ++ [.add]) (a :: s)` 꼴이어야 `rw [run_append]`가 다음 이음매를 찾는다. 마지막 `change`는 오른쪽을 `addMatrices a b`에 대한 `match`로 적어, 한 번의 경우 나누기로 양쪽을 함께 처리하게 한다.
+`t₁ <;> t₂`는 `t₁`이 남긴 모든 목표에 `t₂`를 실행한다. 경우 `trans`에서 `cases eval ρ c`는 성공과 실패를 남기고, `rfl`이 둘 다 닫는다. 경우 `add`에서는 가지마다 필요한 전술이 달라서 `cases … with`로 가지를 따로 쓴다. 두 `change` 줄은 정의상 같은 꼴로 목표를 다시 적는다. 왼쪽 부분을 처리한 뒤 목표에는 `Except.ok (a :: s) >>= run ρ (compile r ++ [.add])`가 있다. `rw [run_append]`가 다음 이음매를 찾으려면 목표가 `run ρ (compile r ++ [.add]) (a :: s)` 꼴이어야 한다. 마지막 `change`는 오른쪽을 `addMatrices a b`에 대한 `match`로 적어, 한 번의 경우 나누기로 양쪽을 함께 처리하게 한다.
 
 정리 7.2에서 두 가지가 한눈에 보여 주는 결과가 하나 나온다. 어느 쪽도 스택 부족이 아니다.
 
@@ -332,7 +332,7 @@ example (ρ : Env) (r : Expr) (s : Stack) (a : Matrix)
   exact compile_stack ρ r (a :: s)
 ```
 
-둘째는 이음매다. `compile (.add l r)`는 `(compile l ++ compile r) ++ [.add]`이므로 `rw [run_append]`는 마지막 `add` 앞을 자르고, `ihL`이 고쳐 쓸 `run ρ (compile l) …`가 나타나지 않는다. 증명은 먼저 `List.append_assoc`로 괄호를 옮긴다. 종이 증명의 다시 묶는 단계다.
+둘째는 이음매다. `compile (.add l r)`는 `(compile l ++ compile r) ++ [.add]`다. 그래서 `rw [run_append]`는 마지막 `add` 앞을 자르고, `ihL`이 고쳐 쓸 `run ρ (compile l) …`가 나타나지 않는다. 증명은 먼저 `List.append_assoc`로 괄호를 옮긴다. 종이 증명의 다시 묶는 단계다.
 
 ```lean (name := pitfall_assoc)
 set_option linter.unusedVariables false in
@@ -772,13 +772,13 @@ number := false
   * 등식으로 변수를 없앤다. 생성자를 적용한 두 값의 등식을 인자의 등식으로 줄인다. 두 함수가 모든 점에서 같음을 보여 함수의 등식을 얻는다.
   * 본문에서는 `addMatrices_swap`(§7.5)에서 처음. C02-SWAP 풀이가 `funext`를 언급했다
 *
+  * `cases he : eval ρ e with`
+  * 계산한 결과로 경우를 나누고 가지마다 그 등식을 남긴다.
+  * 3장, §7.5와 §7.6.3에서 응용
+*
   * `congrArg f h`, `revert h`
   * 등식의 양변에 `f`를 적용한다. `decide`가 함의를 계산하도록 가정을 목표로 되돌린다.
   * 새로 나옴
-*
-  * `cases he : eval ρ e with`
-  * 계산한 결과로 경우를 나누고 가지마다 그 등식을 남긴다.
-  * 3장, §7.6.3에서 응용
 *
   * `omega`와 함께 쓰는 `List.length_append`
   * 이어 붙인 목록의 길이를 합으로 바꾸고, `omega`가 그 합을 귀납가정과 묶는다.
@@ -946,7 +946,7 @@ cp -n exercises/07/C07-LENGTH.lean MyC07Length.lean
 python3 check_exercise.py C07-LENGTH MyC07Length.lean
 ```
 
-힌트: 식에 대한 귀납을 쓴다. 각 경우에서 `simp only [compile, size, List.length_append, List.length_singleton]`이 목표를 합 사이의 등식으로 바꾸고, `omega`가 귀납가정으로 그 등식을 닫는다.
+힌트: 식에 대한 귀납을 쓴다. 잎 경우는 `rfl`이다. 나머지 경우에서는 `simp only [compile, size, List.length_append, List.length_singleton]`이 목표를 합 사이의 등식으로 바꾸고(둘째 정리에서는 `compile` 대신 `rightFirst`), `omega`가 귀납가정으로 그 등식을 닫는다.
 
 [풀이 ↓](chapter-07/index.html#sol-C07-LENGTH)
 
