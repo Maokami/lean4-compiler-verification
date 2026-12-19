@@ -22,12 +22,36 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-      # Installs elan and restores verso/.lake, so Verso and its dependencies are not rebuilt each run.
-      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee
+      # elan, the pinned toolchain and verso/.lake come from the Actions cache, and every
+      # download that is still needed is retried on network failures (tools/ci_lean.sh).
+      # main pushes and pull requests use the same keys, so pull requests start from the
+      # cache of the latest main. lean-action saved verso/.lake before anything was in it,
+      # so every run fetched the Verso packages again; four main runs after #54 and #55
+      # failed on those fetches or on elan's download (runs 50376195228, 50427022958).
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: elan-cache
         with:
-          lake-package-directory: verso
-          auto-config: 'false'
-          build: 'false'
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('verso/lean-toolchain', 'pilot/lean-toolchain') }}
+      - name: Install elan and the Lean toolchain
+        run: sh tools/ci_lean.sh toolchain
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.elan-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.elan
+          key: ${{ steps.elan-cache.outputs.cache-primary-key }}
+      # A changed manifest restores the closest older packages; Lake fetches only what moved.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: verso-cache
+        with:
+          path: verso/.lake
+          key: verso-lake-${{ runner.os }}-${{ hashFiles('verso/lean-toolchain', 'verso/lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: |
+            verso-lake-${{ runner.os }}-${{ hashFiles('verso/lean-toolchain', 'verso/lake-manifest.json') }}-
+            verso-lake-${{ runner.os }}-
+      - name: Fetch the Verso packages
+        id: verso-deps
+        run: sh tools/ci_lean.sh verso-deps
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: pilot/.lake
@@ -53,6 +77,13 @@ jobs:
         run: |
           sh tools/ci_verify.sh site
           sha256sum site/release.json | cut -d' ' -f1 | sed 's/^/manifest=/' >> "$GITHUB_OUTPUT"
+      # Saved even when a later check fails, so fetched packages and the Verso build are
+      # kept; the key names the commit, so a rerun of the same commit keeps the first save.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always() && steps.verso-deps.outcome == 'success' && steps.verso-cache.outputs.cache-hit != 'true'
+        with:
+          path: verso/.lake
+          key: ${{ steps.verso-cache.outputs.cache-primary-key }}
       - id: gate
         env:
           PAGES_ENABLED: ${{ vars.PAGES_ENABLED }}

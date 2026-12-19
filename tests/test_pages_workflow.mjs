@@ -55,12 +55,30 @@ test('the verification job keeps its check name and pinned actions', () => {
                            'python3 tools/public_pages.py check "$site"', '"$tools/test_pr_activity_workflow.mjs"']) {
         assert.ok(script.includes(command), command);
     }
-    const lean = jobs.verify.steps.find(step => step.uses?.startsWith('leanprover/lean-action@'));
-    assert.equal(lean.with['lake-package-directory'], 'verso');
+    // Lean comes from the Actions cache and retried downloads, set up before the checks.
+    const steps = jobs.verify.steps;
+    const position = predicate => {
+        const index = steps.findIndex(predicate);
+        assert.ok(index >= 0, String(predicate));
+        return index;
+    };
+    const toolchain = position(step => step.run === 'sh tools/ci_lean.sh toolchain');
+    const deps = position(step => step.id === 'verso-deps');
+    assert.equal(steps[deps].run, 'sh tools/ci_lean.sh verso-deps');
+    assert.ok(position(step => step.id === 'elan-cache') < toolchain);
+    assert.ok(toolchain < position(step => step.id === 'verso-cache'));
+    assert.ok(position(step => step.id === 'verso-cache') < deps);
+    assert.ok(deps < steps.indexOf(site));
+    // The Verso cache is saved after the checks even when one of them failed.
+    const save = steps.filter(step => step.uses?.startsWith('actions/cache/save@'))
+        .find(step => step.with.path === 'verso/.lake');
+    assert.ok(steps.indexOf(save) > steps.indexOf(site));
+    assert.match(save.if, /^always\(\) && steps\.verso-deps\.outcome == 'success'/);
+    assert.ok(!steps.some(step => step.uses?.startsWith('leanprover/lean-action@')));
     const audit = parse(readFileSync('.github/workflows/pages-audit.yml', 'utf8'));
     for (const config of [...Object.values(jobs), ...Object.values(audit.jobs)]) {
         for (const step of config.steps.filter(step => step.uses)) {
-            assert.match(step.uses, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/, step.uses);
+            assert.match(step.uses, /^[\w.-]+\/[\w.-]+(\/[\w.-]+)*@[0-9a-f]{40}$/, step.uses);
         }
     }
 });
