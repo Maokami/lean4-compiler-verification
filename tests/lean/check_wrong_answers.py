@@ -398,11 +398,11 @@ CASES = [
     case("C07-PLAIN", "the calc step after compile_stack without closing the match",
          [("by rw [compile_stack] <;> rfl", "by rw [compile_stack]")],
          ["unsolved goals"]),
-    case("C07-REJECT", "Theorem 7.3 used before the preparation code is cut off",
+    case("C07-REJECT", "Theorem 7.4 used before the preparation code is cut off",
          [("  rw [run_append, ready]\n  change run ρ (compile (opt e) ++ k) prepared = _\n  rw [optimized_after, h]",
            "  rw [optimized_after, h]")],
          ["Did not find an occurrence of the pattern"], ["run_append, ready"]),
-    # The book's solution fills both hypotheses: the extended Theorem 7.3 holds unconditionally.
+    # The book's solution fills both hypotheses: the extended Theorem 7.4 holds unconditionally.
     case("C07-SCALE", "the solution's closed theorem, pinned without hypotheses", passes=True,
          edits=[("  soptimized_after scale_append_holds sopt_preserves ρ e s k",
                  "  soptimized_after scale_append_holds sopt_preserves ρ e s k\n\n"
@@ -414,6 +414,17 @@ CASES = [
     case("C07-SCALE", "scale a placed before the child's code",
          [("  | .scale a e => scompile e ++ [.scale a]", "  | .scale a e => [.scale a] ++ scompile e")],
          ["scompile: scale a needs the value of the child on the stack"]),
+    case("C07-LENGTH", "omega before the lengths of the joined lists are unfolded",
+         [("    simp only [compile, size, List.length_append, List.length_singleton]\n    omega",
+           "    simp only [compile, size]\n    omega")],
+         ["omega could not prove the goal"]),
+    case("C07-LENGTH", "rightFirst's sum rewritten with the hypotheses but not reordered",
+         [("  | add l r ihL ihR =>\n    simp only [rightFirst, size, List.length_append, List.length_singleton]\n    omega",
+           "  | add l r ihL ihR =>\n    simp only [rightFirst, size, List.length_append, List.length_singleton]\n    rw [ihL, ihR]")],
+         ["unsolved goals"]),
+    case("C07-LENGTH", "correct, compile's sum rewritten with the hypotheses instead of omega", passes=True,
+         edits=[("  | add l r ihL ihR =>\n    simp only [compile, size, List.length_append, List.length_singleton]\n    omega",
+                 "  | add l r ihL ihR =>\n    rw [compile, size, List.length_append, List.length_append, ihL, ihR]\n    rfl")]),
 ]
 
 

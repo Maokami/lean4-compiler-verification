@@ -245,7 +245,7 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
 *
   * continuation
   * 후속 코드
-  * The code k that runs after the generated code; Theorem 7.3 allows any continuation.
+  * The code k that runs after the generated code; Theorem 7.4 allows any continuation.
   * Chapter 6 · [§6.4](chapter-06/index.html#run-append)
 *
   * preparation code

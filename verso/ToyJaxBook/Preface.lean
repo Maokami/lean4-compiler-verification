@@ -54,7 +54,7 @@ The main results form a chain. Each link below holds for every environment, that
 *
   * Both, followed by any code
   * The code of the optimized expression, followed by any further instructions, behaves as the source expression followed by those instructions.
-  * Theorem 7.3, `optimized_after`
+  * Theorem 7.4, `optimized_after`
 :::
 
 A proof covers exactly the definitions it is about. This book does not prove that optimized code runs faster, because it defines no cost. It does not treat floating-point numbers, matrix multiplication, variables bound inside an expression or the allocation of registers, and it says nothing directly about JAX or XLA. Lean checks that each proof is correct for the definitions that the book states; whether those definitions describe the compiler you have in mind is a question that you answer by reading them.
@@ -111,7 +111,7 @@ Chapter 0 comes first. The other chapters form two parts: Part 1 gives expressio
 *
   * 7. Correctness of Code Generation
   * Does the generated code keep the promise of the source, whatever code follows it?
-  * Theorem 7.3, `optimized_after`
+  * Theorem 7.4, `optimized_after`
 :::
 
 Each chapter builds on the one before it. Chapters 2 and 3 evaluate the expressions of Chapter 1 with errors and with rules, Chapters 4 and 5 rewrite and optimize them, Chapter 6 defines the machine on its own, and Chapter 7 joins Chapters 5 and 6.
