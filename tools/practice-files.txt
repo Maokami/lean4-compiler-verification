@@ -53,6 +53,7 @@ pilot/checks/05/C05-SCALE.lean
 pilot/checks/05/C05-SYMMETRY.lean
 pilot/checks/05/C05-TERMINATE.lean
 pilot/checks/06/C06-APPEND.lean
+pilot/checks/06/C06-DEPTH.lean
 pilot/checks/06/C06-FAILURE.lean
 pilot/checks/06/C06-OPERANDS.lean
 pilot/checks/06/C06-POSITION.lean
@@ -102,6 +103,7 @@ pilot/exercises/05/C05-SCALE.lean
 pilot/exercises/05/C05-SYMMETRY.lean
 pilot/exercises/05/C05-TERMINATE.lean
 pilot/exercises/06/C06-APPEND.lean
+pilot/exercises/06/C06-DEPTH.lean
 pilot/exercises/06/C06-FAILURE.lean
 pilot/exercises/06/C06-OPERANDS.lean
 pilot/exercises/06/C06-POSITION.lean

@@ -211,22 +211,22 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * stack
   * 스택
   * The list of matrices that instructions read from and write to. The top of the stack comes first.
-  * Chapter 6 · [Introduction](chapter-06/index.html#ch06)
+  * Chapter 6 · [§6.1](chapter-06/index.html#intermediate-values)
 *
   * stack machine / VM
   * 스택 기계 / VM
   * The function that runs a list of instructions on a starting stack and returns the final stack or the first error.
-  * Chapter 6 · [Introduction](chapter-06/index.html#ch06)
+  * Chapter 6 · [§6.1](chapter-06/index.html#intermediate-values)
 *
   * instruction sequence
   * 명령열
   * A list of stack-machine instructions run one after another.
-  * Chapter 6 · [Introduction](chapter-06/index.html#ch06)
+  * Chapter 6 · [§6.1](chapter-06/index.html#intermediate-values)
 *
   * initial stack
   * 시작 스택
   * The stack a piece of code starts from. The correctness theorems hold for every initial stack.
-  * Chapter 6 · [Introduction](chapter-06/index.html#ch06)
+  * Chapter 6 · [§6.1](chapter-06/index.html#intermediate-values)
 *
   * instruction
   * 명령
@@ -251,7 +251,7 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * preparation code
   * 준비 코드
   * Code p that runs before the generated code and leaves values on the stack.
-  * Chapter 6 · [C06-OPERANDS](chapter-06/index.html#C06-OPERANDS)
+  * Chapter 6 · [C06-PREPARE](chapter-06/index.html#C06-PREPARE)
 *
   * code generation
   * 코드 생성

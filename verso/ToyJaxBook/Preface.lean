@@ -105,7 +105,7 @@ Chapter 0 comes first. The other chapters form two parts: Part 1 gives expressio
   * Can one traversal erase every pair of transposes and keep the result?
   * Theorem 5.3, `opt_equiv`
 *
-  * 6. A Stack Machine and Instruction Sequences
+  * 6. A Stack Machine and Sequential Execution
   * Where do intermediate values live when a tree is read as one line of instructions?
   * Theorem 6.3, `run_append`
 *
