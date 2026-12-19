@@ -1,0 +1,709 @@
+-- English SHA-256: f400a90ab7663b3de4f815f2a30702f2da83868ce733a5cab112b310b263651e
+-- Terminology SHA-256: 04c3fcf029d75f0dd49a43066052f82214b9f3c97e2b412fce62456b76f15575
+import VersoManual
+import ToyJaxBook.Disclosure
+import ToyJaxBook.Translations.Ch07
+
+open Verso.Genre Manual
+open Verso.Genre.Manual.InlineLean
+
+#doc (Manual) "모양 검사와 안전성" =>
+%%%
+tag := "ch08"
+file := "chapter-08"
+%%%
+
+:::chapterGuide
+*이 장에서.* 입력의 모양에서 식의 모양을 계산하는 검사를 한 번은 함수로, 한 번은 규칙 네 개로 정의한다. 이 검사를 통과한 식은 오류 없이 그 모양의 행렬로 평가됨을 증명하고, 최적화와 코드 생성이 이 보장을 지킴을 증명한다.
+
+*선수 지식.* 2장, 3장, 5장, 7장.
+
+*이어지는 내용.* [Lean 소스](lean/index.html)에는 모든 장의 모듈이 있다.
+:::
+
+*Lean 4* · [이 장의 Lean 파일](lean/Ch08.html) · [전체 Lean 소스](lean/index.html)
+
+JAX는 함수를 컴파일하기 전에, 각 배열의 모양과 원소 타입만 기록한 추상 값으로 그 함수를 추적한다. 추적은 모든 중간 배열의 모양을 계산하고, 모양이 맞지 않는 배열끼리의 연산은 숫자를 하나도 읽기 전에 추적 단계에서 실패한다. 2장의 평가기는 같은 실패를 입력 행렬을 읽은 뒤 실행 도중에야 찾는다.
+
+*입력의 모양만 보고 식이 오류 없이 평가된다고 말할 수 있는가?*
+
+2장의 평가기가 이상화된 인터프리터라면, 이 장의 검사는 이상화된 타입 검사기다. 평가기가 행렬로 계산하는 자리에서 검사는 모양으로 계산한다. 검사를 함수로(정의 8.1), 그리고 규칙 네 개로(정의 8.2) 정의하고, 두 정의가 일치함을 증명한다(정리 8.4). 주된 결과는 *안전성*이다(정리 8.6). 행렬이 기대한 모양을 가진 환경에서는, 검사를 통과한 식이 오류 없이 추론한 모양의 행렬로 평가된다. 그 역도 성립한다(정리 8.7). 최적화기가 모양을 지키므로(정리 8.9), 검사를 통과한 식의 생성 코드는 오류 없이 실행된다(따름정리 8.10). 이 장이 쓰는 앞 장의 결과는 다음과 같다.
+
+:::table +header
+*
+  * 번호
+  * 진술
+  * Lean 이름
+*
+  * 정의 1.1
+  * 모양이 $`r×c`인 행렬 $`m`의 전치 $`τ(m)`은 모양이 $`c×r`이다.
+  * `shape`, `transpose`
+*
+  * 정의 2.1, 2.2, 2.4, 보조정리 2.3
+  * 덧셈은 두 모양이 같을 때에만 성공하고, 그렇지 않으면 왼쪽 모양을 먼저 적은 $`\mathrm{mismatch}(p,q)`로 실패한다. `eval ρ e`는 $`\mathrm{ok}(m)`이거나 첫 오류이고, 덧셈은 왼쪽 피연산자를 먼저 평가한다.
+  * `addMatrices`, `addMatrices_ok`, `addMatrices_mismatch`, `eval`
+*
+  * §2.6.2
+  * 식 `competing`에서 바깥 덧셈의 두 자식은 서로 다른 오류로 실패한다.
+  * `competing`
+*
+  * 정의 3.1, 정리 3.2와 3.3, 따름정리 3.4, 보조정리 3.5
+  * 평가 규칙과 `eval`은 일치하며, 한 방향은 규칙 귀납으로, 다른 방향은 구조적 귀납으로 증명한다. 그래서 결과는 하나뿐이다. 역전은 규칙의 결론에서 전제를 거꾸로 읽어 낸다.
+  * `Evaluates`, `evaluates_iff`, `evaluates_deterministic`, `trans_error_inv`
+*
+  * 정의 5.1과 정리 5.3
+  * $`\mathrm{opt}`는 식을 잎부터 다시 짓고, 전치마다 `cancelPair`가 자식이 이미 가진 전치를 지운다. 모든 값과 첫 오류를 지킨다.
+  * `opt`, `cancelPair`, `opt_equiv`
+*
+  * 정리 7.2와 따름정리 7.3
+  * 어떤 시작 스택 $`s`에서든 생성 코드 $`G(e)`는, $`e`가 $`\mathrm{ok}(m)`을 내면 $`\mathrm{ok}(m::s)`를, $`e`가 $`\mathrm{error}(d)`를 내면 $`\mathrm{error}(\mathrm{eval}(d))`를 낸다. 스택 부족은 일어나지 않는다.
+  * `compile_stack`, `compile_no_underflow`
+:::
+
+```lean -show
+namespace Chapter08
+
+open Chapter01 (Matrix shape transpose)
+open Chapter02 (Expr Env eval sumMatrix addMatrices addMatrices_ok addMatrices_mismatch
+  eval_trans eval_add)
+open Chapter04 (A B D ρA ρD sumExpr bigE)
+open Chapter05 (opt cancelPair)
+open Chapter06 (Stack run)
+open Chapter07 (compile compile_stack)
+```
+
+# 실행 전에 모양을 안다는 것
+%%%
+tag := "shapes-before-running"
+%%%
+
+1장에서 보았듯이 이름은 환경이 그 행렬을 정하기 전까지 자기 모양이 없다. 입력이 생기기 전에 돌아가는 검사는 모양을 다른 곳에서 얻어야 한다. *모양 환경* $`Γ`는 모든 이름에 모양을 준다. 이 장은 모양 환경 두 개를 쓴다. $`Γ_A`는 $`x`에 2×3을, 다른 모든 이름에 3×1을 준다. 이것이 $`ρ_A`의 모양이다. $`Γ_D`는 모든 이름에 3×1을 준다. 이것이 $`ρ_D`의 모양이다.
+
+예는 앞 장들의 행렬을 쓴다. $`A`와 $`B`는 2×3, $`D`는 3×1이고, $`ρ_A`는 $`x`에 $`A`를, $`ρ_D`는 $`x`에 $`D`를 주며, 두 환경 모두 다른 이름에는 $`D`를 준다.
+
+$`Γ_A`에서 $`E=T(T(x+⟨B⟩))`의 모양은 잎부터 구한다. 이름 $`x`의 모양은 $`Γ_A(x)=2×3`이고, 리터럴 $`⟨B⟩`의 모양은 $`B`의 모양인 2×3이다. 덧셈의 두 모양이 같으므로, 정의 2.1의 합처럼 $`x+⟨B⟩`의 모양은 2×3이다. 전치는 두 수를 맞바꾸므로 $`T(x+⟨B⟩)`의 모양은 3×2이고, $`E`는 다시 2×3이다.
+
+$`Γ_D`에서 이름 $`x`의 모양은 3×1이고, $`⟨B⟩`는 여전히 2×3이다. 덧셈의 두 모양이 다르므로 덧셈에는 모양이 없고, 그 위의 두 전치에도 모양이 없다. 표는 $`E`의 모든 부분식을 보인다.
+
+:::table +header
+*
+  * 부분식
+  * $`Γ_A`에서의 모양
+  * $`Γ_D`에서의 모양
+*
+  * $`x`
+  * 2×3
+  * 3×1
+*
+  * $`⟨B⟩`
+  * 2×3
+  * 2×3
+*
+  * $`x+⟨B⟩`
+  * 2×3
+  * 없음, 3×1 ≠ 2×3이므로
+*
+  * $`T(x+⟨B⟩)`
+  * 3×2
+  * 없음
+*
+  * $`E`
+  * 2×3
+  * 없음
+:::
+
+이 계산의 어느 단계도 행렬의 성분을 읽지 않았지만, 두 열 모두 2장의 실행과 일치한다. $`ρ_A`에서 $`E`는 2×3 행렬 $`S=A+B`로 평가된다. $`ρ_D`에서는 같은 덧셈에서 $`\mathrm{mismatch}(3×1,\,2×3)`으로 실패한다. $`Γ_D`의 열은 검사가 실패했다는 사실만 적고, 어느 모양끼리 부딪쳤는지는 적지 않는다. 이 차이는 §8.7.1에서 다시 다룬다.
+
+*정의 8.1 (모양 추론).* 모양은 자연수의 쌍 $`(r,c)`이고, $`\mathrm{swap}(r,c)=(c,r)`이다. 모양 환경 $`Γ`는 모든 이름에 모양을 준다. *모양 추론* $`\mathrm{shapeOf}\ Γ\ e`는 모양 $`s`에 대한 $`\mathrm{some}(s)`이거나 $`\mathrm{none}`이며, $`e`에 대한 재귀로 정의한다.
+
+$$`\mathrm{shapeOf}\ Γ\ ⟨m⟩=\mathrm{some}(\mathrm{shape}(m)),\qquad \mathrm{shapeOf}\ Γ\ x=\mathrm{some}(Γ(x))`
+
+전치에서는, $`\mathrm{shapeOf}\ Γ\ e=\mathrm{some}(s)`이면 $`\mathrm{shapeOf}\ Γ\ (T(e))=\mathrm{some}(\mathrm{swap}(s))`이고, $`\mathrm{shapeOf}\ Γ\ e=\mathrm{none}`이면 결과도 그렇다.
+
+덧셈에서는, $`\mathrm{shapeOf}\ Γ\ l=\mathrm{some}(p)`이고 $`\mathrm{shapeOf}\ Γ\ r=\mathrm{some}(q)`이며 $`p=q`이면 결과는 $`\mathrm{some}(p)`이다. 나머지 모든 경우에는 $`\mathrm{none}`이다.
+
+이 정의는 정의 2.4를 절마다 그대로 따르되, 행렬 자리에 모양을, $`τ` 자리에 $`\mathrm{swap}`을, 오류 자리에 $`\mathrm{none}`을 놓는다. `eval`은 계산한 두 행렬의 모양을 비교하고, $`\mathrm{shapeOf}`는 추론한 두 모양을 비교한다. 한 가지 차이는 뒤에서 중요해진다. $`\mathrm{none}`은 아무 정보도 담지 않으므로, 검사가 덧셈의 어느 자식을 먼저 보든 상관없다.
+
+Lean에서 없을 수도 있는 결과는 `Option Shape` 타입을 가지며, 그 값은 `some s`와 `none`이다. `Shape`는 0장에서도 `Shape`라고 부른 쌍 타입 `Nat × Nat`의 약칭이고, 라이브러리 함수 `Prod.swap`은 쌍의 두 성분을 맞바꾼다.
+
+```lean (name := shapeOf)
+abbrev Shape := Nat × Nat
+
+abbrev ShapeEnv := String → Shape
+
+def shapeOf (Γ : ShapeEnv) : Expr → Option Shape
+  | .lit m => some (shape m)
+  | .var x => some (Γ x)
+  | .trans e => (shapeOf Γ e).map Prod.swap
+  | .add l r =>
+    match shapeOf Γ l, shapeOf Γ r with
+    | some p, some q => if p = q then some p else none
+    | _, _ => none
+```
+
+`Option.map f`는 `some` 안에 `f`를 적용하고 `none`은 그대로 두므로, 전치의 절이 한 줄에 들어간다. 덧셈의 절은 두 값을 한꺼번에 매칭한다. 패턴 `some p, some q`는 두 자식 모두 모양이 있기를 요구하고, 패턴 `_, _`는 나머지 세 조합을 받는다. 그 세 조합에서는 어느 한 자식이 `none`을 낸다. 조건 `p = q`는 두 수 쌍을 비교하며, Lean은 이를 계산으로 판정한다.
+
+두 모양 환경은 행렬의 환경과 같은 방식으로 만든다. `shapes p q`는 `x`에 `p`를, 다른 모든 이름에 `q`를 준다. 이어서 `rfl`은 표의 칸 세 개를 계산으로 확인하고, `#eval`은 결과 세 개를 더 출력한다.
+
+```lean (name := shapeEnvs)
+def shapes (p q : Shape) : ShapeEnv :=
+  fun name => if name == "x" then p else q
+
+def ΓA : ShapeEnv := shapes (2, 3) (3, 1)
+
+def ΓD : ShapeEnv := shapes (3, 1) (3, 1)
+
+example : shapeOf ΓA sumExpr = some (2, 3) := rfl
+
+example : shapeOf ΓA bigE = some (2, 3) := rfl
+
+example : shapeOf ΓD bigE = none := rfl
+```
+
+```lean (name := shapeEval)
+#eval [shapeOf ΓA (.trans sumExpr), shapeOf ΓD (.trans (.var "x")), shapeOf ΓD sumExpr]
+```
+
+```leanOutput shapeEval
+[some (3, 2), some (1, 3), none]
+```
+
+첫 결과와 마지막 결과는 표의 칸이다. 가운데 결과는 표에 없다. $`Γ_D`에서 식 $`T(x)`의 모양은 1×3이다. $`E`의 실패는 $`x`가 아니라 덧셈에 있기 때문이다.
+
+# 모양 규칙 네 개
+%%%
+tag := "shape-rules"
+%%%
+
+3장은 평가를 함수와 규칙 두 가지로 기술했고, 모양에도 같은 일을 한다. *모양 판단* $`Γ⊢e:s`는 "$`Γ`에서 식 $`e`의 모양은 $`s`다"라고 읽는다.
+
+*정의 8.2 (모양 판단).* $`Γ⊢e:s`는 다음 규칙 네 개를 유한 번 써서 유도할 수 있을 때 성립한다.
+
+$$`\dfrac{}{Γ⊢⟨m⟩:\mathrm{shape}(m)}\;\textsf{Lit}\qquad \dfrac{}{Γ⊢x:Γ(x)}\;\textsf{Var}\qquad \dfrac{Γ⊢e:s}{Γ⊢T(e):\mathrm{swap}(s)}\;\textsf{T}\qquad \dfrac{Γ⊢l:s\quad Γ⊢r:s}{Γ⊢l+r:s}\;\textsf{Add}`
+
+규칙 Add는 두 단계로 읽는다. (1) $`l`의 모양이 $`s`이고 (2) $`r`의 모양도 같은 $`s`이면, $`l+r`의 모양은 $`s`다. 두 전제에 같은 글자 $`s`를 쓴 것이 바로 정의 2.1의 모양 검사다. 정의 3.1의 규칙 여덟 개에는 오류를 내는 규칙이 있었지만, 여기에는 모양이 서로 다른 두 행렬의 덧셈에 적용되는 규칙이 없다. 검사의 실패는 따로 있는 판단이 아니라 유도가 없다는 사실이다.
+
+$`Γ_A`에서 $`E`의 유도는 §8.1의 계산을 되풀이한다. Var와 Lit가 두 잎에 모양 2×3을 주고, 두 모양이 같으므로 Add가 적용되며, T는 매번 맞바꾼다.
+
+$$`\dfrac{\dfrac{\dfrac{\dfrac{}{Γ_A⊢x:2×3}\;\textsf{Var}\quad \dfrac{}{Γ_A⊢⟨B⟩:2×3}\;\textsf{Lit}}{Γ_A⊢x+⟨B⟩:2×3}\;\textsf{Add}}{Γ_A⊢T(x+⟨B⟩):3×2}\;\textsf{T}}{Γ_A⊢E:2×3}\;\textsf{T}`
+
+$`Γ_D`에서는 어떤 $`s`에 대해서도 $`Γ_D⊢x+⟨B⟩:s`로 끝나는 유도가 없다. 그런 유도는 Add로만 끝날 수 있고, 그 전제는 $`Γ_D⊢x:s`와 $`Γ_D⊢⟨B⟩:s`다. 첫 전제는 Var만 유도하므로 $`s`는 3×1이어야 한다. 둘째 전제는 Lit만 유도하므로 $`s`는 2×3이어야 한다. 이것이 보조정리 3.5와 같은 역전이다. 판단의 꼴을 보면 그 유도를 끝낼 수 있는 규칙을 안다.
+
+Lean에서 이 판단은 규칙마다 생성자가 하나씩 있는 귀납 술어다. 모양 환경은 매개변수이고, 식과 모양은 인덱스다.
+
+```lean (name := HasShape)
+inductive HasShape (Γ : ShapeEnv) : Expr → Shape → Prop where
+  | lit (m : Matrix) : HasShape Γ (.lit m) (shape m)
+  | var (x : String) : HasShape Γ (.var x) (Γ x)
+  | trans {e : Expr} {s : Shape} : HasShape Γ e s → HasShape Γ (.trans e) s.swap
+  | add {l r : Expr} {s : Shape} :
+      HasShape Γ l s → HasShape Γ r s → HasShape Γ (.add l r) s
+```
+
+`s.swap`은 `Prod.swap s`다. `Shape`는 `abbrev`이므로 Lean은 그 너머의 `Nat × Nat`을 보고 라이브러리 함수를 찾는다. 함수 `Shape.swap`을 따로 정의하면 같은 표기가 대신 그 함수를 고른다. 그러면 증명은 한 연산을 가리키는 두 함수를 만난다. 규칙은 한쪽을 쓰고, `Prod.swap_swap` 같은 라이브러리 보조정리는 다른 쪽을 쓴다.
+
+$`E`의 유도는 나무의 뿌리부터 잎 쪽으로 쓴, 생성자로 만든 항이 된다. 모양은 Lean이 채운다. `.add`를 받아들이려면 Lean은 `ΓA "x"`와 `shape B`가 같은 쌍임도 계산해야 한다.
+
+```lean (name := bigE_shape)
+theorem bigE_shape : HasShape ΓA bigE (2, 3) :=
+  .trans (.trans (.add (.var "x") (.lit B)))
+```
+
+$`Γ_D`에서의 역전은 `cases`가 수행한다. 덧셈에 관한 판단을 결론으로 내는 생성자는 `add`뿐이므로, `cases h`는 전제 `hl`과 `hr`을 가진 경우 하나를 남긴다. `cases hl`은 이름에 관한 판단을 결론으로 내는 생성자가 `var`뿐임을 확인하고 모양을 `ΓD "x"`로 정한다. `cases hr`은 같은 모양을 `shape B`로도 정해야 한다. Lean은 두 쌍 3×1과 2×3을 계산하고, 적용되는 생성자가 없으므로 이 경우를 닫는다.
+
+```lean (name := sum_no_shape)
+example (s : Shape) : ¬ HasShape ΓD sumExpr s := by
+  intro h
+  cases h with
+  | add hl hr =>
+    cases hl
+    cases hr
+```
+
+판단은 모양을 말하지만 실행은 행렬을 쓴다. $`Γ_A⊢E:2×3`은 $`x`가 3×1인 $`ρ_D`에 대해 아무것도 약속할 수 없다. $`Γ`에서의 판단은 행렬의 모양이 $`Γ`가 준 모양과 같은 환경에 대해서만 말할 수 있다.
+
+*정의 8.3 (맞는 환경).* 모든 이름 $`x`에 대해 $`\mathrm{shape}(ρ(x))=Γ(x)`이면 환경 $`ρ`가 모양 환경 $`Γ`에 *맞는다*고 한다.
+
+$`ρ_A`는 $`Γ_A`에 맞고, $`ρ_D`는 $`Γ_D`에 맞는다. $`ρ_D(x)=D`는 3×1이므로 $`ρ_D`는 $`Γ_A`에 맞지 않는다. Lean에서 `Fits`는 모든 이름에 관한 명제다. $`ρ_A`에 대한 증명은 7장의 `change`로 양변을 각자의 `if` 식으로 펼친다. 이어서 `cases x == "x"`가 불 검사로 경우를 나누고, 각 경우에서 양변은 같은 쌍으로 계산된다.
+
+```lean (name := Fits)
+def Fits (Γ : ShapeEnv) (ρ : Env) : Prop := ∀ x, shape (ρ x) = Γ x
+
+theorem fitsA : Fits ΓA ρA := by
+  intro x
+  change shape (if x == "x" then A else D) = (if x == "x" then (2, 3) else (3, 1))
+  cases x == "x" <;> rfl
+```
+
+# 규칙과 추론의 일치
+%%%
+tag := "rules-and-inference"
+%%%
+
+이제 검사를 기술하는 방법이 두 가지다. 3장에서 평가를 기술하는 방법이 두 가지였던 것과 같다. 둘이 일치한다는 증명도 정리 3.2와 3.3의 구조를 따른다.
+
+*정리 8.4 (규칙과 추론의 일치).* 모든 모양 환경 $`Γ`, 식 $`e`, 모양 $`s`에 대해, $`Γ⊢e:s`가 성립할 필요충분조건은 $`\mathrm{shapeOf}\ Γ\ e=\mathrm{some}(s)`이다.
+
+_증명._ (⇒) 정리 3.2처럼 유도에 대한 규칙 귀납으로 증명한다. Lit와 Var에서 함수는 $`\mathrm{some}(\mathrm{shape}(m))`과 $`\mathrm{some}(Γ(x))`를 낸다. T에서는 귀납가정이 자식에 대해 $`\mathrm{some}(s)`를 주고, 전치의 절이 $`\mathrm{some}(\mathrm{swap}(s))`를 낸다. Add에서는 귀납가정이 두 자식 모두에 대해 $`\mathrm{some}(s)`를 주고, 검사 $`s=s`가 성공하므로 결과는 $`\mathrm{some}(s)`다.
+
+(⇐) 정리 3.3처럼 $`e`에 대한 구조적 귀납으로, 모든 $`s`에 대해 증명한다. 잎은 자기 모양의 $`\mathrm{some}`을 내므로 $`s`는 그 모양이고, Lit나 Var가 적용된다. $`T(c)`에서는 함수가 $`c`에 대해 $`\mathrm{none}`을 낼 수 없다. 그러면 $`T(c)`도 $`\mathrm{none}`을 내기 때문이다. 따라서 $`c`는 $`s=\mathrm{swap}(p)`인 $`\mathrm{some}(p)`를 내고, 귀납가정과 규칙 T가 유도를 준다. $`l+r`에서는 두 자식이 $`p=q`인 $`\mathrm{some}(p)`와 $`\mathrm{some}(q)`를 내야 하고, 그러면 $`s=p`다. 나머지 모든 경우에 함수는 $`\mathrm{none}`을 낸다. 귀납가정과 규칙 Add가 유도를 준다. □
+
+둘째 방향에는 모든 모양에 대한 귀납가정이 필요하다. $`T(c)`의 자식은 모양이 $`s`가 아니라 $`p`이기 때문이다. Lean에서는 이것이 `generalizing s`이며, 7장이 시작 스택을 일반화한 것과 같다.
+
+```lean (name := hasShape_iff)
+theorem hasShape_iff {Γ : ShapeEnv} {e : Expr} {s : Shape} :
+    HasShape Γ e s ↔ shapeOf Γ e = some s := by
+  constructor
+  · intro h
+    induction h with
+    | lit m => rfl
+    | var x => rfl
+    | trans _ ih => simp only [shapeOf, ih, Option.map_some]
+    | add _ _ ihl ihr => simp only [shapeOf, ihl, ihr, ↓reduceIte]
+  · intro h
+    induction e generalizing s with
+    | lit m =>
+      cases h
+      exact .lit m
+    | var x =>
+      cases h
+      exact .var x
+    | trans c ih =>
+      cases hc : shapeOf Γ c with
+      | none => simp only [shapeOf, hc, Option.map_none] at h; cases h
+      | some p =>
+        simp only [shapeOf, hc, Option.map_some, Option.some.injEq] at h
+        subst h
+        exact .trans (ih hc)
+    | add l r ihl ihr =>
+      cases hl : shapeOf Γ l with
+      | none => simp only [shapeOf, hl] at h; cases h
+      | some p =>
+        cases hr : shapeOf Γ r with
+        | none => simp only [shapeOf, hl, hr] at h; cases h
+        | some q =>
+          by_cases hpq : p = q
+          · simp only [shapeOf, hl, hr, hpq, ↓reduceIte, Option.some.injEq] at h
+            subst hpq h
+            exact .add (ihl hl) (ihr hr)
+          · simp only [shapeOf, hl, hr, hpq, ↓reduceIte] at h
+            cases h
+```
+
+`constructor`는 0장에서처럼 `↔`를 두 함의로 나눈다. 첫 함의에서는 `simp only`가 귀납가정으로 함수를 고쳐 쓴다. `↓reduceIte`는 7장이 쓴 `↓reduceDIte`의 `if` 판으로, `simp`가 조건(여기서는 `s = s`)을 줄이면 `if`의 한 갈래를 고른다. 둘째 함의에서는 자식의 결과마다 `cases … with`의 갈래가 하나씩 생긴다. `h`가 `none`과 `some s`를 같다고 하는 갈래에서는 두 값을 같게 만드는 생성자가 없으므로 `cases h`가 목표를 닫는다. 두 자식 모두 모양이 있는 갈래에서는 `subst`가 `q`와 `s`를 `p`로 바꾼다.
+
+*따름정리 8.5 (모양의 유일성).* $`Γ⊢e:s_1`이고 $`Γ⊢e:s_2`이면 $`s_1=s_2`이다.
+
+_증명._ 정리 8.4에 따라 $`\mathrm{some}(s_1)=\mathrm{shapeOf}\ Γ\ e=\mathrm{some}(s_2)`이고, $`\mathrm{some}`은 단사다. □
+
+이는 결과에 대한 따름정리 3.4의 논증과 같다. 함수와 일치하는 판단은 그 함수의 유일성을 물려받는다. Lean에서는 `rw [hasShape_iff] at h₁ h₂`가 두 판단을 등식으로 바꾸고, `Option.some.inj`가 `some`을 벗긴다.
+
+```lean (name := hasShape_unique)
+theorem hasShape_unique {Γ : ShapeEnv} {e : Expr} {s₁ s₂ : Shape}
+    (h₁ : HasShape Γ e s₁) (h₂ : HasShape Γ e s₂) : s₁ = s₂ := by
+  rw [hasShape_iff] at h₁ h₂
+  rw [h₁] at h₂
+  exact Option.some.inj h₂
+```
+
+# 안전성: 검사를 통과한 식은 실패하지 않는다
+%%%
+tag := "safety"
+%%%
+
+이제 판단이 평가를 만난다. $`Γ_A⊢E:2×3`이 $`ρ_A`에 의미가 있으려면, $`ρ_A`에서 $`E`를 평가하면 2×3 행렬로 성공해야 한다. 안전성은 이를 모든 식과 모든 맞는 환경에 대해 말한다.
+
+*정리 8.6 (안전성).* $`ρ`가 $`Γ`에 맞고 $`Γ⊢e:s`이면, $`\mathrm{shape}(m)=s`인 어떤 행렬 $`m`에 대해 $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`이다.
+
+검사는 성분을 하나도 보지 않으므로, 결론은 특정한 행렬을 지목하지 않는다. 그리고 결론은 성공보다 더 많은 것을 말한다. 그 행렬은 추론한 모양을 가진다. Add 경우에서 보듯이 증명에는 이 덧붙은 부분이 필요하다.
+
+_증명._ $`Γ⊢e:s`에 대한 규칙 귀납으로 증명한다.
+
+_Lit 경우._ $`\mathrm{eval}\ ρ\ ⟨m⟩=\mathrm{ok}(m)`이고, $`m`의 모양은 $`\mathrm{shape}(m)`이다.
+
+_Var 경우._ $`\mathrm{eval}\ ρ\ x=\mathrm{ok}(ρ(x))`이고, $`ρ`가 $`Γ`에 맞으므로 $`\mathrm{shape}(ρ(x))=Γ(x)`이다. 환경이 맞는다는 가정은 여기에서만 쓴다.
+
+_T 경우._ 귀납가정이 $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`이고 $`\mathrm{shape}(m)=s`인 $`m`을 준다. 그러면 $`\mathrm{eval}\ ρ\ (T(e))=\mathrm{ok}(τ(m))`이고, 정의 1.1에 따라 $`τ(m)`의 모양은 $`\mathrm{swap}(s)`이다.
+
+_Add 경우._ 귀납가정이 $`\mathrm{eval}\ ρ\ l=\mathrm{ok}(a)`, $`\mathrm{eval}\ ρ\ r=\mathrm{ok}(b)`, $`\mathrm{shape}(a)=s=\mathrm{shape}(b)`인 $`a`와 $`b`를 준다. 모양이 같으면 행 수와 열 수가 같으므로, 보조정리 2.3에 따라 덧셈은 합의 $`\mathrm{ok}`를 낸다. 합의 모양은 $`a`의 모양, 곧 $`s`다. □
+
+결론에 $`\mathrm{shape}(m)=s`가 없으면, Add 경우의 귀납가정은 $`l`과 $`r`이 성공한다는 것만 말한다. 그 값들을 더할 수 있다는 말은 어디에도 없으므로 이 경우를 끝낼 수 없다. 7장에서 시작 스택을 임의로 둔 것처럼, 더 강한 진술이 귀납을 통과시킨다.
+
+```lean (name := safety)
+theorem safety {Γ : ShapeEnv} {ρ : Env} {e : Expr} {s : Shape}
+    (hfit : Fits Γ ρ) (h : HasShape Γ e s) :
+    ∃ m, eval ρ e = .ok m ∧ shape m = s := by
+  induction h with
+  | lit m => exact ⟨m, rfl, rfl⟩
+  | var x => exact ⟨ρ x, rfl, hfit x⟩
+  | trans _ ih =>
+    obtain ⟨m, hm, hs⟩ := ih
+    refine ⟨transpose m, ?_, ?_⟩
+    · rw [eval_trans, hm]
+      rfl
+    · rw [← hs]
+      rfl
+  | add _ _ ihl ihr =>
+    obtain ⟨a, ha, hsa⟩ := ihl
+    obtain ⟨b, hb, hsb⟩ := ihr
+    have hab : shape a = shape b := hsa.trans hsb.symm
+    have hr : a.rows = b.rows := congrArg Prod.fst hab
+    have hc : a.cols = b.cols := congrArg Prod.snd hab
+    refine ⟨sumMatrix a b hr hc, ?_, hsa⟩
+    rw [eval_add, ha, hb]
+    exact addMatrices_ok a b hr hc
+```
+
+결론은 연언을 품은 존재 명제다. `⟨m, rfl, rfl⟩`은 증인과 두 증명을 밝혀 이를 증명하고, `obtain`은 그런 꼴의 가정을 분해한다(0장). `refine ⟨w, ?_, ?_⟩`는 증인 `w`를 바로 주고 각 `?_`를 새 목표로 남긴다. 표는 `add` 경우를 따라간다. 패턴 `add _ _ ihl ihr`는 두 피연산자와 그 모양에 이름을 붙이지 않으므로, Lean은 이들을 `l✝`, `r✝`, `s✝`로 보인다. 표에서는 `l`, `r`, `s`로 적는다.
+
+:::table +header
+*
+  * 전술
+  * 적용 후 목표
+*
+  * (경우의 시작)
+  * `⊢ ∃ m, eval ρ (l.add r) = .ok m ∧ shape m = s`이고, `l`과 `r`에 관한 존재 명제 `ihl`과 `ihr`가 있다.
+*
+  * `obtain ⟨a, ha, hsa⟩ := ihl`, `obtain ⟨b, hb, hsb⟩ := ihr`
+  * 목표는 같고, `ha : eval ρ l = .ok a`, `hsa : shape a = s`, `hb : eval ρ r = .ok b`, `hsb : shape b = s`가 생긴다.
+*
+  * `have` 세 줄
+  * 목표는 같고, `hab : shape a = shape b`가 생긴다. `congrArg Prod.fst hab`와 `congrArg Prod.snd hab`는 양변의 성분을 꺼내 `hr : a.rows = b.rows`와 `hc : a.cols = b.cols`를 준다.
+*
+  * `refine ⟨sumMatrix a b hr hc, ?_, hsa⟩`
+  * `⊢ eval ρ (l.add r) = .ok (sumMatrix a b hr hc)`. 합의 모양은 정의상 `a`의 모양이므로 Lean은 둘째 성분으로 `hsa`를 받아들인다.
+*
+  * `rw [eval_add, ha, hb]`
+  * `⊢ ((Except.ok a).bind fun a => (Except.ok b).bind fun b => addMatrices a b) = .ok (sumMatrix a b hr hc)`
+*
+  * `exact addMatrices_ok a b hr hc`
+  * 목표가 없다. `.ok`의 두 `bind`가 계산되고, 남는 등식은 보조정리 2.3 (a)다.
+:::
+
+$`E`에 대해 `fitsA`와 `bigE_shape`는 아무것도 실행하지 않고 $`ρ_A`에서의 성공을 약속한다. 증인은 2장이 계산한 값 $`S`다.
+
+```lean (name := safetyE)
+example : ∃ m, eval ρA bigE = .ok m ∧ shape m = (2, 3) := safety fitsA bigE_shape
+```
+
+# 완전성, 그리고 검사 실패의 의미
+%%%
+tag := "completeness"
+%%%
+
+안전성은 통과한 검사에서 성공한 실행으로 간다. *완전성*은 성공한 실행에서 검사로 거꾸로 간다. $`Γ`에 맞는 환경에서 $`e`가 행렬로 평가되면, 검사는 그 행렬의 모양으로 통과한다.
+
+*정리 8.7 (완전성).* $`ρ`가 $`Γ`에 맞고 $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`이면 $`Γ⊢e:\mathrm{shape}(m)`이다.
+
+_증명._ $`e`에 대한 구조적 귀납으로, 모든 $`m`에 대해 증명한다. $`⟨n⟩`에서 값 $`m`은 $`n`이고 Lit가 적용된다. $`x`에서 값은 $`ρ(x)`이고, 환경이 맞으므로 $`\mathrm{shape}(ρ(x))`가 $`Γ(x)`가 되어 Var가 적용된다. $`T(c)`가 성공했다는 것은 $`c`가 어떤 $`n`으로 성공했고 $`m=τ(n)`이라는 뜻이다. 귀납가정이 $`Γ⊢c:\mathrm{shape}(n)`을 주고, 규칙 T가 $`τ(n)`의 모양인 $`\mathrm{swap}(\mathrm{shape}(n))`을 준다. $`l+r`이 성공했다는 것은 $`l`이 $`a`를, $`r`이 $`b`를 냈고 $`\mathrm{add}(a,b)=\mathrm{ok}(m)`이라는 뜻이다. 보조정리 2.3 (b)에 따라 $`a`와 $`b`의 모양은 같다. 다르다면 덧셈이 실패했을 것이다. 따라서 $`m`은 합이고, 모양은 $`a`의 모양이자 $`b`의 모양이다. 귀납가정과 규칙 Add가 $`Γ⊢l+r:\mathrm{shape}(a)`를 준다. □
+
+정리 8.6과 8.7을 합치면, 맞는 환경에서는 평가가 성공할 때 정확히 검사가 통과한다. 그러므로 검사의 실패는 실행의 실패를 예측한다.
+
+*따름정리 8.8 (검사의 실패는 실행의 실패를 예측한다).* $`ρ`가 $`Γ`에 맞고 $`\mathrm{shapeOf}\ Γ\ e=\mathrm{none}`이면, 어떤 오류 $`d`에 대해 $`\mathrm{eval}\ ρ\ e=\mathrm{error}(d)`이다.
+
+_증명._ $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`이라고 하자. 정리 8.7이 $`Γ⊢e:\mathrm{shape}(m)`을 주고, 정리 8.4가 이를 $`\mathrm{shapeOf}\ Γ\ e=\mathrm{some}(\mathrm{shape}(m))`으로 바꾼다. 이는 $`\mathrm{none}`이 아니다. 따라서 결과는 오류다. □
+
+정리 8.7의 Lean 증명에서 각 경우는 정리 3.3처럼 `cases … with`로 자식의 결과를 나눈다. 덧셈의 경우에는 `change`가 가정을 `addMatrices a b = .ok m`으로 다시 적는다. 이어서 `by_cases`가 보조정리 2.3의 두 부분 가운데 하나를 고른다. 모양이 다른 갈래에서는 `h`가 오류와 `.ok m`을 같다고 하므로 `cases h`가 그 갈래를 닫는다.
+
+```lean (name := complete)
+theorem complete {Γ : ShapeEnv} {ρ : Env} {e : Expr} {m : Matrix}
+    (hfit : Fits Γ ρ) (h : eval ρ e = .ok m) : HasShape Γ e (shape m) := by
+  induction e generalizing m with
+  | lit n =>
+    cases h
+    exact .lit n
+  | var x =>
+    cases h
+    rw [hfit x]
+    exact .var x
+  | trans c ih =>
+    cases hc : eval ρ c with
+    | error d => rw [eval_trans, hc] at h; cases h
+    | ok n =>
+      rw [eval_trans, hc] at h
+      cases h
+      exact .trans (ih hc)
+  | add l r ihl ihr =>
+    cases hl : eval ρ l with
+    | error d => rw [eval_add, hl] at h; cases h
+    | ok a =>
+      cases hr : eval ρ r with
+      | error d => rw [eval_add, hl, hr] at h; cases h
+      | ok b =>
+        rw [eval_add, hl, hr] at h
+        change addMatrices a b = .ok m at h
+        by_cases hab : a.rows = b.rows ∧ a.cols = b.cols
+        · rw [addMatrices_ok a b hab.1 hab.2] at h
+          cases h
+          change HasShape Γ (.add l r) (shape a)
+          have hs : shape b = shape a := by
+            simp only [shape, hab.1, hab.2]
+          have hb := ihr hr
+          rw [hs] at hb
+          exact .add (ihl hl) hb
+        · rw [addMatrices_mismatch a b hab] at h
+          cases h
+
+theorem shapeOf_none {Γ : ShapeEnv} {ρ : Env} {e : Expr}
+    (hfit : Fits Γ ρ) (h : shapeOf Γ e = none) : ∃ d, eval ρ e = .error d := by
+  cases he : eval ρ e with
+  | error d => exact ⟨d, rfl⟩
+  | ok m =>
+    have hs := hasShape_iff.mp (complete hfit he)
+    rw [h] at hs
+    cases hs
+```
+
+두 결과 모두 환경이 맞아야 한다. $`Γ_A`는 $`E`를 통과시키지만, $`E`는 $`ρ_D`에서 실패한다. $`ρ_D`의 $`x`는 2×3이 아니라 3×1이므로 이 환경은 $`Γ_A`에 맞지 않고, 따라서 모순이 없다. Lean에서 `h "x"`는 이름 $`x`에 관한 등식이다. `revert` 뒤에 `decide`가 두 모양을 계산해 이를 반박한다.
+
+```lean (name := notFits)
+example : ¬ Fits ΓA ρD := by
+  intro h
+  have hx := h "x"
+  revert hx
+  decide
+```
+
+검사와 실행이 정확히 맞물리는 것은 이 작은 언어의 성질이다. 식의 모든 부분식이 평가되므로, 모든 덧셈에 도달해 그 모양을 비교한다. 조건문이 있는 언어에서는 실행이 한 갈래만 지나는 반면 검사는 두 갈래를 모두 살펴야 한다. 그러면 안전한 검사는 모양이 틀린 갈래가 실행되지 않는 프로그램도 일부 거부한다. 나눗셈이 있는 언어에서는 실행이 성분 때문에 실패할 수 있고, 모양만 보는 검사는 이를 볼 수 없다.
+
+# 최적화와 코드 생성은 모양을 지킨다
+%%%
+tag := "shapes-preserved"
+%%%
+
+7장의 컴파일러는 프로그래머가 쓴 식을 그대로 실행하지 않는다. 식을 최적화하고 생성 코드를 실행한다. $`e`에 대한 보장은 두 단계를 거쳐도 살아남아야 쓸모가 있다.
+
+*정리 8.9 (최적화는 모양을 지킨다).* $`Γ⊢e:s`이면 $`Γ⊢\mathrm{opt}(e):s`이다.
+
+진술에는 환경이 나오지 않는다. 이 정리는 $`Γ`에 맞는 환경에서 평가하여 정리 5.3, 8.6, 8.7로부터 얻을 수도 있지만, 그러려면 그런 환경을 먼저 만들어야 한다. 직접 증명에는 규칙만 있으면 된다.
+
+_증명._ $`Γ⊢e:s`에 대한 규칙 귀납으로 증명한다. Lit와 Var에서 $`\mathrm{opt}`는 잎을 바꾸지 않는다. Add에서는 $`\mathrm{opt}(l+r)=\mathrm{opt}(l)+\mathrm{opt}(r)`이고, 규칙 Add를 귀납가정에 적용한다. T에서는 정의 5.1에 따라 $`\mathrm{opt}(T(e))=\mathrm{cancelPair}(\mathrm{opt}(e))`이고, 귀납가정이 $`Γ⊢\mathrm{opt}(e):s`를 준다. 목표는 $`Γ⊢\mathrm{cancelPair}(\mathrm{opt}(e)):\mathrm{swap}(s)`이다.
+
+* _$`\mathrm{opt}(e)=T(d)`이면_ $`\mathrm{cancelPair}`는 $`d`를 돌려준다. 역전에 따라 $`Γ⊢T(d):s`의 유도는 규칙 T로 끝나므로, $`Γ⊢d:s'`이고 $`s=\mathrm{swap}(s')`이다. 목표는 $`Γ⊢d:\mathrm{swap}(\mathrm{swap}(s'))`이고, $`\mathrm{swap}(\mathrm{swap}(s'))=s'`이다.
+* _그 밖의 경우_ $`\mathrm{cancelPair}`는 $`\mathrm{opt}(e)`를 $`T`로 감싸고, 규칙 T가 $`Γ⊢T(\mathrm{opt}(e)):\mathrm{swap}(s)`를 준다. □
+
+Lean에서는 `change`가 `opt (.trans _)`를 펼친 꼴인 `cancelPair (opt _)`를 드러낸다. `cases`는 `opt e` 같은 식이 아니라 변수를 나누므로, `generalize opt _ = c at ih`가 먼저 목표와 `ih`에서 `opt _`를 새 변수 `c`로 바꾼다. `trans d` 갈래에서 `cases ih`가 역전이다. 이어서 `simpa [cancelPair] using hd`가 `cancelPair`와 라이브러리의 simp 보조정리 `Prod.swap_swap`으로 목표와 `hd`를 단순화하고, 단순화한 `hd`로 목표를 닫는다.
+
+```lean (name := opt_hasShape)
+theorem opt_hasShape {Γ : ShapeEnv} {e : Expr} {s : Shape}
+    (h : HasShape Γ e s) : HasShape Γ (opt e) s := by
+  induction h with
+  | lit m => exact .lit m
+  | var x => exact .var x
+  | add _ _ ihl ihr => exact .add ihl ihr
+  | trans _ ih =>
+    change HasShape Γ (cancelPair (opt _)) _
+    generalize opt _ = c at ih
+    cases c with
+    | trans d =>
+      cases ih with
+      | trans hd => simpa [cancelPair] using hd
+    | lit m => exact .trans ih
+    | var x => exact .trans ih
+    | add l r => exact .trans ih
+```
+
+코드 생성에는 모양에 관한 새 정리가 필요 없다. 정리 7.2가 이미 소스의 결과에서 생성 코드의 결과를 준다.
+
+*따름정리 8.10 (검사를 통과한 코드는 안전하다).* $`ρ`가 $`Γ`에 맞고 $`Γ⊢e:s`이면, 모든 스택 $`t`에 대해 $`\mathrm{shape}(m)=s`인 어떤 $`m`으로 $`\mathrm{run}\ ρ\ (G(\mathrm{opt}(e)))\ t=\mathrm{ok}(m::t)`이다.
+
+_증명._ 정리 8.9가 $`Γ⊢\mathrm{opt}(e):s`를 준다. 안전성이 $`\mathrm{shape}(m)=s`인 $`\mathrm{eval}\ ρ\ (\mathrm{opt}(e))=\mathrm{ok}(m)`을 주고, 정리 7.2가 이를 실행의 결과로 바꾼다. □
+
+따름정리 7.3은 스택 부족만 배제했다. 검사를 통과한 식에 대해서는 따름정리 8.10이 모든 오류를 배제한다. 코드를 실행하기 전에 그 실행이 성공한다는 것과 스택 꼭대기에 어떤 모양을 남기는지를 안다.
+
+```lean (name := compiled_safe)
+theorem compiled_safe {Γ : ShapeEnv} {ρ : Env} {e : Expr} {s : Shape}
+    (hfit : Fits Γ ρ) (h : HasShape Γ e s) (st : Stack) :
+    ∃ m, run ρ (compile (opt e)) st = .ok (m :: st) ∧ shape m = s := by
+  obtain ⟨m, hm, hs⟩ := safety hfit (opt_hasShape h)
+  exact ⟨m, by rw [compile_stack, hm], hs⟩
+```
+
+7장의 시작 스택 $`[D]`에서 $`E`에 대해, 이 따름정리는 $`D` 위에 2×3 행렬을 약속한다. 7장은 이 코드를 손으로 실행해 $`[S,D]`를 얻었다.
+
+```lean (name := compiledE)
+example : ∃ m, run ρA (compile (opt bigE)) [D] = .ok [m, D] ∧ shape m = (2, 3) :=
+  compiled_safe fitsA bigE_shape [D]
+```
+
+# 더 나아가기
+%%%
+tag := "ch08-going-further"
+%%%
+
+본문은 따름정리 8.10에서 끝난다. 이 절은 검사가 실행이 보고할 오류까지 예측할 수 있는지, 그리고 실제 배열 언어의 모양 규칙에서는 규칙이 어떻게 달라지는지 살펴본다.
+
+## 첫 오류 예측하기
+%%%
+tag := "static-first-error"
+%%%
+
+따름정리 8.8은 실행이 실패한다고 말하지만 어떤 오류로 실패하는지는 말하지 않는다. $`Γ_D`에서 $`E`의 검사는 $`\mathrm{none}`을 내지만, $`ρ_D`에서의 실행은 $`\mathrm{mismatch}(3×1,\,2×3)`을 보고한다. 검사도 같은 쌍을 보고할 수 있다. 검사의 결과를 모양이거나 정의 2.2의 오류로 두고, 서로 다른 두 모양 $`p`와 $`q`의 덧셈이 $`\mathrm{error}(\mathrm{mismatch}(p,q))`를 내게 하면 된다.
+
+보고할 오류가 생기면 자식의 순서가 다시 중요해진다. §2.6.2의 식 `competing`, 곧 $`(x+y)+(T(x)+y)`를 $`Γ_A`에서 보자. 왼쪽 덧셈은 $`\mathrm{mismatch}(2×3,\,3×1)`로, 오른쪽 덧셈은 $`\mathrm{mismatch}(3×2,\,3×1)`로 실패한다. 덧셈의 왼쪽 자식을 먼저 살피는 검사는 첫 쌍을 보고하며, 이는 $`ρ_A`에서 `eval`이 보고하는 오류다. 오른쪽 자식을 먼저 살피는 검사는 둘째 쌍을 보고한다.
+
+원하는 정리, 곧 모든 맞는 환경에서 검사가 값의 모양이나 실행의 첫 오류를 낸다는 정리는 왼쪽을 먼저 보는 검사만 만족할 수 있다. 그 증명은 정리 8.7과 같은 귀납이며, 자식이 넘겨주는 오류마다 경우가 하나씩 늘어난다.
+
+## 브로드캐스팅과 행렬곱
+%%%
+tag := "other-shape-rules"
+%%%
+
+규칙 Add는 정의 2.1처럼 같은 모양을 요구한다. NumPy와 JAX는 그 대신 브로드캐스팅을 한다. 두 모양을 축마다 비교하여, 각 축에서 두 길이가 같거나 한쪽이 1이어야 하고, 결과는 다른 쪽 길이를 가진다. 이런 덧셈의 규칙은 두 피연산자에 한 모양을 요구하는 대신 결과의 모양을 계산한다.
+
+행렬곱은 안쪽 길이가 맞아야 하고 바깥쪽 길이를 남긴다.
+
+$$`\dfrac{Γ⊢e_1:(r,k)\quad Γ⊢e_2:(k,c)}{Γ⊢e_1\mathbin{@}e_2:(r,c)}\;\textsf{MatMul}`
+
+어느 규칙이든 결과의 모양은 피연산자 모양의 함수다. 정의 8.1에는 절이 하나, 정리 8.4에는 경우가 하나 늘어난다. 안전성에는 값에 관한 새 사실 하나가 필요하다. 그런 모양의 피연산자에서 연산이 성공하고, 계산한 모양의 행렬을 돌려준다는 사실이다. 이 사실이 보조정리 2.3 (a)의 역할을 하고, 완전성에는 보조정리 2.3 (b)에 해당하는 사실이 필요하다.
+
+# 요약
+%%%
+tag := "ch08-summary"
+number := false
+%%%
+
+이 장의 번호 붙은 정의와 결과는 다음과 같다.
+
+:::table +header
+*
+  * 번호
+  * 진술
+  * Lean 이름
+*
+  * 정의 8.1
+  * $`\mathrm{shapeOf}\ Γ\ e`는 $`Γ`가 이름에 준 모양에서 $`\mathrm{some}(s)`를 계산하고, 덧셈이 서로 다른 두 모양을 만나면 $`\mathrm{none}`을 낸다.
+  * `Shape`, `ShapeEnv`, `shapeOf`
+*
+  * 정의 8.2
+  * $`Γ⊢e:s`는 규칙 Lit, Var, T, Add로 유도한다. Add는 두 피연산자에 한 모양을 요구한다.
+  * `HasShape`
+*
+  * 정의 8.3
+  * 모든 이름 $`x`에 대해 $`\mathrm{shape}(ρ(x))=Γ(x)`이면 $`ρ`는 $`Γ`에 맞는다.
+  * `Fits`
+*
+  * 정리 8.4
+  * $`Γ⊢e:s`일 필요충분조건은 $`\mathrm{shapeOf}\ Γ\ e=\mathrm{some}(s)`이다.
+  * `hasShape_iff`
+*
+  * 따름정리 8.5
+  * 식은 $`Γ`에서 모양을 많아야 하나 가진다.
+  * `hasShape_unique`
+*
+  * 정리 8.6
+  * $`ρ`가 $`Γ`에 맞고 $`Γ⊢e:s`이면, $`e`는 $`ρ`에서 $`\mathrm{shape}(m)=s`인 $`\mathrm{ok}(m)`으로 평가된다.
+  * `safety`
+*
+  * 정리 8.7
+  * $`ρ`가 $`Γ`에 맞고 $`e`가 $`\mathrm{ok}(m)`으로 평가되면 $`Γ⊢e:\mathrm{shape}(m)`이다.
+  * `complete`
+*
+  * 따름정리 8.8
+  * $`ρ`가 $`Γ`에 맞고 $`\mathrm{shapeOf}\ Γ\ e=\mathrm{none}`이면, $`e`는 $`ρ`에서 오류로 평가된다.
+  * `shapeOf_none`
+*
+  * 정리 8.9
+  * 최적화는 모양을 지킨다. $`Γ⊢e:s`이면 $`Γ⊢\mathrm{opt}(e):s`이다.
+  * `opt_hasShape`
+*
+  * 따름정리 8.10
+  * $`ρ`가 $`Γ`에 맞고 $`Γ⊢e:s`이면, $`G(\mathrm{opt}(e))`는 모든 시작 스택에 모양이 $`s`인 행렬을 올려놓는다.
+  * `compiled_safe`
+:::
+
+핵심 정리는 5장과 7장의 정리도 쓰는 표준 공리 `propext`에만 기댄다. 이 장은 공리를 새로 더하지 않는다.
+
+```lean (name := axioms)
+#print axioms hasShape_iff
+#print axioms hasShape_unique
+#print axioms safety
+#print axioms complete
+#print axioms shapeOf_none
+#print axioms opt_hasShape
+#print axioms compiled_safe
+```
+
+```leanOutput axioms
+'Chapter08.hasShape_iff' depends on axioms: [propext]
+```
+
+```leanOutput axioms
+'Chapter08.hasShape_unique' depends on axioms: [propext]
+```
+
+```leanOutput axioms
+'Chapter08.safety' depends on axioms: [propext]
+```
+
+```leanOutput axioms
+'Chapter08.complete' depends on axioms: [propext]
+```
+
+```leanOutput axioms
+'Chapter08.shapeOf_none' depends on axioms: [propext]
+```
+
+```leanOutput axioms
+'Chapter08.opt_hasShape' depends on axioms: [propext]
+```
+
+```leanOutput axioms
+'Chapter08.compiled_safe' depends on axioms: [propext]
+```
+
+이 장의 Lean 구성 요소를 절 순서로 적는다. 마지막 열은 그 구성 요소가 이 장에서 새로 나왔는지, 앞 장의 것을 새로운 방식으로 응용했는지를 말한다.
+
+:::table +header
+*
+  * 구성 요소
+  * 하는 일
+  * 상태
+*
+  * `Option`, `some`, `none`, `Option.map f`
+  * 없을 수도 있는 값이다. `Option.map f`는 `some` 안에 `f`를 적용하고 `none`은 그대로 둔다.
+  * 새로 나옴
+*
+  * `match a, b with`
+  * 두 값을 한꺼번에 매칭한다. 패턴 `_, _`는 앞 패턴들이 남긴 모든 조합을 받는다.
+  * 새로 나옴
+*
+  * `abbrev` 너머의 `Prod.swap`
+  * 라이브러리의 쌍 맞바꾸기다. `s.swap`은 `abbrev Shape := Nat × Nat`을 거쳐 이 함수를 찾고, simp 보조정리 `Prod.swap_swap`도 함께 따라온다.
+  * 새로 나옴
+*
+  * 귀납 술어에 대한 `cases h`
+  * 역전이다. 결론이 `h`에 맞는 생성자만 남고, 그 전제가 가정이 된다.
+  * 3장, §8.2와 §8.6에서 응용
+*
+  * `refine ⟨w, ?_, ?_⟩`
+  * 존재 명제의 증인을 바로 주고 각 `?_`를 목표로 남긴다.
+  * 새로 나옴
+*
+  * `congrArg Prod.fst h`
+  * 쌍 사이의 등식에서 양변의 첫 성분을 꺼낸다.
+  * 7장, §8.4에서 쌍에 응용
+*
+  * `generalize t = c at h`
+  * 목표와 `h`에서 식 `t`를 새 변수 `c`로 바꾸어 `cases c`가 나눌 수 있게 한다.
+  * 새로 나옴
+*
+  * `simpa [lemmas] using h`
+  * 같은 보조정리로 목표와 `h`를 단순화하고, 단순화한 `h`로 목표를 닫는다.
+  * 새로 나옴
+:::
+
+# 더 읽을거리
+%%%
+tag := "ch08-further"
+number := false
+%%%
+
+* Benjamin C. Pierce, _Types and Programming Languages_, MIT Press, 2002, 8장 “Typed Arithmetic Expressions”, §8.3 “Safety = Progress + Preservation”. 작은걸음 의미론에서의 안전성으로, 진행과 보존이라는 두 보조정리로 나뉜다.
+* Tobias Nipkow, Gerwin Klein, [_Concrete Semantics with Isabelle/HOL_](https://concrete-semantics.org/), Springer, 2014, §9.1 “Typed IMP”. 문장이 있는 언어의 타입 체계와, 증명 보조기로 증명한 그 건전성.
+* JAX 개발자, [`jax.eval_shape`](https://docs.jax.dev/en/latest/_autosummary/jax.eval_shape.html), JAX 문서. 함수를 추적하여, 데이터에 대한 계산 없이 결과의 모양과 원소 타입을 계산한다.
+* NumPy 개발자, [Broadcasting](https://numpy.org/doc/stable/user/basics.broadcasting.html), NumPy 사용자 안내서. §8.7.2가 설명한, 모양이 다른 배열을 더하는 규칙.
+
+```lean -show
+end Chapter08
+```

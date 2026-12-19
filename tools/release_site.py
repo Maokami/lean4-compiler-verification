@@ -77,6 +77,9 @@ CITED_SOURCES = (
     "https://concrete-semantics.org/",
     # Chapter 4, Further reading.
     "https://maokami.github.io/programming-languages/chapter-06/index.html",
+    # Chapter 8, Further reading.
+    "https://docs.jax.dev/en/latest/_autosummary/jax.eval_shape.html",
+    "https://numpy.org/doc/stable/user/basics.broadcasting.html",
 )
 EXTERNAL = (
     "https://lean-lang.org/",
