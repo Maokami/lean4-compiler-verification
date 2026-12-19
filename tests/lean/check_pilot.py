@@ -7,7 +7,7 @@ declarations (verso/check_learner.py compares them), so these checks cover
 what a reader sees when running the chapter files outside Verso:
 
 * `lake env lean ChapterNN/Core.lean` prints exactly
-  tests/fixtures/lean/chapterNN-core.txt (chapters 0-7);
+  tests/fixtures/lean/chapterNN-core.txt (chapters 0-8);
 * the guided sources contain no sorry, admit or axiom and compile without warnings;
 * every guided theorem depends on no axiom other than propext and Quot.sound.
 """
@@ -21,8 +21,10 @@ sys.path.insert(0, str(ROOT / "verso"))
 from book_lean import CHAPTERS as NUMBERS  # noqa: E402
 CHAPTERS = [f"{n:02}" for n in NUMBERS]
 APPROVED = {"propext", "Quot.sound"}
-# Theorems about concrete matrices and counterexamples that decide a shape condition, which
-# uses Classical.choice (checked with #print axioms). Every other theorem keeps the stricter set.
+# Theorems about concrete matrices and counterexamples that decide a shape condition, and
+# concrete facts about the environments of chapter 8, which compare variable names with
+# String equality; both use Classical.choice (checked with #print axioms). Every other
+# theorem keeps the stricter set.
 EXAMPLES = {
     "Chapter02.orders_differ",
     "Chapter03.sum_ok",
@@ -37,6 +39,8 @@ EXAMPLES = {
     "Chapter05.badDrop_breaks_law",
     "Chapter05.walk_badDrop_unsound",
     "Chapter07.rightFirst_wrong",
+    "Chapter08.bigE_shape",
+    "Chapter08.fitsA",
 }
 LEARNER = APPROVED | {"Classical.choice"}
 UNFINISHED = re.compile(r"\b(sorry|sorryAx|admit|axiom)\b")
