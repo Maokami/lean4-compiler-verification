@@ -1,5 +1,5 @@
--- English SHA-256: f400a90ab7663b3de4f815f2a30702f2da83868ce733a5cab112b310b263651e
--- Terminology SHA-256: 04c3fcf029d75f0dd49a43066052f82214b9f3c97e2b412fce62456b76f15575
+-- English SHA-256: f1a3fa814936ad4e1ca745608eb14569e98f27eb9dcd7f366fcc36ff5fe9d8de
+-- Terminology SHA-256: f2f4af3e61a97b838d81ee65412a8a66ac3291cc4280d06939c0919fad74d70b
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch07
@@ -18,7 +18,7 @@ file := "chapter-08"
 
 *선수 지식.* 2장, 3장, 5장, 7장.
 
-*이어지는 내용.* [Lean 소스](lean/index.html)에는 모든 장의 모듈이 있다.
+*이어지는 내용.* C08-SCALE 과제가 1장에서 시작한 스칼라곱의 줄기에 모양 규칙을 더하고, [Lean 소스](lean/index.html)에는 모든 장의 모듈이 있다.
 :::
 
 *Lean 4* · [이 장의 Lean 파일](lean/Ch08.html) · [전체 Lean 소스](lean/index.html)
@@ -63,13 +63,13 @@ JAX는 함수를 컴파일하기 전에, 각 배열의 모양과 원소 타입�
 ```lean -show
 namespace Chapter08
 
-open Chapter01 (Matrix shape transpose)
-open Chapter02 (Expr Env eval sumMatrix addMatrices addMatrices_ok addMatrices_mismatch
-  eval_trans eval_add)
+open Chapter01 (Matrix shape transpose scaleMatrix)
+open Chapter02 (Expr Env EvalError eval evalRight sumMatrix addMatrices addMatrices_ok
+  addMatrices_mismatch eval_trans eval_add competing SExpr seval seval_scale)
 open Chapter04 (A B D ρA ρD sumExpr bigE)
 open Chapter05 (opt cancelPair)
 open Chapter06 (Stack run)
-open Chapter07 (compile compile_stack)
+open Chapter07 (compile compile_stack nested)
 ```
 
 # 실행 전에 모양을 안다는 것
@@ -542,7 +542,7 @@ tag := "static-first-error"
 
 보고할 오류가 생기면 자식의 순서가 다시 중요해진다. §2.6.2의 식 `competing`, 곧 $`(x+y)+(T(x)+y)`를 $`Γ_A`에서 보자. 왼쪽 덧셈은 $`\mathrm{mismatch}(2×3,\,3×1)`로, 오른쪽 덧셈은 $`\mathrm{mismatch}(3×2,\,3×1)`로 실패한다. 덧셈의 왼쪽 자식을 먼저 살피는 검사는 첫 쌍을 보고하며, 이는 $`ρ_A`에서 `eval`이 보고하는 오류다. 오른쪽 자식을 먼저 살피는 검사는 둘째 쌍을 보고한다.
 
-원하는 정리, 곧 모든 맞는 환경에서 검사가 값의 모양이나 실행의 첫 오류를 낸다는 정리는 왼쪽을 먼저 보는 검사만 만족할 수 있다. 그 증명은 정리 8.7과 같은 귀납이며, 자식이 넘겨주는 오류마다 경우가 하나씩 늘어난다.
+원하는 정리, 곧 모든 맞는 환경에서 검사가 값의 모양이나 실행의 첫 오류를 낸다는 정리는 왼쪽을 먼저 보는 검사만 만족할 수 있다. 그 증명은 정리 8.7과 같은 귀납이며, 자식이 넘겨주는 오류마다 경우가 하나씩 늘어난다. 과제 [C08-ERROR](chapter-08/index.html#C08-ERROR)에서 이 증명을 완성한다.
 
 ## 브로드캐스팅과 행렬곱
 %%%
@@ -703,6 +703,340 @@ number := false
 * Tobias Nipkow, Gerwin Klein, [_Concrete Semantics with Isabelle/HOL_](https://concrete-semantics.org/), Springer, 2014, §9.1 “Typed IMP”. 문장이 있는 언어의 타입 체계와, 증명 보조기로 증명한 그 건전성.
 * JAX 개발자, [`jax.eval_shape`](https://docs.jax.dev/en/latest/_autosummary/jax.eval_shape.html), JAX 문서. 함수를 추적하여, 데이터에 대한 계산 없이 결과의 모양과 원소 타입을 계산한다.
 * NumPy 개발자, [Broadcasting](https://numpy.org/doc/stable/user/basics.broadcasting.html), NumPy 사용자 안내서. §8.7.2가 설명한, 모양이 다른 배열을 더하는 규칙.
+
+# 연습
+%%%
+tag := "ch08-exercises"
+number := false
+%%%
+
+모양을 손으로 추론하고, §8.2의 규칙에 관한 짧은 Lean 증명을 하는 문제다. 값을 채우기 전에 각 모양을 종이에서 추론한다. 시작 파일을 복사하고 확인 명령을 실행하는 방법은 [1장 연습](chapter-01/index.html#ch01-exercises) 첫머리에 있다.
+
+## C08-INFER · 손으로 구하는 모양 ★
+%%%
+tag := "C08-INFER"
+%%%
+
+§7.2의 식 $`\mathrm{nested}=⟨B⟩+(x+⟨B⟩)`에는 덧셈이 두 개 있다. §8.1의 표처럼 $`Γ_A`와 $`Γ_D`에서 각 부분식의 모양을 종이에 추론하고, 검사가 실패하는 덧셈에 표시한다. 그런 다음 `nestedOnA`와 `nestedOnD`를 `shapeOf`의 결과로 채우고, `transSumOnA`를 $`Γ_A`에서 $`T(x)+T(⟨B⟩)`에 대한 결과로 채운다.
+
+```
+cp -n exercises/08/C08-INFER.lean MyC08Infer.lean
+python3 check_exercise.py C08-INFER MyC08Infer.lean
+```
+
+힌트: 잎에서 위로 올라간다. $`Γ_D`에서는 안쪽 덧셈을 먼저 정한다. 바깥 덧셈은 그 결과를 쓴다.
+
+[풀이 ↓](chapter-08/index.html#sol-C08-INFER)
+
+## C08-RULES · 유도 쓰기 ★★
+%%%
+tag := "C08-RULES"
+%%%
+
+`nested_shape`는 $`Γ_A⊢\mathrm{nested}:2×3`을, `transSum_shape`는 $`Γ_A⊢T(x)+T(⟨B⟩):3×2`를 진술한다. §8.2가 $`E`에 대해 한 것처럼 각 유도 나무를 먼저 종이에 그리고, `bigE_shape`를 본보기로 삼아 `HasShape`의 생성자로 만든 항으로 적는다. 끝으로 `bigE_shape` 다음의 예가 $`x+⟨B⟩`에 대해 한 것처럼, 역전으로 $`\mathrm{nested}`가 $`Γ_D`에서 모양을 갖지 않음을 보인다(`nested_no_shape`).
+
+```
+cp -n exercises/08/C08-RULES.lean MyC08Rules.lean
+python3 check_exercise.py C08-RULES MyC08Rules.lean
+```
+
+힌트: 전제들의 유도에 적용한 생성자는 결론의 유도이므로, 항은 나무와 같은 모양으로 겹친다. `nested_no_shape`에서 첫 `cases`는 바깥 Add의 전제를 주고, 실패는 안쪽 Add에 있다.
+
+[풀이 ↓](chapter-08/index.html#sol-C08-RULES)
+
+## C08-UNIQUE · 규칙에서 얻는 유일성 ★★
+%%%
+tag := "C08-UNIQUE"
+%%%
+
+따름정리 8.5는 정리 8.4에서 유일성을 얻었다. 정리 8.4 없이, 첫 유도에 대한 규칙 귀납으로 규칙만 써서 이를 다시 증명한다(`unique_by_rules`). 각 경우에 증명이 네 규칙의 어떤 성질을 쓰는지 종이에 적는다.
+
+```
+cp -n exercises/08/C08-UNIQUE.lean MyC08Unique.lean
+python3 check_exercise.py C08-UNIQUE MyC08Unique.lean
+```
+
+힌트: 귀납가정은 모든 둘째 모양에 대해 성립해야 하므로, 7장이 스택을 일반화한 것처럼 $`s_2`를 일반화한다. 각 경우에서 `cases h₂`는 역전이다. 그 꼴의 식에 대한 유도를 끝낼 수 있는 규칙은 하나뿐이다.
+
+[풀이 ↓](chapter-08/index.html#sol-C08-UNIQUE)
+
+# 과제
+%%%
+tag := "ch08-homework"
+number := false
+%%%
+
+C08-SAFE 과제는 2장의 오른쪽 먼저 평가기에 대해 안전성을 증명하고, C08-ERROR 과제는 검사의 `none`을 실행이 보고하는 오류로 바꾼다. C08-SCALE 과제는 모양 규칙을 스칼라곱으로 넓힌다. 시작 파일의 복사와 확인은 연습과 같다.
+
+## C08-SAFE · 오른쪽 먼저 평가의 안전성 ★★
+%%%
+tag := "C08-SAFE"
+%%%
+
+§2.6.3의 `evalRight`는 덧셈의 오른쪽 자식을 먼저 평가한다. 이에 대한 안전성을 증명한다(`safe_right`). 시작 파일에 Lit, Var, T 경우가 있으므로 Add 경우만 남는다. 이어서 종이에 답한다. §8.7.1은 두 순서가 서로 다른 오류를 보고함을 보였다. 그런데 왜 안전성에서는 순서가 상관없을 수밖에 없는가?
+
+```
+cp -n exercises/08/C08-SAFE.lean MyC08Safe.lean
+python3 check_exercise.py C08-SAFE MyC08Safe.lean
+```
+
+힌트: §8.4의 표를 따른다. `evalRight`에는 `eval_add` 같은 등식이 없으므로, T 경우처럼 `simp only [evalRight, ha, hb]`가 이를 펼치고 두 결과를 대입한다. `addMatrices`가 어느 행렬을 먼저 받는지 확인한다.
+
+[풀이 ↓](chapter-08/index.html#sol-C08-SAFE)
+
+## C08-ERROR · 첫 오류를 예측하는 검사 ★★★
+%%%
+tag := "C08-ERROR"
+%%%
+
+§8.7.1은 결과가 모양이거나 정의 2.2의 오류인 검사를 설명했다. `check`의 덧셈 절을 쓴다. 왼쪽 자식이 실패하면 이 절은 그 오류를 보고하고, 그렇지 않고 오른쪽 자식이 실패하면 그 오류를 보고한다. 두 자식의 모양이 $`p`와 $`q`이면, $`p=q`일 때 $`p`를, 아니면 $`\mathrm{mismatch}(p,q)`를 낸다. 그런 다음 모든 맞는 환경에서 검사가 값의 모양이나 실행의 오류를 낸다는 것을 증명한다(`check_eval`). 오른쪽 자식을 먼저 살피는 검사가 $`Γ_A`에서 `competing`에 대해 무엇을 보고하는지, 그리고 왜 그 검사는 `check_eval`을 만족할 수 없는지 종이에 적는다.
+
+```
+cp -n exercises/08/C08-ERROR.lean MyC08Error.lean
+python3 check_exercise.py C08-ERROR MyC08Error.lean
+```
+
+힌트: $`e`에 대한 귀납을 쓴다. Add 경우에서는 `check`의 정의, 두 귀납가정, `eval_add`로 고쳐 쓴 뒤 `cases eval ρ l`과 `cases eval ρ r`로 나눈다. 마지막 경우에서는 정리 8.7처럼 `by_cases`로 보조정리 2.3의 조건을 나눈다. `if`의 조건을 알면 `simp only [h, ↓reduceIte]`가 그 갈래를 고른다.
+
+[풀이 ↓](chapter-08/index.html#sol-C08-ERROR)
+
+## C08-SCALE · 스칼라곱의 모양 ★★
+%%%
+tag := "C08-SCALE"
+%%%
+
+이 과제는 2장의 `SExpr`와 `seval`로 스칼라곱 스레드를 잇는다. `sshapeOf`와 `SHasShape`는 정의 8.1과 8.2를 $`a·e`로 넓히고, 새 규칙 Scale은 $`a·e`에 $`e`의 모양을 준다. `sshapeOf`의 새 절을 채우고, 넓힌 언어에 대해 안전성을 증명한다(`ssafety`). 끝으로 `zeroScaledOnD`를 $`Γ_D`에서 $`0·(x+⟨B⟩)`의 모양으로 채우고, 이것이 [C07-SCALE](chapter-07/index.html#C07-SCALE)의 `zeroOnD`와 어떻게 맞는지 한 문장으로 적는다.
+
+```
+cp -n exercises/08/C08-SCALE.lean MyC08Scale.lean
+python3 check_exercise.py C08-SCALE MyC08Scale.lean
+```
+
+힌트: `ssafety`의 새 경우는 T 경우와 같은 모양이고, `eval_trans` 자리에 `seval_scale`을 쓴다. 정의상 `scaleMatrix a m`은 `m`의 행과 열을 가지므로, 그 모양은 `m`의 모양이다.
+
+[풀이 ↓](chapter-08/index.html#sol-C08-SCALE)
+
+# 풀이
+%%%
+tag := "ch08-solutions"
+number := false
+%%%
+
+각 풀이의 Lean 블록은 시작 파일의 `sorry`를 채운다. 시작 파일 첫머리의 `import`와 `open` 줄 뒤에 두면 확인 명령을 통과한다.
+
+## C08-INFER
+%%%
+tag := "sol-C08-INFER"
+%%%
+
+$`Γ_A`에서 안쪽 덧셈 $`x+⟨B⟩`는 두 2×3 모양을 더해 모양 2×3을 가지고, 바깥 덧셈도 그렇다. $`Γ_D`에서 안쪽 덧셈은 3×1과 2×3을 만나 $`\mathrm{none}`을 내므로, 바깥 덧셈은 모양을 비교하지 않고 $`\mathrm{none}`을 낸다. $`Γ_A`에서 $`T(x)+T(⟨B⟩)`는 두 전치가 모두 2×3을 3×2로 바꾸므로, 합의 모양은 3×2다.
+
+```lean -keep
+def nestedOnA : Option Shape := some (2, 3)
+
+def nestedOnD : Option Shape := none
+
+def transSumOnA : Option Shape := some (3, 2)
+```
+
+## C08-RULES
+%%%
+tag := "sol-C08-RULES"
+%%%
+
+`nested_shape`의 유도는 Add로 끝나고, 그 전제는 $`⟨B⟩`에 대한 Lit와 §8.2의 $`x+⟨B⟩` 유도다. `transSum_shape`에서는 Add의 두 전제가 모두 T로 끝나고, Lean은 $`\mathrm{swap}(2,3)`이 3×2임을 계산으로 확인한다. `nested_no_shape`에서 첫 `cases`는 바깥 Add의 전제를, `cases hr`는 안쪽 Add의 전제를 주고, 마지막 두 `cases`는 $`Γ_D(x)`이면서 $`B`의 모양인 모양을 찾지 못한다.
+
+```lean -keep
+theorem nested_shape : HasShape ΓA nested (2, 3) :=
+  .add (.lit B) (.add (.var "x") (.lit B))
+
+theorem transSum_shape :
+    HasShape ΓA (.add (.trans (.var "x")) (.trans (.lit B))) (3, 2) :=
+  .add (.trans (.var "x")) (.trans (.lit B))
+
+theorem nested_no_shape (s : Shape) : ¬ HasShape ΓD nested s := by
+  intro h
+  cases h with
+  | add hl hr =>
+    cases hr with
+    | add hx hb =>
+      cases hx
+      cases hb
+```
+
+## C08-UNIQUE
+%%%
+tag := "sol-C08-UNIQUE"
+%%%
+
+각 경우는 둘째 유도를 역전한다. 잎에서는 규칙이 모양을 정하므로 두 모양이 같다. $`T(e)`에서는 두 유도가 모두 T로 끝나고, 귀납가정이 $`e`의 두 모양을 같게 하므로 그 swap도 같다. $`l+r`에서는 두 유도가 모두 Add로 끝나고, $`l`에 대한 귀납가정만으로 충분하다. 증명은 규칙의 두 성질을 쓴다. 식의 꼴마다 규칙이 정확히 하나 있고, 각 규칙은 전제의 모양에서 자기 모양을 계산한다.
+
+```lean -keep
+theorem unique_by_rules {Γ : ShapeEnv} {e : Expr} {s₁ s₂ : Shape}
+    (h₁ : HasShape Γ e s₁) (h₂ : HasShape Γ e s₂) : s₁ = s₂ := by
+  induction h₁ generalizing s₂ with
+  | lit m =>
+    cases h₂
+    rfl
+  | var x =>
+    cases h₂
+    rfl
+  | trans _ ih =>
+    cases h₂ with
+    | trans h => rw [ih h]
+  | add _ _ ihl _ =>
+    cases h₂ with
+    | add hl _ => exact ihl hl
+```
+
+## C08-SAFE
+%%%
+tag := "sol-C08-SAFE"
+%%%
+
+Add 경우는 정리 8.6의 Add 경우와 같다. `evalRight`의 마지막 줄이 왼쪽 피연산자를 먼저 두므로, `simp only [evalRight, ha, hb]`는 `evalRight`를 `addMatrices a b`로 바꾼다. 검사를 통과한 식에서는 어느 자식도 실패하지 않으므로 안전성에서는 순서가 상관없을 수밖에 없다. 두 순서 모두 같은 두 값과 같은 합을 계산한다. 순서는 어떤 오류를 보고할지만 정하고, 안전성은 모든 오류를 배제한다.
+
+```lean -keep
+theorem safe_right {Γ : ShapeEnv} {ρ : Env} {e : Expr} {s : Shape}
+    (hfit : Fits Γ ρ) (h : HasShape Γ e s) :
+    ∃ m, evalRight ρ e = .ok m ∧ shape m = s := by
+  induction h with
+  | lit m => exact ⟨m, rfl, rfl⟩
+  | var x => exact ⟨ρ x, rfl, hfit x⟩
+  | trans _ ih =>
+    obtain ⟨m, hm, hs⟩ := ih
+    refine ⟨transpose m, ?_, ?_⟩
+    · simp only [evalRight, hm]
+      rfl
+    · rw [← hs]
+      rfl
+  | add _ _ ihl ihr =>
+    obtain ⟨a, ha, hsa⟩ := ihl
+    obtain ⟨b, hb, hsb⟩ := ihr
+    have hab : shape a = shape b := hsa.trans hsb.symm
+    have hr : a.rows = b.rows := congrArg Prod.fst hab
+    have hc : a.cols = b.cols := congrArg Prod.snd hab
+    refine ⟨sumMatrix a b hr hc, ?_, hsa⟩
+    simp only [evalRight, ha, hb]
+    exact addMatrices_ok a b hr hc
+```
+
+## C08-ERROR
+%%%
+tag := "sol-C08-ERROR"
+%%%
+
+이 절은 `eval`이 자식을 살피는 순서대로, 먼저 왼쪽 자식의 오류를, 다음에 오른쪽 자식의 오류를 매칭한다. `check_eval`에서 잎은 `rfl`이나 `Fits`로 끝난다. T 경우에서는 `cases eval ρ c`가 양변을 한꺼번에 나눈다. Add 경우에서는 두 `cases` 뒤에 비교만 남고, 보조정리 2.3과 `by_cases`가 두 결과를 모두 준다. 불일치 갈래에서 두 오류가 같은 것은 `addMatrices`가 같은 순서로 쌍을 보고하기 때문이다. 오른쪽 자식을 먼저 살피는 검사는 $`Γ_A`에서 `competing`에 대해 $`\mathrm{mismatch}(3×2,\,3×1)`을 보고하지만, $`ρ_A`에서 `eval`은 $`\mathrm{mismatch}(2×3,\,3×1)`을 보고한다. $`ρ_A`는 $`Γ_A`에 맞으므로, 그 검사에 대해 `check_eval`은 성립하지 않는다.
+
+```lean -keep
+def check (Γ : ShapeEnv) : Expr → Except EvalError Shape
+  | .lit m => .ok (shape m)
+  | .var x => .ok (Γ x)
+  | .trans e =>
+    match check Γ e with
+    | .ok s => .ok s.swap
+    | .error d => .error d
+  | .add l r =>
+    match check Γ l, check Γ r with
+    | .error d, _ => .error d
+    | .ok _, .error d => .error d
+    | .ok p, .ok q => if p = q then .ok p else .error (.shapeMismatch p q)
+
+theorem check_eval {Γ : ShapeEnv} {ρ : Env} (hfit : Fits Γ ρ) (e : Expr) :
+    check Γ e =
+      match eval ρ e with
+      | .ok m => .ok (shape m)
+      | .error d => .error d := by
+  induction e with
+  | lit m => rfl
+  | var x =>
+    simp only [check, eval]
+    rw [hfit x]
+  | trans c ih =>
+    rw [check, ih, eval_trans]
+    cases eval ρ c <;> rfl
+  | add l r ihl ihr =>
+    rw [check, ihl, ihr, eval_add]
+    cases eval ρ l with
+    | error d => rfl
+    | ok a =>
+      cases eval ρ r with
+      | error d => rfl
+      | ok b =>
+        change _ = (match addMatrices a b with
+          | .ok m => (.ok (shape m) : Except EvalError Shape)
+          | .error d => .error d)
+        by_cases hab : a.rows = b.rows ∧ a.cols = b.cols
+        · rw [addMatrices_ok a b hab.1 hab.2]
+          have h : shape a = shape b := by simp only [shape, hab.1, hab.2]
+          simp only [h, ↓reduceIte]
+          rw [← h]
+          rfl
+        · rw [addMatrices_mismatch a b hab]
+          have h : shape a ≠ shape b := by
+            intro h
+            exact hab ⟨congrArg Prod.fst h, congrArg Prod.snd h⟩
+          simp only [h, ↓reduceIte]
+```
+
+## C08-SCALE
+%%%
+tag := "sol-C08-SCALE"
+%%%
+
+새 절은 $`a·e`에 $`e`의 모양을 준다. `ssafety`의 Scale 경우는 자식의 증인 $`m`을 받고, 정의상 `scaleMatrix a m`은 $`m`의 모양을 가지므로 `hs`가 둘째 성분이 된다. 나머지 경우는 `eval` 자리에 `seval`을 쓴 정리 8.6의 경우들이다. $`Γ_D`에서 $`0·(x+⟨B⟩)` 안의 덧셈은 3×1과 2×3을 만나므로 `zeroScaledOnD`는 $`\mathrm{none}`이다. 이는 C07-SCALE 과제의 `zeroOnD`와 맞는다. 그 코드는 인수 0이 어떤 행렬에 닿기 전에, 같은 덧셈에서 $`\mathrm{mismatch}(3×1,\,2×3)`으로 실패한다.
+
+```lean -keep
+def sshapeOf (Γ : ShapeEnv) : SExpr → Option Shape
+  | .lit m => some (shape m)
+  | .var x => some (Γ x)
+  | .trans e => (sshapeOf Γ e).map Prod.swap
+  | .add l r =>
+    match sshapeOf Γ l, sshapeOf Γ r with
+    | some p, some q => if p = q then some p else none
+    | _, _ => none
+  | .scale _ e => sshapeOf Γ e
+
+inductive SHasShape (Γ : ShapeEnv) : SExpr → Shape → Prop where
+  | lit (m : Matrix) : SHasShape Γ (.lit m) (shape m)
+  | var (x : String) : SHasShape Γ (.var x) (Γ x)
+  | trans {e : SExpr} {s : Shape} : SHasShape Γ e s → SHasShape Γ (.trans e) s.swap
+  | add {l r : SExpr} {s : Shape} :
+      SHasShape Γ l s → SHasShape Γ r s → SHasShape Γ (.add l r) s
+  | scale (a : Int) {e : SExpr} {s : Shape} : SHasShape Γ e s → SHasShape Γ (.scale a e) s
+
+theorem ssafety {Γ : ShapeEnv} {ρ : Env} {e : SExpr} {s : Shape}
+    (hfit : Fits Γ ρ) (h : SHasShape Γ e s) :
+    ∃ m, seval ρ e = .ok m ∧ shape m = s := by
+  induction h with
+  | lit m => exact ⟨m, rfl, rfl⟩
+  | var x => exact ⟨ρ x, rfl, hfit x⟩
+  | trans _ ih =>
+    obtain ⟨m, hm, hs⟩ := ih
+    refine ⟨transpose m, ?_, ?_⟩
+    · simp only [seval, hm]
+      rfl
+    · rw [← hs]
+      rfl
+  | add _ _ ihl ihr =>
+    obtain ⟨a, ha, hsa⟩ := ihl
+    obtain ⟨b, hb, hsb⟩ := ihr
+    have hab : shape a = shape b := hsa.trans hsb.symm
+    have hr : a.rows = b.rows := congrArg Prod.fst hab
+    have hc : a.cols = b.cols := congrArg Prod.snd hab
+    refine ⟨sumMatrix a b hr hc, ?_, hsa⟩
+    simp only [seval, ha, hb]
+    exact addMatrices_ok a b hr hc
+  | scale a _ ih =>
+    obtain ⟨m, hm, hs⟩ := ih
+    refine ⟨scaleMatrix a m, ?_, hs⟩
+    rw [seval_scale, hm]
+    rfl
+
+def zeroScaled : SExpr := .scale 0 (.add (.var "x") (.lit B))
+
+def zeroScaledOnD : Option Shape := none
+```
 
 ```lean -show
 end Chapter08

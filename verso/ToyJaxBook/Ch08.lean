@@ -16,7 +16,7 @@ file := "chapter-08"
 
 *Prerequisites.* Chapters 2, 3, 5 and 7.
 
-*Next.* The [Lean sources](lean/index.html) hold the modules of every chapter.
+*Next.* The homework C08-SCALE gives the scalar multiple of the thread that began in Chapter 1 its shape rule, and the [Lean sources](lean/index.html) hold the modules of every chapter.
 :::
 
 *Lean 4* · [The Lean file of this chapter](lean/Ch08.html) · [All Lean sources](lean/index.html)
@@ -61,13 +61,13 @@ If the evaluator of Chapter 2 is an idealized interpreter, the check of this cha
 ```lean -show
 namespace Chapter08
 
-open Chapter01 (Matrix shape transpose)
-open Chapter02 (Expr Env eval sumMatrix addMatrices addMatrices_ok addMatrices_mismatch
-  eval_trans eval_add)
+open Chapter01 (Matrix shape transpose scaleMatrix)
+open Chapter02 (Expr Env EvalError eval evalRight sumMatrix addMatrices addMatrices_ok
+  addMatrices_mismatch eval_trans eval_add competing SExpr seval seval_scale)
 open Chapter04 (A B D ρA ρD sumExpr bigE)
 open Chapter05 (opt cancelPair)
 open Chapter06 (Stack run)
-open Chapter07 (compile compile_stack)
+open Chapter07 (compile compile_stack nested)
 ```
 
 # Knowing shapes before running
@@ -540,7 +540,7 @@ Corollary 8.8 says that a run fails, but not with which error. In $`Γ_D` the ch
 
 With an error to report, the order of the children matters again. Take the expression `competing` of §2.6.2, $`(x+y)+(T(x)+y)`, in $`Γ_A`. Its left addition fails with $`\mathrm{mismatch}(2×3,\,3×1)` and its right addition with $`\mathrm{mismatch}(3×2,\,3×1)`. A check that examines the left child of an addition first reports the first pair, the error that `eval` reports in $`ρ_A`. A check that examines the right child first reports the second pair.
 
-Only the left-first check can satisfy the theorem we want: in every fitting environment, the check gives the shape of the value or the first error of the run. Its proof is an induction like that of Theorem 8.7, with one more case for each error that a child passes on.
+Only the left-first check can satisfy the theorem we want: in every fitting environment, the check gives the shape of the value or the first error of the run. Its proof is an induction like that of Theorem 8.7, with one more case for each error that a child passes on. Homework [C08-ERROR](chapter-08/index.html#C08-ERROR) carries out this proof.
 
 ## Broadcasting and matrix multiplication
 %%%
@@ -701,6 +701,340 @@ number := false
 * Tobias Nipkow and Gerwin Klein, [_Concrete Semantics with Isabelle/HOL_](https://concrete-semantics.org/), Springer, 2014, §9.1 “Typed IMP”. A type system for a language with statements, with its soundness proved in a proof assistant.
 * The JAX authors, [`jax.eval_shape`](https://docs.jax.dev/en/latest/_autosummary/jax.eval_shape.html), JAX documentation. Computes the shapes and element types of the results of a function by tracing it, without any computation on the data.
 * NumPy developers, [Broadcasting](https://numpy.org/doc/stable/user/basics.broadcasting.html), NumPy user guide. The rule for adding arrays of different shapes that §8.7.2 describes.
+
+# Exercises
+%%%
+tag := "ch08-exercises"
+number := false
+%%%
+
+These are hand inferences of shapes and short Lean proofs about the rules of §8.2. Infer each shape on paper before you fill in a value. Copying a starter file and running the checker work as described at the head of the [Chapter 1 exercises](chapter-01/index.html#ch01-exercises).
+
+## C08-INFER · Shapes by hand ★
+%%%
+tag := "C08-INFER"
+%%%
+
+The expression $`\mathrm{nested}=⟨B⟩+(x+⟨B⟩)` of §7.2 has two additions. On paper, infer the shape of each of its subexpressions in $`Γ_A` and in $`Γ_D`, as in the table of §8.1, and mark the addition at which the check fails. Then fill in `nestedOnA` and `nestedOnD` with the results of `shapeOf`, and `transSumOnA` with its result for $`T(x)+T(⟨B⟩)` in $`Γ_A`.
+
+```
+cp -n exercises/08/C08-INFER.lean MyC08Infer.lean
+python3 check_exercise.py C08-INFER MyC08Infer.lean
+```
+
+Hint: work from the leaves up. In $`Γ_D`, settle the inner addition first; the outer one uses its result.
+
+[Solution ↓](chapter-08/index.html#sol-C08-INFER)
+
+## C08-RULES · Writing derivations ★★
+%%%
+tag := "C08-RULES"
+%%%
+
+`nested_shape` states $`Γ_A⊢\mathrm{nested}:2×3`, and `transSum_shape` states $`Γ_A⊢T(x)+T(⟨B⟩):3×2`. Draw each derivation tree on paper first, as §8.2 does for $`E`, then write it as a term built from the constructors of `HasShape`, with `bigE_shape` as the model. Finally show by inversion that $`\mathrm{nested}` has no shape in $`Γ_D` (`nested_no_shape`), as the example after `bigE_shape` does for $`x+⟨B⟩`.
+
+```
+cp -n exercises/08/C08-RULES.lean MyC08Rules.lean
+python3 check_exercise.py C08-RULES MyC08Rules.lean
+```
+
+Hint: a constructor applied to derivations of its premises is a derivation of its conclusion, so the term nests as the tree does. In `nested_no_shape` the first `cases` gives the premises of the outer Add, and the failure lies in the inner one.
+
+[Solution ↓](chapter-08/index.html#sol-C08-RULES)
+
+## C08-UNIQUE · Uniqueness from the rules ★★
+%%%
+tag := "C08-UNIQUE"
+%%%
+
+Corollary 8.5 obtained uniqueness from Theorem 8.4. Prove it again from the rules alone, by rule induction on the first derivation and without Theorem 8.4 (`unique_by_rules`). On paper, write for each case which property of the four rules the proof uses.
+
+```
+cp -n exercises/08/C08-UNIQUE.lean MyC08Unique.lean
+python3 check_exercise.py C08-UNIQUE MyC08Unique.lean
+```
+
+Hint: the induction hypothesis must hold for every second shape, so generalize $`s_2`, as Chapter 7 generalized the stack. In each case `cases h₂` is inversion: one rule alone ends a derivation for that form of expression.
+
+[Solution ↓](chapter-08/index.html#sol-C08-UNIQUE)
+
+# Homework
+%%%
+tag := "ch08-homework"
+number := false
+%%%
+
+C08-SAFE proves safety for the right-first evaluator of Chapter 2, and C08-ERROR replaces the `none` of the check by the error that the run reports. C08-SCALE extends the shape rules to the scalar multiple. Copying a starter file and checking it work as in the exercises.
+
+## C08-SAFE · Safety for right-first evaluation ★★
+%%%
+tag := "C08-SAFE"
+%%%
+
+`evalRight` of §2.6.3 evaluates the right child of an addition first. Prove safety for it (`safe_right`). The starter file contains the Lit, Var and T cases, so only the Add case is left. Then answer on paper: §8.7.1 shows that the two orders report different errors, so why can the order not matter for safety?
+
+```
+cp -n exercises/08/C08-SAFE.lean MyC08Safe.lean
+python3 check_exercise.py C08-SAFE MyC08Safe.lean
+```
+
+Hint: follow the table of §8.4. `evalRight` has no equation like `eval_add`, so `simp only [evalRight, ha, hb]` unfolds it and substitutes both results, as in the T case. Check which matrix `addMatrices` takes first.
+
+[Solution ↓](chapter-08/index.html#sol-C08-SAFE)
+
+## C08-ERROR · A check that predicts the first error ★★★
+%%%
+tag := "C08-ERROR"
+%%%
+
+§8.7.1 describes a check whose result is a shape or an error of Definition 2.2. Write the addition clause of `check`. If the left child fails, the clause reports its error, and otherwise, if the right child fails, that error. If the two children have shapes $`p` and $`q`, it gives $`p` when $`p=q` and $`\mathrm{mismatch}(p,q)` otherwise. Then prove that in every fitting environment the check gives the shape of the value or the error of the run (`check_eval`). On paper, write what a check that examines the right child first reports for `competing` in $`Γ_A`, and why it cannot satisfy `check_eval`.
+
+```
+cp -n exercises/08/C08-ERROR.lean MyC08Error.lean
+python3 check_exercise.py C08-ERROR MyC08Error.lean
+```
+
+Hint: use induction on $`e`. In the Add case, rewrite with the definition of `check`, both induction hypotheses and `eval_add`, then split with `cases eval ρ l` and `cases eval ρ r`. In the last case, split on the condition of Lemma 2.3 with `by_cases`, as in Theorem 8.7. Once the condition of the `if` is known, `simp only [h, ↓reduceIte]` picks its branch.
+
+[Solution ↓](chapter-08/index.html#sol-C08-ERROR)
+
+## C08-SCALE · Shapes of scalar multiples ★★
+%%%
+tag := "C08-SCALE"
+%%%
+
+This homework continues the scalar-multiplication thread with `SExpr` and `seval` from Chapter 2. `sshapeOf` and `SHasShape` extend Definitions 8.1 and 8.2 to $`a·e`, and the new rule Scale gives $`a·e` the shape of $`e`. Fill in the new clause of `sshapeOf` and prove safety for the extended language (`ssafety`). Finally fill in `zeroScaledOnD` with the shape of $`0·(x+⟨B⟩)` in $`Γ_D`, and write in one sentence how it agrees with `zeroOnD` of [C07-SCALE](chapter-07/index.html#C07-SCALE).
+
+```
+cp -n exercises/08/C08-SCALE.lean MyC08Scale.lean
+python3 check_exercise.py C08-SCALE MyC08Scale.lean
+```
+
+Hint: the new case of `ssafety` has the shape of the T case, with `seval_scale` in place of `eval_trans`. By definition `scaleMatrix a m` has the rows and columns of `m`, so its shape is that of `m`.
+
+[Solution ↓](chapter-08/index.html#sol-C08-SCALE)
+
+# Solutions
+%%%
+tag := "ch08-solutions"
+number := false
+%%%
+
+The Lean block of each solution fills in the `sorry` of the starter file. Placed after the `import` and `open` lines at the head of the starter file, it passes the checker.
+
+## C08-INFER
+%%%
+tag := "sol-C08-INFER"
+%%%
+
+In $`Γ_A`, the inner addition $`x+⟨B⟩` adds two 2×3 shapes and has shape 2×3, and so does the outer one. In $`Γ_D`, the inner addition meets 3×1 and 2×3 and gives $`\mathrm{none}`, so the outer addition gives $`\mathrm{none}` without comparing shapes. For $`T(x)+T(⟨B⟩)` in $`Γ_A`, both transposes turn 2×3 into 3×2, and the sum has shape 3×2.
+
+```lean -keep
+def nestedOnA : Option Shape := some (2, 3)
+
+def nestedOnD : Option Shape := none
+
+def transSumOnA : Option Shape := some (3, 2)
+```
+
+## C08-RULES
+%%%
+tag := "sol-C08-RULES"
+%%%
+
+The derivation of `nested_shape` ends with Add, whose premises are Lit for $`⟨B⟩` and the derivation of $`x+⟨B⟩` from §8.2. In `transSum_shape` each premise of Add ends with T, and Lean checks that $`\mathrm{swap}(2,3)` is 3×2 by computation. In `nested_no_shape` the first `cases` gives the premises of the outer Add, `cases hr` those of the inner Add, and the last two `cases` find no shape that is both $`Γ_D(x)` and the shape of $`B`.
+
+```lean -keep
+theorem nested_shape : HasShape ΓA nested (2, 3) :=
+  .add (.lit B) (.add (.var "x") (.lit B))
+
+theorem transSum_shape :
+    HasShape ΓA (.add (.trans (.var "x")) (.trans (.lit B))) (3, 2) :=
+  .add (.trans (.var "x")) (.trans (.lit B))
+
+theorem nested_no_shape (s : Shape) : ¬ HasShape ΓD nested s := by
+  intro h
+  cases h with
+  | add hl hr =>
+    cases hr with
+    | add hx hb =>
+      cases hx
+      cases hb
+```
+
+## C08-UNIQUE
+%%%
+tag := "sol-C08-UNIQUE"
+%%%
+
+Each case inverts the second derivation. For a leaf, the rule fixes the shape, so both shapes are the same. For $`T(e)`, both derivations end with T, and the induction hypothesis makes the two shapes of $`e` equal, so their swaps are equal. For $`l+r`, both end with Add, and the induction hypothesis for $`l` alone is enough. The proof uses two properties of the rules: each form of expression has exactly one rule, and each rule computes its shape from the shapes of its premises.
+
+```lean -keep
+theorem unique_by_rules {Γ : ShapeEnv} {e : Expr} {s₁ s₂ : Shape}
+    (h₁ : HasShape Γ e s₁) (h₂ : HasShape Γ e s₂) : s₁ = s₂ := by
+  induction h₁ generalizing s₂ with
+  | lit m =>
+    cases h₂
+    rfl
+  | var x =>
+    cases h₂
+    rfl
+  | trans _ ih =>
+    cases h₂ with
+    | trans h => rw [ih h]
+  | add _ _ ihl _ =>
+    cases h₂ with
+    | add hl _ => exact ihl hl
+```
+
+## C08-SAFE
+%%%
+tag := "sol-C08-SAFE"
+%%%
+
+The Add case is that of Theorem 8.6. `simp only [evalRight, ha, hb]` turns `evalRight` into `addMatrices a b`, because the last line of `evalRight` keeps the left operand first. The order cannot matter for safety, because in a checked expression neither child fails: both orders compute the same two values and the same sum. The order decides only which error is reported, and safety excludes every error.
+
+```lean -keep
+theorem safe_right {Γ : ShapeEnv} {ρ : Env} {e : Expr} {s : Shape}
+    (hfit : Fits Γ ρ) (h : HasShape Γ e s) :
+    ∃ m, evalRight ρ e = .ok m ∧ shape m = s := by
+  induction h with
+  | lit m => exact ⟨m, rfl, rfl⟩
+  | var x => exact ⟨ρ x, rfl, hfit x⟩
+  | trans _ ih =>
+    obtain ⟨m, hm, hs⟩ := ih
+    refine ⟨transpose m, ?_, ?_⟩
+    · simp only [evalRight, hm]
+      rfl
+    · rw [← hs]
+      rfl
+  | add _ _ ihl ihr =>
+    obtain ⟨a, ha, hsa⟩ := ihl
+    obtain ⟨b, hb, hsb⟩ := ihr
+    have hab : shape a = shape b := hsa.trans hsb.symm
+    have hr : a.rows = b.rows := congrArg Prod.fst hab
+    have hc : a.cols = b.cols := congrArg Prod.snd hab
+    refine ⟨sumMatrix a b hr hc, ?_, hsa⟩
+    simp only [evalRight, ha, hb]
+    exact addMatrices_ok a b hr hc
+```
+
+## C08-ERROR
+%%%
+tag := "sol-C08-ERROR"
+%%%
+
+The clause first matches the error of the left child, then the error of the right child, as `eval` checks its children. In `check_eval`, the leaves are `rfl` or `Fits`. In the T case `cases eval ρ c` splits both sides at once. In the Add case, after the two `cases`, only the comparison is left, and `by_cases` with Lemma 2.3 gives both outcomes. In the mismatch branch the two errors agree because `addMatrices` reports the pair in the same order. A check that examines the right child first reports $`\mathrm{mismatch}(3×2,\,3×1)` for `competing` in $`Γ_A`, while `eval` in $`ρ_A` reports $`\mathrm{mismatch}(2×3,\,3×1)`; since $`ρ_A` fits $`Γ_A`, `check_eval` fails for it.
+
+```lean -keep
+def check (Γ : ShapeEnv) : Expr → Except EvalError Shape
+  | .lit m => .ok (shape m)
+  | .var x => .ok (Γ x)
+  | .trans e =>
+    match check Γ e with
+    | .ok s => .ok s.swap
+    | .error d => .error d
+  | .add l r =>
+    match check Γ l, check Γ r with
+    | .error d, _ => .error d
+    | .ok _, .error d => .error d
+    | .ok p, .ok q => if p = q then .ok p else .error (.shapeMismatch p q)
+
+theorem check_eval {Γ : ShapeEnv} {ρ : Env} (hfit : Fits Γ ρ) (e : Expr) :
+    check Γ e =
+      match eval ρ e with
+      | .ok m => .ok (shape m)
+      | .error d => .error d := by
+  induction e with
+  | lit m => rfl
+  | var x =>
+    simp only [check, eval]
+    rw [hfit x]
+  | trans c ih =>
+    rw [check, ih, eval_trans]
+    cases eval ρ c <;> rfl
+  | add l r ihl ihr =>
+    rw [check, ihl, ihr, eval_add]
+    cases eval ρ l with
+    | error d => rfl
+    | ok a =>
+      cases eval ρ r with
+      | error d => rfl
+      | ok b =>
+        change _ = (match addMatrices a b with
+          | .ok m => (.ok (shape m) : Except EvalError Shape)
+          | .error d => .error d)
+        by_cases hab : a.rows = b.rows ∧ a.cols = b.cols
+        · rw [addMatrices_ok a b hab.1 hab.2]
+          have h : shape a = shape b := by simp only [shape, hab.1, hab.2]
+          simp only [h, ↓reduceIte]
+          rw [← h]
+          rfl
+        · rw [addMatrices_mismatch a b hab]
+          have h : shape a ≠ shape b := by
+            intro h
+            exact hab ⟨congrArg Prod.fst h, congrArg Prod.snd h⟩
+          simp only [h, ↓reduceIte]
+```
+
+## C08-SCALE
+%%%
+tag := "sol-C08-SCALE"
+%%%
+
+The new clause gives $`a·e` the shape of $`e`. The Scale case of `ssafety` takes the witness $`m` of the child, and `scaleMatrix a m` has the shape of $`m` by definition, so `hs` serves as the second component. The other cases are those of Theorem 8.6 with `seval` for `eval`. In $`Γ_D`, the addition inside $`0·(x+⟨B⟩)` meets 3×1 and 2×3, so `zeroScaledOnD` is $`\mathrm{none}`. This agrees with `zeroOnD` of C07-SCALE: the code fails with $`\mathrm{mismatch}(3×1,\,2×3)` at the same addition, before the factor 0 reaches any matrix.
+
+```lean -keep
+def sshapeOf (Γ : ShapeEnv) : SExpr → Option Shape
+  | .lit m => some (shape m)
+  | .var x => some (Γ x)
+  | .trans e => (sshapeOf Γ e).map Prod.swap
+  | .add l r =>
+    match sshapeOf Γ l, sshapeOf Γ r with
+    | some p, some q => if p = q then some p else none
+    | _, _ => none
+  | .scale _ e => sshapeOf Γ e
+
+inductive SHasShape (Γ : ShapeEnv) : SExpr → Shape → Prop where
+  | lit (m : Matrix) : SHasShape Γ (.lit m) (shape m)
+  | var (x : String) : SHasShape Γ (.var x) (Γ x)
+  | trans {e : SExpr} {s : Shape} : SHasShape Γ e s → SHasShape Γ (.trans e) s.swap
+  | add {l r : SExpr} {s : Shape} :
+      SHasShape Γ l s → SHasShape Γ r s → SHasShape Γ (.add l r) s
+  | scale (a : Int) {e : SExpr} {s : Shape} : SHasShape Γ e s → SHasShape Γ (.scale a e) s
+
+theorem ssafety {Γ : ShapeEnv} {ρ : Env} {e : SExpr} {s : Shape}
+    (hfit : Fits Γ ρ) (h : SHasShape Γ e s) :
+    ∃ m, seval ρ e = .ok m ∧ shape m = s := by
+  induction h with
+  | lit m => exact ⟨m, rfl, rfl⟩
+  | var x => exact ⟨ρ x, rfl, hfit x⟩
+  | trans _ ih =>
+    obtain ⟨m, hm, hs⟩ := ih
+    refine ⟨transpose m, ?_, ?_⟩
+    · simp only [seval, hm]
+      rfl
+    · rw [← hs]
+      rfl
+  | add _ _ ihl ihr =>
+    obtain ⟨a, ha, hsa⟩ := ihl
+    obtain ⟨b, hb, hsb⟩ := ihr
+    have hab : shape a = shape b := hsa.trans hsb.symm
+    have hr : a.rows = b.rows := congrArg Prod.fst hab
+    have hc : a.cols = b.cols := congrArg Prod.snd hab
+    refine ⟨sumMatrix a b hr hc, ?_, hsa⟩
+    simp only [seval, ha, hb]
+    exact addMatrices_ok a b hr hc
+  | scale a _ ih =>
+    obtain ⟨m, hm, hs⟩ := ih
+    refine ⟨scaleMatrix a m, ?_, hs⟩
+    rw [seval_scale, hm]
+    rfl
+
+def zeroScaled : SExpr := .scale 0 (.add (.var "x") (.lit B))
+
+def zeroScaledOnD : Option Shape := none
+```
 
 ```lean -show
 end Chapter08

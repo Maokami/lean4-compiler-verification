@@ -240,8 +240,9 @@ def check_pair(english, korean):
         for alias in forbidden:
             if alias in b:
                 raise ValueError(f'Unit {i}: glossary forbids {alias}')
+        # An exercise ID such as C08-ERROR names a file, so its word is not a glossary term.
         for pattern, preferred in required:
-            if pattern.search(a) and preferred not in b:
+            if pattern.search(EXERCISE.sub('', a)) and preferred not in b:
                 raise ValueError(f'Unit {i}: missing preferred term {preferred}')
         for label in re.findall(r'\*([a-zA-Z][a-zA-Z -]+)\*', a):
             entry = terms().get(label.lower())
