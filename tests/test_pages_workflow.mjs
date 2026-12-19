@@ -69,11 +69,6 @@ test('the verification job keeps its check name and pinned actions', () => {
     assert.ok(toolchain < position(step => step.id === 'verso-cache'));
     assert.ok(position(step => step.id === 'verso-cache') < deps);
     assert.ok(deps < steps.indexOf(site));
-    // The Verso cache is saved after the checks even when one of them failed.
-    const save = steps.filter(step => step.uses?.startsWith('actions/cache/save@'))
-        .find(step => step.with.path === 'verso/.lake');
-    assert.ok(steps.indexOf(save) > steps.indexOf(site));
-    assert.match(save.if, /^always\(\) && steps\.verso-deps\.outcome == 'success'/);
     assert.ok(!steps.some(step => step.uses?.startsWith('leanprover/lean-action@')));
     const audit = parse(readFileSync('.github/workflows/pages-audit.yml', 'utf8'));
     for (const config of [...Object.values(jobs), ...Object.values(audit.jobs)]) {
@@ -266,4 +261,86 @@ with tempfile.TemporaryDirectory() as tmp:
             assert.equal(result.code, code);
         }
     });
+});
+
+// Lean setup of book.yml: cache keys, and when each cache is saved.
+const ELAN_KEY = "elan-${{ runner.os }}-${{ hashFiles('verso/lean-toolchain', 'pilot/lean-toolchain') }}";
+const VERSO_PREFIX = "verso-lake-${{ runner.os }}-${{ hashFiles('verso/lean-toolchain', 'verso/lake-manifest.json') }}-";
+const cacheSteps = (steps, path) => steps.filter(step => step.uses?.split('@')[0].startsWith('actions/cache')
+    && step.with?.path === path);
+
+function evaluateStatus(expression, context, status) {
+    const functions = ['success', 'failure', 'cancelled', 'always'].map(name => ({
+        name, minArgs: 0, maxArgs: 0,
+        call: () => new data.BooleanData(name === 'always' || name === status),
+    }));
+    const source = expression.replace(/^\$\{\{(.*)\}\}$/, '$1').trim();
+    const parsed = new Parser(new Lexer(source).lex().tokens, Object.keys(context), functions).parse();
+    return new Evaluator(parsed, contextValue(context), new Map(functions.map(fn => [fn.name, fn])))
+        .evaluate().coerceString() === 'true';
+}
+
+test('book.yml keys the Lean caches on the pinned toolchain and manifest and saves them once', () => {
+    const steps = jobs.verify.steps;
+    const byId = id => steps.find(step => step.id === id);
+    const elan = byId('elan-cache');
+    assert.match(elan.uses, /^actions\/cache\/restore@[0-9a-f]{40}$/);
+    assert.equal(elan.with.path, '~/.elan');
+    assert.equal(elan.with.key, ELAN_KEY);
+    const verso = byId('verso-cache');
+    assert.match(verso.uses, /^actions\/cache\/restore@[0-9a-f]{40}$/);
+    assert.equal(verso.with.key, VERSO_PREFIX + '${{ github.sha }}');
+    assert.deepEqual(verso.with['restore-keys'].trim().split('\n'), [VERSO_PREFIX, 'verso-lake-${{ runner.os }}-']);
+    // Only the cache steps above restore and the two saves below write.
+    assert.deepEqual(cacheSteps(steps, '~/.elan'), [elan, steps[steps.indexOf(elan) + 2]]);
+    assert.equal(cacheSteps(steps, 'verso/.lake').length, 2);
+    const elanSave = steps[steps.indexOf(elan) + 2];
+    assert.match(elanSave.uses, /^actions\/cache\/save@[0-9a-f]{40}$/);
+    assert.equal(elanSave.with.key, '${{ steps.elan-cache.outputs.cache-primary-key }}');
+    for (const [hit, saved] of [['true', false], ['false', true], ['', true]]) {
+        const context = { steps: { 'elan-cache': { outputs: { 'cache-hit': hit } } } };
+        assert.equal(evaluateStatus(elanSave.if, context, 'success'), saved, 'elan cache-hit ' + hit);
+    }
+    const versoSave = cacheSteps(steps, 'verso/.lake')[1];
+    assert.match(versoSave.uses, /^actions\/cache\/save@[0-9a-f]{40}$/);
+    assert.equal(versoSave.with.key, '${{ steps.verso-cache.outputs.cache-primary-key }}');
+    assert.ok(steps.indexOf(versoSave) > steps.indexOf(byId('site')));
+    // Saved after a failed check too, but never from a cancelled run, with packages fetched,
+    // and not over the exact key it restored.
+    for (const status of ['success', 'failure', 'cancelled']) {
+        for (const deps of ['success', 'failure']) {
+            for (const hit of ['true', 'false', '']) {
+                const context = { steps: { 'verso-deps': { outcome: deps }, 'verso-cache': { outputs: { 'cache-hit': hit } } } };
+                assert.equal(evaluateStatus(versoSave.if, context, status),
+                    status !== 'cancelled' && deps === 'success' && hit !== 'true', [status, deps, hit].join(' '));
+            }
+        }
+    }
+});
+
+test('reader-feedback-followup.yml only restores the Lean caches book.yml saves', () => {
+    // It builds untrusted pull requests in the default branch's cache scope.
+    const followup = parse(readFileSync('.github/workflows/reader-feedback-followup.yml', 'utf8'));
+    for (const [name, job] of Object.entries(followup.jobs)) {
+        for (const step of job.steps || []) {
+            const action = step.uses?.split('@')[0];
+            assert.ok(action !== 'actions/cache/save', name);
+            assert.ok(action !== 'leanprover/lean-action', name);
+            if (action === 'actions/cache') assert.ok(!['~/.elan', 'verso/.lake'].includes(step.with.path), name);
+        }
+    }
+    const steps = followup.jobs.book.steps;
+    const index = predicate => steps.findIndex(predicate);
+    const [elan] = cacheSteps(steps, '~/.elan');
+    const [verso] = cacheSteps(steps, 'verso/.lake');
+    assert.match(elan.uses, /^actions\/cache\/restore@[0-9a-f]{40}$/);
+    assert.match(verso.uses, /^actions\/cache\/restore@[0-9a-f]{40}$/);
+    assert.equal(elan.with.key, ELAN_KEY);
+    assert.equal(verso.with.key, VERSO_PREFIX + '${{ matrix.sha }}');
+    assert.equal(verso.with['restore-keys'], jobs.verify.steps.find(step => step.id === 'verso-cache').with['restore-keys']);
+    const toolchain = index(step => step.run === 'sh tools/ci_lean.sh toolchain');
+    const deps = index(step => step.run === 'sh tools/ci_lean.sh verso-deps');
+    const verify = index(step => step.run?.includes('sh tools/ci_verify.sh'));
+    assert.ok(steps.indexOf(elan) < toolchain && toolchain < steps.indexOf(verso));
+    assert.ok(steps.indexOf(verso) < deps && deps < verify);
 });
