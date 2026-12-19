@@ -254,7 +254,7 @@ The table runs the five instructions of $`E` in $`ρ_A` on $`[D]`. Each row is o
   * $`\textsf{Nil}`, returns $`\mathrm{ok}([S,D])`
 :::
 
-The stacks are computed from the top row down, but the result is decided in the last row. *Nil* returns $`\mathrm{ok}([S,D])` for the empty sequence, and each *Ok* above it says that its run has the same result as the row below. In $`ρ_D` the same code takes two *Ok* steps to $`[B,D]`, and then `add` fails. *Err* returns $`\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(3×1,\,2×3)))`, and the two transposes never run.
+The stacks are computed from the top row down, but the result is decided in the last row. *Nil* returns $`\mathrm{ok}([S,D])` for the empty sequence, and each *Ok* above it says that its run has the same result as the row below. Run on the empty stack in $`ρ_D`, the same code takes two *Ok* steps to $`[B,D]`, and then `add` fails. *Err* returns $`\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(3×1,\,2×3)))`, and the two transposes never run.
 
 Every use of *Ok* leaves a shorter sequence, and *Nil* and *Err* stop. Definition 6.1 also gives each instruction and stack exactly one result. So `run` can be a recursive function on lists rather than a relation. In the `do` block, `let next ← step ρ instr stack` binds the $`t` of *Ok*, and an error is returned at once, as in the evaluator of §2.4.
 
@@ -687,11 +687,11 @@ tag := "ch06-homework"
 number := false
 %%%
 
-These problems extend the machine. Copying a starter file and checking it work as in the exercises.
+C06-SCALE, C06-APPEND and C06-POSITION extend the machine, and C06-DEPTH proves a property of the machine of the main text. Copying a starter file and checking it work as in the exercises.
 
 We add to the machine an instruction `scale a` that holds an integer `a`. As in the homework of Chapter 1, scalar multiplication keeps the numbers of rows and columns and multiplies the value at each coordinate by `a`. Only the machine is extended here, not the expressions or the evaluation rules of the earlier chapters.
 
-The extended machine shared by the homework problems is shown below. In `ScaleInstr`, `base i` wraps an instruction `i` of the main text, and `stepScale` executes it with the `step` of the main text. `scale a` multiplies the single matrix on top by `a`. `runScale` is Definition 6.2 with only the one-step function replaced by `stepScale`. The homework of Chapter 7 uses these definitions as they are.
+The extended machine shared by C06-SCALE, C06-APPEND and C06-POSITION is shown below. In `ScaleInstr`, `base i` wraps an instruction `i` of the main text, and `stepScale` executes it with the `step` of the main text. `scale a` multiplies the single matrix on top by `a`. `runScale` is Definition 6.2 with only the one-step function replaced by `stepScale`. The homework of Chapter 7 uses these definitions as they are.
 
 ```lean
 inductive ScaleInstr where

@@ -1,4 +1,4 @@
--- English SHA-256: 14ace9efae0846d4fb0d5fa911c862694cbabee4cd7ff4237e1ca8015a456a2c
+-- English SHA-256: eeab4f2e0b64310716c048865237da0e665b1d8278559a28e0992b5b68253902
 -- Terminology SHA-256: 1868b450f28bf755d0055e7ca963bc39b049ff37965a188976a7769f688547bb
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -256,7 +256,7 @@ $$`\dfrac{}{\mathrm{run}\ ρ\ ε\ s = \mathrm{ok}(s)}\;\textsf{Nil}\qquad \dfrac
   * $`\textsf{Nil}`, $`\mathrm{ok}([S,D])`를 돌려준다
 :::
 
-스택은 맨 위 행부터 아래로 계산하지만, 결과는 마지막 행에서 정해진다. *Nil*이 빈 명령열에 $`\mathrm{ok}([S,D])`를 돌려주고, 그 위의 *Ok*는 저마다 자기 실행의 결과가 바로 아래 행의 결과와 같다고 말한다. $`ρ_D`에서는 같은 코드가 *Ok* 두 번으로 $`[B,D]`에 이른 뒤 `add`가 실패한다. *Err*가 $`\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(3×1,\,2×3)))`를 돌려주고, 두 전치는 실행되지 않는다.
+스택은 맨 위 행부터 아래로 계산하지만, 결과는 마지막 행에서 정해진다. *Nil*이 빈 명령열에 $`\mathrm{ok}([S,D])`를 돌려주고, 그 위의 *Ok*는 저마다 자기 실행의 결과가 바로 아래 행의 결과와 같다고 말한다. $`ρ_D`에서 같은 코드를 빈 스택으로 실행하면 *Ok* 두 번으로 $`[B,D]`에 이른 뒤 `add`가 실패한다. *Err*가 $`\mathrm{error}(\mathrm{eval}(\mathrm{mismatch}(3×1,\,2×3)))`를 돌려주고, 두 전치는 실행되지 않는다.
 
 *Ok*를 쓸 때마다 명령열이 짧아지고, *Nil*과 *Err*에서는 실행이 멈춘다. 또 정의 6.1은 명령과 스택마다 결과를 정확히 하나 준다. 그래서 `run`은 관계가 아니라 목록에 대한 재귀 함수로 정의할 수 있다. `do` 블록의 `let next ← step ρ instr stack`은 *Ok*의 $`t`를 묶고, 오류는 §2.4의 평가기에서처럼 곧바로 돌려준다.
 
@@ -389,7 +389,7 @@ theorem run_append (ρ : Env) (first second : List Instr) (stack : Stack) :
     | ok next => exact ih next
 ```
 
-각 줄은 종이 증명과 맞물린다. `nil => rfl`은 경우 $`p=[]`이고, `error reason => rfl`은 첫 명령이 실패하는 경우이며, `ok next => exact ih next`는 새 스택 $`t`, 여기서는 `next`에서 귀납가정을 쓴다.
+각 줄은 종이 증명과 맞물린다. `nil => rfl`은 경우 $`p=[]`이고, `error reason => rfl`은 첫 명령이 실패하는 경우다. `ok next => exact ih next`는 새 스택 $`t`, 여기서는 `next`에서 귀납가정을 쓴다.
 
 `generalizing stack` 없이도 실패하는 경우는 여전히 `rfl`이다. 그러나 성공하는 경우에 `ih`는 `stack`에 대해 말하고 목표는 `next`에 대해 묻는다. 아래 조각은 `exact ih`가 목표를 닫지 못함을 `fail_if_success`로 기록한다. 그다음 완성한 정리로 목표를 닫아 파일 전체를 검사할 수 있게 한다.
 
@@ -689,11 +689,11 @@ tag := "ch06-homework"
 number := false
 %%%
 
-기계를 넓히는 과제다. 시작 파일을 복사하고 검사하는 방법은 연습과 같다.
+C06-SCALE, C06-APPEND, C06-POSITION 세 과제는 기계를 넓히고, C06-DEPTH 과제는 본문 기계의 성질을 증명한다. 시작 파일을 복사하고 검사하는 방법은 연습과 같다.
 
 정수 `a`를 담은 명령 `scale a`를 기계에 더한다. 1장 과제에서처럼 스칼라곱은 행과 열의 수를 지키고 좌표마다 값에 `a`를 곱한다. 여기서는 기계만 넓히고, 앞 장의 식이나 평가 규칙은 넓히지 않는다.
 
-과제들이 함께 쓰는 확장 기계는 아래와 같다. `ScaleInstr`에서 `base i`는 본문의 명령 `i`를 감싸고, `stepScale`은 그것을 본문의 `step`으로 실행한다. `scale a`는 꼭대기의 행렬 하나에 `a`를 곱한다. `runScale`은 정의 6.2에서 한 걸음 함수만 `stepScale`로 바꾼 것이다. 7장 과제는 이 정의들을 그대로 쓴다.
+C06-SCALE, C06-APPEND, C06-POSITION 세 과제가 함께 쓰는 확장 기계는 아래와 같다. `ScaleInstr`에서 `base i`는 본문의 명령 `i`를 감싸고, `stepScale`은 그것을 본문의 `step`으로 실행한다. `scale a`는 꼭대기의 행렬 하나에 `a`를 곱한다. `runScale`은 정의 6.2에서 한 걸음 함수만 `stepScale`로 바꾼 것이다. 7장 과제는 이 정의들을 그대로 쓴다.
 
 ```lean
 inductive ScaleInstr where
