@@ -46,7 +46,7 @@ The main results form a chain. Each link below holds for every environment, that
 *
   * Optimization
   * The optimized expression has the same value or the same first error as the original.
-  * Theorem 5.2, `opt_equiv`
+  * Theorem 5.3, `opt_equiv`
 *
   * Code generation
   * The generated code, started on any stack, pushes the value of the expression or stops with its first error.
@@ -103,7 +103,7 @@ Chapter 0 comes first. The other chapters form two parts: Part 1 gives expressio
 *
   * 5. Correctness of an Optimizer: Traversal, Preservation, Normal Forms
   * Can one traversal erase every pair of transposes and keep the result?
-  * Theorem 5.2, `opt_equiv`
+  * Theorem 5.3, `opt_equiv`
 *
   * 6. A Stack Machine and Instruction Sequences
   * Where do intermediate values live when a tree is read as one line of instructions?

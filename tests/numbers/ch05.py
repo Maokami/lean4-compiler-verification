@@ -26,6 +26,10 @@ def numbers(source):
             before, after = ev(rho, expr), ev(rho, walk(cancel, expr))
             assert before[0] == after[0]
             assert (before[1].rows_text() == after[1].rows_text()) if before[0] == "ok" else before == after
+    # §5.3: one concrete output in normal form
+    deep = ("+", lit_b, ("T", ("T", ("T", x))))
+    need(f"\\mathrm{{opt}}({show(deep)})={show(walk(cancel, deep))}", "opt on the §5.3 example")
+
     # badDrop trial
     sym = Mat(2, 2, lambda i, j: i + j)
     asym = Mat(2, 2, lambda i, j: 2 * i + j)

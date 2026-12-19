@@ -12,18 +12,43 @@ file := "chapter-05"
 %%%
 
 :::chapterGuide
-*In this chapter.* Define the one-pass optimizer `opt` by a traversal, lift a local law to semantic preservation by structural induction, and prove that the output contains no adjacent pair of transposes.
+*In this chapter.* Turn the rewrite rules into one function that visits an expression once, prove that it keeps the value and the first error, and prove that no two adjacent transposes are left in its output.
 
-*Prerequisites.* Chapter 4 semantic equivalence, Lemma 4.3, Lemma 4.4 (congruence), and structural induction on expressions.
+*Prerequisites.* Chapters 2 and 4.
 
-*Next.* Chapter 6 introduces the stack machine and instruction sequences that serve as the compiler target.
+*Next.* Chapter 6 introduces the stack machine and the instruction sequences that the compiler will produce.
 :::
 
-*Lean 4* · [ToyJaxBook.Core.Ch05](lean/Ch05.html) (optimizer) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch05.html) · [All Lean sources](lean/index.html)
 
-If the evaluation of Chapters 1 and 2 is an idealized interpreter, then the rewrite rules of Chapter 4 are an idealized optimizer. The interpreter takes one expression and one input and returns a value or the first error. The optimizer rewrites the form of an expression before it sees any input. When you close this chapter you should be able to state, for a given transformation, "is the meaning preserved?" and "are the double transposes gone?" as two separate claims with two separate proofs. Concretely, you will prove Theorem 5.2, which says that the optimizer that erases pairs of transposes preserves the value and the first error in every environment, and Theorem 5.4, which says that its output contains no pair of adjacent transposes.
+A real optimizer cannot wait for someone to choose where a rule applies. It is a program that visits the expression in a fixed order and decides at each place what to do, and nobody checks its output by hand.
 
-Consider a transformation that changes nothing. It returns the original expression, so it passes every comparison of Chapter 4. Yet nobody would say that it erased the double transposes. Then what condition should "erased" demand? This chapter splits the demand in two. Theorem 5.2 says that a transformation does not change the result, and Theorem 5.4 says that no two consecutive transposes remain anywhere in the output. The identity transformation satisfies only the first.
+*Can one traversal erase every pair of transposes and keep the result?*
+
+If the rules of Chapter 4 are an idealized optimizer, the function of this chapter is that optimizer written as a program. We define it as a traversal, prove that it keeps the value and the first error in every environment (Theorem 5.3), and prove that no pair of adjacent transposes remains in its output (Theorem 5.5). The chapter uses the following results.
+
+:::table +header
+*
+  * Number
+  * Statement
+  * Lean name
+*
+  * Definition 4.1
+  * $`u≈v` when $`\mathrm{eval}\ ρ\ u=\mathrm{eval}\ ρ\ v` in every environment $`ρ`; the relation is reflexive, symmetric and transitive.
+  * `Equiv`, `equiv_refl`, `equiv_symm`, `equiv_trans`
+*
+  * §4.1
+  * If the observations of $`u` and $`v` differ in one environment $`ρ`, then $`u≈v` is false.
+  * `not_equiv_of_observe`
+*
+  * Definitions 4.2 and 4.8
+  * One rewrite step erases one pair $`T(T(d))` at one place; `Steps` is zero or more steps.
+  * `Rewrites`, `Steps`
+*
+  * Lemma 4.3
+  * $`T(T(d))≈d`.
+  * `trans_trans`
+:::
 
 ```lean -show
 namespace Chapter05
@@ -34,14 +59,16 @@ open Chapter02 (Expr Env eval inputs observe Observation EvalError SExpr seval)
 open Chapter04
 ```
 
-# Erasing everything in one traversal
+The running example is that of Chapter 4. In $`ρ_A` the expression $`E=T(T(x+⟨B⟩))` gives $`\mathrm{ok}(S)` with $`S=A+B`, and in $`ρ_D` it gives $`\mathrm{error}(\mathrm{mismatch}(3×1,\,2×3))`. In Lean, $`E` is `bigE` and $`x+⟨B⟩` is `sumExpr`.
+
+# One traversal that erases every pair
 %%%
 tag := "opt-traversal"
 %%%
 
-The rules do not say which pair to erase. To put them into a compiler we need a function that takes an input expression and returns one expression. The simplest design traverses the expression once from the bottom up and, at every transpose it meets, decides by looking at the already folded child. The function $`\mathrm{walk}\ f` performs the traversal itself, and its argument $`f` decides what to do with one layer of transpose.
+The rules do not say which pair to erase. A function must choose. The simplest choice visits the expression once, from the leaves up. At each transpose it first handles the child, and then decides what to do with the one layer of $`T` above it. We split the definition into the traversal itself and the decision at one transpose, so that the decision can be exchanged.
 
-*Definition 5.1 (Traversal and optimization).* $`\mathrm{walk}\ f` leaves literals and variables as they are, folds the two children of an addition each in place, and at a transpose $`T(c)` first folds the child $`c` and then applies $`f` to the result. $`\mathrm{cancelPair}(c)` returns $`d` if $`c=T(d)`, and $`T(c)` otherwise. The optimizer is $`\mathrm{opt}=\mathrm{walk}\ \mathrm{cancelPair}`.
+*Definition 5.1 (Traversal and optimization).* For a function $`f` from expressions to expressions, $`\mathrm{walk}\ f` leaves literals and variables as they are and applies itself to the two operands of an addition. At a transpose $`T(c)` it first computes $`c'=\mathrm{walk}\ f\ c` and then returns $`f(c')`. The local function $`\mathrm{cancelPair}` returns $`d` if its argument is $`T(d)`, and puts a $`T` around any other argument. The optimizer is $`\mathrm{opt}=\mathrm{walk}\ \mathrm{cancelPair}`.
 
 ```lean (name := walk)
 def walk (f : Expr → Expr) : Expr → Expr
@@ -59,32 +86,32 @@ def cancelPair : Expr → Expr
 def opt (e : Expr) : Expr := walk cancelPair e
 ```
 
-$`\mathrm{cancelPair}` does the following job: "in the newly built $`T(c)`, if $`c` itself already starts with $`T`, erase that pair". If $`c` is a literal, a variable or an addition there is no pair, so it wraps the $`T` as it is. $`\mathrm{walk}` calls this function only after folding the child, so the function may trust that the child is already folded. The table below shows the folding from the inside out. For example, $`E` gets $`x+⟨B⟩` on the inside because both leaves of the addition node stay as they are; at the inner transpose $`c=x+⟨B⟩` is an addition, so it becomes $`T(x+⟨B⟩)`; and at the outer transpose $`c` starts with $`T`, so the pair is erased and $`x+⟨B⟩` remains.
+`walk` takes a function as its first argument. Its type `(f : Expr → Expr)` says that `f` maps expressions to expressions; the traversal does not care which function it is. `cancelPair` receives the child after the traversal has already processed it. If that child starts with $`T`, the new $`T` above it would form a pair, so both disappear. Otherwise the $`T` is put back. The table processes four expressions from the inside out.
 
 :::table +header
 *
   * Expression
-  * Folding from the inside out
-  * Result of $`\mathrm{opt}`
+  * Steps of $`\mathrm{opt}`, innermost first
+  * Result
 *
   * $`T(x)`
   * $`\mathrm{cancelPair}(x)=T(x)`
   * $`T(x)`
 *
   * $`T(T(x))`
-  * $`T(x)` → $`\mathrm{cancelPair}(T(x))=x`
+  * $`T(x)`, then $`\mathrm{cancelPair}(T(x))=x`
   * $`x`
 *
   * $`T(T(T(x)))`
-  * $`T(x)` → $`x` → $`\mathrm{cancelPair}(x)=T(x)`
+  * $`T(x)`, then $`x`, then $`\mathrm{cancelPair}(x)=T(x)`
   * $`T(x)`
 *
   * $`E=T(T(x+⟨B⟩))`
-  * $`x+⟨B⟩` → $`\mathrm{cancelPair}(x+⟨B⟩)=T(x+⟨B⟩)` → $`\mathrm{cancelPair}(T(x+⟨B⟩))=x+⟨B⟩`
+  * $`x+⟨B⟩`, then $`T(x+⟨B⟩)`, then $`\mathrm{cancelPair}(T(x+⟨B⟩))=x+⟨B⟩`
   * $`x+⟨B⟩`
 :::
 
-Lean checks the four rows of the table with `rfl`, because unfolding the definitions on both sides computes the same expression. This chapter goes further and lifts such computed examples to the universal Theorem 5.4.
+For $`E`, the addition keeps its two leaves. At the inner transpose the child $`x+⟨B⟩` is an addition, so $`T` is put back. At the outer transpose the child starts with $`T`, so the pair is erased. Lean computes the four rows by `rfl`.
 
 ```lean (name := opt_examples)
 example : opt (.trans (.var "x")) = .trans (.var "x") := rfl
@@ -98,54 +125,56 @@ example : opt bigE = sumExpr := rfl
 #guard observe ρD (opt bigE) == observe ρD bigE
 ```
 
-$`\mathrm{opt}` is a function, not a rule, but its results agree with the rules. $`T(T(T(x)))` gives $`T(x)` whichever position is erased, and the function also returns $`T(x)`. What this chapter proves, however, is not "the function's result is the rules' result" but "the function does not change the meaning". That $`\mathrm{opt}(e)` can be reached from $`e` by finitely many rule uses is a separate property, treated in the homework problem [C05-REACH](chapter-05/index.html#C05-REACH). The property that Theorem 5.2 proves is $`P(e):\ \mathrm{walk}\ f\ e≈e`, by induction on the structure of the expression. Let us first make the induction principle explicit. Expressions are finite trees, so the following holds.
+For $`T(T(T(x)))` the rules of Chapter 4 give $`T(x)` whichever pair is erased, and the function gives the same. That $`\mathrm{opt}(e)` can always be reached from $`e` by rewrite steps is a separate fact, proved in the exercise [C05-REACH](chapter-05/index.html#C05-REACH). The two theorems of this chapter speak about $`\mathrm{opt}` directly: it keeps the result, and its output has no pair.
 
-*Structural induction on expressions.* If a property $`P` holds (i) for every literal $`⟨m⟩` and (ii) for every variable $`x`, (iii) $`P(c)` implies $`P(T(c))`, and (iv) $`P(l)` and $`P(r)` imply $`P(l+r)`, then $`P(e)` holds for every expression $`e`.
+# From a local law to preservation
+%%%
+tag := "local-law"
+%%%
 
-Here is why. If some expression had $`P(e)` false, there would be a smallest such expression. If it is a leaf, (i) or (ii) rules it out; if it is a transpose or an addition, its children are smaller and satisfy $`P`, so (iii) or (iv) rules it out. Either way we have a contradiction. The premises $`P(c)`, $`P(l)` and $`P(r)` of (iii) and (iv) are the *induction hypotheses*. In this induction on expressions, those two items are the only places where induction hypotheses arise. In the rule induction of §4.3 and §4.4 the derivation tree is the object of the induction and the premises of the rules are the induction hypotheses. Here we split into cases by the form of the expression itself.
+When $`\mathrm{walk}` calls $`f`, the child has already been processed, and nothing is known about its form. So the condition on $`f` must hold for _every_ child. We call it the *local law*: $`f(c)` must stand in for $`T(c)`, that is, $`f(c)≈T(c)` for every expression $`c`. The traversal then lifts the law from one node to the whole tree. Lean proves the lifting first in one environment, which is why the lemma below has two parts.
 
-The condition to demand of the $`f` we pass to $`\mathrm{walk}` is a local law. When $`\mathrm{walk}` applies $`f`, the child is already folded, so we cannot know its form. So $`f` must correctly stand in for $`T(c)` for _every_ child $`c`. We first check this condition for $`\mathrm{cancelPair}`. If $`c=T(d)`, then $`\mathrm{cancelPair}(c)=d`, and Lemma 4.3 with symmetry gives $`d≈T(T(d))=T(c)`. If $`c` is anything else, then $`\mathrm{cancelPair}(c)=T(c)`, and reflexivity suffices.
+*Lemma 5.2 (Local law).* (a) $`\mathrm{cancelPair}(c)≈T(c)` for every expression $`c`. (b) Let $`ρ` be an environment, and let $`f` satisfy $`\mathrm{eval}\ ρ\ (f(c))=\mathrm{eval}\ ρ\ (T(c))` for every $`c`. Then $`\mathrm{eval}\ ρ\ (\mathrm{walk}\ f\ e)=\mathrm{eval}\ ρ\ e` for every expression $`e`.
 
-*Theorem 5.2 (Preservation by a local rule).* If a function $`f:\mathrm{Expr}→\mathrm{Expr}` satisfies $`f(c)≈T(c)` for every child $`c`, then $`\mathrm{walk}\ f\ e≈e` for every expression $`e`. In particular $`\mathrm{opt}(e)≈e`.
+_Proof._ (a) If $`c=T(d)`, then $`\mathrm{cancelPair}(c)=d`, and Lemma 4.3 with symmetry gives $`d≈T(T(d))=T(c)`. Otherwise $`\mathrm{cancelPair}(c)=T(c)`, and reflexivity applies.
 
-_Proof._ We prove $`P(e):\ \mathrm{walk}\ f\ e≈e` by structural induction on $`e`.
+(b) We use structural induction on $`e` (§2.5): prove the claim for the leaves, and for $`T(c)` and $`l+r` assuming it for the children.
 
-_Case leaf ($`e=⟨m⟩` or $`e=x`)._ $`\mathrm{walk}` returns a leaf unchanged, so $`\mathrm{walk}\ f\ e=e` and reflexivity applies.
+_Case leaf._ $`\mathrm{walk}` returns the leaf unchanged.
 
-_Case $`e=T(c)`._ The induction hypothesis is $`\mathrm{walk}\ f\ c≈c`. By definition $`\mathrm{walk}\ f\ (T(c))=f(\mathrm{walk}\ f\ c)`. We connect this expression to $`T(c)` in two steps. The first step is the local law: putting $`\mathrm{walk}\ f\ c` in the place of the child gives $`f(\mathrm{walk}\ f\ c)≈T(\mathrm{walk}\ f\ c)`. The second step moves the induction hypothesis inside the transpose (Lemma 4.4 ⓐ): $`T(\mathrm{walk}\ f\ c)≈T(c)`. Joining the two steps by transitivity gives the following chain.
+_Case $`e=T(c)`._ The induction hypothesis is $`\mathrm{eval}\ ρ\ (\mathrm{walk}\ f\ c)=\mathrm{eval}\ ρ\ c`. The local law at the child $`\mathrm{walk}\ f\ c` gives the first step below, and the induction hypothesis inside the transpose gives the second, because the result of a transpose depends only on the result of its child.
 
-$$`\begin{gathered}\mathrm{walk}\ f\ (T(c))\;=\;f(\mathrm{walk}\ f\ c)\;≈\;T(\mathrm{walk}\ f\ c)\;≈\;T(c)\end{gathered}`
+$$`\begin{aligned}\mathrm{eval}\ ρ\ (\mathrm{walk}\ f\ (T(c)))&=\mathrm{eval}\ ρ\ (f(\mathrm{walk}\ f\ c))\\&=\mathrm{eval}\ ρ\ (T(\mathrm{walk}\ f\ c))\\&=\mathrm{eval}\ ρ\ (T(c))\end{aligned}`
 
-The second step is the same congruence argument as the InT case of Theorem 4.5.
+_Case $`e=l+r`._ $`\mathrm{walk}\ f\ (l+r)=(\mathrm{walk}\ f\ l)+(\mathrm{walk}\ f\ r)`. The two induction hypotheses replace the result of each operand by the result of $`l` and of $`r`. □
 
-_Case $`e=l+r`._ There are two induction hypotheses, $`\mathrm{walk}\ f\ l≈l` and $`\mathrm{walk}\ f\ r≈r`. By definition $`\mathrm{walk}\ f\ (l+r)=(\mathrm{walk}\ f\ l)+(\mathrm{walk}\ f\ r)`. Applying (ⓑ) to the left induction hypothesis shows that this expression is equivalent to $`l+(\mathrm{walk}\ f\ r)`, and applying (ⓒ) to the right induction hypothesis shows that this in turn is equivalent to $`l+r`. This is the same argument as in the InL and InR cases.
+*Theorem 5.3 (Preservation).* If $`f(c)≈T(c)` for every expression $`c`, then $`\mathrm{walk}\ f\ e≈e` for every expression $`e`. In particular $`\mathrm{opt}(e)≈e`.
 
-Finally, for $`f=\mathrm{cancelPair}` the check above discharges the assumption of the local law, so $`\mathrm{opt}(e)≈e`. □
+_Proof._ Fix an environment $`ρ`. The assumption gives the local law of Lemma 5.2 (b) in $`ρ`, so $`\mathrm{walk}\ f\ e` and $`e` have the same result in $`ρ`. Since $`ρ` was arbitrary, $`\mathrm{walk}\ f\ e≈e`. For $`f=\mathrm{cancelPair}`, Lemma 5.2 (a) is the assumption. □
 
-A table of where each induction hypothesis comes from and where it is used shows the structure of the proof at a glance.
+On the running example, $`\mathrm{opt}(E)=x+⟨B⟩`, so the theorem gives $`E≈x+⟨B⟩`: both give $`S` in $`ρ_A` and $`\mathrm{mismatch}(3×1,\,2×3)` in $`ρ_D`, and the same holds in every other environment.
+
+The Lean proof of (b) is `walk_value`. It splits into the four constructors with `induction e with`. The two leaf cases are `rfl`, and the addition case unfolds both sides with `simp only [walk, eval]` and rewrites with `ihL` and `ihR`. The transpose case needs two rewrites. The table shows its goal after each tactic; the hypotheses `law` and `ih` stay the same throughout.
 
 :::table +header
 *
-  * Current node
-  * Received as induction hypothesis
-  * Where it is used
+  * Tactic
+  * Goal afterwards
 *
-  * literal, variable
-  * nothing
-  * The definition computes directly.
+  * (start of the case `trans c ih`)
+  * `⊢ eval ρ (walk f c.trans) = eval ρ c.trans`
 *
-  * $`T(c)`
-  * $`\mathrm{walk}\ f\ c≈c`
-  * The argument of the local law is $`\mathrm{walk}\ f\ c`; the induction hypothesis is used inside the transpose (congruence ⓐ).
+  * `change eval ρ (f (walk f c)) = (eval ρ c).map transpose`
+  * `⊢ eval ρ (f (walk f c)) = Except.map transpose (eval ρ c)`
 *
-  * $`l+r`
-  * $`\mathrm{walk}\ f\ l≈l` and $`\mathrm{walk}\ f\ r≈r`
-  * The left one in congruence ⓑ, the right one in congruence ⓒ.
+  * `rw [law]`
+  * `⊢ Except.map transpose (eval ρ (walk f c)) = Except.map transpose (eval ρ c)`
+*
+  * `rw [ih]`
+  * Both sides are now equal, and `rw` closes the goal with `rfl`.
 :::
 
-Let us check what this theorem guarantees for the two inputs at the start of the chapter. Since $`\mathrm{opt}(E)=x+⟨B⟩`, the theorem guarantees $`E≈x+⟨B⟩`. This means that both expressions give the value $`S` in $`ρ_A` and the error $`\mathrm{mismatch}(3×1,\,2×3)` in $`ρ_D`. It generalizes the two columns of the table in the introduction to every environment.
-
-The Lean proof splits into the same four cases with `induction e with`. It first proves, however, a form with one fixed environment. `walk_value` demands an environment `ρ` and the local law only in that environment. The two leaf branches are `rfl`. In the transpose branch the goal is `eval ρ (walk f (.trans c)) = eval ρ (.trans c)`, so we use `change` to restate it in the unfolded form `eval ρ (f (walk f c)) = (eval ρ c).map transpose`. Then the first step of `rw [law, ih]` uses the local law at that place to produce `(eval ρ (walk f c)).map transpose`, and the second step uses the induction hypothesis to turn the result of the child into `eval ρ c`. Once the two sides agree, `rw` closes the proof. In the addition branch, `ihL` and `ihR` are used once each, for the left and the right result.
+Here `law : ∀ c, eval ρ (f c) = Except.map transpose (eval ρ c)` and `ih : eval ρ (walk f c) = eval ρ c`. The right side of the law is `eval ρ (.trans c)` unfolded, since `eval` maps a transpose to `.map transpose` of the child's result (Definition 2.4).
 
 ```lean (name := walk_value)
 theorem walk_value {ρ : Env} (f : Expr → Expr)
@@ -162,7 +191,7 @@ theorem walk_value {ρ : Env} (f : Expr → Expr)
     rw [ihL, ihR]
 ```
 
-This proof has two places where it is easy to trip. The first is that `rw` does not unfold definitions by itself. Using `rw [law]` without `change`, the left side of the goal is `eval ρ (walk f c.trans)`, so the pattern `eval ρ (f ?c)` is not found. The order matters too. Using `rw [ih]` first, after `change`, fails because `eval ρ (f (walk f c))` in the goal does not contain `eval ρ (walk f c)`: `walk f c` is hidden as the argument of `f`. The fragment below pins these two failures with `fail_if_success`. The actual errors are “Did not find an occurrence of the pattern `eval ρ (f ?c)`” and “… `eval ρ (walk f c)`”, respectively.
+Both steps of the table can go wrong. `rw` does not unfold definitions, so without `change` the pattern `eval ρ (f ?c)` of `law` does not occur in the goal. The order matters too: after `change`, the goal contains `walk f c` only as the argument of `f`, so `rw [ih]` finds no `eval ρ (walk f c)` until `law` has been used. `fail_if_success` runs a tactic and succeeds only if that tactic fails, so the fragment below records both failures.
 
 ```lean (name := pitfall_rw)
 example {ρ : Env} (f : Expr → Expr)
@@ -175,7 +204,7 @@ example {ρ : Env} (f : Expr → Expr)
   rw [law, ih]
 ```
 
-The second is that Definition 4.1 contains `∀ ρ`. If we use a theorem proved for a fixed environment, like `walk_value`, directly for `opt e ≈ e`, Lean reports a “Type mismatch”, because the goal has the form `∀ ρ, …`. The second line of the error message shows the environment as unknown, as in `eval ?m.3 (walk cancelPair e) = eval ?m.3 e`. The fix is to introduce an environment with `fun ρ => …` first. `walk_equiv` in the next fragment is this wrapper. The local-law assumption reads as `∀ c, f c ≈ .trans c`, and `law c ρ` is equal by definition to the equation that `walk_value` demands, because `eval ρ (.trans c)` is the same as `(eval ρ c).map transpose`. `cancelPair_equiv` is the check we made earlier. The second clause of `cancelPair` takes every child that is not a transpose, so we must split into the four constructors with `cases c` before `cancelPair c` computes in each case.
+Part (a) is `cancelPair_equiv`. The second clause of `cancelPair` covers every child that is not a transpose, so the proof splits into the four constructors with `cases c` before `cancelPair c` can compute. Theorem 5.3 is `walk_equiv`. Its goal `walk f e ≈ e` starts with `∀ ρ` by Definition 4.1, so the proof is a function `fun ρ => …` that applies `walk_value` in each environment. Using `walk_value f _ e` directly would be a type mismatch, because it proves an equation for one environment, not for all. `law c ρ` is the local law in $`ρ`, because `eval ρ (.trans c)` and `(eval ρ c).map transpose` are equal by definition.
 
 ```lean (name := cancelPair_equiv)
 theorem cancelPair_equiv (c : Expr) : cancelPair c ≈ .trans c := by
@@ -195,26 +224,22 @@ theorem opt_equiv (e : Expr) : opt e ≈ e :=
   walk_equiv cancelPair cancelPair_equiv e
 ```
 
-:::disclosure
-Lean 4 formalization · `Chapter05.opt_equiv`
+The structure is the one of the whole chapter: a law for one node, lifted by the traversal to the whole tree, and then to the optimizer. Chapter 7 uses `opt_equiv` to show that compiling the optimized expression keeps the result of the original.
 
-The companion module `ToyJaxBook.Core.Ch05` proves semantic preservation of the optimizer in `opt_equiv`. [View full proof](lean/Ch05.html#opt_equiv).
-:::
-
-All this is one structure: a local law for one node, lifted by a traversal to the whole tree, and then to the optimizer. The same structure is used again in Chapter 7: the theorem that translating and running an optimized expression keeps the result of the original expression uses `opt_equiv`.
-
-# Are the pairs really gone?
+# Normal form: no pair remains
 %%%
 tag := "no-pair"
 %%%
 
-Theorem 5.2 says that $`\mathrm{opt}` does not change the result, but it does not say that the double transposes are gone, because a transformation that does nothing satisfies the same conclusion. $`\mathrm{unchanged}(e)=e` gives the same result in every $`ρ`, so it satisfies the conclusion of Theorem 5.2. There is also $`\mathrm{walk}\ T`, which only rebuilds the expression. This traversal puts the $`T` back at every transpose, so it satisfies the local law $`T(c)≈T(c)`, and Theorem 5.2 guarantees $`\mathrm{walk}\ T\ e≈e`. Both transformations return their input unchanged. Theorem 5.2 alone cannot tell $`\mathrm{opt}` apart from them. The claim that the double transposes are gone is a property different from preservation, so it needs a different definition and a different proof.
+Theorem 5.3 does not say that the pairs are gone. A transformation that returns its input unchanged satisfies the same conclusion. "No pair remains" is a property of the output's structure, so it needs its own definition and its own proof.
 
-The property we need is "nowhere in the output is there a transpose directly below a transpose". This is a condition on _every_ subtree of the expression. Looking only at the root, $`⟨B⟩+T(T(x))` is an addition and passes the condition, yet its right child contains a pair. So the definition recurses along the structure of the expression.
+The property is that nowhere in the output does a transpose sit directly on a transpose. It concerns _every_ subtree. At its root $`⟨B⟩+T(T(x))` is an addition, yet its right operand holds a pair. So the definition recurses along the expression.
 
-*Definition 5.3 (NoPair).* $`\mathrm{NoPair}(e)` is the proposition defined by the following recursion. It is true for literals and variables. For $`l+r` it is $`\mathrm{NoPair}(l)∧\mathrm{NoPair}(r)`. For $`T(c)` it says that $`c` does not start with a transpose and $`\mathrm{NoPair}(c)`.
+*Definition 5.4 (No pair).* $`\mathrm{NoPair}(e)` is the proposition defined by recursion on $`e`. It is true for literals and variables. For $`l+r` it is $`\mathrm{NoPair}(l)∧\mathrm{NoPair}(r)`. For $`T(c)` it says that $`c` does not start with a transpose and that $`\mathrm{NoPair}(c)`. An expression with $`\mathrm{NoPair}(e)` is in *normal form* for the pair rule.
 
-For example, $`x+⟨B⟩` is $`\mathrm{NoPair}`, and $`T(x)+T(⟨B⟩)` is $`\mathrm{NoPair}` too, because its two transposes sit on a variable and a literal. $`T(T(x))` is not $`\mathrm{NoPair}`, since $`c=T(x)` starts with a transpose, and $`⟨B⟩+T(T(x))` is not either, because it fails in the right child. In Lean we write "does not start with a transpose" as the auxiliary proposition `notTrans` and define `NoPair` as a recursive function that returns a `Prop` value. Each pattern corresponds to one constructor, so the definition reads like rules. That `notTrans` returns `False` at a transpose expresses "there is a pair".
+For example, $`x+⟨B⟩` and $`T(x)+T(⟨B⟩)` are in normal form, because their transposes sit on a variable and a literal. $`T(T(x))` is not, and neither is $`⟨B⟩+T(T(x))`, which fails in its right operand.
+
+In Lean, `notTrans` says "does not start with a transpose", and `NoPair` is a recursive function whose values are propositions. Each clause returns a `Prop` built from `True`, `False` and `∧`, so the definition reads like a list of rules. `notTrans` returns `False` at a transpose: that is where a pair would be.
 
 ```lean (name := NoPair)
 def notTrans : Expr → Prop
@@ -227,17 +252,17 @@ def NoPair : Expr → Prop
   | .trans e => notTrans e ∧ NoPair e
 ```
 
-*Theorem 5.4 (Structure of the output tree).* For every expression $`e`, $`\mathrm{NoPair}(\mathrm{opt}(e))`.
+*Theorem 5.5 (The output is in normal form).* $`\mathrm{NoPair}(\mathrm{opt}(e))` for every expression $`e`.
 
-_Proof._ First we show an auxiliary fact: if $`\mathrm{NoPair}(c)` then $`\mathrm{NoPair}(\mathrm{cancelPair}(c))`. If $`c=T(d)`, then $`\mathrm{cancelPair}(c)=d`, and the second component of $`\mathrm{NoPair}(T(d))` is $`\mathrm{NoPair}(d)`. If $`c` is not a transpose, then $`\mathrm{cancelPair}(c)=T(c)`. Here $`c` does not start with a transpose and the assumption gives $`\mathrm{NoPair}(c)`, so $`\mathrm{NoPair}(T(c))`.
+_Proof._ First, if $`\mathrm{NoPair}(c)` then $`\mathrm{NoPair}(\mathrm{cancelPair}(c))`. If $`c=T(d)`, then $`\mathrm{cancelPair}(c)=d`, and $`\mathrm{NoPair}(d)` is the second half of $`\mathrm{NoPair}(T(d))`. Otherwise $`\mathrm{cancelPair}(c)=T(c)`; here $`c` does not start with a transpose and $`\mathrm{NoPair}(c)` holds, so $`\mathrm{NoPair}(T(c))`.
 
-Now comes structural induction on $`e`. _Case leaf._ True. _Case $`e=T(c)`._ $`\mathrm{opt}(T(c))=\mathrm{cancelPair}(\mathrm{opt}(c))`. The induction hypothesis gives $`\mathrm{NoPair}(\mathrm{opt}(c))`, and the auxiliary fact shows that wrapping $`\mathrm{cancelPair}` around it keeps $`\mathrm{NoPair}`. _Case $`e=l+r`._ Pairing the two induction hypotheses gives $`\mathrm{NoPair}(\mathrm{opt}(l)+\mathrm{opt}(r))`. □
+Now use structural induction on $`e`. The leaves are in normal form. For $`T(c)`, $`\mathrm{opt}(T(c))=\mathrm{cancelPair}(\mathrm{opt}(c))`; the induction hypothesis gives $`\mathrm{NoPair}(\mathrm{opt}(c))`, and the first step keeps it. For $`l+r`, the two induction hypotheses form the conjunction. □
 
-The first case of the auxiliary fact does the most work in this proof. If the folded child $`c'=\mathrm{opt}(c)` is $`T(d)`, then $`T(c')=T(T(d))` is a pair, so $`\mathrm{cancelPair}` erases that pair and leaves $`d`. The induction hypothesis says that $`c'` is already $`\mathrm{NoPair}`, so $`d` contains no pair either. In the other cases, adding $`T(c')` creates no new pair. This proof uses only the two cases of $`\mathrm{cancelPair}`, so preservation of meaning does not follow from this auxiliary fact alone. Theorem 5.2 proves preservation of meaning separately.
+The first case does the real work. If the processed child $`c'=\mathrm{opt}(c)` is $`T(d)`, then $`T(c')` would be a pair, and $`\mathrm{cancelPair}` erases it. The induction hypothesis says that $`c'` has no pair, so neither has $`d`. This proof uses only the two clauses of $`\mathrm{cancelPair}`, not the meaning of expressions. Preservation of the result is a separate fact, Theorem 5.3.
 
-Check it on a concrete expression. $`\mathrm{opt}(⟨B⟩+T(T(T(x))))` folds both children of the addition and gives $`⟨B⟩+T(x)`. That the right child becomes $`T(x)` we saw in the table above. By definition, $`\mathrm{NoPair}(⟨B⟩+T(x))` is the conjunction of $`\mathrm{NoPair}(⟨B⟩)` and $`\mathrm{NoPair}(T(x))`. The first is true because it is a literal. The second is the conjunction of "$`x` does not start with a transpose" (true, it is a variable) and $`\mathrm{NoPair}(x)` (true). The original expression $`⟨B⟩+T(T(T(x)))`, on the other hand, is not $`\mathrm{NoPair}`: in the right child, the first component of $`\mathrm{NoPair}(T(T(T(x))))`, "$`T(T(x))` does not start with a transpose", is false. Theorem 5.4 makes this check for every expression at once.
+On a concrete expression, $`\mathrm{opt}(⟨B⟩+T(T(T(x))))=⟨B⟩+T(x)`. $`\mathrm{NoPair}(⟨B⟩+T(x))` is the conjunction of $`\mathrm{NoPair}(⟨B⟩)`, true for a literal, and $`\mathrm{NoPair}(T(x))`, true because $`x` is a variable. The input is not in normal form: "$`T(T(x))` does not start with a transpose" is false.
 
-The Lean proof has the same structure. The `cases c` in `cancel_normal` splits into four constructors for the same reason as in `cancelPair_equiv` earlier. `h.2` takes the second component of `NoPair (.trans d)`, and `⟨True.intro, h⟩` builds the pair saying that `notTrans` holds and `NoPair` holds.
+In Lean, `cancel_normal` is the first step and `opt_normal` the induction. `h.2` is the second half of `NoPair (.trans d)`. `⟨True.intro, h⟩` builds the conjunction of `notTrans c`, which computes to `True` and is proved by `True.intro`, and `NoPair c`. In `opt_normal`, `trivial` proves the leaf goals, which compute to `True`.
 
 ```lean (name := cancel_normal)
 theorem cancel_normal (c : Expr) (h : NoPair c) : NoPair (cancelPair c) := by
@@ -257,32 +282,35 @@ theorem opt_normal (e : Expr) : NoPair (opt e) := by
   | add l r ihL ihR => exact ⟨ihL, ihR⟩
 ```
 
-Now compare the two counterexamples. The word "identity" is used at two levels, so we must first tell them apart. The _whole_ transformation may be the identity, or the _local function_ passed to the traversal $`\mathrm{walk}` may be the identity. The table below collects which transformation satisfies and which violates each theorem.
+One more fact follows the same induction: if $`\mathrm{NoPair}(e)` then $`\mathrm{opt}(e)=e`. With Theorem 5.5 it gives $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`, so a second run of the optimizer changes nothing. This property is *idempotence*. You prove both in the exercise [C05-IDEMPOTENT](chapter-05/index.html#C05-IDEMPOTENT).
+
+# Both properties are needed
+%%%
+tag := "two-properties"
+%%%
+
+Each theorem alone admits a wrong optimizer. Three transformations show this. $`\mathrm{unchanged}(e)=e` returns its input. $`\mathrm{walk}\ T` puts a $`T` back at every transpose, so it rebuilds its input. $`\mathrm{walk}\ \mathrm{badDrop}` uses the local function $`\mathrm{badDrop}(c)=c`, which drops every transpose the traversal visits.
 
 :::table +header
 *
   * Transformation
-  * Level that is the identity
-  * Theorem 5.2 (preservation of meaning)
-  * Theorem 5.4 (NoPair)
+  * Theorem 5.3 (preservation)
+  * Theorem 5.5 (normal form)
 *
   * $`\mathrm{unchanged}`, $`\mathrm{walk}\ T`
-  * whole transformation
-  * satisfied
-  * violated: $`T(T(x))` remains.
+  * holds
+  * fails: $`T(T(x))` stays.
 *
   * $`\mathrm{walk}\ \mathrm{badDrop}`
-  * local function ($`\mathrm{badDrop}(c)=c`)
-  * violated: $`T(x)` becomes $`x`.
-  * satisfied: no transposes.
+  * fails: $`T(x)` becomes $`x`.
+  * holds: no transpose is left.
 *
   * $`\mathrm{opt}`
-  * neither
-  * satisfied
-  * satisfied
+  * holds
+  * holds
 :::
 
-The transformation in the first row keeps the meaning but has no structure. For $`e=T(T(x))`, $`\mathrm{unchanged}(e)=e`, and $`\mathrm{notTrans}(T(x))`, the first component of $`\mathrm{NoPair}(e)`, is false. The $`\mathrm{walk}\ \mathrm{badDrop}` of the second row has the structure but loses the meaning. This transformation erases every transpose, so its output contains no transpose at all, and $`\mathrm{NoPair}(\mathrm{walk}\ \mathrm{badDrop}\ e)` holds for every expression. Viewed as a local function too, $`\mathrm{NoPair}(c)` trivially implies $`\mathrm{NoPair}(\mathrm{badDrop}(c))`. Instead, it violates the _assumption_ of Theorem 5.2. With $`c=x` and $`ρ=ρ_A`, the value of $`\mathrm{badDrop}(x)` is $`A`, which is 2×3, and the value of $`T(x)` is $`τ(A)`, which is 3×2. The shapes differ, so $`\mathrm{badDrop}(c)≈T(c)` does not hold for every $`c`. With a function that violates the assumption, the conclusion breaks too: for $`e=T(x)`, $`\mathrm{walk}\ \mathrm{badDrop}\ e=x` is not equivalent to $`T(x)`. The two defects violate different theorems, so they need different proofs.
+The first row keeps the meaning but not the structure. For $`e=T(T(x))` the output is $`e`, and the first half of $`\mathrm{NoPair}(e)`, $`\mathrm{notTrans}(T(x))`, is false. The second row has the structure but loses the meaning. Its output has no transpose at all, so it is in normal form. It violates the _assumption_ of Theorem 5.3: in $`ρ_A`, $`\mathrm{badDrop}(x)` has the 2×3 value $`A`, while $`T(x)` has the 3×2 value $`τ(A)`. With the law broken, the conclusion breaks too, and $`\mathrm{walk}\ \mathrm{badDrop}\ (T(x))=x` is not equivalent to $`T(x)`. The two defects fail different theorems, which is why the chapter proves two.
 
 ```lean (name := unchanged)
 def unchanged (e : Expr) : Expr := e
@@ -334,9 +362,9 @@ theorem badDrop_normal (e : Expr) : NoPair (walk badDrop e) := by
   | add l r ihL ihR => exact ⟨ihL, ihR⟩
 ```
 
-`badDrop_normal` is an induction of the same form as Theorem 5.4, but in the transpose branch `badDrop` returns its argument unchanged, so the induction hypothesis is already the conclusion. The proof `fun h => h.1` of `unchanged_not_normal` uses directly that the first component of the assumption `h : NoPair (T (T x))` is `notTrans (T x)`, that is, `False`. The `not_equiv_of_observe` in `badDrop_breaks_law` is the tool of §4.1.
+The constructor `Expr.trans` is itself a function `Expr → Expr`, so `walk Expr.trans` passes it as the local function. `unchanged_not_normal` is `fun h => h.1`: the first half of `h : NoPair (T (T x))` is `notTrans (T x)`, which is `False`. `badDrop_normal` has the shape of Theorem 5.5, but in the transpose case `badDrop` returns its argument, so the induction hypothesis is already the goal. `not_equiv_of_observe` is the tool of §4.1.
 
-One more point is worth knowing. A defect that erases a single transpose goes unnoticed if the input is badly chosen. For the symmetric square matrix $`[[0,1],[1,2]]`, $`\mathrm{badDrop}(x)` and $`T(x)` are the same matrix. For the asymmetric square matrix $`[[0,1],[2,3]]`, $`T(x)=[[0,2],[1,3]]`, so the entries differ. For $`A`, which is 2×3, the shapes already differ. Finding a counterexample means knowing in which property a defect shows. Exercise [C05-SYMMETRY](chapter-05/index.html#C05-SYMMETRY) tests this directly on three concrete inputs.
+A defect can hide behind a badly chosen input. For the symmetric matrix $`[[0,1],[1,2]]`, $`\mathrm{badDrop}(x)` and $`T(x)` have the same value. For $`[[0,1],[2,3]]` the entries differ, since $`T(x)=[[0,2],[1,3]]`, and for $`A` even the shapes differ. The exercise [C05-SYMMETRY](chapter-05/index.html#C05-SYMMETRY) asks for such inputs.
 
 ```lean
 def symmetric : Matrix := ⟨2, 2, fun i j => Int.ofNat (i.val + j.val)⟩
@@ -350,44 +378,125 @@ def asymmetric : Matrix := ⟨2, 2, fun i j => Int.ofNat (2 * i.val + j.val)⟩
   .ok ((2, 2), [[0, 2], [1, 3]])
 ```
 
-Finally, we state one practical lemma: if $`\mathrm{NoPair}(e)` then $`\mathrm{opt}(e)=e`. That is, $`\mathrm{opt}` leaves an expression that has no pair untouched. The proof is a structural induction like that of Theorem 5.4; this chapter does not write it out and leaves it to the homework problem [C05-IDEMPOTENT](chapter-05/index.html#C05-IDEMPOTENT). Combining this lemma with Theorem 5.4 gives the idempotence of $`\mathrm{opt}`: $`\mathrm{opt}(e)` is $`\mathrm{NoPair}`, so $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`.
+The optimizer is now a function with two proved properties. Chapter 6 turns to the target of the compiler. To add $`x` and $`B` at the root of $`x+⟨B⟩`, a machine that reads one instruction at a time must keep the value of $`x` while it reads $`B`; Chapter 6 keeps it on a stack.
 
-# Limits and the next chapter
+# Going further
 %%%
-tag := "optimizer-limits"
+tag := "ch05-going-further"
 %%%
 
-$`≈` looks only at the final result. It says nothing about how many additions the computation performed, which matrices it built along the way, or where in memory the values were placed. So the conclusion of this chapter is not "$`\mathrm{opt}(e)` is faster". We may expect that removing double transposes usually reduces the computation, but proving that claim would need a separate cost model. The $`\mathrm{NoPair}` of Theorem 5.4 also guarantees only that no adjacent pair remains; it says nothing about the minimal number of transposes. For example, $`T(x)+T(y)` has two transposes, yet the rules of this chapter stop at it. The direct reason they stop is that there is no adjacent pair. Indeed, $`\mathrm{opt}(T(x)+T(y))` equals its input. Reducing it to $`T(x+y)`, with a single transpose, is a separate matter. The third statement of §4.6.1 shows that the two expressions are not equivalent, so a distribution rule cannot be added as a sound rule the way the pair-erasure rule was.
+The main line ends with Theorem 5.5. This section says what the two theorems do not claim about cost, asks whether different orders of rewriting meet again, and proves that rewriting stops.
+
+## What the theorems do not say about cost
+%%%
+tag := "optimizer-cost"
+%%%
+
+$`≈` compares final results only. It says nothing about how many additions a computation performs or which matrices it builds on the way, so this chapter does not prove that $`\mathrm{opt}(e)` runs faster. That claim would need a cost model. Normal form is not minimality either. $`T(x)+T(y)` has two transposes and no pair, so $`\mathrm{opt}` returns it unchanged. Rewriting it to $`T(x+y)` would save a transpose, but §4.6.1 showed that the two expressions are not equivalent.
 
 ```lean
 example : opt distLeft = distLeft := rfl
 ```
 
-Let us also be clear about what this chapter does not cover. The first is confluence and termination of general rewriting systems. Already for $`T(T(x))+T(T(y))` the results after one step split into two. For this expression both paths reach $`x+y` after two steps, but that is a fact that happens to hold for this one rule. Confluence, the property that diverging paths always meet again, needs a proof in general, and Baader and Nipkow's _Term Rewriting and All That_ covers the methods. Termination of this rule is easy: Pair removes two nodes, so the number of rule uses cannot exceed the size of the expression. Proofs of the general theorems, however, are beyond the scope of this course. The second is generalizing contexts. The context $`C` of this chapter has only one hole. This book needs neither contexts with two holes nor contexts that also change the environment.
-
-Finally, let us connect to the next chapter. Imagine that a machine reading one cell at a time runs the folded expression $`x+⟨B⟩`. To perform the addition at the root it needs the value of $`x` and $`B` at the same time. But the machine reads its instructions one line at a time, so after reading $`x` it must keep the value of $`x` somewhere while it reads $`B`. Chapter 6 makes that storage place the machine's stack and sets up the rules by which instructions read and write values on the stack. Theorem 5.2, which this chapter leaves behind, takes one step in the proof of Theorem 7.3 in Chapter 7: running the code of an optimized expression keeps the value and the first error of the source.
-
-# Lean constructs introduced in this chapter
+## Different orders, one result
 %%%
-tag := "constructs-optimizer"
+tag := "confluence"
 %%%
 
-We list only names and one-line descriptions. Constructs used in the earlier chapters are not explained again.
+$`T(T(x))+T(T(y))` has two first steps, and they give different expressions (§4.2, §4.5). Both paths reach $`x+y` after two steps. A rewriting system in which any two paths from one expression can always be continued to a common expression is called *confluent*. For the pair rule this holds, and $`\mathrm{opt}` picks one path. For a general system confluence needs a proof, and the methods for it are beyond this book.
+
+## Rewriting stops
+%%%
+tag := "termination"
+%%%
+
+Every rewrite step removes two transposes, so no expression admits an infinite sequence of steps. To state this, count the nodes of an expression.
+
+```lean (name := size)
+def size : Expr → Nat
+  | .lit _ | .var _ => 1
+  | .trans e => size e + 1
+  | .add l r => size l + size r + 1
+
+example : size bigE = 5 := rfl
+example : size (opt bigE) = 3 := rfl
+```
+
+If $`u⟶v` by one step, then $`\mathrm{size}(v)<\mathrm{size}(u)`. Pair takes $`T(T(d))` of size $`\mathrm{size}(d)+2` to $`d`. The other three rules add the same number of nodes on both sides, so the inequality of the premise carries over. A sequence of steps from $`e` therefore has at most $`\mathrm{size}(e)` steps, because the size is a natural number that drops at each step. Pair in fact removes two nodes, but the bound needs only the drop. The strict inequality is also what the other three rules carry over. Such a measure proves *termination*. The homework [C05-TERMINATE](chapter-05/index.html#C05-TERMINATE) carries out the proof in Lean with `omega`.
+
+# Summary
+%%%
+tag := "ch05-summary"
+number := false
+%%%
+
+The numbered definitions and theorems of this chapter:
 
 :::table +header
 *
-  * Kind
-  * Name
-  * One-line description
+  * Number
+  * Statement
+  * Lean name
 *
-  * declaration
-  * recursive definition of a `Prop` value
-  * Defines a proposition by pattern matching (`NoPair`, `notTrans`), using `True`, `False` and `∧`.
+  * Definition 5.1
+  * A traversal applies a local function at every transpose, after processing the child; the optimizer uses $`\mathrm{cancelPair}`.
+  * `walk`, `cancelPair`, `opt`
+*
+  * Lemma 5.2
+  * (a) $`\mathrm{cancelPair}(c)≈T(c)`. (b) In one environment, the local law gives the result of $`\mathrm{walk}\ f\ e` for every $`e`.
+  * `cancelPair_equiv`, `walk_value`
+*
+  * Theorem 5.3
+  * If $`f(c)≈T(c)` for every $`c`, then $`\mathrm{walk}\ f\ e≈e`; in particular $`\mathrm{opt}(e)≈e`.
+  * `walk_equiv`, `opt_equiv`
+*
+  * Definition 5.4
+  * No transpose sits directly on a transpose anywhere in the expression.
+  * `notTrans`, `NoPair`
+*
+  * Theorem 5.5
+  * The output of $`\mathrm{opt}` is in normal form.
+  * `cancel_normal`, `opt_normal`
 :::
 
-Some places use the tools of the earlier chapters more widely. The `∧` evidence and the projections of Chapter 3 serve in this chapter as evidence for recursive `Prop` definitions (`⟨True.intro, h⟩`, `h.1`, `h.2`).
+The Lean constructs of this chapter, in the order of the sections. The last column says whether a construct is new here or applies one from an earlier chapter in a new way.
 
-The last command checks which axioms the two central theorems of this chapter rely on. The two lines below correspond to the corollary of Theorem 5.2 and to Theorem 5.4.
+:::table +header
+*
+  * Construct
+  * What it does
+  * Status
+*
+  * `(f : Expr → Expr)` as an argument
+  * Gives a definition a function as a parameter; `walk` works for every local function.
+  * New
+*
+  * `fail_if_success tac`
+  * Succeeds only if `tac` fails; records a tactic that does not apply.
+  * New
+*
+  * `def … : Expr → Prop` by recursion
+  * Defines a proposition clause by clause from `True`, `False` and `∧` (`NoPair`, `notTrans`).
+  * New in the main text; the homework C02-NOERR used one
+*
+  * `True.intro`, `trivial`
+  * Prove a goal that is `True`, or that computes to `True`.
+  * New
+*
+  * `⟨_, _⟩`, `h.1`, `h.2` on a recursive `Prop`
+  * Build and take apart a conjunction that a definition computes to.
+  * Chapter 0, applied in §5.3
+*
+  * `Expr.trans` as a function
+  * A constructor passed where a function is expected (`walk Expr.trans`).
+  * New
+*
+  * `omega` after `simp only [size]`
+  * Unfolds a measure and closes the linear inequality that remains.
+  * Chapter 0, applied in C05-TERMINATE (§5.5.3)
+:::
+
+The last command lists the axioms that the two central theorems rely on. `propext` is a standard axiom of the Lean core, and a `sorry` left in a proof would add `sorryAx`.
 
 ```lean (name := axioms)
 #print axioms opt_equiv
@@ -402,9 +511,17 @@ The last command checks which axioms the two central theorems of this chapter re
 'Chapter05.opt_normal' depends on axioms: [propext]
 ```
 
-The output reports that `opt_equiv` and `opt_normal` rely only on `propext`, a standard axiom of the Lean core (it comes from propositional extensionality). If a `sorry` remained in a proof, `sorryAx` would appear in this list.
-
 The practice problems of this chapter are in the [Exercises](chapter-05/index.html#ch05-exercises) and [Homework](chapter-05/index.html#ch05-homework) sections.
+
+# Further reading
+%%%
+tag := "ch05-further"
+number := false
+%%%
+
+* Tobias Nipkow and Gerwin Klein, [_Concrete Semantics with Isabelle/HOL_](https://concrete-semantics.org/), Springer, 2014, §3.1.3 “Constant Folding”. An optimizer for arithmetic expressions defined by recursion, with its preservation proved by structural induction.
+* Anne Baanen, Alexander Bentkamp, Jasmin Blanchette, Xavier Généreux, Johannes Hölzl and Jannis Limperg, [_The Hitchhiker's Guide to Logical Verification_](https://classes.cs.uchicago.edu/archive/2026/spring/32001-1/docs/hitchhikers_guide_2026.pdf), 2026 desktop edition, §2.2 “Function Definitions”, §5.2 “Structural Induction” and §5.3 “Structural Recursion”. Higher-order functions, the goals that structural induction produces, and why structural recursion terminates.
+* Franz Baader and Tobias Nipkow, _Term Rewriting and All That_, Cambridge University Press, 1998, Chapter 2 “Abstract Reduction Systems”. Confluence and termination of rewriting in general.
 
 # Exercises
 %%%
@@ -414,7 +531,7 @@ number := false
 
 These are hand calculations, counterexamples and short Lean proofs that use the definitions of the main text directly. Write on paper first, before you solve them in Lean. Copying a starter file and running the checker work as described at the head of the [Chapter 1 exercises](chapter-01/index.html#ch01-exercises).
 
-## C05-APPLY · Applying the rules by hand
+## C05-APPLY · Applying the rules by hand ★
 %%%
 tag := "C05-APPLY"
 %%%
@@ -430,15 +547,11 @@ cp -n exercises/05/C05-APPLY.lean MyC05Apply.lean
 python3 check_exercise.py C05-APPLY MyC05Apply.lean
 ```
 
-[Solution](chapter-05/index.html#sol-C05-APPLY)
+Hint: $`\mathrm{opt}` processes the children first. Starting from the innermost $`T(x)`, apply $`\mathrm{cancelPair}` once per layer and write the steps in a table, as in §5.1.
 
-:::disclosure
-Hint · Fold from the inside out
+[Solution ↓](chapter-05/index.html#sol-C05-APPLY)
 
-$`\mathrm{opt}` folds the children first. Starting from the innermost $`T(x)`, apply $`\mathrm{cancelPair}` once per layer and write the steps in a table.
-:::
-
-## C05-SYMMETRY · Symmetric and asymmetric
+## C05-SYMMETRY · Symmetric and asymmetric ★
 %%%
 tag := "C05-SYMMETRY"
 %%%
@@ -451,19 +564,44 @@ cp -n exercises/05/C05-SYMMETRY.lean MyC05Symmetry.lean
 python3 check_exercise.py C05-SYMMETRY MyC05Symmetry.lean
 ```
 
-[Solution](chapter-05/index.html#sol-C05-SYMMETRY)
+Hint: a square matrix $`m` has $`τ(m)=m` exactly when $`m[i,j]=m[j,i]` at every coordinate, so put different numbers at $`(0,1)` and $`(1,0)` in `sharpM`. For `ex4b`, look at the row of the table in §4.6.1 where the two expressions give different errors.
 
-:::disclosure
-Hint 1 · Symmetric about the diagonal
+[Solution ↓](chapter-05/index.html#sol-C05-SYMMETRY)
 
-For a square matrix $`m` to satisfy $`τ(m)=m`, every coordinate must have $`m[i,j]=m[j,i]`. In `sharpM`, put different numbers at $`(0,1)` and $`(1,0)`.
-:::
+## C05-IDEMPOTENT · Fixed points and idempotence ★★
+%%%
+tag := "C05-IDEMPOTENT"
+%%%
 
-:::disclosure
-Hint 2 · The row with different errors
+Prove the fact stated at the end of §5.3, and combine it with Theorem 5.5 to obtain idempotence.
 
-Look at the row of the table in §4.6.1 where the two expressions give different errors. What shapes do the two inputs of that row have?
-:::
+1. If $`\mathrm{NoPair}(e)` then $`\mathrm{opt}(e)=e` (`opt_fixed`).
+1. From this fact and Theorem 5.5, obtain $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)` (`opt_idem`).
+
+```
+cp -n exercises/05/C05-IDEMPOTENT.lean MyC05Idempotent.lean
+python3 check_exercise.py C05-IDEMPOTENT MyC05Idempotent.lean
+```
+
+Hint: in the transpose case, unfold `opt` with `simp only [opt, walk] at *` and use the induction hypothesis; the goal becomes `cancelPair c = .trans c`. Since `h.1` says that $`c` does not start with a transpose, split with `cases c`.
+
+[Solution ↓](chapter-05/index.html#sol-C05-IDEMPOTENT)
+
+## C05-REACH · `opt e` is reachable by the rules ★★
+%%%
+tag := "C05-REACH"
+%%%
+
+`Steps` is zero or more uses of `Rewrites`. The starter file gives three lemmas, `steps_append`, `steps_congrT` and `steps_congrAdd`. Use them to prove that $`\mathrm{opt}(e)` is obtained from $`e` by finitely many rule uses (`opt_steps`).
+
+```
+cp -n exercises/05/C05-REACH.lean MyC05Reach.lean
+python3 check_exercise.py C05-REACH MyC05Reach.lean
+```
+
+Hint: in the transpose case, first move the induction hypothesis inside the transpose to get $`T(c)⟶^{*}T(\mathrm{opt}(c))`. Then split with `cases hc : opt c` into the case where $`\mathrm{cancelPair}` erases a pair and the cases where it puts the $`T` back.
+
+[Solution ↓](chapter-05/index.html#sol-C05-REACH)
 
 # Homework
 %%%
@@ -473,7 +611,7 @@ number := false
 
 These problems extend the language and the rules. Copying a starter file and checking it work as in the exercises.
 
-The homework problem [C05-SCALE](chapter-05/index.html#C05-SCALE) and the homework of Chapter 7 share a traversal over `SExpr`, the extended language of Chapter 2. `SExpr` adds the scalar multiple $`a·e` with an integer factor $`a`, and the three definitions below are $`\mathrm{walk}`, $`\mathrm{cancelPair}` and $`\mathrm{opt}` with one more branch for the scalar multiple. That branch folds only the child and keeps the factor.
+The homework problem [C05-SCALE](chapter-05/index.html#C05-SCALE) and the homework of Chapter 7 share a traversal over `SExpr`, the extended language of Chapter 2. `SExpr` adds the scalar multiple $`a·e` with an integer factor $`a`, and the three definitions below are $`\mathrm{walk}`, $`\mathrm{cancelPair}` and $`\mathrm{opt}` with one more case for the scalar multiple. That case processes only the child and keeps the factor.
 
 ```lean
 def swalk (f : SExpr → SExpr) : SExpr → SExpr
@@ -490,15 +628,15 @@ def scancel : SExpr → SExpr
 def sopt (e : SExpr) : SExpr := swalk scancel e
 ```
 
-## C05-LITERAL · Folding literals
+## C05-LITERAL · Folding literals ★★
 %%%
 tag := "C05-LITERAL"
 %%%
 
 Add the rule $`T(⟨m⟩)⟶⟨τ(m)⟩`. The new judgment `Rewrites₂` is the four rules of `Rewrites` plus `lit`.
 
-1. Prove the new case of Theorem 4.5 (the `lit` branch of `Rewrites₂.sound`).
-1. Reuse `walk_equiv` from the main text to obtain preservation for `walk foldLiteral`, the traversal that also folds literals. In the case split of `foldLiteral_equiv`, find the child for which the assumption `∀ c, f c ≈ T(c)` of `walk_equiv` first needs a new proof.
+1. Prove the new case of Theorem 4.5 (the `lit` case of `Rewrites₂.sound`).
+1. Reuse `walk_equiv` (Theorem 5.3) to obtain preservation for `walk foldLiteral`, the traversal that also folds literals. In the case split of `foldLiteral_equiv`, find the child for which the assumption `∀ c, f c ≈ T(c)` first needs a new proof.
 1. $`\mathrm{opt}` does nothing to $`T(⟨B⟩)`, but `walk foldLiteral` computes it. Write the result in `foldedB` (`foldedB_spec`).
 
 ```
@@ -506,58 +644,11 @@ cp -n exercises/05/C05-LITERAL.lean MyC05Literal.lean
 python3 check_exercise.py C05-LITERAL MyC05Literal.lean
 ```
 
-[Solution](chapter-05/index.html#sol-C05-LITERAL)
+Hint: unfold `eval ρ (.trans (.lit m))` and `eval ρ (.lit (transpose m))` separately. Both are the same `Except.ok` value.
 
-:::disclosure
-Hint · Transposing a single literal
+[Solution ↓](chapter-05/index.html#sol-C05-LITERAL)
 
-Unfold `eval ρ (.trans (.lit m))` and `eval ρ (.lit (transpose m))` separately. Both are the same `Except.ok` value.
-:::
-
-## C05-IDEMPOTENT · Fixed points and idempotence
-%%%
-tag := "C05-IDEMPOTENT"
-%%%
-
-Prove the practical lemma stated at the end of §5.2, and combine it with Theorem 5.4 to obtain idempotence.
-
-1. If $`\mathrm{NoPair}(e)` then $`\mathrm{opt}(e)=e` (`opt_fixed`).
-1. From this fact and Theorem 5.4, obtain $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)` (`opt_idem`).
-
-```
-cp -n exercises/05/C05-IDEMPOTENT.lean MyC05Idempotent.lean
-python3 check_exercise.py C05-IDEMPOTENT MyC05Idempotent.lean
-```
-
-[Solution](chapter-05/index.html#sol-C05-IDEMPOTENT)
-
-:::disclosure
-Hint · The transpose branch
-
-Unfold `opt` with `simp only [opt, walk] at *` and use the induction hypothesis; the goal becomes `cancelPair c = .trans c`. Since `h.1` says that $`c` does not start with a transpose, split with `cases c`.
-:::
-
-## C05-REACH · `opt e` is reachable by the rules
-%%%
-tag := "C05-REACH"
-%%%
-
-`Steps` is zero or more uses of `Rewrites`. The starter file gives three lemmas, `steps_append`, `steps_congrT` and `steps_congrAdd`. Use them to prove that $`\mathrm{opt}(e)` is obtained from $`e` by finitely many rule uses (`opt_steps`). This is an advanced problem.
-
-```
-cp -n exercises/05/C05-REACH.lean MyC05Reach.lean
-python3 check_exercise.py C05-REACH MyC05Reach.lean
-```
-
-[Solution](chapter-05/index.html#sol-C05-REACH)
-
-:::disclosure
-Hint · The transpose branch in two stages
-
-First move the induction hypothesis inside the transpose to get $`T(c)⟶^{*}T(\mathrm{opt}(c))`. Then split with `cases hc : opt c` into the case where $`\mathrm{cancelPair}` erases a pair and the case where it puts the $`T` back.
-:::
-
-## C05-SCALE · Scalar multiples
+## C05-SCALE · Scalar multiples ★★
 %%%
 tag := "C05-SCALE"
 %%%
@@ -573,13 +664,29 @@ cp -n exercises/05/C05-SCALE.lean MyC05Scale.lean
 python3 check_exercise.py C05-SCALE MyC05Scale.lean
 ```
 
-[Solution](chapter-05/index.html#sol-C05-SCALE)
+Hint: for part 3 one environment is enough. Apply the assumption `h` to `ρD`. The equation saying that the left expression gives an error is proved by `rfl`; rewriting with it leaves an assumption that equates an error with an `ok` value.
 
-:::disclosure
-Hint · One environment is enough
+[Solution ↓](chapter-05/index.html#sol-C05-SCALE)
 
-Apply the assumption `h` to `ρD`. The equation saying that the left expression gives an error is proved by `rfl`; rewriting with it leaves an assumption that equates an error with an `ok` value.
-:::
+## C05-TERMINATE · Every step makes the expression smaller ★★★
+%%%
+tag := "C05-TERMINATE"
+%%%
+
+§5.5.3 argued on paper that rewriting stops. Prove it in Lean, with the function `size` of §5.5.3.
+
+1. One rewrite step makes the expression smaller: `Rewrites u v` implies `size v < size u` (`rewrites_size_lt`). Use rule induction on the step.
+1. Zero or more steps never make it larger: `Steps u v` implies `size v ≤ size u` (`steps_size_le`).
+1. On paper: why does part 1 rule out an infinite sequence of steps from one expression?
+
+```
+cp -n exercises/05/C05-TERMINATE.lean MyC05Terminate.lean
+python3 check_exercise.py C05-TERMINATE MyC05Terminate.lean
+```
+
+Hint: `omega` does not unfold `size`. In each case, first write `simp only [size]` so that the goal becomes an inequality between sums, then let `omega` combine it with the induction hypothesis.
+
+[Solution ↓](chapter-05/index.html#sol-C05-TERMINATE)
 
 # Solutions
 %%%
@@ -592,7 +699,7 @@ number := false
 tag := "sol-C05-APPLY"
 %%%
 
-$`\mathrm{opt}` folds from the inside out: $`\mathrm{cancelPair}(x)=T(x)`, above it $`\mathrm{cancelPair}(T(x))=x`, then $`T(x)` again, and finally $`x`. Four layers are two pairs, so both disappear and $`x` remains. As a sequence of rule uses, apply Pair twice at the root. The first step, with $`d=T(T(x))`, reduces four layers to two, and the second step uses $`d=x`.
+$`\mathrm{opt}` processes the layers from the inside out: $`\mathrm{cancelPair}(x)=T(x)`, above it $`\mathrm{cancelPair}(T(x))=x`, then $`T(x)` again, and finally $`x`. Four layers are two pairs, so both disappear and $`x` remains. As a sequence of rule uses, apply Pair twice at the root. The first step, with $`d=T(T(x))`, reduces four layers to two, and the second step uses $`d=x`.
 
 The two transposes of $`T(x)+T(⟨B⟩)` each sit, one layer deep, on the leaves $`x` and $`⟨B⟩`. The transpose clause of `NoPair` says "the child does not start with a transpose", and the two children are a variable and a literal. So $`\mathrm{cancelPair}` puts the $`T` back both times and `opt mixed = mixed`. An expression with single transposes scattered about, such as $`T(x)+T(y)`, is not reduced by the rules of this chapter.
 
@@ -641,55 +748,12 @@ theorem ex4b :
     observe (inputs xs ys) distLeft ≠ observe (inputs xs ys) distRight := by decide
 ```
 
-## C05-LITERAL · Folding literals
-%%%
-tag := "sol-C05-LITERAL"
-%%%
-
-`walk_equiv` demands only the assumption `∀ c, f c ≈ T(c)`. When `foldLiteral` replaces $`\mathrm{cancelPair}`, the proofs for a transpose child and for the remaining children stay the same, and only a literal child brings a new obligation. The result of $`T(⟨m⟩)` is $`\mathrm{ok}(τ(m))`, and so is the result of $`⟨τ(m)⟩`, so the proof is `rfl`. Soundness of the new rule `lit` is the same one line. The induction of `walk_equiv` itself is not repeated. `foldedB` is $`⟨τ(B)⟩`, and $`τ(B)` is the 3×2 matrix with every entry 1.
-
-```lean -keep
-inductive Rewrites₂ : Expr → Expr → Prop where
-  | pair (d : Expr) : Rewrites₂ (.trans (.trans d)) d
-  | lit (m : Matrix) : Rewrites₂ (.trans (.lit m)) (.lit (transpose m))
-  | inT {u v : Expr} : Rewrites₂ u v → Rewrites₂ (.trans u) (.trans v)
-  | inL {u v : Expr} (r : Expr) : Rewrites₂ u v → Rewrites₂ (.add u r) (.add v r)
-  | inR (l : Expr) {u v : Expr} : Rewrites₂ u v → Rewrites₂ (.add l u) (.add l v)
-
-theorem Rewrites₂.sound {u v : Expr} (h : Rewrites₂ u v) : u ≈ v := by
-  induction h with
-  | pair d => exact trans_trans d
-  | lit m => intro ρ; rfl
-  | inT _ ih => exact congr_trans ih
-  | inL r _ ih => exact congr_addL r ih
-  | inR l _ ih => exact congr_addR l ih
-
-def foldLiteral : Expr → Expr
-  | .lit m => .lit (transpose m)
-  | .trans d => d
-  | c => .trans c
-
-theorem foldLiteral_equiv (c : Expr) : foldLiteral c ≈ .trans c := by
-  cases c with
-  | lit m => intro ρ; rfl
-  | trans d => exact equiv_symm (trans_trans d)
-  | var x => exact equiv_refl _
-  | add l r => exact equiv_refl _
-
-theorem foldLiteral_walk (e : Expr) : walk foldLiteral e ≈ e :=
-  walk_equiv foldLiteral foldLiteral_equiv e
-
-def foldedB : Expr := .lit (transpose B)
-
-theorem foldedB_spec : walk foldLiteral (.trans (.lit B)) = foldedB := rfl
-```
-
 ## C05-IDEMPOTENT · Fixed points and idempotence
 %%%
 tag := "sol-C05-IDEMPOTENT"
 %%%
 
-On a `NoPair` expression, $`\mathrm{cancelPair}` only puts transposes back. The transpose branch shows that the child is not a transpose (`h.1`) and so leaves the $`T` in place, and the addition branch uses the two induction hypotheses. Hence $`\mathrm{opt}(e)` is `NoPair` by Theorem 5.4, and applying $`\mathrm{opt}` once more does not change it.
+On a `NoPair` expression, $`\mathrm{cancelPair}` only puts transposes back. The transpose branch shows that the child is not a transpose (`h.1`) and so leaves the $`T` in place, and the addition branch uses the two induction hypotheses. Hence $`\mathrm{opt}(e)` is `NoPair` by Theorem 5.5, and applying $`\mathrm{opt}` once more does not change it.
 
 ```lean -keep
 theorem opt_fixed (e : Expr) (h : NoPair e) : opt e = e := by
@@ -757,6 +821,49 @@ theorem opt_steps (e : Expr) : Steps e (opt e) := by
       | add l r => exact .refl _
     exact steps_append h₁ h₂
   | add l r ihL ihR => exact steps_congrAdd ihL ihR
+```
+
+## C05-LITERAL · Folding literals
+%%%
+tag := "sol-C05-LITERAL"
+%%%
+
+`walk_equiv` demands only the assumption `∀ c, f c ≈ T(c)`. When `foldLiteral` replaces $`\mathrm{cancelPair}`, the proofs for a transpose child and for the remaining children stay the same, and only a literal child brings a new obligation. The result of $`T(⟨m⟩)` is $`\mathrm{ok}(τ(m))`, and so is the result of $`⟨τ(m)⟩`, so the proof is `rfl`. Soundness of the new rule `lit` is the same one line. The induction of `walk_equiv` itself is not repeated. `foldedB` is $`⟨τ(B)⟩`, and $`τ(B)` is the 3×2 matrix with every entry 1.
+
+```lean -keep
+inductive Rewrites₂ : Expr → Expr → Prop where
+  | pair (d : Expr) : Rewrites₂ (.trans (.trans d)) d
+  | lit (m : Matrix) : Rewrites₂ (.trans (.lit m)) (.lit (transpose m))
+  | inT {u v : Expr} : Rewrites₂ u v → Rewrites₂ (.trans u) (.trans v)
+  | inL {u v : Expr} (r : Expr) : Rewrites₂ u v → Rewrites₂ (.add u r) (.add v r)
+  | inR (l : Expr) {u v : Expr} : Rewrites₂ u v → Rewrites₂ (.add l u) (.add l v)
+
+theorem Rewrites₂.sound {u v : Expr} (h : Rewrites₂ u v) : u ≈ v := by
+  induction h with
+  | pair d => exact trans_trans d
+  | lit m => intro ρ; rfl
+  | inT _ ih => exact congr_trans ih
+  | inL r _ ih => exact congr_addL r ih
+  | inR l _ ih => exact congr_addR l ih
+
+def foldLiteral : Expr → Expr
+  | .lit m => .lit (transpose m)
+  | .trans d => d
+  | c => .trans c
+
+theorem foldLiteral_equiv (c : Expr) : foldLiteral c ≈ .trans c := by
+  cases c with
+  | lit m => intro ρ; rfl
+  | trans d => exact equiv_symm (trans_trans d)
+  | var x => exact equiv_refl _
+  | add l r => exact equiv_refl _
+
+theorem foldLiteral_walk (e : Expr) : walk foldLiteral e ≈ e :=
+  walk_equiv foldLiteral foldLiteral_equiv e
+
+def foldedB : Expr := .lit (transpose B)
+
+theorem foldedB_spec : walk foldLiteral (.trans (.lit B)) = foldedB := rfl
 ```
 
 ## C05-SCALE · Scalar multiples
@@ -827,6 +934,29 @@ theorem zero_const_not_equiv :
   have h2 := h ρD
   rw [e1] at h2
   cases h2
+```
+
+## C05-TERMINATE · Every step makes the expression smaller
+%%%
+tag := "sol-C05-TERMINATE"
+%%%
+
+Rule induction gives four cases. For Pair the goal is $`\mathrm{size}(d)<\mathrm{size}(d)+1+1` after unfolding. For InT it is $`\mathrm{size}(v)+1<\mathrm{size}(u)+1`, and for InL and InR the other operand adds the same number on both sides; in these three cases the induction hypothesis $`\mathrm{size}(v)<\mathrm{size}(u)` is what `omega` needs. For `Steps`, the case `refl` is $`\mathrm{size}(e)≤\mathrm{size}(e)`, and the case `step` combines part 1 for the first step with the induction hypothesis for the rest.
+
+A sequence $`e_0⟶e_1⟶e_2⟶⋯` gives $`\mathrm{size}(e_0)>\mathrm{size}(e_1)>\mathrm{size}(e_2)>⋯`. A strictly decreasing sequence of natural numbers that starts at $`\mathrm{size}(e_0)` has at most $`\mathrm{size}(e_0)` steps, so every sequence of steps is finite.
+
+```lean -keep
+theorem rewrites_size_lt {u v : Expr} (h : Rewrites u v) : size v < size u := by
+  induction h with
+  | pair d => simp only [size]; omega
+  | inT _ ih => simp only [size]; omega
+  | inL r _ ih => simp only [size]; omega
+  | inR l _ ih => simp only [size]; omega
+
+theorem steps_size_le {u v : Expr} (h : Steps u v) : size v ≤ size u := by
+  induction h with
+  | refl _ => exact Nat.le_refl _
+  | step r _ ih => have := rewrites_size_lt r; omega
 ```
 
 ```lean -show

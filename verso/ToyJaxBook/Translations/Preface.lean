@@ -1,4 +1,4 @@
--- English SHA-256: c52ef0eef681d60708a3197a9c5311991f51f7098c144434defe9fcae855fd5c
+-- English SHA-256: e342c421be9b92e10e1e6387b8bb3a1fc4321efef42a0f12bd108ef83481e334
 -- Terminology SHA-256: e6a5096b7c6fc3e2e032ac3e010374e2b7a9f5c5fd6ef5cbf917ec8bf75f9ba6
 import VersoManual
 
@@ -48,7 +48,7 @@ tag := "preface-proves"
 *
   * 최적화
   * 최적화한 식은 원래 식과 값이 같거나 첫 오류가 같다.
-  * 정리 5.2, `opt_equiv`
+  * 정리 5.3, `opt_equiv`
 *
   * 코드 생성
   * 생성 코드는 어떤 스택에서 시작해도 식의 값을 올려놓거나 식의 첫 오류로 멈춘다.
@@ -105,7 +105,7 @@ tag := "preface-roadmap"
 *
   * 5. 최적화기의 정확성: 순회, 보존, 정규형
   * 한 번의 순회로 전치 쌍을 모두 지우고도 결과를 지킬 수 있는가?
-  * 정리 5.2, `opt_equiv`
+  * 정리 5.3, `opt_equiv`
 *
   * 6. 스택 기계와 명령열
   * 나무를 한 줄의 명령으로 읽을 때 중간값은 어디에 남는가?
