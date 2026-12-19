@@ -132,6 +132,19 @@ example (rest : Stack) :
 #guard observeStack (run ρA [.add, .push B] []) == .error (.stackUnderflow 2)
 #guard observeStack (run ρA shortCode [B]) == .ok [view S]
 
+def effect : Instr → Int
+  | .load _ | .push _ => 1
+  | .transpose => 0
+  | .add => -1
+
+def netEffect : List Instr → Int
+  | [] => 0
+  | i :: code => effect i + netEffect code
+
+example : netEffect foldedCode = 1 := rfl
+example : netEffect originalCode = 1 := rfl
+example : netEffect shortCode = 0 := rfl
+
 inductive ScaleInstr where
   | base (instr : Instr)
   | scale (factor : Int)
