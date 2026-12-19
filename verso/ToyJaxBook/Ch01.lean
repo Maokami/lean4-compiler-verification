@@ -752,7 +752,7 @@ tag := "ch01-homework"
 number := false
 %%%
 
-The homework extends the language. We add to expressions the scalar multiple $`a·e` with an integer factor. The value of $`a·e` is the matrix of the same shape with every entry multiplied by the integer $`a`. This homework is a thread through the whole book: Chapters 2 and 3 add the error rule for $`a·e`, Chapter 5 the traversal through $`a·e`, Chapter 6 the `scale` instruction, and Chapter 7 the translation of $`a·e`.
+The homework extends the language. We add to expressions the scalar multiple $`a·e` with an integer factor. The value of $`a·e` is the matrix of the same shape with every entry multiplied by the integer $`a`. This homework is a thread through the whole book: Chapters 2 and 3 add the error rule for $`a·e`, Chapter 5 the traversal through $`a·e`, Chapter 6 the `scale` instruction, Chapter 7 the translation of $`a·e`, and Chapter 8 its shape rule.
 
 The scalar multiple of a matrix is `scaleMatrix`. The homework of later chapters uses this same definition.
 

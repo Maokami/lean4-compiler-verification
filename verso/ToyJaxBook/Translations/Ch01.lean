@@ -1,4 +1,4 @@
--- English SHA-256: 5988d1061454f7a3c8f88a5cc29ad4d02bc701bd74f82dc3bfc6c70992a4be1d
+-- English SHA-256: 837de415460821d93239faa9afe799b5aaa0de1c47d7d9ddbc44b2073ef8061e
 -- Terminology SHA-256: a4386f5048f56e2eabe7d6727106d973b708b505772798218f5b51fca1107b38
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -754,7 +754,7 @@ tag := "ch01-homework"
 number := false
 %%%
 
-과제는 언어를 넓힌다. 식에 정수 배율을 가진 스칼라곱 $`a·e`를 더한다. $`a·e`의 값은 모양을 그대로 두고 모든 원소에 정수 $`a`를 곱한 행렬이다. 이 과제는 책 전체의 줄기다. 2·3장은 $`a·e`의 오류 규칙을, 5장은 $`a·e`를 지나는 순회를, 6장은 `scale` 명령을, 7장은 $`a·e`의 번역을 더한다.
+과제는 언어를 넓힌다. 식에 정수 배율을 가진 스칼라곱 $`a·e`를 더한다. $`a·e`의 값은 모양을 그대로 두고 모든 원소에 정수 $`a`를 곱한 행렬이다. 이 과제는 책 전체의 줄기다. 2·3장은 $`a·e`의 오류 규칙을, 5장은 $`a·e`를 지나는 순회를, 6장은 `scale` 명령을, 7장은 $`a·e`의 번역을, 8장은 그 모양 규칙을 더한다.
 
 행렬의 스칼라곱은 `scaleMatrix`다. 뒤 장의 과제도 이 정의를 그대로 쓴다.
 
