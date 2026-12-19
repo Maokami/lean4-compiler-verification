@@ -55,12 +55,25 @@ test('the verification job keeps its check name and pinned actions', () => {
                            'python3 tools/public_pages.py check "$site"', '"$tools/test_pr_activity_workflow.mjs"']) {
         assert.ok(script.includes(command), command);
     }
-    const lean = jobs.verify.steps.find(step => step.uses?.startsWith('leanprover/lean-action@'));
-    assert.equal(lean.with['lake-package-directory'], 'verso');
+    // Lean comes from the Actions cache and retried downloads, set up before the checks.
+    const steps = jobs.verify.steps;
+    const position = predicate => {
+        const index = steps.findIndex(predicate);
+        assert.ok(index >= 0, String(predicate));
+        return index;
+    };
+    const toolchain = position(step => step.run === 'sh tools/ci_lean.sh toolchain');
+    const deps = position(step => step.id === 'verso-deps');
+    assert.equal(steps[deps].run, 'sh tools/ci_lean.sh verso-deps');
+    assert.ok(position(step => step.id === 'elan-cache') < toolchain);
+    assert.ok(toolchain < position(step => step.id === 'verso-cache'));
+    assert.ok(position(step => step.id === 'verso-cache') < deps);
+    assert.ok(deps < steps.indexOf(site));
+    assert.ok(!steps.some(step => step.uses?.startsWith('leanprover/lean-action@')));
     const audit = parse(readFileSync('.github/workflows/pages-audit.yml', 'utf8'));
     for (const config of [...Object.values(jobs), ...Object.values(audit.jobs)]) {
         for (const step of config.steps.filter(step => step.uses)) {
-            assert.match(step.uses, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/, step.uses);
+            assert.match(step.uses, /^[\w.-]+\/[\w.-]+(\/[\w.-]+)*@[0-9a-f]{40}$/, step.uses);
         }
     }
 });
@@ -248,4 +261,129 @@ with tempfile.TemporaryDirectory() as tmp:
             assert.equal(result.code, code);
         }
     });
+});
+
+// Lean setup of book.yml: cache keys, and when each cache is saved.
+const ELAN_KEY = "elan-${{ runner.os }}-${{ hashFiles('verso/lean-toolchain', 'pilot/lean-toolchain') }}";
+const VERSO_PREFIX = "verso-lake-${{ runner.os }}-${{ hashFiles('verso/lean-toolchain', 'verso/lake-manifest.json') }}-";
+const cacheSteps = (steps, path) => steps.filter(step => step.uses?.split('@')[0].startsWith('actions/cache')
+    && step.with?.path === path);
+
+function evaluateStatus(expression, context, status) {
+    const functions = ['success', 'failure', 'cancelled', 'always'].map(name => ({
+        name, minArgs: 0, maxArgs: 0,
+        call: () => new data.BooleanData(name === 'always' || name === status),
+    }));
+    const source = expression.replace(/^\$\{\{(.*)\}\}$/, '$1').trim();
+    const parsed = new Parser(new Lexer(source).lex().tokens, Object.keys(context), functions).parse();
+    return new Evaluator(parsed, contextValue(context), new Map(functions.map(fn => [fn.name, fn])))
+        .evaluate().coerceString() === 'true';
+}
+
+test('book.yml keys the Lean caches on the pinned toolchain and manifest and saves them once', () => {
+    const steps = jobs.verify.steps;
+    const byId = id => steps.find(step => step.id === id);
+    const elan = byId('elan-cache');
+    assert.match(elan.uses, /^actions\/cache\/restore@[0-9a-f]{40}$/);
+    assert.equal(elan.with.path, '~/.elan');
+    assert.equal(elan.with.key, ELAN_KEY);
+    const verso = byId('verso-cache');
+    assert.match(verso.uses, /^actions\/cache\/restore@[0-9a-f]{40}$/);
+    assert.equal(verso.with.key, VERSO_PREFIX + '${{ github.sha }}');
+    assert.deepEqual(verso.with['restore-keys'].trim().split('\n'), [VERSO_PREFIX, 'verso-lake-${{ runner.os }}-']);
+    // Only the cache steps above restore and the two saves below write.
+    assert.deepEqual(cacheSteps(steps, '~/.elan'), [elan, steps[steps.indexOf(elan) + 2]]);
+    assert.equal(cacheSteps(steps, 'verso/.lake').length, 2);
+    const elanSave = steps[steps.indexOf(elan) + 2];
+    assert.match(elanSave.uses, /^actions\/cache\/save@[0-9a-f]{40}$/);
+    assert.equal(elanSave.with.key, '${{ steps.elan-cache.outputs.cache-primary-key }}');
+    for (const [hit, saved] of [['true', false], ['false', true], ['', true]]) {
+        const context = { steps: { 'elan-cache': { outputs: { 'cache-hit': hit } } } };
+        assert.equal(evaluateStatus(elanSave.if, context, 'success'), saved, 'elan cache-hit ' + hit);
+    }
+    const versoSave = cacheSteps(steps, 'verso/.lake')[1];
+    assert.match(versoSave.uses, /^actions\/cache\/save@[0-9a-f]{40}$/);
+    assert.equal(versoSave.with.key, '${{ steps.verso-cache.outputs.cache-primary-key }}');
+    assert.ok(steps.indexOf(versoSave) > steps.indexOf(byId('site')));
+    // Saved after a failed check too, but never from a cancelled run, with packages fetched,
+    // and not over the exact key it restored.
+    for (const status of ['success', 'failure', 'cancelled']) {
+        for (const deps of ['success', 'failure']) {
+            for (const hit of ['true', 'false', '']) {
+                const context = { steps: { 'verso-deps': { outcome: deps }, 'verso-cache': { outputs: { 'cache-hit': hit } } } };
+                assert.equal(evaluateStatus(versoSave.if, context, status),
+                    status !== 'cancelled' && deps === 'success' && hit !== 'true', [status, deps, hit].join(' '));
+            }
+        }
+    }
+});
+
+test('reader-feedback-followup.yml only restores the Lean caches book.yml saves', () => {
+    // It builds untrusted pull requests in the default branch's cache scope.
+    const followup = parse(readFileSync('.github/workflows/reader-feedback-followup.yml', 'utf8'));
+    for (const [name, job] of Object.entries(followup.jobs)) {
+        for (const step of job.steps || []) {
+            const action = step.uses?.split('@')[0];
+            assert.ok(action !== 'actions/cache/save', name);
+            assert.ok(action !== 'leanprover/lean-action', name);
+            if (action === 'actions/cache') assert.ok(!['~/.elan', 'verso/.lake'].includes(step.with.path), name);
+        }
+    }
+    const steps = followup.jobs.book.steps;
+    const index = predicate => steps.findIndex(predicate);
+    const [elan] = cacheSteps(steps, '~/.elan');
+    const [verso] = cacheSteps(steps, 'verso/.lake');
+    assert.match(elan.uses, /^actions\/cache\/restore@[0-9a-f]{40}$/);
+    assert.match(verso.uses, /^actions\/cache\/restore@[0-9a-f]{40}$/);
+    assert.equal(elan.with.key, ELAN_KEY);
+    assert.equal(verso.with.key, VERSO_PREFIX + '${{ matrix.sha }}');
+    assert.equal(verso.with['restore-keys'], jobs.verify.steps.find(step => step.id === 'verso-cache').with['restore-keys']);
+    // The helpers run from the workflow's revision on the pull request checkout.
+    const helpers = index(step => step.run?.includes('git show "$GITHUB_SHA:tools/$helper"'));
+    const toolchain = index(step => step.run === 'sh "$RUNNER_TEMP/lean-tools/ci_lean.sh" toolchain');
+    const deps = index(step => step.run === 'sh "$RUNNER_TEMP/lean-tools/ci_lean.sh" verso-deps');
+    const verify = index(step => step.run?.includes('sh tools/ci_verify.sh'));
+    for (const step of [steps[toolchain], steps[deps]]) {
+        assert.equal(step.env.CI_LEAN_ROOT, '${{ github.workspace }}');
+    }
+    assert.ok(!steps.some(step => step.run?.includes('sh tools/ci_lean.sh')));
+    assert.ok(0 < helpers && helpers < toolchain);
+    assert.ok(steps.indexOf(elan) < toolchain && toolchain < steps.indexOf(verso));
+    assert.ok(steps.indexOf(verso) < deps && deps < verify);
+});
+
+test('the follow-up sets up Lean for a pull request opened before tools/ci_lean.sh existed', t => {
+    const steps = parse(readFileSync('.github/workflows/reader-feedback-followup.yml', 'utf8')).jobs.book.steps;
+    const helpers = steps.find(step => step.run?.includes('git show "$GITHUB_SHA:tools/$helper"'));
+    const toolchain = steps.find(step => step.run?.endsWith('ci_lean.sh" toolchain'));
+    const dir = mkdtempSync(join(tmpdir(), 'followup-lean-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const repo = join(dir, 'repo');
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
+        { cwd: repo, encoding: 'utf8' }).trim();
+    execFileSync('mkdir', ['-p', join(repo, 'verso'), join(repo, 'pilot'), join(repo, 'tools'), join(dir, 'temp'),
+        join(dir, 'elan', 'bin')]);
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(repo, 'verso', 'lean-toolchain'), 'leanprover/lean4:v4.36.0\n');
+    writeFileSync(join(repo, 'pilot', 'lean-toolchain'), 'leanprover/lean4:v4.36.0\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'an older proposal base, without the helpers');
+    const old = git('rev-parse', 'HEAD');
+    for (const helper of ['ci_lean.sh', 'retry_network.sh']) {
+        writeFileSync(join(repo, 'tools', helper), readFileSync(join('tools', helper)));
+    }
+    git('add', '.');
+    git('commit', '-q', '-m', 'the workflow revision');
+    const workflowSha = git('rev-parse', 'HEAD');
+    git('checkout', '-q', old);  // the pull request head the job checks out
+    writeFileSync(join(dir, 'elan', 'bin', 'elan'), '#!/bin/sh\necho "$*" >> "$ELAN_LOG"\n');
+    chmodSync(join(dir, 'elan', 'bin', 'elan'), 0o755);
+    const env = { ...process.env, GITHUB_SHA: workflowSha, RUNNER_TEMP: join(dir, 'temp'),
+        ELAN_HOME: join(dir, 'elan'), ELAN_LOG: join(dir, 'elan.log'), CI_LEAN_ROOT: repo, GITHUB_PATH: join(dir, 'path') };
+    for (const step of [helpers, toolchain]) {
+        execFileSync('sh', ['-ec', step.run], { cwd: repo, env, stdio: 'pipe' });
+    }
+    assert.deepEqual(readFileSync(join(dir, 'elan.log'), 'utf8').trim().split('\n'),
+        ['toolchain install leanprover/lean4:v4.36.0', 'toolchain list']);
+    assert.equal(git('status', '--porcelain'), '');
 });
