@@ -59,6 +59,7 @@ pilot/checks/06/C06-OPERANDS.lean
 pilot/checks/06/C06-POSITION.lean
 pilot/checks/06/C06-PREPARE.lean
 pilot/checks/06/C06-SCALE.lean
+pilot/checks/07/C07-LENGTH.lean
 pilot/checks/07/C07-ORDER.lean
 pilot/checks/07/C07-PLAIN.lean
 pilot/checks/07/C07-PREDICT.lean
@@ -109,6 +110,7 @@ pilot/exercises/06/C06-OPERANDS.lean
 pilot/exercises/06/C06-POSITION.lean
 pilot/exercises/06/C06-PREPARE.lean
 pilot/exercises/06/C06-SCALE.lean
+pilot/exercises/07/C07-LENGTH.lean
 pilot/exercises/07/C07-ORDER.lean
 pilot/exercises/07/C07-PLAIN.lean
 pilot/exercises/07/C07-PREDICT.lean
