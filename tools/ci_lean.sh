@@ -23,7 +23,7 @@ toolchain)
     fi
     export PATH="$elan_home/bin:$PATH"
     [ -z "${GITHUB_PATH:-}" ] || echo "$elan_home/bin" >> "$GITHUB_PATH"
-    for toolchain in $(cat verso/lean-toolchain pilot/lean-toolchain | sort -u); do
+    for toolchain in $(awk '{ print }' verso/lean-toolchain pilot/lean-toolchain | sort -u); do
         $retry elan toolchain install "$toolchain"
     done
     elan toolchain list
@@ -37,6 +37,8 @@ import json, shutil, subprocess
 from pathlib import Path
 root = Path(".lake/packages")
 for package in json.loads(Path("lake-manifest.json").read_text())["packages"]:
+    if package.get("type", "git") != "git":
+        continue
     path = root / package["name"]
     head = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"],
                           capture_output=True, text=True).stdout.strip()

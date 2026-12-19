@@ -78,9 +78,10 @@ jobs:
           sh tools/ci_verify.sh site
           sha256sum site/release.json | cut -d' ' -f1 | sed 's/^/manifest=/' >> "$GITHUB_OUTPUT"
       # Saved even when a later check fails, so fetched packages and the Verso build are
-      # kept; the key names the commit, so a rerun of the same commit keeps the first save.
+      # kept, but not from a cancelled run, whose build may have stopped midway; the key
+      # names the commit, so a rerun of the same commit keeps the first save.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: always() && steps.verso-deps.outcome == 'success' && steps.verso-cache.outputs.cache-hit != 'true'
+        if: "!cancelled() && steps.verso-deps.outcome == 'success' && steps.verso-cache.outputs.cache-hit != 'true'"
         with:
           path: verso/.lake
           key: ${{ steps.verso-cache.outputs.cache-primary-key }}
