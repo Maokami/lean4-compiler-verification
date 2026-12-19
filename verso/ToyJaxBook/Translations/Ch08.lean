@@ -1,4 +1,4 @@
--- English SHA-256: f1a3fa814936ad4e1ca745608eb14569e98f27eb9dcd7f366fcc36ff5fe9d8de
+-- English SHA-256: 54f98187ebae4c2b82680efb88163632884cd63f08c869db68e9f39202dd6dd6
 -- Terminology SHA-256: f2f4af3e61a97b838d81ee65412a8a66ac3291cc4280d06939c0919fad74d70b
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -224,7 +224,7 @@ example (s : Shape) : ¬ HasShape ΓD sumExpr s := by
 
 *정의 8.3 (맞는 환경).* 모든 이름 $`x`에 대해 $`\mathrm{shape}(ρ(x))=Γ(x)`이면 환경 $`ρ`가 모양 환경 $`Γ`에 *맞는다*고 한다.
 
-$`ρ_A`는 $`Γ_A`에 맞고, $`ρ_D`는 $`Γ_D`에 맞는다. $`ρ_D(x)=D`는 3×1이므로 $`ρ_D`는 $`Γ_A`에 맞지 않는다. Lean에서 `Fits`는 모든 이름에 관한 명제다. $`ρ_A`에 대한 증명은 7장의 `change`로 양변을 각자의 `if` 식으로 펼친다. 이어서 `cases x == "x"`가 불 검사로 경우를 나누고, 각 경우에서 양변은 같은 쌍으로 계산된다.
+$`ρ_A`는 $`Γ_A`에 맞고, $`ρ_D`는 $`Γ_D`에 맞는다. $`ρ_D(x)=D`는 3×1이므로 $`ρ_D`는 $`Γ_A`에 맞지 않는다. Lean에서 `Fits`는 모든 이름에 관한 명제다. $`ρ_A`에 대한 증명은 5장 §5.2에서 처음 도입하고 7장 §7.3에서도 쓴 `change`로 양변을 각자의 `if` 식으로 펼친다. 이어서 `cases x == "x"`가 불 검사로 경우를 나누고, 각 경우에서 양변은 같은 쌍으로 계산된다.
 
 ```lean (name := Fits)
 def Fits (Γ : ShapeEnv) (ρ : Env) : Prop := ∀ x, shape (ρ x) = Γ x
@@ -248,7 +248,7 @@ _증명._ (⇒) 정리 3.2처럼 유도에 대한 규칙 귀납으로 증명한�
 
 (⇐) 정리 3.3처럼 $`e`에 대한 구조적 귀납으로, 모든 $`s`에 대해 증명한다. 잎은 자기 모양의 $`\mathrm{some}`을 내므로 $`s`는 그 모양이고, Lit나 Var가 적용된다. $`T(c)`에서는 함수가 $`c`에 대해 $`\mathrm{none}`을 낼 수 없다. 그러면 $`T(c)`도 $`\mathrm{none}`을 내기 때문이다. 따라서 $`c`는 $`s=\mathrm{swap}(p)`인 $`\mathrm{some}(p)`를 내고, 귀납가정과 규칙 T가 유도를 준다. $`l+r`에서는 두 자식이 $`p=q`인 $`\mathrm{some}(p)`와 $`\mathrm{some}(q)`를 내야 하고, 그러면 $`s=p`다. 나머지 모든 경우에 함수는 $`\mathrm{none}`을 낸다. 귀납가정과 규칙 Add가 유도를 준다. □
 
-둘째 방향에는 모든 모양에 대한 귀납가정이 필요하다. $`T(c)`의 자식은 모양이 $`s`가 아니라 $`p`이기 때문이다. Lean에서는 이것이 `generalizing s`이며, 7장이 시작 스택을 일반화한 것과 같다.
+둘째 방향에는 모든 모양에 대한 귀납가정이 필요하다. $`T(c)`의 자식은 모양이 $`s`가 아니라 $`p`이기 때문이다. Lean에서는 이것이 `generalizing s`다. 6장 §6.5에서 처음 도입했고 7장의 `compile_stack`에서 시작 스택을 일반화할 때 쓴 방식이다.
 
 ```lean (name := hasShape_iff)
 theorem hasShape_iff {Γ : ShapeEnv} {e : Expr} {s : Shape} :
@@ -395,7 +395,9 @@ tag := "completeness"
 
 *정리 8.7 (완전성).* $`ρ`가 $`Γ`에 맞고 $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`이면 $`Γ⊢e:\mathrm{shape}(m)`이다.
 
-_증명._ $`e`에 대한 구조적 귀납으로, 모든 $`m`에 대해 증명한다. $`⟨n⟩`에서 값 $`m`은 $`n`이고 Lit가 적용된다. $`x`에서 값은 $`ρ(x)`이고, 환경이 맞으므로 $`\mathrm{shape}(ρ(x))`가 $`Γ(x)`가 되어 Var가 적용된다. $`T(c)`가 성공했다는 것은 $`c`가 어떤 $`n`으로 성공했고 $`m=τ(n)`이라는 뜻이다. 귀납가정이 $`Γ⊢c:\mathrm{shape}(n)`을 주고, 규칙 T가 $`τ(n)`의 모양인 $`\mathrm{swap}(\mathrm{shape}(n))`을 준다. $`l+r`이 성공했다는 것은 $`l`이 $`a`를, $`r`이 $`b`를 냈고 $`\mathrm{add}(a,b)=\mathrm{ok}(m)`이라는 뜻이다. 보조정리 2.3 (b)에 따라 $`a`와 $`b`의 모양은 같다. 다르다면 덧셈이 실패했을 것이다. 따라서 $`m`은 합이고, 모양은 $`a`의 모양이자 $`b`의 모양이다. 귀납가정과 규칙 Add가 $`Γ⊢l+r:\mathrm{shape}(a)`를 준다. □
+_증명._ $`e`에 대한 구조적 귀납으로, 모든 $`m`에 대해 증명한다. $`⟨n⟩`에서 값 $`m`은 $`n`이고 Lit가 적용된다. $`x`에서 값은 $`ρ(x)`이고, 환경이 맞으므로 $`\mathrm{shape}(ρ(x))`가 $`Γ(x)`가 되어 Var가 적용된다. $`T(c)`가 성공했다는 것은 $`c`가 어떤 $`n`으로 성공했고 $`m=τ(n)`이라는 뜻이다. 귀납가정이 $`Γ⊢c:\mathrm{shape}(n)`을 주고, 규칙 T가 $`τ(n)`의 모양인 $`\mathrm{swap}(\mathrm{shape}(n))`을 준다.
+
+$`l+r`이 성공했다는 것은 $`l`이 $`a`를, $`r`이 $`b`를 냈고 $`\mathrm{add}(a,b)=\mathrm{ok}(m)`이라는 뜻이다. 보조정리 2.3 (b)에 따라 $`a`와 $`b`의 모양은 같다. 다르다면 덧셈이 실패했을 것이다. 따라서 $`m`은 합이고, 모양은 $`a`의 모양이자 $`b`의 모양이다. 귀납가정과 규칙 Add가 $`Γ⊢l+r:\mathrm{shape}(a)`를 준다. □
 
 정리 8.6과 8.7을 합치면, 맞는 환경에서는 평가가 성공할 때 정확히 검사가 통과한다. 그러므로 검사의 실패는 실행의 실패를 예측한다.
 
@@ -756,7 +758,7 @@ cp -n exercises/08/C08-UNIQUE.lean MyC08Unique.lean
 python3 check_exercise.py C08-UNIQUE MyC08Unique.lean
 ```
 
-힌트: 귀납가정은 모든 둘째 모양에 대해 성립해야 하므로, 7장이 스택을 일반화한 것처럼 $`s_2`를 일반화한다. 각 경우에서 `cases h₂`는 역전이다. 그 꼴의 식에 대한 유도를 끝낼 수 있는 규칙은 하나뿐이다.
+힌트: 귀납가정은 모든 둘째 모양에 대해 성립해야 하므로 `generalizing`으로 $`s_2`를 일반화한다(6장 §6.5에서 처음 도입했고 7장의 `compile_stack`에서 시작 스택을 일반화할 때 썼다). 각 경우에서 `cases h₂`는 역전이다. 그 꼴의 식에 대한 유도를 끝낼 수 있는 규칙은 하나뿐이다.
 
 [풀이 ↓](chapter-08/index.html#sol-C08-UNIQUE)
 
@@ -805,7 +807,7 @@ python3 check_exercise.py C08-ERROR MyC08Error.lean
 tag := "C08-SCALE"
 %%%
 
-이 과제는 2장의 `SExpr`와 `seval`로 스칼라곱 스레드를 잇는다. `sshapeOf`와 `SHasShape`는 정의 8.1과 8.2를 $`a·e`로 넓히고, 새 규칙 Scale은 $`a·e`에 $`e`의 모양을 준다. `sshapeOf`의 새 절을 채우고, 넓힌 언어에 대해 안전성을 증명한다(`ssafety`). 끝으로 `zeroScaledOnD`를 $`Γ_D`에서 $`0·(x+⟨B⟩)`의 모양으로 채우고, 이것이 [C07-SCALE](chapter-07/index.html#C07-SCALE)의 `zeroOnD`와 어떻게 맞는지 한 문장으로 적는다.
+이 과제는 2장의 `SExpr`와 `seval`로 스칼라곱 줄기를 잇는다. `sshapeOf`와 `SHasShape`는 정의 8.1과 8.2를 $`a·e`로 넓히고, 새 규칙 Scale은 $`a·e`에 $`e`의 모양을 준다. `sshapeOf`의 새 절을 채우고, 넓힌 언어에 대해 안전성을 증명한다(`ssafety`). 끝으로 `zeroScaledOnD`를 $`Γ_D`에서 $`0·(x+⟨B⟩)`의 모양으로 채우고, 이것이 [C07-SCALE](chapter-07/index.html#C07-SCALE)의 `zeroOnD`와 어떻게 맞는지 한 문장으로 적는다.
 
 ```
 cp -n exercises/08/C08-SCALE.lean MyC08Scale.lean
@@ -926,7 +928,9 @@ theorem safe_right {Γ : ShapeEnv} {ρ : Env} {e : Expr} {s : Shape}
 tag := "sol-C08-ERROR"
 %%%
 
-이 절은 `eval`이 자식을 살피는 순서대로, 먼저 왼쪽 자식의 오류를, 다음에 오른쪽 자식의 오류를 매칭한다. `check_eval`에서 잎은 `rfl`이나 `Fits`로 끝난다. T 경우에서는 `cases eval ρ c`가 양변을 한꺼번에 나눈다. Add 경우에서는 두 `cases` 뒤에 비교만 남고, 보조정리 2.3과 `by_cases`가 두 결과를 모두 준다. 불일치 갈래에서 두 오류가 같은 것은 `addMatrices`가 같은 순서로 쌍을 보고하기 때문이다. 오른쪽 자식을 먼저 살피는 검사는 $`Γ_A`에서 `competing`에 대해 $`\mathrm{mismatch}(3×2,\,3×1)`을 보고하지만, $`ρ_A`에서 `eval`은 $`\mathrm{mismatch}(2×3,\,3×1)`을 보고한다. $`ρ_A`는 $`Γ_A`에 맞으므로, 그 검사에 대해 `check_eval`은 성립하지 않는다.
+이 절은 `eval`이 자식을 살피는 순서대로, 먼저 왼쪽 자식의 오류를, 다음에 오른쪽 자식의 오류를 매칭한다. `check_eval`에서 잎은 `rfl`이나 `Fits`로 끝난다. T 경우에서는 `cases eval ρ c`가 양변을 한꺼번에 나눈다. Add 경우에서는 두 `cases` 뒤에 비교만 남고, 보조정리 2.3과 `by_cases`가 두 결과를 모두 준다. 불일치 갈래에서 두 오류가 같은 것은 `addMatrices`가 같은 순서로 쌍을 보고하기 때문이다.
+
+오른쪽 자식을 먼저 살피는 검사는 $`Γ_A`에서 `competing`에 대해 $`\mathrm{mismatch}(3×2,\,3×1)`을 보고하지만, $`ρ_A`에서 `eval`은 $`\mathrm{mismatch}(2×3,\,3×1)`을 보고한다. $`ρ_A`는 $`Γ_A`에 맞으므로, 그 검사에 대해 `check_eval`은 성립하지 않는다.
 
 ```lean -keep
 def check (Γ : ShapeEnv) : Expr → Except EvalError Shape

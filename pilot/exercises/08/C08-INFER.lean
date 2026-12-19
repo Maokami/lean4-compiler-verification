@@ -2,7 +2,7 @@ import Chapter08
 
 open Chapter04 (B)
 open Chapter07 (nested)
-open Chapter08 (Shape shapeOf ΓA ΓD)
+open Chapter08 (Shape ΓA ΓD)
 
 -- Γ_A에서 nested의 모양 · the shape of nested under Γ_A
 def nestedOnA : Option Shape := sorry

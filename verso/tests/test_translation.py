@@ -173,6 +173,13 @@ class CheckPairTest(unittest.TestCase):
         forbidden = translation.terms()['expression tree']['forbidden'][0]
         self.assertRejected(KOREAN.replace('어느 입력의', f'어느 {forbidden}의'), 'glossary forbids')
 
+    def test_exercise_id_word_does_not_trigger_glossary_term(self):
+        # C08-ERROR contains the word "error" (required term: 오류), but an exercise ID is not prose.
+        en = ENGLISH.replace('C02-PROBE', 'C08-ERROR')
+        ko = KOREAN.replace('C02-PROBE', 'C08-ERROR')
+        self.assertNotIn('오류', ko)
+        translation.check_pair(en, ko)
+
 
 class GlossaryTest(unittest.TestCase):
     def test_glossary_parses_with_policy(self):

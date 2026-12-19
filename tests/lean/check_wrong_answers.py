@@ -199,7 +199,7 @@ CASES = [
          [("def firstError₁ : EvalError := .shapeMismatch (3, 1) (2, 3)",
            "def firstError₁ : EvalError := .shapeMismatch (2, 3) (3, 1)")],
          ["firstError₁: 왼쪽부터 평가한다. 전치가 기록된 두 모양을 바꾸는가?"],
-         ),
+         ["(3, 1) (2, 3)"]),
     case("C02-LEFT", "the error of the right addition reported for lateError's outer sum",
          [("def firstError₂ : EvalError := .shapeMismatch (3, 2) (3, 1)",
            "def firstError₂ : EvalError := .shapeMismatch (2, 3) (3, 1)")],

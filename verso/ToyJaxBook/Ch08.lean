@@ -222,7 +222,7 @@ A judgment speaks about shapes, but a run uses matrices. $`Γ_A⊢E:2×3` cannot
 
 *Definition 8.3 (Fitting environment).* An environment $`ρ` *fits* a shape environment $`Γ` when $`\mathrm{shape}(ρ(x))=Γ(x)` for every name $`x`.
 
-$`ρ_A` fits $`Γ_A`, and $`ρ_D` fits $`Γ_D`. $`ρ_D` does not fit $`Γ_A`, because $`ρ_D(x)=D` is 3×1. In Lean, `Fits` is a proposition about all names. Its proof for $`ρ_A` uses `change` from Chapter 7 to unfold both sides to their `if` expressions. Then `cases x == "x"` splits on the Boolean test, and in each branch both sides compute to the same pair.
+$`ρ_A` fits $`Γ_A`, and $`ρ_D` fits $`Γ_D`. $`ρ_D` does not fit $`Γ_A`, because $`ρ_D(x)=D` is 3×1. In Lean, `Fits` is a proposition about all names. Its proof for $`ρ_A` uses `change`, introduced in Chapter 5 (§5.2) and used again in Chapter 7 (§7.3), to unfold both sides to their `if` expressions. Then `cases x == "x"` splits on the Boolean test, and in each branch both sides compute to the same pair.
 
 ```lean (name := Fits)
 def Fits (Γ : ShapeEnv) (ρ : Env) : Prop := ∀ x, shape (ρ x) = Γ x
@@ -246,7 +246,7 @@ _Proof._ (⇒) By rule induction on the derivation, as in Theorem 3.2. For Lit a
 
 (⇐) By structural induction on $`e`, for every $`s`, as in Theorem 3.3. A leaf gives $`\mathrm{some}` of its own shape, so $`s` is that shape, and Lit or Var applies. For $`T(c)`, the function cannot give $`\mathrm{none}` for $`c`, since then $`T(c)` would give $`\mathrm{none}` too. So $`c` gives $`\mathrm{some}(p)` with $`s=\mathrm{swap}(p)`, and the induction hypothesis with rule T gives the derivation. For $`l+r`, the children must give $`\mathrm{some}(p)` and $`\mathrm{some}(q)` with $`p=q`, and then $`s=p`. In every other case the function gives $`\mathrm{none}`. The induction hypotheses and rule Add give the derivation. □
 
-The second direction needs its induction hypothesis for every shape, because the child of $`T(c)` has the shape $`p`, not $`s`. In Lean this is `generalizing s`, just as Chapter 7 generalized the initial stack.
+The second direction needs its induction hypothesis for every shape, because the child of $`T(c)` has the shape $`p`, not $`s`. In Lean this is `generalizing s`, introduced in Chapter 6 (§6.5) and used in Chapter 7's `compile_stack` to generalize the initial stack.
 
 ```lean (name := hasShape_iff)
 theorem hasShape_iff {Γ : ShapeEnv} {e : Expr} {s : Shape} :
@@ -393,7 +393,9 @@ Safety goes from a passed check to a successful run. *Completeness* goes back fr
 
 *Theorem 8.7 (Completeness).* If $`ρ` fits $`Γ` and $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`, then $`Γ⊢e:\mathrm{shape}(m)`.
 
-_Proof._ By structural induction on $`e`, for every $`m`. For $`⟨n⟩` the value $`m` is $`n`, and Lit applies. For $`x` the value is $`ρ(x)`, the fit turns $`\mathrm{shape}(ρ(x))` into $`Γ(x)`, and Var applies. For $`T(c)`, success means that $`c` succeeded with some $`n` and $`m=τ(n)`. The induction hypothesis gives $`Γ⊢c:\mathrm{shape}(n)`, and rule T gives $`\mathrm{swap}(\mathrm{shape}(n))`, the shape of $`τ(n)`. For $`l+r`, success means that $`l` gave $`a`, $`r` gave $`b` and $`\mathrm{add}(a,b)=\mathrm{ok}(m)`. By Lemma 2.3 (b) the shapes of $`a` and $`b` are equal, since otherwise the addition would fail. So $`m` is the sum and has the shape of $`a` and of $`b`. The induction hypotheses and rule Add give $`Γ⊢l+r:\mathrm{shape}(a)`. □
+_Proof._ By structural induction on $`e`, for every $`m`. For $`⟨n⟩` the value $`m` is $`n`, and Lit applies. For $`x` the value is $`ρ(x)`, the fit turns $`\mathrm{shape}(ρ(x))` into $`Γ(x)`, and Var applies. For $`T(c)`, success means that $`c` succeeded with some $`n` and $`m=τ(n)`. The induction hypothesis gives $`Γ⊢c:\mathrm{shape}(n)`, and rule T gives $`\mathrm{swap}(\mathrm{shape}(n))`, the shape of $`τ(n)`.
+
+For $`l+r`, success means that $`l` gave $`a`, $`r` gave $`b` and $`\mathrm{add}(a,b)=\mathrm{ok}(m)`. By Lemma 2.3 (b) the shapes of $`a` and $`b` are equal, since otherwise the addition would fail. So $`m` is the sum and has the shape of $`a` and of $`b`. The induction hypotheses and rule Add give $`Γ⊢l+r:\mathrm{shape}(a)`. □
 
 Together, Theorems 8.6 and 8.7 say that in a fitting environment the check passes exactly when evaluation succeeds. A failed check therefore predicts a failed run.
 
@@ -754,7 +756,7 @@ cp -n exercises/08/C08-UNIQUE.lean MyC08Unique.lean
 python3 check_exercise.py C08-UNIQUE MyC08Unique.lean
 ```
 
-Hint: the induction hypothesis must hold for every second shape, so generalize $`s_2`, as Chapter 7 generalized the stack. In each case `cases h₂` is inversion: one rule alone ends a derivation for that form of expression.
+Hint: the induction hypothesis must hold for every second shape, so generalize $`s_2` with `generalizing` (introduced in Chapter 6, §6.5, and used for the initial stack in Chapter 7's `compile_stack`). In each case `cases h₂` is inversion: one rule alone ends a derivation for that form of expression.
 
 [Solution ↓](chapter-08/index.html#sol-C08-UNIQUE)
 
@@ -924,7 +926,9 @@ theorem safe_right {Γ : ShapeEnv} {ρ : Env} {e : Expr} {s : Shape}
 tag := "sol-C08-ERROR"
 %%%
 
-The clause first matches the error of the left child, then the error of the right child, as `eval` checks its children. In `check_eval`, the leaves are `rfl` or `Fits`. In the T case `cases eval ρ c` splits both sides at once. In the Add case, after the two `cases`, only the comparison is left, and `by_cases` with Lemma 2.3 gives both outcomes. In the mismatch branch the two errors agree because `addMatrices` reports the pair in the same order. A check that examines the right child first reports $`\mathrm{mismatch}(3×2,\,3×1)` for `competing` in $`Γ_A`, while `eval` in $`ρ_A` reports $`\mathrm{mismatch}(2×3,\,3×1)`; since $`ρ_A` fits $`Γ_A`, `check_eval` fails for it.
+The clause first matches the error of the left child, then the error of the right child, as `eval` checks its children. In `check_eval`, the leaves are `rfl` or `Fits`. In the T case `cases eval ρ c` splits both sides at once. In the Add case, after the two `cases`, only the comparison is left, and `by_cases` with Lemma 2.3 gives both outcomes. In the mismatch branch the two errors agree because `addMatrices` reports the pair in the same order.
+
+A check that examines the right child first reports $`\mathrm{mismatch}(3×2,\,3×1)` for `competing` in $`Γ_A`, while `eval` in $`ρ_A` reports $`\mathrm{mismatch}(2×3,\,3×1)`; since $`ρ_A` fits $`Γ_A`, `check_eval` fails for it.
 
 ```lean -keep
 def check (Γ : ShapeEnv) : Expr → Except EvalError Shape
