@@ -338,9 +338,52 @@ test('reader-feedback-followup.yml only restores the Lean caches book.yml saves'
     assert.equal(elan.with.key, ELAN_KEY);
     assert.equal(verso.with.key, VERSO_PREFIX + '${{ matrix.sha }}');
     assert.equal(verso.with['restore-keys'], jobs.verify.steps.find(step => step.id === 'verso-cache').with['restore-keys']);
-    const toolchain = index(step => step.run === 'sh tools/ci_lean.sh toolchain');
-    const deps = index(step => step.run === 'sh tools/ci_lean.sh verso-deps');
+    // The helpers run from the workflow's revision on the pull request checkout.
+    const helpers = index(step => step.run?.includes('git show "$GITHUB_SHA:tools/$helper"'));
+    const toolchain = index(step => step.run === 'sh "$RUNNER_TEMP/lean-tools/ci_lean.sh" toolchain');
+    const deps = index(step => step.run === 'sh "$RUNNER_TEMP/lean-tools/ci_lean.sh" verso-deps');
     const verify = index(step => step.run?.includes('sh tools/ci_verify.sh'));
+    for (const step of [steps[toolchain], steps[deps]]) {
+        assert.equal(step.env.CI_LEAN_ROOT, '${{ github.workspace }}');
+    }
+    assert.ok(!steps.some(step => step.run?.includes('sh tools/ci_lean.sh')));
+    assert.ok(0 < helpers && helpers < toolchain);
     assert.ok(steps.indexOf(elan) < toolchain && toolchain < steps.indexOf(verso));
     assert.ok(steps.indexOf(verso) < deps && deps < verify);
+});
+
+test('the follow-up sets up Lean for a pull request opened before tools/ci_lean.sh existed', t => {
+    const steps = parse(readFileSync('.github/workflows/reader-feedback-followup.yml', 'utf8')).jobs.book.steps;
+    const helpers = steps.find(step => step.run?.includes('git show "$GITHUB_SHA:tools/$helper"'));
+    const toolchain = steps.find(step => step.run?.endsWith('ci_lean.sh" toolchain'));
+    const dir = mkdtempSync(join(tmpdir(), 'followup-lean-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const repo = join(dir, 'repo');
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
+        { cwd: repo, encoding: 'utf8' }).trim();
+    execFileSync('mkdir', ['-p', join(repo, 'verso'), join(repo, 'pilot'), join(repo, 'tools'), join(dir, 'temp'),
+        join(dir, 'elan', 'bin')]);
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(repo, 'verso', 'lean-toolchain'), 'leanprover/lean4:v4.36.0\n');
+    writeFileSync(join(repo, 'pilot', 'lean-toolchain'), 'leanprover/lean4:v4.36.0\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'an older proposal base, without the helpers');
+    const old = git('rev-parse', 'HEAD');
+    for (const helper of ['ci_lean.sh', 'retry_network.sh']) {
+        writeFileSync(join(repo, 'tools', helper), readFileSync(join('tools', helper)));
+    }
+    git('add', '.');
+    git('commit', '-q', '-m', 'the workflow revision');
+    const workflowSha = git('rev-parse', 'HEAD');
+    git('checkout', '-q', old);  // the pull request head the job checks out
+    writeFileSync(join(dir, 'elan', 'bin', 'elan'), '#!/bin/sh\necho "$*" >> "$ELAN_LOG"\n');
+    chmodSync(join(dir, 'elan', 'bin', 'elan'), 0o755);
+    const env = { ...process.env, GITHUB_SHA: workflowSha, RUNNER_TEMP: join(dir, 'temp'),
+        ELAN_HOME: join(dir, 'elan'), ELAN_LOG: join(dir, 'elan.log'), CI_LEAN_ROOT: repo, GITHUB_PATH: join(dir, 'path') };
+    for (const step of [helpers, toolchain]) {
+        execFileSync('sh', ['-ec', step.run], { cwd: repo, env, stdio: 'pipe' });
+    }
+    assert.deepEqual(readFileSync(join(dir, 'elan.log'), 'utf8').trim().split('\n'),
+        ['toolchain install leanprover/lean4:v4.36.0', 'toolchain list']);
+    assert.equal(git('status', '--porcelain'), '');
 });

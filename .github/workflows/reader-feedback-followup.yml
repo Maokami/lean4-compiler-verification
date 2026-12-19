@@ -164,8 +164,19 @@ jobs:
         with:
           path: ~/.elan
           key: elan-${{ runner.os }}-${{ hashFiles('verso/lean-toolchain', 'pilot/lean-toolchain') }}
+      # The Lean setup helpers come from this workflow's own revision, not the pull
+      # request head: a proposal opened before tools/ci_lean.sh existed lacks them.
+      - name: Take the Lean setup helpers from the workflow revision
+        run: |
+          git cat-file -e "$GITHUB_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/lean-tools"
+          for helper in ci_lean.sh retry_network.sh; do
+            git show "$GITHUB_SHA:tools/$helper" > "$RUNNER_TEMP/lean-tools/$helper"
+          done
       - name: Install elan and the Lean toolchain
-        run: sh tools/ci_lean.sh toolchain
+        env:
+          CI_LEAN_ROOT: ${{ github.workspace }}
+        run: sh "$RUNNER_TEMP/lean-tools/ci_lean.sh" toolchain
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: verso/.lake
@@ -174,7 +185,9 @@ jobs:
             verso-lake-${{ runner.os }}-${{ hashFiles('verso/lean-toolchain', 'verso/lake-manifest.json') }}-
             verso-lake-${{ runner.os }}-
       - name: Fetch the Verso packages
-        run: sh tools/ci_lean.sh verso-deps
+        env:
+          CI_LEAN_ROOT: ${{ github.workspace }}
+        run: sh "$RUNNER_TEMP/lean-tools/ci_lean.sh" verso-deps
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: pilot/.lake
