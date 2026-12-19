@@ -1,5 +1,5 @@
--- English SHA-256: e342c421be9b92e10e1e6387b8bb3a1fc4321efef42a0f12bd108ef83481e334
--- Terminology SHA-256: e6a5096b7c6fc3e2e032ac3e010374e2b7a9f5c5fd6ef5cbf917ec8bf75f9ba6
+-- English SHA-256: fbdf52f73e65ed5c8f2ec73e434931b29003a9d83e1956eaddc287690bc0bebd
+-- Terminology SHA-256: e68f52b9b41412d247229b5b3529297757a4db3e0f73770fb693f602f2632d4a
 import VersoManual
 
 open Verso.Genre Manual
@@ -107,7 +107,7 @@ tag := "preface-roadmap"
   * 한 번의 순회로 전치 쌍을 모두 지우고도 결과를 지킬 수 있는가?
   * 정리 5.3, `opt_equiv`
 *
-  * 6. 스택 기계와 명령열
+  * 6. 스택 기계와 순차 실행
   * 나무를 한 줄의 명령으로 읽을 때 중간값은 어디에 남는가?
   * 정리 6.3, `run_append`
 *
