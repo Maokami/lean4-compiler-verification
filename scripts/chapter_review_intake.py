@@ -224,6 +224,9 @@ def candidates(name, event, env, now, read=None):
     if name == 'push':
         return changed_chapters(event, read), 'push'
     chapter = env.get('CHAPTER_INPUT') or 'auto'
+    # gh-aw writes the choice 08 without quotes, which a YAML 1.2 reader may hand over as 8.
+    if chapter.isdigit():
+        chapter = f'{int(chapter):02}'
     if name == 'workflow_dispatch' and chapter != 'auto':
         if chapter not in CHAPTERS:
             raise ValueError(f'Unknown chapter {chapter}')

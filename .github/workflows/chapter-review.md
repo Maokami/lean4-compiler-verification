@@ -25,7 +25,7 @@ on:
       chapter:
         description: "Chapter to review (auto follows the weekly rotation)"
         type: choice
-        options: ["auto", "01", "02", "03", "04", "05", "06", "07"]
+        options: ["auto", "01", "02", "03", "04", "05", "06", "07", "08"]
         default: "auto"
       force:
         description: "Review an explicitly selected chapter even if its current input was reviewed"
