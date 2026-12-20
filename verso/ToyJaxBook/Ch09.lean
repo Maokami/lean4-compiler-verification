@@ -16,7 +16,7 @@ file := "chapter-09"
 
 *Prerequisites.* Chapters 3 and 5–8.
 
-*Next.* C09-SCALE gives the scalar-multiplication thread a rule for executing a scale instruction.
+*Next.* [Chapter 10](chapter-10/index.html) proves forward and backward simulation between source derivations and small-step machine chains, and joins Chapters 1–9 into one end-to-end compiler theorem.
 :::
 
 *Lean 4* · [The Lean file of this chapter](lean/Ch09.html) · [All Lean sources](lean/index.html)

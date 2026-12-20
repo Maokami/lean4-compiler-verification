@@ -1,4 +1,4 @@
--- English SHA-256: 01521ba39ba93bd3e8ec895e4cab110cc2c73d8fe255496298bdb33f703a5064
+-- English SHA-256: 9e0b540df34e3c1dcf23750f48fdef513495b4b395ece1c2587a33fff1fb656e
 -- Terminology SHA-256: 34619b2bc42aa337812409ef0947497c21b34a9d7e38ff931e39c61d2c3e0a55
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -18,7 +18,7 @@ file := "chapter-09"
 
 *선수.* 3장과 5–8장.
 
-*이어지는 내용.* C09-SCALE 과제에서 스칼라곱 줄기의 배율 명령에 실행 규칙을 붙인다.
+*이어지는 내용.* [10장](chapter-10/index.html)에서는 소스 유도와 작은걸음 기계 사슬 사이의 앞·뒤 시뮬레이션을 증명하고 1–9장을 하나의 종단간 컴파일러 정리로 묶는다.
 :::
 
 *Lean 4* · [이 장의 Lean 파일](lean/Ch09.html) · [모든 Lean 소스](lean/index.html)

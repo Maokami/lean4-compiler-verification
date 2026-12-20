@@ -21,8 +21,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "verso"))
 from book_lean import CHAPTERS as NUMBERS  # noqa: E402
 CHAPTERS = [f"{n:02}" for n in NUMBERS]
-# Check the chapter 10 core before its learner module and book chapter are registered.
-CORE_CHAPTERS = sorted(set(CHAPTERS) | {"10"})
 APPROVED = {"propext", "Quot.sound"}
 # Theorems about concrete matrices and counterexamples that decide a shape condition, and
 # concrete facts about the environments of chapter 8, which compare variable names with
@@ -74,7 +72,7 @@ def check_sources(pilot, fixtures):
             if run.stdout != fixture.read_bytes():
                 problems.append(f"unexpected output from {relative} (fixture {fixture.name}):\n"
                                 + run.stdout.decode() + run.stderr.decode())
-    for chapter in CORE_CHAPTERS:
+    for chapter in CHAPTERS:
         if not (pilot / f"Chapter{chapter}/Core.lean").is_file():
             problems.append(f"missing Chapter{chapter}/Core.lean")
     return problems
@@ -82,7 +80,7 @@ def check_sources(pilot, fixtures):
 
 def check_axioms(pilot):
     problems = []
-    for chapter in CORE_CHAPTERS:
+    for chapter in CHAPTERS:
         chapter_dir = pilot / f"Chapter{chapter}"
         core = chapter_dir / "Core.lean"
         if not core.is_file():
@@ -90,9 +88,7 @@ def check_axioms(pilot):
         theorem = QUALIFIED_THEOREM if chapter in {"09", "10"} else THEOREM
         names = [name for path in sorted(chapter_dir.glob("*.lean"))
                  for name in theorem.findall(path.read_text())]
-        prelude = (f"import Chapter{chapter}" if chapter in CHAPTERS
-                   else core.read_text())
-        commands = [prelude, *(f"#print axioms Chapter{chapter}.{n}" for n in names)]
+        commands = [f"import Chapter{chapter}", *(f"#print axioms Chapter{chapter}.{n}" for n in names)]
         run = subprocess.run(["lake", "env", "lean", "--stdin"], input="\n".join(commands) + "\n",
                              cwd=pilot, text=True, capture_output=True)
         if run.returncode:
