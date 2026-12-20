@@ -16,7 +16,7 @@ file := "chapter-08"
 
 *Prerequisites.* Chapters 2, 3, 5 and 7.
 
-*Next.* The homework C08-SCALE gives the scalar multiple of the thread that began in Chapter 1 its shape rule, and the [Lean sources](lean/index.html) hold the modules of every chapter.
+*Next.* [Chapter 9](chapter-09/index.html) follows the machine as it executes one instruction at a time and relates its final state to the result of the interpreter.
 :::
 
 *Lean 4* · [The Lean file of this chapter](lean/Ch08.html) · [All Lean sources](lean/index.html)

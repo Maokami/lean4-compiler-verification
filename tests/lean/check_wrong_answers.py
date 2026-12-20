@@ -463,6 +463,27 @@ CASES = [
          [("def zeroScaledOnD : Option Shape := none", "def zeroScaledOnD : Option Shape := some (3, 1)")],
          ["zeroScaledOnD: the factor 0 does not change the shapes that the addition compares."],
          ["zeroScaledOnD : Option Shape := none"]),
+    # Chapter 9
+    case("C09-TRACE", "the load step is skipped",
+         [('exact .step (.load "x" [.push Chapter04.B, .add] [])\n'
+           '    (.step (.push Chapter04.B [.add] [Chapter04.A])\n'
+           '      (.step (.addOk rfl) (.refl (.run [] [S]))))',
+           'exact .step (.push Chapter04.B [.add] [Chapter04.A])\n'
+           '    (.step (.addOk rfl) (.refl (.run [] [S])))')],
+         ["Application type mismatch"]),
+    case("C09-STUCK", "only a successful instruction supplies a next state",
+         [('      | error err => exact ⟨.fail err, Chapter09.mstep_iff_step.mpr (by rw [hs])⟩',
+           '      | error err => exact ⟨.run rest s, Chapter09.mstep_iff_step.mpr (by rw [hs])⟩')],
+         ["unsolved goals"]),
+    case("C09-DET", "underflow is treated as a possible successful addition",
+         [("    simp only [List.length_cons] at short\n    omega", "    rfl")],
+         ["Tactic `rfl` failed"]),
+    case("C09-RUN", "the remaining code is run on the original stack",
+         [("(ih next h)", "(ih s h)")],
+         ["Application type mismatch"]),
+    case("C09-SCALE", "the scale rule consumes two operands",
+         [('(.fail (.stackUnderflow 1))\n\ntheorem scaleStepIff', '(.fail (.stackUnderflow 2))\n\ntheorem scaleStepIff')],
+         ["Tactic `rfl` failed"]),
 ]
 
 

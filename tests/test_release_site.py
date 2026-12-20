@@ -46,7 +46,7 @@ class InventoryTest(unittest.TestCase):
                      "static/extra.js", "pilot/answers.lean", "ko/chapter-01/draft/index.html",
                      # Editorial files in generated directories, even when sealed into release.json.
                      "ko/editorial-note.txt", "glossary/notes.md", "practice/todo.txt",
-                     "-verso-search/extra.js", "-verso-data/notes.txt", "chapter-09/index.html"):
+                     "-verso-search/extra.js", "-verso-data/notes.txt", "chapter-10/index.html"):
             with self.subTest(name=name):
                 path = self.site / name
                 created = not path.parent.exists()

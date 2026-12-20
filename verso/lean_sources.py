@@ -105,6 +105,14 @@ MODULE_GROUPS = (
                 "Shape inference, shape rules, safety and completeness, and shapes kept by the optimizer",
                 "모양 추론·모양 규칙·안전성과 완전성, 최적화기가 지키는 모양",
             ),
+            (
+                "Ch09",
+                9,
+                "Ch. 9",
+                "9장",
+                "Small-step machine rules, determinism, and correspondence with the interpreter",
+                "기계의 작은걸음 규칙, 결정성, 실행 함수와의 대응",
+            ),
         ),
     ),
 )
