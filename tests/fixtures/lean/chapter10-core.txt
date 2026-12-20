@@ -1,0 +1,6 @@
+Chapter06.Observation.ok [((3, 2), [[-1, 2], [0, 3], [1, 4]]), ((3, 1), [[2], [1], [0]])]
+Chapter06.Observation.error (Chapter06.VMError.eval (Chapter02.EvalError.shapeMismatch (3, 1) (2, 3)))
+'Chapter10.forward' depends on axioms: [propext]
+'Chapter10.backward' depends on axioms: [propext]
+'Chapter10.compiled_progress' depends on axioms: [propext]
+'Chapter10.pipeline' depends on axioms: [propext]

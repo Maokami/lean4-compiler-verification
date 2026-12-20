@@ -10,7 +10,7 @@ what a reader sees when running the chapter files outside Verso:
   tests/fixtures/lean/chapterNN-core.txt;
 * the guided sources contain no sorry, admit or axiom and compile without warnings;
 * guided theorems use only approved axioms, with a propext-only limit for
-  general theorems in chapter 9.
+  general theorems in chapters 9 and 10.
 """
 import re
 import subprocess
@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "verso"))
 from book_lean import CHAPTERS as NUMBERS  # noqa: E402
 CHAPTERS = [f"{n:02}" for n in NUMBERS]
-# Check the chapter 9 core before its learner module and book chapter are registered.
-CORE_CHAPTERS = sorted(set(CHAPTERS) | {"09"})
+# Check the chapter 10 core before its learner module and book chapter are registered.
+CORE_CHAPTERS = sorted(set(CHAPTERS) | {"10"})
 APPROVED = {"propext", "Quot.sound"}
 # Theorems about concrete matrices and counterexamples that decide a shape condition, and
 # concrete facts about the environments of chapter 8, which compare variable names with
@@ -87,7 +87,7 @@ def check_axioms(pilot):
         core = chapter_dir / "Core.lean"
         if not core.is_file():
             continue  # Reported by check_sources.
-        theorem = QUALIFIED_THEOREM if chapter == "09" else THEOREM
+        theorem = QUALIFIED_THEOREM if chapter in {"09", "10"} else THEOREM
         names = [name for path in sorted(chapter_dir.glob("*.lean"))
                  for name in theorem.findall(path.read_text())]
         prelude = (f"import Chapter{chapter}" if chapter in CHAPTERS
@@ -104,7 +104,7 @@ def check_axioms(pilot):
         lines = set(output.splitlines())
         for name in names:
             full = f"Chapter{chapter}.{name}"
-            allowed = {"propext"} if chapter == "09" else APPROVED
+            allowed = {"propext"} if chapter in {"09", "10"} else APPROVED
             if full in EXAMPLES:
                 allowed = allowed | {"Classical.choice"}
             if f"'{full}' does not depend on any axioms" in lines or (full in used and used[full] <= allowed):
