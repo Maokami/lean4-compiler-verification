@@ -1,0 +1,9 @@
+Chapter06.Observation.ok [((2, 3), [[-1, 0, 1], [2, 3, 4]]), ((3, 1), [[2], [1], [0]])]
+Chapter06.Observation.error (Chapter06.VMError.eval (Chapter02.EvalError.shapeMismatch (3, 1) (2, 3)))
+'Chapter09.MStar.trans' does not depend on any axioms
+'Chapter09.final_no_step' does not depend on any axioms
+'Chapter09.MStep.deterministic' depends on axioms: [propext]
+'Chapter09.MStar.final_unique' depends on axioms: [propext]
+'Chapter09.mstep_iff_step' depends on axioms: [propext]
+'Chapter09.run_ok_iff' depends on axioms: [propext]
+'Chapter09.run_error_iff' depends on axioms: [propext]
