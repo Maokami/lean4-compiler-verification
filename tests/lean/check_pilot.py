@@ -7,9 +7,10 @@ declarations (verso/check_learner.py compares them), so these checks cover
 what a reader sees when running the chapter files outside Verso:
 
 * `lake env lean ChapterNN/Core.lean` prints exactly
-  tests/fixtures/lean/chapterNN-core.txt (chapters 0-8);
+  tests/fixtures/lean/chapterNN-core.txt;
 * the guided sources contain no sorry, admit or axiom and compile without warnings;
-* every guided theorem depends on no axiom other than propext and Quot.sound.
+* guided theorems use only approved axioms, with a propext-only limit for
+  general theorems in chapter 9.
 """
 import re
 import subprocess
@@ -20,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "verso"))
 from book_lean import CHAPTERS as NUMBERS  # noqa: E402
 CHAPTERS = [f"{n:02}" for n in NUMBERS]
+# Check the chapter 9 core before its learner module and book chapter are registered.
+CORE_CHAPTERS = sorted(set(CHAPTERS) | {"09"})
 APPROVED = {"propext", "Quot.sound"}
 # Theorems about concrete matrices and counterexamples that decide a shape condition, and
 # concrete facts about the environments of chapter 8, which compare variable names with
@@ -42,9 +45,9 @@ EXAMPLES = {
     "Chapter08.bigE_shape",
     "Chapter08.fitsA",
 }
-LEARNER = APPROVED | {"Classical.choice"}
 UNFINISHED = re.compile(r"\b(sorry|sorryAx|admit|axiom)\b")
 THEOREM = re.compile(r"^theorem (\w+)\b", re.M)
+QUALIFIED_THEOREM = re.compile(r"^theorem (\w+(?:\.\w+)*)\b", re.M)
 AXIOMS = re.compile(r"'([^']+)' depends on axioms: \[([^\]]*)\]")
 
 
@@ -71,7 +74,7 @@ def check_sources(pilot, fixtures):
             if run.stdout != fixture.read_bytes():
                 problems.append(f"unexpected output from {relative} (fixture {fixture.name}):\n"
                                 + run.stdout.decode() + run.stderr.decode())
-    for chapter in CHAPTERS:
+    for chapter in CORE_CHAPTERS:
         if not (pilot / f"Chapter{chapter}/Core.lean").is_file():
             problems.append(f"missing Chapter{chapter}/Core.lean")
     return problems
@@ -79,18 +82,32 @@ def check_sources(pilot, fixtures):
 
 def check_axioms(pilot):
     problems = []
-    for chapter in CHAPTERS:
-        names = [name for path in sorted((pilot / f"Chapter{chapter}").glob("*.lean"))
-                 for name in THEOREM.findall(path.read_text())]
-        commands = [f"import Chapter{chapter}", *(f"#print axioms Chapter{chapter}.{n}" for n in names)]
-        output = subprocess.run(["lake", "env", "lean", "--stdin"], input="\n".join(commands) + "\n",
-                                cwd=pilot, text=True, capture_output=True).stdout
+    for chapter in CORE_CHAPTERS:
+        chapter_dir = pilot / f"Chapter{chapter}"
+        core = chapter_dir / "Core.lean"
+        if not core.is_file():
+            continue  # Reported by check_sources.
+        theorem = QUALIFIED_THEOREM if chapter == "09" else THEOREM
+        names = [name for path in sorted(chapter_dir.glob("*.lean"))
+                 for name in theorem.findall(path.read_text())]
+        prelude = (f"import Chapter{chapter}" if chapter in CHAPTERS
+                   else core.read_text())
+        commands = [prelude, *(f"#print axioms Chapter{chapter}.{n}" for n in names)]
+        run = subprocess.run(["lake", "env", "lean", "--stdin"], input="\n".join(commands) + "\n",
+                             cwd=pilot, text=True, capture_output=True)
+        if run.returncode:
+            problems.append(f"chapter {chapter} axiom report failed:\n{run.stdout}{run.stderr}")
+            continue
+        output = run.stdout
         used = {name: set(listed.replace("\n", " ").replace(",", " ").split())
                 for name, listed in AXIOMS.findall(output)}
         lines = set(output.splitlines())
         for name in names:
             full = f"Chapter{chapter}.{name}"
-            if f"'{full}' does not depend on any axioms" in lines or (full in used and used[full] <= (LEARNER if full in EXAMPLES else APPROVED)):
+            allowed = {"propext"} if chapter == "09" else APPROVED
+            if full in EXAMPLES:
+                allowed = allowed | {"Classical.choice"}
+            if f"'{full}' does not depend on any axioms" in lines or (full in used and used[full] <= allowed):
                 continue
             problems.append(f"unapproved or missing axiom report for {full}:\n{output}")
     return problems
