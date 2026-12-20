@@ -16,7 +16,7 @@ FRONT = ('시작하기', 'Getting Started')
 PARTS = (
     (1, 5, '제1부 식의 의미', 'Part 1 · The Meaning of Expressions'),
     (6, 7, '제2부 기계로 옮기기', 'Part 2 · Translating to a Machine'),
-    (8, 8, '제3부 안전성과 시뮬레이션', 'Part 3 · Safety and Simulation'),
+    (8, 9, '제3부 안전성과 시뮬레이션', 'Part 3 · Safety and Simulation'),
 )
 # (slug, English label, Korean label). The practice pages exist in both editions;
 # the glossary and the license page are published once, in English.

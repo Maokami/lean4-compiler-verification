@@ -32,12 +32,13 @@ The output is what Chapter 1 prints for its first examples: matrices and their t
 | 6 | [스택 기계와 순차 실행](https://maokami.github.io/lean4-compiler-verification/ko/chapter-06/index.html) | [A Stack Machine and Sequential Execution](https://maokami.github.io/lean4-compiler-verification/chapter-06/index.html) | [C06-OPERANDS](exercises/06/C06-OPERANDS.lean) |
 | 7 | [코드 생성의 정확성](https://maokami.github.io/lean4-compiler-verification/ko/chapter-07/index.html) | [Correctness of Code Generation](https://maokami.github.io/lean4-compiler-verification/chapter-07/index.html) | [C07-PREDICT](exercises/07/C07-PREDICT.lean) |
 | 8 | [모양 검사와 안전성](https://maokami.github.io/lean4-compiler-verification/ko/chapter-08/index.html) | [Shape Checking and Safety](https://maokami.github.io/lean4-compiler-verification/chapter-08/index.html) | [C08-INFER](exercises/08/C08-INFER.lean) |
+| 9 | [작은걸음 기계 의미론](https://maokami.github.io/lean4-compiler-verification/ko/chapter-09/index.html) | [Small-Step Machine Semantics](https://maokami.github.io/lean4-compiler-verification/chapter-09/index.html) | [C09-TRACE](exercises/09/C09-TRACE.lean) |
 
-0장은 Lean 4 도구 상자이고, 제1부 식의 의미는 1–5장, 제2부 기계로 옮기기는 6–7장, 제3부 안전성과 시뮬레이션은 8장이다(Chapter 0 A Lean 4 Toolkit, Part 1 The Meaning of Expressions, Part 2 Translating to a Machine, Part 3 Safety and Simulation). 각 장의 Lean은 `ChapterNN.lean`이 가져오는 `ChapterNN/Core.lean` 한 파일에 책의 순서대로 모여 있다. 장마다 연습과 과제가 있고, 실습 ID `CNN-이름`이 시작 파일 `exercises/NN/CNN-이름.lean`과 검사 `checks/NN/CNN-이름.lean`을 가리킨다. 위 표는 장마다 첫 실습만 보인다. 나머지 ID는 장의 「연습」과 「과제」에 있다.
+0장은 Lean 4 도구 상자이고, 제1부 식의 의미는 1–5장, 제2부 기계로 옮기기는 6–7장, 제3부 안전성과 시뮬레이션은 8–9장이다(Chapter 0 A Lean 4 Toolkit, Part 1 The Meaning of Expressions, Part 2 Translating to a Machine, Part 3 Safety and Simulation). 각 장의 Lean은 `ChapterNN.lean`이 가져오는 `ChapterNN/Core.lean` 한 파일에 책의 순서대로 모여 있다. 장마다 연습과 과제가 있고, 실습 ID `CNN-이름`이 시작 파일 `exercises/NN/CNN-이름.lean`과 검사 `checks/NN/CNN-이름.lean`을 가리킨다. 위 표는 장마다 첫 실습만 보인다. 나머지 ID는 장의 「연습」과 「과제」에 있다.
 
 각 장에서 먼저 한국어 또는 English 본문의 예제를 실행한다. 문항 바로 아래의 명령은 편집할 새 사본과 검사 명령을 짝지어 둔다. 사본의 `sorry`를 채우거나 `done`에서 보고한 목표를 읽고 고친 다음 같은 검사에서 <code>PASS</code>를 확인한다. 시작 파일 그대로는 검사를 통과하지 못한다. 힌트는 문항 아래에 있고(1–7장에서는 접혀 있다), 풀이는 같은 장 끝의 풀이 절에 있다. 문항의 풀이 링크로 바로 이동한다.
 
-Both languages use the same Lean files and expected observations. From `pilot/`, choose a chapter number from 00 through 08. Run the guided file, copy a starter to a fresh filename and check your edits. An unchanged starter fails its check. Each chapter lists the copy and check commands for all its exercises. Hints sit under each problem (folded in Chapters 1–7), and each problem links to its solution at the end of the same chapter page.
+Both languages use the same Lean files and expected observations. From `pilot/`, choose a chapter number from 00 through 09. Run the guided file, copy a starter to a fresh filename and check your edits. An unchanged starter fails its check. Each chapter lists the copy and check commands for all its exercises. Hints sit under each problem (folded in Chapters 1–7), and each problem links to its solution at the end of the same chapter page.
 
 ```sh
 n=01

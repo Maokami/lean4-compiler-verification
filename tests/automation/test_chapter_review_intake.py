@@ -244,8 +244,9 @@ class SelectionTests(Fixture):
         created = {'created_at': '2026-12-01T02:37:00Z'}
         order, mode = intake.candidates('schedule', {}, {'GITHUB_RUN_ID': '5'}, NOW, read=lambda path: created)
         self.assertEqual((order, mode), (intake.rotation_order(datetime(2026, 12, 1, tzinfo=timezone.utc))[:1], 'rotation'))
+        self.assertEqual(intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '9'}, NOW), (['09'], 'explicit'))
         with self.assertRaises(ValueError):
-            intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '09'}, NOW)
+            intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '10'}, NOW)
 
     def test_only_default_branch_events_are_eligible(self):
         self.assertTrue(intake.eligible_event('schedule', {}))

@@ -395,7 +395,7 @@ class NotificationTests(unittest.TestCase):
         for target in ('chapter-07/#left-first-translation-p-0123456789ab', 'ko/chapter-03/#sol-C03-TRACE'):
             body = actions.notification(pr, True, {'disposition': 'change', 'target': target}, 'b' * 40)
             self.assertIn(actions.PUBLIC_SITE + target, body)
-        for target in ('chapter-09/#ch09-s1', 'https://evil.example/', 'chapter-01/#ch01-s1)',
+        for target in ('chapter-10/#ch10-s1', 'https://evil.example/', 'chapter-01/#ch01-s1)',
                        'chapter-03/#Evaluation-rules', 'chapter-03/#a b'):
             self.assertNotIn('교재 문단 보기', actions.notification(pr, True, {'disposition': 'change', 'target': target}, 'b' * 40))
 

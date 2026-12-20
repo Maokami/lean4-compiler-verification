@@ -1,5 +1,5 @@
--- English SHA-256: 54f98187ebae4c2b82680efb88163632884cd63f08c869db68e9f39202dd6dd6
--- Terminology SHA-256: 3ff08785fb2427f4d54ad54072d0d67cd7b229812606eb966a570e483207d9ad
+-- English SHA-256: bf397b889b1eb6cf85eeed9d31337bfe43788b6cb6fc885ab17f4a1491bb9d40
+-- Terminology SHA-256: d32aea194cb2f5341210fb907c066f4c6e0c70d0afa89a1355db038537bf34fc
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch07
@@ -18,7 +18,7 @@ file := "chapter-08"
 
 *선수 지식.* 2장, 3장, 5장, 7장.
 
-*이어지는 내용.* C08-SCALE 과제가 1장에서 시작한 스칼라곱의 줄기에 모양 규칙을 더하고, [Lean 소스](lean/index.html)에는 모든 장의 모듈이 있다.
+*이어지는 내용.* [9장](chapter-09/index.html)에서는 기계가 명령을 하나씩 수행하는 과정을 따라가며 최종 상태를 실행 함수의 결과와 연결한다.
 :::
 
 *Lean 4* · [이 장의 Lean 파일](lean/Ch08.html) · [전체 Lean 소스](lean/index.html)
