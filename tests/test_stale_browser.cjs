@@ -25,7 +25,7 @@ const path = url => new URL(url).pathname.replace(/^\/[^/]+\//, '').replace(/(^|
 // The chapters whose Korean translation waits, read from the built site. A terminology
 // change can make every chapter wait, so there may be no current Korean chapter.
 // tests/site_states.py first checks the Korean chapter pages against the manuscript.
-const CHAPTERS = ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09'];
+const CHAPTERS = ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09', '10'];
 const CURRENT = JSON.parse(execFileSync('python3', [join(__dirname, 'site_states.py'), site], { encoding: 'utf8' }))
     .map(n => String(n).padStart(2, '0'));
 const STALE = CHAPTERS.filter(n => !CURRENT.includes(n));

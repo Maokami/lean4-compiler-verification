@@ -25,7 +25,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parent
 # The chapter numbers, as in verso/book_lean.py. This file runs alone as the trusted
 # fingerprint tool (scripts/translation_intake.py), so it keeps its own copy of the literal.
-CHAPTERS = range(0, 10)
+CHAPTERS = range(0, 11)
 BOOK = ROOT / 'ToyJaxBook'
 KOREAN = BOOK / 'Translations'
 ROW = re.compile(r'^\*\n  \* (.+)\n  \* (.+)\n  \* (.+)\n  \* (.+)$', re.M)

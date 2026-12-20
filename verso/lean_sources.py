@@ -113,6 +113,14 @@ MODULE_GROUPS = (
                 "Small-step machine rules, determinism, and correspondence with the interpreter",
                 "기계의 작은걸음 규칙, 결정성, 실행 함수와의 대응",
             ),
+            (
+                "Ch10",
+                10,
+                "Ch. 10",
+                "10장",
+                "Forward and backward simulation, progress without underflow, and the compiler chain",
+                "앞·뒤 시뮬레이션, 스택 부족 없는 진행과 정리의 사슬",
+            ),
         ),
     ),
 )

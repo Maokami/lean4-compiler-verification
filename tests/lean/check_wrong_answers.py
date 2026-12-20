@@ -484,6 +484,27 @@ CASES = [
     case("C09-SCALE", "the scale rule consumes two operands",
          [('(.fail (.stackUnderflow 1))\n\ntheorem scaleStepIff', '(.fail (.stackUnderflow 2))\n\ntheorem scaleStepIff')],
          ["Tactic `rfl` failed"]),
+    # Chapter 10
+    case("C10-DIAGRAM", "the continuation transpose is consumed instead of kept pending",
+         [("def diagramStateA : State := .run [.transpose] [S, D]",
+           "def diagramStateA : State := .run [] [S, D]")],
+         ["Not a definitional equality"]),
+    case("C10-LIT", "the child is run with continuation k instead of .transpose :: k",
+         [("obtain ⟨σ, hσ, hm⟩ := ih (.transpose :: k) s",
+           "obtain ⟨σ, hσ, hm⟩ := ih k s")],
+         ["Application type mismatch"]),
+    case("C10-BACK", "wrongLoad pushes A instead of D so the witness no longer reaches [D]",
+         [("NdStep ρ (.run (.load x :: c) s) (.run c (D :: s))",
+           "NdStep ρ (.run (.load x :: c) s) (.run c (Chapter04.A :: s))")],
+         ["Type mismatch"]),
+    case("C10-PIPE", "the final-state uniqueness proof drops List.append_nil",
+         [("  rw [List.append_nil] at hsteps\n  have heq := MStar.final_unique hrun hsteps hf trivial",
+           "  have heq := MStar.final_unique hrun hsteps hf trivial")],
+         ["Application type mismatch"]),
+    case("C10-SCALE", "scaleOk applies the transpose step instead of the scale step",
+         [("(.step (.scale a k m s) (.refl (.run k (scaleMatrix a m :: s))))",
+           "(.step (.baseOk (.trans [] m s)) (.refl (.run k (scaleMatrix a m :: s))))")],
+         ["Application type mismatch"]),
 ]
 
 

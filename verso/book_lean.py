@@ -7,10 +7,10 @@ ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
 BOOK = ROOT / "ToyJaxBook"
 PILOT = REPO / "pilot"
-# The chapter numbers, 0 to 9 (.github/book.json: chapter_zero); the build, the site checks
+# The chapter numbers, 0 to 10 (.github/book.json: chapter_zero); the build, the site checks
 # and the tests import them from here. This file and verso/translation.py run alone as trusted
 # tools, so each keeps the literal; verso/tests/test_translation.py holds both to book.json.
-CHAPTERS = range(0, 10)
+CHAPTERS = range(0, 11)
 
 BLOCK = re.compile(r"^```lean(?=[ \n])(?P<options>[^\n]*)\n(?P<code>.*?)^```$", re.M | re.S)
 HEADING = re.compile(r"^(?P<level>#+) (?P<title>[^\n]+)\n%%%\n(?P<meta>[^%]*?)\n%%%$", re.M | re.S)

@@ -19,6 +19,8 @@ pilot/Chapter08.lean
 pilot/Chapter08/Core.lean
 pilot/Chapter09.lean
 pilot/Chapter09/Core.lean
+pilot/Chapter10.lean
+pilot/Chapter10/Core.lean
 pilot/check_exercise.py
 pilot/checks/00/C00-APPLY.lean
 pilot/checks/00/C00-EVAL.lean
@@ -82,6 +84,11 @@ pilot/checks/09/C09-RUN.lean
 pilot/checks/09/C09-SCALE.lean
 pilot/checks/09/C09-STUCK.lean
 pilot/checks/09/C09-TRACE.lean
+pilot/checks/10/C10-BACK.lean
+pilot/checks/10/C10-DIAGRAM.lean
+pilot/checks/10/C10-LIT.lean
+pilot/checks/10/C10-PIPE.lean
+pilot/checks/10/C10-SCALE.lean
 pilot/exercises/00/C00-APPLY.lean
 pilot/exercises/00/C00-EVAL.lean
 pilot/exercises/00/C00-LOGIC.lean
@@ -144,6 +151,11 @@ pilot/exercises/09/C09-RUN.lean
 pilot/exercises/09/C09-SCALE.lean
 pilot/exercises/09/C09-STUCK.lean
 pilot/exercises/09/C09-TRACE.lean
+pilot/exercises/10/C10-BACK.lean
+pilot/exercises/10/C10-DIAGRAM.lean
+pilot/exercises/10/C10-LIT.lean
+pilot/exercises/10/C10-PIPE.lean
+pilot/exercises/10/C10-SCALE.lean
 pilot/lake-manifest.json
 pilot/lakefile.toml
 pilot/lean-toolchain
