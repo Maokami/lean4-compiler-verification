@@ -1,33 +1,39 @@
-# 공개판 서문과 여섯 장: 목표, 원전, 시작 경로
+# 교재 구성 안내: 서문과 0–10장
 
-이 문서는 공개 사이트와 실습 ZIP에 실린 서문, 0장, 1–5장의 안내다. 서문은 책의 질문, 정리의 사슬, 읽는 법, 설치를 한 곳에 모은다. 원고는 영어 정본 `verso/ToyJaxBook/ChNN.lean`과 그 한국어판 `verso/ToyJaxBook/Translations/ChNN.lean`이고, 학습자 프로젝트는 `pilot/`이다. 개편의 근거와 장별 설계는 [`curriculum-redesign.ko.md`](curriculum-redesign.ko.md)에, 한국어 개편 원고를 Verso 원고로 옮긴 결정은 [`redesign-verso-migration.ko.md`](redesign-verso-migration.ko.md)에 있다. 이전의 여섯 장판은 병합 전 커밋 `ab8e664`에서 찾는다.
+이 문서는 공개 사이트와 실습 ZIP에 실린 서문과 0–10장(열한 장, 세 부, 67개 실습, 63개 용어)의 목차, 학습 목표, 주요 정리, 시작 경로를 안내한다. 서문은 책의 질문, 정리의 사슬, 읽는 법, 실습 환경을 한곳에 모은다. 영어 정본은 `verso/ToyJaxBook/ChNN.lean`, 한국어판은 `verso/ToyJaxBook/Translations/ChNN.lean`, 학습자 프로젝트는 `pilot/`이다. 집필 기준은 [`style.ko.md`](style.ko.md), 설계 결정 요약은 [`curriculum-redesign.ko.md`](curriculum-redesign.ko.md), Verso 원고와 검사 구조는 [`redesign-verso-migration.ko.md`](redesign-verso-migration.ko.md)에 있다.
 
 **책의 질문.** 행렬을 계산하는 식을 고쳐 쓰고 스택 명령으로 옮겨도, 성공하면 같은 행렬을 다음 명령에 넘기고 실패하면 같은 첫 오류를 보고한다는 것을 어떻게 증명할까?
 
-책 전체가 한 식 $E=T(T(x+⟨B⟩))$를 따라간다. $x$에 $2×3$ 행렬 $A$를 넣으면 합 $S$를 두 번 전치해 $S$가 나오고, 열벡터 $D$를 넣으면 덧셈이 모양 오류 $(3×1, 2×3)$로 멈춘다. 장마다 이 두 입력을 다시 계산한다.
+책 전체가 한 식 $E=T(T(x+⟨B⟩))$를 따라간다. $x$에 $2×3$ 행렬 $A$를 넣으면 합 $S$를 두 번 전치해 $S$가 나오고, $3×1$ 열벡터 $D$를 넣으면 덧셈이 모양 오류 $(3×1, 2×3)$로 멈춘다. 장마다 이 두 입력을 다시 계산하며 정리의 사슬을 쌓아 올린다.
 
-## 두 부
+## 세 부와 준비 장
 
 | 부 | 큰 질문 | 장 |
 |---|---|---|
-| 준비 | 이 책의 Lean 4를 손에 익히려면 무엇이 필요한가? | 0장 |
-| 제1부 식의 의미 | 행렬 식은 무엇을 계산하며, 두 식이 같은 결과를 낸다는 것은 무엇이고 어떻게 증명하는가? | 1–3장 |
-| 제2부 기계로 옮기기 | 나무를 한 줄의 명령으로 옮겨 실행해도 소스가 약속한 값과 첫 오류가 그대로 나온다는 것을 어떻게 증명하는가? | 4–5장 |
+| 준비 | 정의를 쓰고 그 성질을 Lean이 확인하게 하려면 무엇이 필요한가? | 서문 · 0장 |
+| 제1부 식의 의미 | 행렬 식은 무엇을 계산하며, 두 식이 같은 결과를 낸다는 것은 무엇이고 최적화기의 정확성은 어떻게 증명하는가? | 1–5장 |
+| 제2부 기계로 옮기기 | 나무를 한 줄의 명령으로 옮겨 실행해도 소스가 약속한 값과 첫 오류가 그대로 나온다는 것을 어떻게 증명하는가? | 6–7장 |
+| 제3부 안전성과 시뮬레이션 | 실행 전에 오류 없음을 정적으로 보장하고, 작은걸음 기계와 앞·뒤 시뮬레이션으로 정리의 사슬을 어떻게 닫는가? | 8–10장 |
 
-## 장별 목표와 원전
+## 장별 목차, 학습 목표, 주요 정리
 
-목표는 장을 마친 독자가 할 수 있는 일이다. 원전은 각 원고가 본문에서 실제로 밝힌 것만 적었다. 기준 책은 *The Hitchhiker's Guide to Logical Verification* 2026판이고, PL 교재는 `Maokami/programming-languages`다.
+| 장 | 이끄는 질문 | 학습 목표 | 주요 정의·정리 (Lean 이름) | 실습 수 |
+|---|---|---|---|---:|
+| **0장** Lean 4 도구 상자: 정의하고 증명하기 | 정의를 쓰고 그 성질을 Lean이 확인하게 하려면 무엇이 필요한가? | 값·함수·구조체·귀납 타입을 정의하고 `#eval`로 확인한다. 등식과 논리 명제를 `rfl`·`rw`·`simp`·`omega`·`decide`와 `intro`·`apply`·`have`·`cases`로 증명한다. | 정의 0.1(`Shape`, `swapShape`, `entries`), 정리 0.2(`swapShape_swapShape`), 정의 0.3(`totalEntries`), 정리 0.4(`totalEntries_append`) | 6 |
+| **1장** 행렬과 식의 값 | 컴파일러는 입력을 보기 전에 전치 두 개를 지워도 되는가? | 식(구문)과 값(행렬)을 구별하고 환경에서 값을 계산한다. `Fin` 좌표로 행렬을 정의하고 모든 입력에서 $τ(τ(m))=m$임을 종이와 Lean으로 증명한다. | 정의 1.1(`Matrix`, `shape`, `transpose`), 보조정리 1.2(`transpose_entry`), 정의 1.3(`Expr`, `Env`), 정의 1.4(`value`), 정리 1.5(`transpose_twice`, `value_trans_trans`) | 10 |
+| **2장** 오류가 있는 평가와 왼쪽 우선 | 덧셈이 실패하면 어느 오류가 식의 결과인가? | 모양이 다른 덧셈을 첫 오류로 보고하는 `eval`을 정의한다. 왼쪽 우선 평가 순서를 손으로 계산하고, 구조적 귀납으로 1장 식의 값이 보존됨을 증명한다. | 정의 2.1(`sumMatrix`, `addMatrices`), 정의 2.2(`EvalError`, `Result`), 보조정리 2.3(`addMatrices_ok`, `addMatrices_mismatch`), 정의 2.4(`eval`), 정리 2.5(`eval_embed`) | 5 |
+| **3장** 큰걸음 의미론과 규칙 귀납 | 평가 규칙은 평가기와 같은 결과를 내는가? | 첫 오류 평가 규칙 여덟 개를 귀납 술어 `Evaluates`로 적고 유도를 그린다. 규칙 귀납과 식 귀납으로 규칙과 `eval`의 동치를 증명하고, 역전·결정성·전체성을 얻는다. | 정의 3.1(`Evaluates`), 정리 3.2(`Evaluates.toEval`), 정리 3.3(`eval_has_derivation`, `evaluates_iff`), 따름정리 3.4(`evaluates_deterministic`, `evaluates_total`), 보조정리 3.5(`trans_error_inv`) | 5 |
+| **4장** 의미 동치와 재작성 규칙 | 어떤 재작성이 값과 첫 오류를 모두 지키는가? | 값과 첫 오류까지 같다는 의미 동치를 정의하고 반례로 비동치를 보인다. 쌍 제거 규칙의 건전성을 규칙 귀납으로 증명하고 문맥·합동과 여러 걸음으로 확장한다. | 정의 4.1(`Equiv`, `≈`), 정의 4.2(`Rewrites`), 보조정리 4.3(`trans_trans`), 보조정리 4.4(`congr_*`), 정리 4.5(`Rewrites.sound`), 정의 4.6(`Ctx`, `plug`), 정리 4.7(`rewrites_iff_ctx`, `congr_ctx`), 정의 4.8·따름정리 4.9(`Steps`, `Steps.sound`) | 3 |
+| **5장** 최적화기의 정확성: 순회, 보존, 정규형 | 한 번의 순회로 전치 쌍을 모두 지우고도 결과를 지킬 수 있는가? | 국소 규칙을 식 전체에 한 번 적용하는 순회 최적화기 `opt`를 정의한다. 국소 법칙에서 전체 의미 보존을 얻고, 출력에 이웃한 전치 쌍이 없음을 정규형 술어로 증명한다. | 정의 5.1(`walk`, `cancelPair`, `opt`), 보조정리 5.2(`cancelPair_equiv`, `walk_value`), 정리 5.3(`walk_equiv`, `opt_equiv`), 정의 5.4(`notTrans`, `NoPair`), 정리 5.5(`cancel_normal`, `opt_normal`) | 7 |
+| **6장** 스택 기계와 순차 실행 | 나무를 한 줄의 명령으로 읽을 때 중간값은 어디에 남는가? | 한 명령의 전이 `step`과 명령열 실행 `run`을 정의하고 손으로 실행한다. 시작 스택을 일반화한 귀납으로 순차 실행 정리와 오류 전파 따름정리를 증명한다. | 정의 6.1(`Instr`, `Stack`, `VMError`, `step`), 정의 6.2(`run`), 정리 6.3(`run_append`), 따름정리 6.4(`run_append_error`) | 7 |
+| **7장** 코드 생성의 정확성 | 생성 코드는 뒤에 어떤 코드가 와도 소스의 약속을 지키는가? | 식에서 명령열을 내는 `compile`을 정의하고 임의의 시작 스택에서 정확성을 증명한다. 최적화·순차 실행과 결합해 후속 코드까지 포함한 정리를 얻고, 오른쪽 우선 번역의 반례를 보인다. | 정의 7.1(`compile`), 정리 7.2(`compile_stack`), 따름정리 7.3(`compile_no_underflow`), 정리 7.4(`optimized_after`), 명제 7.5(`rightFirst`, `rightFirst_wrong`) | 8 |
+| **8장** 모양 검사와 안전성 | 입력의 모양만 보고 식이 오류 없이 평가된다고 말할 수 있는가? | 정적 모양 추론 함수 `shapeOf`와 판단 규칙 `HasShape`의 동치를 증명한다. 검사를 통과한 식의 안전성·완전성과 최적화가 모양을 보존함을 증명해 생성 코드의 안전성을 얻는다. | 정의 8.1(`Shape`, `ShapeEnv`, `shapeOf`), 정의 8.2(`HasShape`), 정의 8.3(`Fits`), 정리 8.4(`hasShape_iff`), 따름정리 8.5(`hasShape_unique`), 정리 8.6(`safety`), 정리 8.7(`complete`), 따름정리 8.8(`shapeOf_none`), 정리 8.9(`opt_hasShape`), 따름정리 8.10(`compiled_safe`) | 6 |
+| **9장** 작은걸음 기계 의미론 | 기계가 명령을 하나씩 수행하는 과정을 따라가면 무엇을 증명할 수 있는가? | 기계 상태 `State`, 한 걸음 관계 `MStep`, 여러 걸음 `MStar`, 최종 상태 `Final`을 정의한다. 결정성과 최종 상태 유일성을 증명하고 6장의 함수 `step`·`run`과 일치함을 보인다. | 정의 9.1(`State`), 정의 9.2(`MStep`), 정의 9.3(`MStar`, `MStar.trans`), 정의 9.4(`Final`), 보조정리 9.5(`final_no_step`), 정리 9.6(`MStep.deterministic`), 정리 9.7(`mstep_iff_step`), 정리 9.8(`run_ok_iff`, `run_error_iff`), 따름정리 9.9(`MStar.final_unique`) | 5 |
+| **10장** 앞·뒤 시뮬레이션과 정리의 사슬 | 앞·뒤 시뮬레이션은 소스 유도와 작은걸음 기계 사슬을 어떻게 잇고, 완성된 사슬은 무엇을 보장하는가? | 소스 결과와 기계 상태의 대응 `Matches`를 정의하고 유도 귀납으로 앞으로 시뮬레이션을, 결정성으로 뒤로 시뮬레이션을 증명한다. 모양 검사·최적화·번역·기계를 종단간 정리 하나로 묶는다. | 정의 10.1(`Matches`), 정리 10.2(`forward`), 정리 10.3(`backward`), 따름정리 10.4(`compiled_progress`), 정리 10.5(`pipeline`) | 5 |
 
-| 장 | 이끄는 질문 | 목표 | 번호 붙은 결과 | 원전 |
-|---|---|---|---|---|
-| 0 Lean 4 도구 상자 | 정의를 계산해 보고 그 정의에 대한 명제를 어떻게 증명하는가? | 모양 `Nat × Nat`에 대한 작은 정의로 `#eval`·`#check`, 함수·구조체·귀납 타입·패턴 매칭, 명제와 `rfl`·`rw`·`simp`·`omega`·`decide`, 뒤로·앞으로 증명과 연결사 전술을 익힌다. | 번호 붙은 결과 없음(1장부터 셈) | 기준 책 2–4장, *Theorem Proving in Lean 4*, *Functional Programming in Lean* |
-| 1 행렬 식과 값 | 입력을 아직 모를 때 전치 두 번을 지워도 될까? | 식과 그 식이 내는 값을 구별하고, 좌표를 따라가 모든 입력에서 전치 두 번이 원래 행렬을 돌려준다는 것을 증명한다. Lean의 구조체, 데이터 타입, 패턴 매칭 재귀로 이를 적는다. | 정의 1.1(식과 환경), 정의 1.2(전치와 식의 값), 정리 1.3(두 번 전치) | PL 교재 1장(정수 식을 나무로 두고 값을 재귀로 읽는 구조) |
-| 2 첫 오류의 평가 | 덧셈이 끝나지 못하면 어느 오류가 식의 결과인가? | 값과 오류를 모두 결론으로 갖는 평가 규칙 여덟 개를 읽고 유도를 그린다. 규칙과 계산 함수가 같은 결과를 낸다는 것을 두 방향으로 증명하고, 1장의 식이 같은 값을 낸다는 것을 보인다. | 정의 2.1(평가 규칙), 정리 2.2(규칙과 계산의 대응), 정리 2.3(1장 식의 값) | PL 교재 1장의 평가 판단과 대응 정리, 기준 책 9.3절의 큰걸음 의미론 |
-| 3 최적화와 의미 동치 | 서로 붙은 두 전치는 큰 식 안에서도 지워도 될까? | 값과 첫 오류까지 같다는 의미 동치를 정의한다. 두 전치를 지우는 규칙이 어떤 문맥에서도 옳다는 것을 규칙 귀납으로, 순회 최적화기가 결과를 보존하고 연속 전치를 남기지 않는다는 것을 각각 증명한다. | 정의 3.1·3.2·3.5·3.7, 보조정리 3.3, 정리 3.4·3.6·3.8 | 기준 책 6.3절에서 도입하고 9장에서 의미론에 쓰는 규칙 귀납(규칙을 귀납 술어로 옮겨 증명), 10.1절(극단에서 정의를 시험하는 사례), 11.8절(프로그램 동치와 합동 규칙). 합류성은 Baader·Nipkow, *Term Rewriting and All That* |
-| 4 스택 기계와 명령열 | 나무를 한 줄의 명령으로 읽을 때 중간값은 어디에 남는가? | 명령 하나의 전이와 명령열의 실행을 정의하고 손으로 실행한다. 두 명령열을 이어 실행한 결과가 앞부분의 결과로 뒷부분을 실행한 것과 같다는 것을, 시작 스택을 일반화한 귀납으로 증명한다. | 정의 4.1(한 명령), 정의 4.2(명령열), 정리 4.3(순차 실행) | Leroy, *The Formal Verification of Compilers* 강의 슬라이드 19–23(스택 기계), 기준 책 6.7절(귀납가정을 일반화하는 함정) |
-| 5 코드 생성의 정확성 | 생성한 코드 뒤에 무엇을 붙여도 소스의 약속을 지킬까? | 식에서 명령을 내는 번역을 정의하고, 생성 코드가 어떤 시작 스택에서도 소스의 값이나 첫 오류를 낸다는 것을 증명한다. 그 결과를 최적화(정리 3.6)와 순차 실행(정리 4.3)에 이어 호출자의 뒷코드까지 포함한 정리를 새 귀납 없이 얻는다. 왼쪽부터 번역해야 하는 이유를 반례로 설명한다. | 정의 5.1(코드 생성), 정리 5.2(생성 코드와 시작 스택), 정리 5.3(최적화한 코드와 후속 실행) | Leroy의 컴파일러 검증 강의(산술식을 스택 기계로 옮기는 번역), Leroy, “Formal verification of a realistic compiler”, *Communications of the ACM* 52(7), 2009(CompCert). 기준 책 6장·9.4절·10장은 증명 방식과 경계 사례의 본보기 |
-
-각 장은 번호 붙은 절 7–9개로 이루어진다. 마지막 번호 절은 「이 장에서 새로 소개한 Lean 구성 요소」이고, 그 뒤에 번호 없는 「연습」·「과제」와 「풀이」가 온다. 연습과 과제의 문항 하나가 실습 ID 하나(`CNN-이름`)다. 과제의 한 줄기는 정수 배율 스칼라곱 $a·e$를 1장부터 5장까지 소스, 최적화, 기계, 번역에 차례로 더한다.
+- **합계:** 서문 + 11개 장(0–10장), 67개 실습(연습·과제), 영한 용어집 63개 표제어(`verso/ToyJaxBook/Glossary.lean`).
+- **장의 공통 구조:** 장 카드 → 도입(동기·질문·받는 결과 표) → 본문 절 → 「더 나아가기」 → 「요약」(정의·정리 표, 새 Lean 구성 요소 표) → 「더 읽을거리」 → 「연습」·「과제」 → 「풀이」.
+- **스칼라곱 줄기:** 정수 배율 스칼라곱 $a·e$를 1·2·5·6·7·8·9·10장의 과제(`CNN-SCALE`)로 이어 소스 평가, 최적화, 스택 기계, 코드 생성, 모양 검사, 작은걸음 기계, 시뮬레이션까지 확장한다.
 
 ## 시작 경로
 
@@ -35,19 +41,20 @@
 
 | 무엇 | 어디에 |
 |---|---|
-| 영어 원고(정본) | `verso/ToyJaxBook/ChNN.lean` (장 순서와 서문은 `verso/ToyJaxBook.lean`) |
-| 한국어 원고 | `verso/ToyJaxBook/Translations/ChNN.lean` (첫 두 줄 지문 헤더는 `python3 verso/translation.py`로 갱신) |
-| 장의 Lean | `pilot/ChapterNN.lean`이 가져오는 `pilot/ChapterNN/Core.lean`. 책 본문의 Lean을 순서대로 모은 파일이다 |
-| 실습 | ID `CNN-이름`. 시작 파일 `pilot/exercises/NN/CNN-이름.lean`, 검사 `pilot/checks/NN/CNN-이름.lean`, 검사기 `pilot/check_exercise.py` |
+| 영어 원고(정본) | `verso/ToyJaxBook/Preface.lean`, `verso/ToyJaxBook/Ch00.lean`–`Ch10.lean` (장 순서는 `verso/ToyJaxBook.lean`) |
+| 한국어 원고 | `verso/ToyJaxBook/Translations/Preface.lean`, `verso/ToyJaxBook/Translations/Ch00.lean`–`Ch10.lean` (지문 헤더는 `python3 verso/translation.py`로 갱신) |
+| 용어집 | `verso/ToyJaxBook/Glossary.lean`, `verso/term-evidence.json` (63개 표제어) |
+| 장의 Lean | `pilot/Chapter00.lean`–`Chapter10.lean`이 가져오는 `pilot/ChapterNN/Core.lean` (책 본문의 Lean을 순서대로 모은 파일) |
+| 실습 (67개) | ID `CNN-이름`. 시작 파일 `pilot/exercises/NN/CNN-이름.lean`, 검사 `pilot/checks/NN/CNN-이름.lean`, 검사기 `pilot/check_exercise.py` |
 | 풀이 | 장 끝 「풀이」 절의 `sol-CNN-이름` |
 
 ```sh
-cd pilot && lake build                                     # 0–5장의 Lean
-lake env lean Chapter01/Core.lean                          # 장의 예를 실행해 본문의 기대 출력과 대조
+cd pilot && lake build                                     # 0–10장의 Lean
+lake env lean Chapter00/Core.lean                          # 0장의 예를 실행해 본문의 기대 출력과 대조
 cp -n exercises/01/C01-CALC.lean My01Calc.lean            # 시작 파일을 새 이름으로 복사
 python3 check_exercise.py C01-CALC My01Calc.lean           # 채우기 전에는 FAIL, 맞으면 PASS
 ```
 
-장마다 첫 실습은 C00-EVAL, C01-CALC, C02-PROBE, C03-APPLY, C04-OPERANDS, C05-PREDICT이고, 나머지 ID는 장의 「연습」·「과제」에 있다. 시작 파일 그대로는 검사를 통과하지 못한다. 책을 읽는 쪽은 `python3 verso/build_site.py --out /tmp/toyjax-site`로 사이트를 만들어 연다.
+장마다 첫 실습은 C00-EVAL, C01-CALC, C02-PROBE, C03-TRACE, C04-CONTEXT, C05-APPLY, C06-OPERANDS, C07-PREDICT, C08-INFER, C09-TRACE, C10-DIAGRAM이고, 나머지 ID는 각 장의 「연습」·「과제」에 있다. 시작 파일 그대로는 검사를 통과하지 못한다. 책을 브라우저에서 읽으려면 `python3 verso/build_site.py --out /tmp/toyjax-site`로 사이트를 만들어 연다.
 
-원고나 Lean을 고친 뒤에는 `sh tools/verify.sh`로 검사한다. 장별 수치(식의 값, 오류 쌍, 스택 변화)는 `tests/chapter_numbers.py`가 한국어 원고에서 읽어 `tests/numbers/chNN.py`의 독립 계산과 대조한다. 책 풀이와 학습자 프로젝트의 일치는 `python3 verso/check_learner.py`가 본다.
+원고나 Lean을 고친 뒤에는 `sh tools/verify.sh`로 검사한다. 장별 수치(식의 값, 오류 쌍, 스택 변화, 모양, 걸음 수)는 `tests/chapter_numbers.py`가 한국어 원고에서 읽어 `tests/numbers/chNN.py`의 독립 계산과 대조한다. 책 풀이와 학습자 프로젝트의 일치는 `python3 verso/check_learner.py`가 검사한다.

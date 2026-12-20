@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-from automation_common import BASE, FEEDBACK_LABEL, PUBLIC_RELEASE_URL, VERIFICATION_CONTEXT
+from automation_common import BASE, CHAPTERS, FEEDBACK_LABEL, PUBLIC_RELEASE_URL, VERIFICATION_CONTEXT
 from reader_feedback import (REPO, api, automation_author, blocked_proposals, body_sources, iter_pages, pages,
                              proposal_records, snapshot, trusted_proposal)
 
@@ -439,7 +439,10 @@ def sources(pr, records=None):
 
 
 # Section tags are semantic names (`evaluation-rules`); exercise anchors keep their IDs.
-TARGET = re.compile(r'(?:ko/)?chapter-0[0-7]/#(?:[a-z][a-z0-9]*|C0[0-7]-[A-Z]+|sol-C0[0-7]-[A-Z]+)[-a-zA-Z0-9]*')
+CHAPTER_NUM = '(?:' + '|'.join(CHAPTERS) + ')'
+TARGET = re.compile(
+    rf'(?:ko/)?chapter-{CHAPTER_NUM}/#(?:[a-z][a-z0-9]*|C{CHAPTER_NUM}-[A-Z]+|sol-C{CHAPTER_NUM}-[A-Z]+)[-a-zA-Z0-9]*'
+)
 
 
 def notification(pr, published=False, record=None, revision=None):

@@ -1,8 +1,8 @@
 # Lean 4와 컴파일러 검증 · Lean 4 and Compiler Verification
 
-0장에서 이 책에 필요한 Lean 4를 익힌 뒤, 처음에는 행렬을 정의하고 전치해 보며 식의 값을 확인한다. 실습 프로젝트 Toy JAX에서는 작은 텐서 언어와 컴파일러를 만들며 재귀 함수를 쓰고 귀납 가설을 적용한다. 마지막에는 최적화와 코드 생성의 정리를 조합해 프로그램의 값과 오류가 보존됨을 증명한다.
+0장에서 이 책에 필요한 Lean 4를 익힌 뒤, 세 부 열 장(총 11개 장, 67개 실습)에 걸쳐 작은 행렬 언어 Toy JAX와 컴파일러를 만든다. 제1부에서는 식의 값·첫 오류·의미 동치·최적화기를, 제2부에서는 스택 기계와 코드 생성을, 제3부에서는 모양 검사와 작은걸음 기계 의미론, 앞·뒤 시뮬레이션과 종단간 정리의 사슬을 증명한다.
 
-Start by evaluating and transposing a matrix in Lean. In the Toy JAX project you build a small tensor language and verify its compiler across five chapters in two parts, after a chapter 0 that introduces the Lean 4 you need, learning to define recursive functions, use induction hypotheses and compose correctness proofs.
+Start with Chapter 0 to learn the Lean 4 you need, then build the small matrix language Toy JAX and verify its compiler across ten chapters in three parts (eleven chapters and 67 exercises in total): evaluation and optimization in Part 1, a stack machine and code generation in Part 2, and shape checking, small-step semantics, and forward and backward simulation in Part 3.
 
 ## 첫 실행 · First session
 
@@ -37,9 +37,9 @@ The output is what Chapter 1 prints for its first examples: matrices and their t
 
 0장은 Lean 4 도구 상자이고, 제1부 식의 의미는 1–5장, 제2부 기계로 옮기기는 6–7장, 제3부 안전성과 시뮬레이션은 8–10장이다(Chapter 0 A Lean 4 Toolkit, Part 1 The Meaning of Expressions, Part 2 Translating to a Machine, Part 3 Safety and Simulation). 각 장의 Lean은 `ChapterNN.lean`이 가져오는 `ChapterNN/Core.lean` 한 파일에 책의 순서대로 모여 있다. 장마다 연습과 과제가 있고, 실습 ID `CNN-이름`이 시작 파일 `exercises/NN/CNN-이름.lean`과 검사 `checks/NN/CNN-이름.lean`을 가리킨다. 위 표는 장마다 첫 실습만 보인다. 나머지 ID는 장의 「연습」과 「과제」에 있다.
 
-각 장에서 먼저 한국어 또는 English 본문의 예제를 실행한다. 문항 바로 아래의 명령은 편집할 새 사본과 검사 명령을 짝지어 둔다. 사본의 `sorry`를 채우거나 `done`에서 보고한 목표를 읽고 고친 다음 같은 검사에서 <code>PASS</code>를 확인한다. 시작 파일 그대로는 검사를 통과하지 못한다. 힌트는 문항 아래에 있고(1–7장에서는 접혀 있다), 풀이는 같은 장 끝의 풀이 절에 있다. 문항의 풀이 링크로 바로 이동한다.
+각 장에서 먼저 한국어 또는 English 본문의 예제를 실행한다. 문항 바로 아래의 명령은 편집할 새 사본과 검사 명령을 짝지어 둔다. 사본의 `sorry`를 채우거나 `done`에서 보고한 목표를 읽고 고친 다음 같은 검사에서 <code>PASS</code>를 확인한다. 시작 파일 그대로는 검사를 통과하지 못한다. 힌트는 문항 아래에 있고, 풀이는 같은 장 끝의 풀이 절에 있다. 문항의 풀이 링크로 바로 이동한다.
 
-Both languages use the same Lean files and expected observations. From `pilot/`, choose a chapter number from 00 through 10. Run the guided file, copy a starter to a fresh filename and check your edits. An unchanged starter fails its check. Each chapter lists the copy and check commands for all its exercises. Hints sit under each problem (folded in Chapters 1–7), and each problem links to its solution at the end of the same chapter page.
+Both languages use the same Lean files and expected observations. From `pilot/`, choose a chapter number from 00 through 10. Run the guided file, copy a starter to a fresh filename and check your edits. An unchanged starter fails its check. Each chapter lists the copy and check commands for all its exercises. Hints sit under each problem, and each problem links to its solution at the end of the same chapter page.
 
 ```sh
 n=01
@@ -49,4 +49,4 @@ cp -n "exercises/$n/C01-CALC.lean" My01Calc.lean
 python3 check_exercise.py C01-CALC My01Calc.lean
 ```
 
-명세와 증명을 먼저 공부하려는 독자는 [명세와 증명의 기초편](https://maokami.github.io/lean4-dependent-types/)을 참고할 수 있다. Readers can use this companion workbook for optional preparation.
+명세와 증명을 먼저 공부하려는 독자는 자매 교재 [만들며 배우는 의존 타입](https://maokami.github.io/lean4-dependent-types/)을 참고할 수 있다. Readers can use the sister book [Dependent Types by Construction](https://maokami.github.io/lean4-dependent-types/) for optional preparation.

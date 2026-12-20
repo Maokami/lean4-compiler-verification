@@ -20,7 +20,7 @@
 | **Refresh repository status** (`maintenance-status.yml`) | Issue 사건, PR activity와 워크플로 완료, 6시간마다, 수동 | #8의 사실 댓글 갱신, 주간 검토 누락 보정, 열린 봇 PR의 검증 복구(예약·수동만), 닫힌 독자 제안의 후속 복구 | AI 없음 |
 | **Check published textbook revision** (`pages-audit.yml`) | 매일 04:17 UTC, 수동 | Pages가 제공하는 파일과 `main` 빌드 대조 | AI 없음 |
 
-이 저장소는 `pull_request_target`을 쓰지 않는다(소유자 결정, 템플릿 v0.4.0부터 `check_template_drift.py --strict`가 검사한다. 현재 판은 v0.6.0). PR 사건은 읽기 전용 `PR activity`가 깨우기 신호로만 남기고, 권한이 필요한 후속은 기본 브랜치 코드로 도는 `workflow_run`에서 실행한다. 후속은 그 실행이 만든 데이터를 읽지 않고 `scripts/pr_event.py`가 GitHub API의 run·PR·Issue 이벤트로 PR 하나를 확인한 뒤에만 움직인다. 후보 PR은 기준 브랜치, head 저장소, head 브랜치, head 또는 병합 커밋이 run과 모두 맞아야 한다. 판단은 이벤트 action이 아니라 PR의 현재 상태로 한다. 설계는 `textbook-template`의 `docs/pull-request-target.ko.md`에 있다.
+이 저장소는 `pull_request_target`을 쓰지 않는다(소유자 결정, 템플릿 v0.4.0부터 `check_template_drift.py --strict`가 검사한다. 현재 판은 v0.7.1). PR 사건은 읽기 전용 `PR activity`가 깨우기 신호로만 남기고, 권한이 필요한 후속은 기본 브랜치 코드로 도는 `workflow_run`에서 실행한다. 후속은 그 실행이 만든 데이터를 읽지 않고 `scripts/pr_event.py`가 GitHub API의 run·PR·Issue 이벤트로 PR 하나를 확인한 뒤에만 움직인다. 후보 PR은 기준 브랜치, head 저장소, head 브랜치, head 또는 병합 커밋이 run과 모두 맞아야 한다. 판단은 이벤트 action이 아니라 PR의 현재 상태로 한다. 설계는 `textbook-template`의 `docs/pull-request-target.ko.md`에 있다.
 
 - **상태 사건의 소유 run(v0.4.1, #28).** 열기·닫기·다시 열기·draft 변경은 사건마다 같은 head 저장소·브랜치의 PR activity 실행 하나만 싣는다. 사건 뒤 실행을 오래된 순서로 보며, 앞 실행이 실패했거나, 끝나기 전에 다른 head 커밋의 push 실행이 생겼거나(`superseded`), 미완료 앞 실행 때문에 보류하고 끝났으면(`deferred`) 다음 실행에 넘긴다. push에 밀리지 않은 앞 실행이 아직 돌고 있으면 뒤 실행은 사건을 가져가지 않는다. 그래서 직후의 라벨 신호는 triage를 다시 요청하지 않고, 열자마자 push해도 완료 순서와 무관하게 열기가 정확히 한 번 triage를 깨운다. 남은 경계가 하나 있다. 앞 실행이 끝난 뒤 그 후속이 PR을 읽기 전 몇 초 사이에 push가 들어오면, 앞 실행의 후속은 head가 바뀐 PR을 찾지 못하고 push 실행은 사건을 넘겨받지 않아 triage가 요청되지 않는다(템플릿 v0.4.1이 받아들인 경계, `tests/test_pr_event.py`가 고정). 이 교재의 triage에는 일일 예약이 없다. 다음 사람 Issue·댓글 사건이나 수동 실행(**Continuous issue and PR triage → Run workflow**)이 현재 열린 PR을 다시 읽어 따라잡고, 그 전에도 #8 상태 댓글에는 PR이 보인다.
 - **같은 PR 후속의 직렬화.** 빠른 후속과 닫힌 PR 복구는 head 저장소·브랜치로 같은 동시성 그룹(`pr_head`)에 든다. 큐 재개는 PR마다 한 job(`reader-feedback-resume-queue-pr-N`)이 dispatch 직전에 다시 확인한다. POST 전에 PR head 커밋 상태 `Reader feedback queue`에 `pending`(`Resuming after <closed_at>`)을 쓰고, 수락되면 `success`(`Resumed after <closed_at>`)로 바꾼다. 명확한 HTTP 4xx 거절만 `error`로 정리해 재시도를 허용한다. 응답 유실이나 수락 뒤 영수증 쓰기 실패에서는 `pending`이 남아 두 번째 POST를 막는다. `closed_at` 뒤 큐를 실제로 점검한 `workflow_dispatch`·`schedule` 실행도 재개로 센다. 다른 PR의 댓글로 생긴 실행은 세지 않는다. 다시 열었다 닫으면 `closed_at`이 바뀌어 한 번 더 재개한다.
@@ -52,7 +52,7 @@ python3 scripts/check_workflow_locks.py
 
 ## 로컬 Qwen 장 검토 (Chapter maintenance)
 
-한 번에 한 장의 실습 하나를 검토한다. 근거는 Verso 원고에서 고른다. 선택한 실습의 영어·한국어 실습 절(문제 문장, 단계별 힌트, `cp -n`·검사 명령)과 장 끝 풀이 절(```` ```lean -keep ```` 블록), 그리고 `pilot/exercises/NN/ID.lean` 시작 파일과 `pilot/checks/NN/ID.lean` 검사 파일이다. 숨은 설정 블록(```` ```lean -show ````)과 다른 실습의 절은 넣지 않는다.
+한 번에 한 장의 실습 하나를 검토한다. 근거는 Verso 원고에서 고른다. 선택한 실습의 영어·한국어 실습 절(문제 문장, 힌트, `cp -n`·검사 명령)과 장 끝 풀이 절(```` ```lean -keep ```` 블록), 그리고 `pilot/exercises/NN/ID.lean` 시작 파일과 `pilot/checks/NN/ID.lean` 검사 파일이다. 숨은 설정 블록(```` ```lean -show ````)과 다른 실습의 절은 넣지 않는다.
 
 결정적 검사가 먼저 돈다.
 
@@ -66,7 +66,7 @@ runner는 llama.cpp b7760과 공개 Qwen3-4B GGUF를 받아 SHA-256을 확인하
 
 ### 회전과 예약 누락 대비
 
-- 회전 주는 일요일 00:00 UTC에 시작한다. 주 번호가 장(5주에 다섯 장)과 실습(같은 장을 다시 방문할 때 다음 실습)을 정한다. 장 번호는 `주 % 5`, 실습 번호는 `(주 // 5) % 그 장의 실습 수`다. 실습이 가장 많은 1장(10개)을 열 번 방문하는 50주 안에 38개 실습(장별 10, 6, 9, 6, 7개)을 모두 고른다.
+- 회전 주는 일요일 00:00 UTC에 시작한다. 주 번호가 장(11주에 열한 장, 00–10장)과 실습(같은 장을 다시 방문할 때 다음 실습)을 정한다. 장 번호는 `주 % 11`, 실습 번호는 `(주 // 11) % 그 장의 실습 수`다. 실습이 가장 많은 1장(10개)을 열 번 방문하는 110주 안에 67개 실습(장별 6, 10, 5, 5, 3, 7, 7, 8, 6, 5, 5개)을 모두 고른다.
 - 예약은 같은 주에 세 슬롯(월 01:17, 월 13:47, 화 06:23 UTC)이다. 예약 실행은 지연되거나 누락될 수 있다. 같은 주의 모든 슬롯은 같은 실습을 고르고, 그 주에 그 실습의 보관 결과가 이미 있거나 같은 입력 키의 결과가 있으면 다운로드부터 건너뛴다. 같은 입력은 concurrency 그룹 `textbook-<키>`로 직렬화한다.
 - 수동 실행의 `chapter` 기본값은 `auto`이고 예약과 같은 회전을 따른다. 실행의 최초 생성 시각이 주를 정하므로 재실행도 같은 자료를 검토한다. 지난주를 다시 돌리려면 `rotation_date`에 그 주의 날짜를 준다.
 - 화요일 12:00 UTC까지 그 주에 실제로 검토한 회전 실행이 없으면 **Refresh repository status**의 보정기가 `chapter=auto`로 dispatch한다(검토 없이 끝난 요청은 24시간 뒤 재요청, 주 2회까지). #8 사실 댓글에 이번 주 실행 여부와 누락이 표시된다. [예약 실행 확인](review-recovery.ko.md#예약-실행-확인)

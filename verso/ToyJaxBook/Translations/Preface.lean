@@ -1,4 +1,4 @@
--- English SHA-256: 85de94d7873ae4e8013d4ee2c8744b7712fe974ead7e3fcab2001334fce48d4c
+-- English SHA-256: 0f15d81a898e0dca8b9c0d06f8aad60d0b9c74e597f962310319997d5a7f09ab
 -- Terminology SHA-256: 532be4b9e0dc049ebe6f5da689a4f2639304f2ec523508ab1a8c6c75a8eb8a5d
 import VersoManual
 
@@ -87,7 +87,7 @@ tag := "preface-readers"
 tag := "preface-roadmap"
 %%%
 
-0장이 맨 앞에 오고, 나머지 장은 세 부를 이룬다. 제1부는 식에 의미를 주고 식을 최적화하며, 제2부는 식을 기계의 명령으로 옮기고, 제3부는 정적 모양 검사에서 작은걸음 실행과 시뮬레이션, 완성된 정리의 사슬까지 앞의 두 부를 다시 읽는다.
+0장이 맨 앞에 오고, 나머지 장은 세 부를 이룬다. 제1부는 식에 의미를 주고 식을 최적화하며, 제2부는 식을 기계의 명령으로 옮긴다. 제3부는 정적 모양 검사에서 작은걸음 실행과 시뮬레이션, 완성된 정리의 사슬까지 앞의 두 부를 다시 읽는다.
 
 :::table +header
 *

@@ -660,7 +660,7 @@ tag := "ch09-exercises"
 number := false
 %%%
 
-The exercises use the folded code of §9.1, the final-state test of §9.4, and the addition cases of determinism. The table collects the starting files and check commands.
+The exercises use the optimized code of §9.1, the final-state test of §9.4, and the addition cases of determinism. The table collects the starting files and check commands.
 
 :::table +header
 *
@@ -686,7 +686,7 @@ The exercises use the folded code of §9.1, the final-state test of §9.4, and t
 tag := "C09-TRACE"
 %%%
 
-Run the folded code of $`E` under $`ρ_A` with an empty stack. Write the three step judgments on paper and then prove `traceFolded` with constructors of `MStar`. Compare the trace to §9.3, where another matrix was present initially.
+Run the optimized code of $`E` under $`ρ_A` with an empty stack. Write the three step judgments on paper and then prove `traceFolded` with constructors of `MStar`. Compare the trace to §9.3, where another matrix was present initially.
 
 ```
 cp -n exercises/09/C09-TRACE.lean MyC09Trace.lean

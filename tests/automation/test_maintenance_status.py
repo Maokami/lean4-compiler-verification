@@ -144,7 +144,7 @@ class StatusFactsTests(unittest.TestCase):
             with patch.object(status, 'ROOT', root), patch.dict(sys.modules, {'translation': None}):
                 states, source = status.translation_states()
         self.assertEqual(source, 'header')
-        self.assertEqual(states, {'01': 'english-current', '02': 'stale', '03': 'unknown',
+        self.assertEqual(states, {'00': 'missing', '01': 'english-current', '02': 'stale', '03': 'unknown',
                                   '04': 'missing', '05': 'missing', '06': 'missing', '07': 'missing',
                                   '08': 'missing', '09': 'missing', '10': 'missing'})
 

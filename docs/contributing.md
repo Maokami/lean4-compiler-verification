@@ -1,12 +1,12 @@
 # 교재 제작 · Contributor guide
 
-원고는 [Verso](../verso/README.md)로 쓴다. 영어 장 `verso/ToyJaxBook/ChNN.lean`이 정본이고, 한국어 장 `verso/ToyJaxBook/Translations/ChNN.lean`은 그 번역이다. 한국어판은 장별로 번역 대조를 마친 장만 공개하고, 대조를 기다리는 장은 같은 위치의 영어 원문으로 안내한다. 학습자 프로젝트는 [`pilot/`](../pilot/README.md)이다. 저장소 checkout에서 elan, Python 3, Node 22.13 이상으로 작업한다. 독자 의견과 정정 이슈가 교재 개정으로 이어지는 절차는 [독자 의견에서 교재 개정까지](feedback-maintenance.ko.md), 장별 목표와 원전은 [장 구성 안내](curriculum.ko.md), 자동화는 [유지보수 자동화](maintenance.md)에 있다. To fix the book yourself, follow this guide and open a pull request.
+원고는 [Verso](../verso/README.md)로 쓴다. 영어 장 `verso/ToyJaxBook/Ch00.lean`–`Ch10.lean`과 `Preface.lean`이 정본이고, 한국어 장 `verso/ToyJaxBook/Translations/`는 그 번역이다. 한국어판은 장별로 번역 대조를 마친 장만 공개하고, 대조를 기다리는 장은 같은 위치의 영어 원문으로 안내한다. 학습자 프로젝트는 [`pilot/`](../pilot/README.md)이다. 저장소 checkout에서 elan, Python 3, Node 22.13 이상으로 작업한다. 독자 의견과 정정 이슈가 교재 개정으로 이어지는 절차는 [독자 의견에서 교재 개정까지](feedback-maintenance.ko.md), 장별 목표와 구성은 [장 구성 안내](curriculum.ko.md), 집필 규칙은 [집필 스타일 가이드](style.ko.md), 자동화는 [유지보수 자동화](maintenance.md)에 있다. To fix the book yourself, follow this guide and open a pull request.
 
 ## 어디를 고치나
 
 | 수정하려는 내용 | 관리 위치 | 검사 |
 |---|---|---|
-| 영어 본문, 과제, 힌트(`:::disclosure`), 풀이 | `verso/ToyJaxBook/ChNN.lean`. 장 순서와 서문은 `verso/ToyJaxBook.lean` | Verso 빌드가 모든 ```` ```lean ```` 블록을 elaborate하고 `leanOutput`·`+error`를 비교한다. 풀이는 절 `sol-CNN-X` 안의 `-keep` 블록 하나다. |
+| 영어 본문, 과제, 힌트, 풀이 | `verso/ToyJaxBook/ChNN.lean`. 장 순서와 서문은 `verso/ToyJaxBook.lean` | Verso 빌드가 모든 ```` ```lean ```` 블록을 elaborate하고 `leanOutput`·`+error`를 비교한다. 풀이는 절 `sol-CNN-X` 안의 `-keep` 블록 하나다. |
 | 한국어 본문 | `verso/ToyJaxBook/Translations/ChNN.lean`, 서문은 `Translations/home.html` | `python3 verso/translation.py` (대응 검사와 지문 헤더) |
 | 용어 | `verso/ToyJaxBook/Glossary.lean`, `verso/term-evidence.json` | 같은 번역 검사 |
 | 학습자 프로젝트, 시작 파일, 제출 판정 | `pilot/ChapterNN*`, `pilot/exercises/NN/`, `pilot/checks/NN/` | `python3 verso/check_learner.py` (책과 같은 선언, 과제 ID, 책 풀이가 판정을 통과) |
@@ -82,4 +82,4 @@ python3 -m http.server -d /tmp/toyjax-preview 8000      # http://localhost:8000/
 
 ## 출처와 갱신
 
-Lean 프로젝트는 `lean4-compiler-pilot`의 `6fcb42586f558e386cbdce9aff163f9da0dea553`에서 가져왔다. 템플릿은 `textbook-template` v0.3.0의 verso-translated 프로필이다. 정정 양식과 PR 양식의 기여 조건 문구는 `template-overrides.json`에 승인된 예외로 기록했고, `template-drift.yml`이 PR과 `main`에서 어긋남을 검사한다. 복사 당시 설정은 `.copier-answers.yml`, 관리 파일의 해시와 모드는 `.github/template-manifest.json`에 있다. [유지보수 AI 실행과 인용 검토](maintenance.md)
+Lean 프로젝트는 `lean4-compiler-pilot`의 `6fcb42586f558e386cbdce9aff163f9da0dea553`에서 가져왔다. 템플릿은 `textbook-template` v0.7.1의 verso-translated 프로필이다. 정정 양식과 PR 양식의 기여 조건 문구는 `template-overrides.json`에 승인된 예외로 기록했고, `template-drift.yml`이 PR과 `main`에서 어긋남을 검사한다. 복사 당시 설정은 `.copier-answers.yml`, 관리 파일의 해시와 모드는 `.github/template-manifest.json`에 있다. [유지보수 AI 실행과 인용 검토](maintenance.md)
