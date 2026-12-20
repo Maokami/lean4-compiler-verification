@@ -257,4 +257,29 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * 코드 생성
   * Translating an expression into an instruction sequence (Definition 7.1).
   * Chapter 7 · [Introduction](chapter-07/index.html#ch07)
+*
+  * shape environment
+  * 모양 환경
+  * A function that gives a shape to every name, written Γ. The shape check reads the shapes of the inputs from it.
+  * Chapter 8 · [§8.1](chapter-08/index.html#shapes-before-running)
+*
+  * shape inference
+  * 모양 추론
+  * The function that computes the shape of an expression from a shape environment, or none when an addition meets two different shapes (Definition 8.1).
+  * Chapter 8 · [§8.1](chapter-08/index.html#shapes-before-running)
+*
+  * shape judgment
+  * 모양 판단
+  * A claim Γ ⊢ e : s: in the shape environment Γ the expression e has the shape s. It holds when four rules derive it (Definition 8.2).
+  * Chapter 8 · [§8.2](chapter-08/index.html#shape-rules)
+*
+  * safety
+  * 안전성
+  * The theorem that an expression that passes the shape check evaluates without error to a matrix of the inferred shape, in every environment that fits the shape environment (Theorem 8.6).
+  * Chapter 8 · [Introduction](chapter-08/index.html#ch08)
+*
+  * completeness
+  * 완전성
+  * The converse of safety: an expression that evaluates to a matrix in a fitting environment passes the shape check with the shape of that matrix (Theorem 8.7).
+  * Chapter 8 · [§8.5](chapter-08/index.html#completeness)
 :::

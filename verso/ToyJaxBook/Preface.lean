@@ -36,13 +36,17 @@ Toy JAX borrows its name from JAX, but it is much smaller. JAX traces a Python f
 tag := "preface-proves"
 %%%
 
-The main results form a chain. Each link below holds for every environment, that is, for every choice of input matrices.
+The main results form a chain. The first link holds for every environment whose matrices have the shapes that the check assumes, and the others hold for every environment, that is, for every choice of input matrices.
 
 :::table +header
 *
   * Step
   * Guarantee
   * Theorem and Lean name
+*
+  * Shape checking
+  * An expression that passes the shape check evaluates without error to a matrix of the inferred shape, and so does the code of its optimized form.
+  * Theorem 8.6, `safety`, and Corollary 8.10, `compiled_safe`
 *
   * Optimization
   * The optimized expression has the same value or the same first error as the original.
@@ -73,7 +77,7 @@ The sister book [Dependent Types by Construction](https://maokami.github.io/lean
 tag := "preface-roadmap"
 %%%
 
-Chapter 0 comes first. The other chapters form two parts: Part 1 gives expressions their meaning and optimizes them, and Part 2 translates them into instructions for a machine.
+Chapter 0 comes first. The other chapters form three parts: Part 1 gives expressions their meaning and optimizes them, Part 2 translates them into instructions for a machine, and Part 3 reads the first two parts again, starting with a check of shapes before any run.
 
 :::table +header
 *
@@ -112,9 +116,13 @@ Chapter 0 comes first. The other chapters form two parts: Part 1 gives expressio
   * 7. Correctness of Code Generation
   * Does the generated code keep the promise of the source, whatever code follows it?
   * Theorem 7.4, `optimized_after`
+*
+  * 8. Shape Checking and Safety
+  * Can we tell from the shapes of the inputs alone that an expression evaluates without error?
+  * Theorem 8.6, `safety`
 :::
 
-Each chapter builds on the one before it. Chapters 2 and 3 evaluate the expressions of Chapter 1 with errors and with rules, Chapters 4 and 5 rewrite and optimize them, Chapter 6 defines the machine on its own, and Chapter 7 joins Chapters 5 and 6.
+Each chapter builds on the one before it. Chapters 2 and 3 evaluate the expressions of Chapter 1 with errors and with rules, Chapters 4 and 5 rewrite and optimize them, Chapter 6 defines the machine on its own, Chapter 7 joins Chapters 5 and 6, and Chapter 8 checks the shapes of an expression before it runs and carries that guarantee through Chapters 5 and 7.
 
 # How the chapters are organized
 %%%
