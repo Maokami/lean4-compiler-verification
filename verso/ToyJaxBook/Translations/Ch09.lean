@@ -1,5 +1,5 @@
 -- English SHA-256: 01521ba39ba93bd3e8ec895e4cab110cc2c73d8fe255496298bdb33f703a5064
--- Terminology SHA-256: cc6fa9d435c120dfdd0d21838fd765833bac6dea41a8f11373b938ebebf3f141
+-- Terminology SHA-256: 34619b2bc42aa337812409ef0947497c21b34a9d7e38ff931e39c61d2c3e0a55
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch08
