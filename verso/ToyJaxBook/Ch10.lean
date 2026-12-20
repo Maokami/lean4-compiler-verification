@@ -277,7 +277,7 @@ Instead, we exploit two structural properties we already proved:
 1. *Source totality* (`eval_has_derivation`, Theorem 3.3): every expression $`e` has a source derivation $`ρ ⊢ e ⇓ \mathrm{eval}\ ρ\ e`.
 1. *Machine determinism* (`MStar.final_unique`, Corollary 9.9): two chains starting from the same state that both reach final states must reach the _exact same_ final state.
 
-Combine those two facts with forward simulation on the empty continuation $`k=[]`. Forward simulation produces a chain from $`⟨G(e)++[],\,s⟩` to some state $`σ'` matching $`\mathrm{eval}\ ρ\ e`. Stripping $`++[]` via `List.append_nil` gives a chain from $`⟨G(e),\,s⟩` to $`σ'`. Because $`k=[]`, both clauses of `Matches [] s` produce a final state: either $`⟨[],\,m::s⟩` or $`\mathrm{fail}(\mathrm{eval}(d))`. Therefore $`σ'` is final. Since the observed execution also starts at $`⟨G(e),\,s⟩` and ends at a final state $`σ`, Corollary 9.9 forces $`σ=σ'`. Replacing $`σ'` with $`σ` inside `Matches` finishes the proof in three lines.
+Combine those two facts with forward simulation on the empty continuation $`k=[]`. Forward simulation produces a chain from $`⟨G(e)++[],\,s⟩` to some state $`σ'` matching $`\mathrm{eval}\ ρ\ e`. Stripping $`++[]` via `List.append_nil` gives a chain from $`⟨G(e),\,s⟩` to $`σ'`. Because $`k=[]`, both clauses of `Matches [] s` produce a final state: either $`⟨[],\,m::s⟩` or $`\mathrm{fail}(\mathrm{eval}(d))`. Therefore $`σ'` is final. Since the observed execution also starts at $`⟨G(e),\,s⟩` and ends at a final state $`σ`, Corollary 9.9 forces $`σ=σ'`. Replacing $`σ'` with $`σ` inside `Matches` finishes the proof in three steps.
 
 *Theorem 10.3 (Backward simulation).* For every environment $`ρ`, expression $`e`, stack $`s` and machine state $`σ`, if $`⟨G(e),\,s⟩ \to_ρ^* σ` and $`\mathrm{Final}(σ)`, then there exists a source result $`R` such that
 
@@ -596,11 +596,11 @@ The Lean constructs highlighted in this chapter, and where each first appeared:
 *
   * `obtain` with `subst`
   * Unpack an existential state witness and substitute its `Matches` equality to join chains.
-  * `obtain` in §0.5 and `subst` in §7.5, combined on simulation witnesses in §10.2–10.4
+  * `obtain` in §0.7 and `subst` in §7.5, combined on simulation witnesses in §10.2–10.4
 *
   * `rw [List.append_nil] at h`
   * Strip `++ []` inside a hypothesis so `MStar.final_unique` aligns starting states.
-  * `List.append_nil` in C00-REFL (Chapter 0), applied with `rw … at` in §10.3
+  * `List.append_nil` in C00-RFL (Chapter 0) and `rw … at` in §3.3, combined in §10.3
 :::
 
 # Further reading
@@ -678,7 +678,7 @@ Hint: In `forwardTransOk` and `forwardTransError`, instantiate `ih` with continu
 tag := "C10-BACK"
 %%%
 
-The starter defines `NdStep`, which extends `MStep` with one nondeterministic rule `wrongLoad` that allows `.load x` to push `D` instead of `ρ x`. Prove three facts: `ndReachWrong` (under $`ρ_A`, `compile (.var "x")` reaches the final state `.run [] [D]`), `ndBackwardFails` (no source derivation for `.var "x"` under $`ρ_A` matches `.run [] [D]`), and `ndForward` (forward simulation still holds for `NdStar`).
+The starter file defines `NdStep`, which extends `MStep` with one nondeterministic rule `wrongLoad` that allows `.load x` to push `D` instead of `ρ x`. Prove three facts: `ndReachWrong` (under $`ρ_A`, `compile (.var "x")` reaches the final state `.run [] [D]`), `ndBackwardFails` (no source derivation for `.var "x"` under $`ρ_A` matches `.run [] [D]`), and `ndForward` (forward simulation still holds for `NdStar`).
 
 ```
 cp -n exercises/10/C10-BACK.lean MyC10Back.lean

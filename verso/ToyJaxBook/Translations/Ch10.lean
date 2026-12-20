@@ -1,4 +1,4 @@
--- English SHA-256: 6c23c0bab91222fe2ccde06b4c61bab6b54e035df1703e6c2b202fa6f0e24886
+-- English SHA-256: 3fd3b29ae591d8a85e6260b8053645fab6536b853fc9b76fcd1f12106589b2f3
 -- Terminology SHA-256: f9d650551ac5dc95621d1037a589b7cda92274ce0b4a717d621e85a54c3d436d
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -598,11 +598,11 @@ number := false
 *
   * `obtain`과 `subst` 조합
   * 존재 상태 증인을 꺼내고 `Matches` 등식을 대입해 사슬을 맞물린다.
-  * `obtain`은 §0.5, `subst`는 §7.5, §10.2–10.4에서 시뮬레이션 증인에 결합
+  * `obtain`은 §0.7, `subst`는 §7.5, §10.2–10.4에서 시뮬레이션 증인에 결합
 *
   * `rw [List.append_nil] at h`
   * 가정 속 `++ []`를 정리해 `MStar.final_unique`의 시작 상태를 맞춘다.
-  * `List.append_nil`은 C00-REFL(0장), §10.3에서 `rw … at`과 결합
+  * `List.append_nil`은 C00-RFL(0장), `rw … at`은 §3.3, §10.3에서 결합
 :::
 
 # 더 읽을거리
