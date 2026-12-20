@@ -59,6 +59,10 @@ The main results form a chain. The first link holds for every environment whose 
   * Both, followed by any code
   * The code of the optimized expression, followed by any further instructions, behaves as the source expression followed by those instructions.
   * Theorem 7.4, `optimized_after`
+*
+  * Machine steps
+  * The interpreter's stack or error corresponds to a chain of machine steps. All chains from the same starting state that finish reach the same final state.
+  * Theorem 9.8, `run_ok_iff` and `run_error_iff`, and Corollary 9.9, `MStar.final_unique`
 :::
 
 A proof covers exactly the definitions it is about. This book does not prove that optimized code runs faster, because it defines no cost. It does not treat floating-point numbers, matrix multiplication, variables bound inside an expression or the allocation of registers, and it says nothing directly about JAX or XLA. Lean checks that each proof is correct for the definitions that the book states; whether those definitions describe the compiler you have in mind is a question that you answer by reading them.
@@ -120,9 +124,13 @@ Chapter 0 comes first. The other chapters form three parts: Part 1 gives express
   * 8. Shape Checking and Safety
   * Can we tell from the shapes of the inputs alone that an expression evaluates without error?
   * Theorem 8.6, `safety`
+*
+  * 9. [Small-Step Machine Semantics](chapter-09/index.html)
+  * What can we prove by following the machine one instruction at a time?
+  * Theorem 9.8, `run_ok_iff` and `run_error_iff`
 :::
 
-Each chapter builds on the one before it. Chapters 2 and 3 evaluate the expressions of Chapter 1 with errors and with rules, Chapters 4 and 5 rewrite and optimize them, Chapter 6 defines the machine on its own, Chapter 7 joins Chapters 5 and 6, and Chapter 8 checks the shapes of an expression before it runs and carries that guarantee through Chapters 5 and 7.
+Chapters 1–5 develop expressions, evaluation, rewriting and optimization, and Chapters 6–7 define the machine and connect it to the optimized expressions. Chapter 8 carries the shape guarantee to generated code, and Chapter 9 describes the machine's execution one step at a time.
 
 # How the chapters are organized
 %%%

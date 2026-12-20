@@ -282,4 +282,29 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * 완전성
   * The converse of safety: an expression that evaluates to a matrix in a fitting environment passes the shape check with the shape of that matrix (Theorem 8.7).
   * Chapter 8 · [§8.5](chapter-08/index.html#completeness)
+*
+  * small-step machine semantics
+  * 작은걸음 기계 의미론
+  * A description of a machine's execution through transitions that each carry out one instruction.
+  * Chapter 9 · [§9.2](chapter-09/index.html#machine-step)
+*
+  * machine state
+  * 기계 상태
+  * The remaining code and a stack, or a recorded machine error (Definition 9.1).
+  * Chapter 9 · [§9.2](chapter-09/index.html#machine-step)
+*
+  * one machine step
+  * 한 걸음
+  * An allowed transition in a fixed environment from a state with an instruction to its successor (Definition 9.2).
+  * Chapter 9 · [§9.2](chapter-09/index.html#machine-step)
+*
+  * finite chain of machine steps
+  * 여러 걸음
+  * A sequence of zero or more consecutive machine steps in the same environment (Definition 9.3).
+  * Chapter 9 · [§9.3](chapter-09/index.html#machine-star)
+*
+  * final machine state
+  * 최종 상태
+  * A state with empty code or a recorded failure (Definition 9.4).
+  * Chapter 9 · [§9.4](chapter-09/index.html#final-states)
 :::
