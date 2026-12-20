@@ -85,7 +85,7 @@ The sister book [Dependent Types by Construction](https://maokami.github.io/lean
 tag := "preface-roadmap"
 %%%
 
-Chapter 0 comes first. The other chapters form three parts: Part 1 gives expressions their meaning and optimizes them, Part 2 translates them into instructions for a machine, and Part 3 reads the first two parts again, from static shape checking through small-step execution to simulation and the completed chain.
+Chapter 0 comes first. The other chapters form three parts: Part 1 gives expressions their meaning and optimizes them, and Part 2 translates them into instructions for a machine. Part 3 reads the first two parts again, from static shape checking through small-step execution to simulation and the completed chain.
 
 :::table +header
 *

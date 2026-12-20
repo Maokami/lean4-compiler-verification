@@ -392,7 +392,9 @@ class NotificationTests(unittest.TestCase):
         self.assertIn(actions.PUBLIC_SITE + 'ko/chapter-02/#ch02-s1-p-0123456789ab', body)
         self.assertIn('/commit/' + 'b' * 40, body)
         # Sections have semantic tags since the chapters were renumbered.
-        for target in ('chapter-07/#left-first-translation-p-0123456789ab', 'ko/chapter-03/#sol-C03-TRACE'):
+        for target in ('chapter-00/#ch00-running', 'chapter-07/#left-first-translation-p-0123456789ab',
+                       'ko/chapter-03/#sol-C03-TRACE', 'chapter-08/#shape-safety-p-0123456789ab',
+                       'ko/chapter-10/#sol-C10-PIPE'):
             body = actions.notification(pr, True, {'disposition': 'change', 'target': target}, 'b' * 40)
             self.assertIn(actions.PUBLIC_SITE + target, body)
         for target in ('chapter-11/#ch11-s1', 'https://evil.example/', 'chapter-01/#ch01-s1)',

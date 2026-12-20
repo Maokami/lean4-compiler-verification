@@ -236,6 +236,8 @@ class SelectionTests(Fixture):
         self.assertEqual((order, mode), (['01', '02', '03'], 'push'))
 
     def test_dispatch_and_schedule_candidates(self):
+        self.assertEqual(intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '0'}, NOW), (['00'], 'explicit'))
+        self.assertEqual(intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '00'}, NOW), (['00'], 'explicit'))
         self.assertEqual(intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '05'}, NOW), (['05'], 'explicit'))
         self.assertEqual(intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': '8'}, NOW), (['08'], 'explicit'))
         self.assertEqual(intake.candidates('workflow_dispatch', {}, {'CHAPTER_INPUT': 'auto'}, NOW),
