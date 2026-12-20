@@ -307,4 +307,29 @@ Each row gives an English term, the Korean equivalent used in the Korean edition
   * 최종 상태
   * A state with empty code or a recorded failure (Definition 9.4).
   * Chapter 9 · [§9.4](chapter-09/index.html#final-states)
+*
+  * simulation diagram
+  * 시뮬레이션 그림
+  * A commuting picture matching a source evaluation derivation to a finite chain of machine steps ending in a matching state.
+  * Chapter 10 · [§10.1](chapter-10/index.html#simulation-diagram)
+*
+  * source-to-machine correspondence
+  * 소스 결과와 기계 상태의 대응
+  * The relation Matches k s R σ pairing a successful source matrix with ⟨k, m :: s⟩ and a source error with fail(eval(d)) (Definition 10.1).
+  * Chapter 10 · [§10.1](chapter-10/index.html#simulation-diagram)
+*
+  * forward simulation theorem
+  * 앞으로 시뮬레이션
+  * The theorem that every source evaluation derivation yields a finite machine step chain to a matching state (Theorem 10.2).
+  * Chapter 10 · [§10.2](chapter-10/index.html#forward-simulation)
+*
+  * backward simulation from determinism
+  * 뒤로 시뮬레이션
+  * The theorem that every completed machine chain of generated code reflects a valid source derivation, derived from forward simulation and machine determinism (Theorem 10.3).
+  * Chapter 10 · [§10.3](chapter-10/index.html#backward-simulation)
+*
+  * compiler theorem chain
+  * 정리의 사슬
+  * The end-to-end theorem combining shape checking, optimization, code generation and forward simulation into one small-step guarantee (Theorem 10.5).
+  * Chapter 10 · [§10.4](chapter-10/index.html#theorem-chain)
 :::

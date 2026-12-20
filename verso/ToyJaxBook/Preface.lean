@@ -36,7 +36,7 @@ Toy JAX borrows its name from JAX, but it is much smaller. JAX traces a Python f
 tag := "preface-proves"
 %%%
 
-The main results form a chain. The first link holds for every environment whose matrices have the shapes that the check assumes, and the others hold for every environment, that is, for every choice of input matrices.
+The main results form a chain. The shape-checked links hold for every environment whose matrices have the shapes that the check assumes, and the others hold for every choice of input matrices.
 
 :::table +header
 *
@@ -63,6 +63,10 @@ The main results form a chain. The first link holds for every environment whose 
   * Machine steps
   * The interpreter's stack or error corresponds to a chain of machine steps. All chains from the same starting state that finish reach the same final state.
   * Theorem 9.8, `run_ok_iff` and `run_error_iff`, and Corollary 9.9, `MStar.final_unique`
+*
+  * Simulation and end-to-end chain
+  * Forward and backward simulation connect source derivations to machine step chains, and shape checking, optimization, code generation and small-step execution compose into one theorem.
+  * Theorems 10.2, 10.3 and 10.5, `forward`, `backward` and `pipeline`
 :::
 
 A proof covers exactly the definitions it is about. This book does not prove that optimized code runs faster, because it defines no cost. It does not treat floating-point numbers, matrix multiplication, variables bound inside an expression or the allocation of registers, and it says nothing directly about JAX or XLA. Lean checks that each proof is correct for the definitions that the book states; whether those definitions describe the compiler you have in mind is a question that you answer by reading them.
@@ -81,7 +85,7 @@ The sister book [Dependent Types by Construction](https://maokami.github.io/lean
 tag := "preface-roadmap"
 %%%
 
-Chapter 0 comes first. The other chapters form three parts: Part 1 gives expressions their meaning and optimizes them, Part 2 translates them into instructions for a machine, and Part 3 reads the first two parts again, starting with a check of shapes before any run.
+Chapter 0 comes first. The other chapters form three parts: Part 1 gives expressions their meaning and optimizes them, Part 2 translates them into instructions for a machine, and Part 3 reads the first two parts again, from static shape checking through small-step execution to simulation and the completed chain.
 
 :::table +header
 *
@@ -125,12 +129,16 @@ Chapter 0 comes first. The other chapters form three parts: Part 1 gives express
   * Can we tell from the shapes of the inputs alone that an expression evaluates without error?
   * Theorem 8.6, `safety`
 *
-  * 9. [Small-Step Machine Semantics](chapter-09/index.html)
+  * 9. Small-Step Machine Semantics
   * What can we prove by following the machine one instruction at a time?
   * Theorem 9.8, `run_ok_iff` and `run_error_iff`
+*
+  * 10. Forward and Backward Simulation, and the Chain of Theorems
+  * How do forward and backward simulation connect source derivations to small-step machine chains, and what does the completed chain guarantee?
+  * Theorems 10.2, 10.3 and 10.5, `forward`, `backward` and `pipeline`
 :::
 
-Chapters 1–5 develop expressions, evaluation, rewriting and optimization, and Chapters 6–7 define the machine and connect it to the optimized expressions. Chapter 8 carries the shape guarantee to generated code, and Chapter 9 describes the machine's execution one step at a time.
+Chapters 1–5 develop expressions, evaluation, rewriting and optimization, and Chapters 6–7 define the machine and connect it to the optimized expressions. Chapters 8–10 carry the shape guarantee to generated code, describe machine execution one step at a time, and close the book with forward simulation, backward simulation and the end-to-end chain.
 
 # How the chapters are organized
 %%%
