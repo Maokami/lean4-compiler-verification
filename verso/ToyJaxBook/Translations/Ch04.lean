@@ -1,4 +1,4 @@
--- English SHA-256: 16f312e6398cb90bcd995524c696a61fb2d222f952be00e8d3b92fdc903253c6
+-- English SHA-256: 84dda51288b2161043bbd9df66abd1c12dcaad52e9c0429cfec972178ed56469
 -- Terminology SHA-256: b9537985aa25963c3d467b4c45be931487875bba8dfa4694cda39a406115e6ac
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -21,13 +21,50 @@ file := "chapter-04"
 *이어지는 내용.* 5장은 이런 쌍을 한 번의 순회로 모두 지우는 최적화기를 만들고, 그것이 결과를 지킴을 증명한다.
 :::
 
-*Lean 4* · [이 장의 Lean 파일](lean/Ch04.html) · [전체 Lean 소스](lean/index.html)
+*Lean 4* · [이 장의 Lean 파일](lean/Ch04.html) · [전체 Lean 소스](lean/index.html) · 모듈 `Chapter04` · 실습·과제 3문항 (`C04-CONTEXT`–`C04-WRAP`)
+
+:::keyTerms
+용어 :: 기호 / Lean :: 뜻 :: 첫 등장
+의미 동치 :: $`u ≈ v`, `Equiv` :: `∀ ρ, eval ρ u = eval ρ v`: 모든 환경에서 같은 행렬 또는 같은 첫 오류를 내는 관계 :: §4.1
+재작성 :: $`u ⟶ v`, `Rewrites` :: 식 안의 한 자리에서 인접한 전치 쌍 $`T(T(d))`를 지우는 한 걸음 :: §4.2, §4.4
+문맥 :: $`C`, `Ctx`, `plug` :: 부분식이 들어갈 구멍 $`□` 하나를 품은 바깥 식 틀 :: §4.5
+합동 :: `congr_trans`, `congr_addL`, `congr_addR` :: 부분식을 의미 동치인 식으로 갈아끼워도 전체 식의 의미 동치가 유지되는 성질 :: §4.3–4.4
+:::
 
 최적화 컴파일러는 입력을 보기 전에 프로그램을 고쳐 쓴다. 고쳐 쓰기는 프로그램을 실행하는 쪽이 알아챌 수 없을 때만 허용된다. 값이 그대로여야 하고, 프로그램이 실패할 때는 오류도 그대로여야 한다.
 
 *어떤 재작성이 값과 첫 오류를 모두 지키는가?*
 
-2·3장의 평가기가 이상화된 인터프리터라면 이 장의 규칙은 이상화된 최적화기다. 두 식이 동치라는 말을 정의하고, 아무 자리에서나 쌍 $`T(T(d))` 하나를 지우는 일을 규칙 네 개로 적고, 이 규칙으로 고쳐 쓴 모든 걸음이 건전함을 증명한다. 이 장이 쓰는 앞 장의 결과는 다음과 같다.
+2·3장의 평가기가 이상화된 인터프리터라면 이 장의 규칙은 이상화된 최적화기다. 두 식이 동치라는 말을 정의하고, 아무 자리에서나 쌍 $`T(T(d))` 하나를 지우는 일을 규칙 네 개로 적고, 이 규칙으로 고쳐 쓴 모든 걸음이 건전함을 증명한다.
+
+:::figureDiagram "ch04-context-congruence"
+문맥 `C = ⟨B⟩ + □`에 `T(T(x))`와 `x`를 채워 넣었을 때 `ρ_A`의 성공 합과 `ρ_D`의 왼쪽 우선 모양 불일치 첫 오류가 모두 보존되는 구조.
+:::
+
+:::table +header
+*
+  * 비교 기준
+  * 구문 상등 (`u = v`)
+  * 의미 동치 (`u ≈ v`)
+*
+  * 정의
+  * `Expr` 생성자 식 나무가 마디마다 완전히 같음
+  * 모든 환경 `ρ`에서 `∀ ρ, eval ρ u = eval ρ v`가 성립
+*
+  * 이중 전치
+  * `Expr.trans (.trans d) ≠ d` (마디 수가 `2`만큼 다름)
+  * `Expr.trans (.trans d) ≈ d` (`trans_trans`, 보조정리 4.3)
+*
+  * 오류 민감성
+  * 같은 식 나무이므로 자명하게 같은 결과를 냄
+  * 실패할 때도 모양 쌍 `(p, q)`의 순서까지 똑같은 `EvalError` 오류를 요구
+*
+  * 문맥 `C` 안의 합동
+  * Lean의 `=`에 기본 내장 (`rw`로 어느 자리든 치환)
+  * 생성자별로 합동 보조정리(`congr_trans`, `congr_addL`, `congr_addR`)를 증명해야 함
+:::
+
+이 장이 쓰는 앞 장의 결과는 다음과 같다.
 
 :::table +header
 *
@@ -232,6 +269,16 @@ _증명._ $`ρ`를 고정한다. 가정에서 $`\mathrm{eval}\ ρ\ u=\mathrm{eva
   * 오른쪽 $`A`, 합 $`B+A=S`
   * 오른쪽 $`D`, $`\mathrm{mismatch}(2×3,\,3×1)`
 :::
+
+:::annotatedFormula
+$`u = \mathrm{plug}\ C\ (T(T(d))),\quad v = \mathrm{plug}\ C\ d \;\Longrightarrow\; (u \longrightarrow v) \;\Longrightarrow\; (u \approx v)`
+
+*국소 재작성 (`Pair`)*: 구멍 자리에서 $`T(T(d)) \longrightarrow d`를 지우며, `eval ρ d`가 `.ok m`일 때는 `transpose_twice`로, `.error δ`일 때는 오류 전달 불변성으로 `trans_trans`가 정당화한다.
+
+*문맥 합동 끌어올림 (`InT`, `InL`, `InR`)*: 바깥을 감싼 `.trans`와 `.add` 생성자를 따라 어느 피연산자가 먼저 실패하는지 바꾸지 않고 `u ≈ v`를 전체 식까지 끌어올린다.
+:::
+
+*증명 전략.* 재작성 유도 `h : Rewrites u v`에 대한 *규칙 귀납*(`induction h with`)으로 `Rewrites.sound`를 증명한다. 증명을 국소 동치 보조정리 하나(`trans_trans : T(T(d)) ≈ d`)와 한 겹 합동 보조정리 셋(`congr_trans`, `congr_addL`, `congr_addR`)으로 미리 분리해 두면 귀납의 네 갈래가 모두 `exact` 한 줄로 끝난다. 바닥 규칙 `pair`는 `trans_trans`를 부르고, `inT`·`inL`·`inR`은 자식 귀납가정 `ih`를 해당 합동 보조정리에 바로 넘긴다.
 
 *정리 4.5 (규칙의 건전성).* $`u⟶v`이면 $`u≈v`이다.
 
@@ -751,6 +798,13 @@ number := false
 ```leanOutput axioms
 'Chapter04.Rewrites.sound' depends on axioms: [propext, Quot.sound]
 ```
+
+::::proofExercise "칠판 종합 연습 — 왜 x + y와 y + x는 의미 동치가 아닌가"
+모양이 맞는 정수 행렬 덧셈이 `a + b = b + a`를 만족한다는 이유만으로 최적화기에 교환 규칙 `swapAdd : l + r ⟶ r + l`을 넣었다고 하자. `x + y ≈ y + x`를 서로 다른 두 방식으로 반박하는 반례 환경을 제시하라. (1) 덧셈 하나에서 `EvalError` 오류 안의 모양 순서가 뒤집히는 예, (2) 더 큰 식 `(x + z) + (y + z)`에서 바깥 덧셈을 뒤집었을 때 보고되는 부분식 오류 자체가 바뀌는 예.
+
+1. `x ↦ D`($`3\times 1`), `y ↦ B`($`2\times 3`)인 환경 `ρ`에서 `eval ρ (x + y)`는 `.error (.shapeMismatch (3, 1) (2, 3))`을 내지만 `eval ρ (y + x)`는 `.error (.shapeMismatch (2, 3) (3, 1))`을 내어 `EvalError` 안의 모양 불일치 쌍 순서가 뒤바뀐다!
+2. `x ↦ A`($`2\times 3`), `y ↦ τ(A)`($`3\times 2`), `z ↦ D`($`3\times 1`)로 두면 `(x + z) + (y + z)`는 왼쪽에서 먼저 실패해 `.shapeMismatch (2, 3) (3, 1)`을 내지만, 바깥 덧셈을 교환한 `(y + z) + (x + z)`는 `y + z`에서 먼저 실패해 `.shapeMismatch (3, 2) (3, 1)`을 낸다. 덧셈 교환은 두 경우 모두 첫 오류 보존을 깨뜨린다.
+::::
 
 # 더 읽을거리
 %%%

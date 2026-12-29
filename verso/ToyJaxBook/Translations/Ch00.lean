@@ -1,5 +1,5 @@
--- English SHA-256: eec5bb8dcdbc08a30a9ebc2302282f510c099f2a08c817642bcbd73ac04902d5
--- Terminology SHA-256: d8176969220da35d45590724f3e173ca6d3c31515ba13cfc3b58df3ae2fab064
+-- English SHA-256: 6916f1725aecd313298f94b34b85955535b668f339022bc86211ad857fa10f34
+-- Terminology SHA-256: 6d9a8c081a2f947d6a876c20ea5aaabf00515280ebd4391158666623a9716a0e
 import VersoManual
 import ToyJaxBook.Disclosure
 
@@ -21,9 +21,44 @@ number := false
 *이어지는 내용.* 1장은 이 도구로 행렬과 식, 식의 값을 정의한다.
 :::
 
-*Lean 4* · [이 장의 Lean 파일](lean/Ch00.html) · [전체 Lean 소스](lean/index.html)
+*Lean 4* · [이 장의 Lean 파일](lean/Ch00.html) · [전체 Lean 소스](lean/index.html) · 모듈 `Chapter00` · 실습 6문항 (`C00-EVAL`–`C00-APPLY`)
+
+:::keyTerms
+용어 :: 기호 / Lean :: 뜻 :: 첫 등장
+모양 :: $`(r, c)`, `Shape` :: 행 수와 열 수를 담는 자연수 순서쌍 `Nat × Nat` :: §0.2
+명제 :: `P : Prop` :: 참·거짓이 갈리는 진술로, 그 값은 증명 항이다 :: §0.4
+목표와 문맥 :: `h : P ⊢ Q` :: `⊢` 앞의 가정(문맥)과 `⊢` 뒤에 남은 증명 목표 :: §0.4
+전술 :: `rfl`, `rw`, `simp`, `omega` :: `by` 뒤에서 목표를 변환하거나 닫는 증명 단계 :: §0.4–0.8
+:::
 
 뒤의 장들은 “전치 두 개를 지워도 식의 값은 바뀌지 않는다” 같은 주장을 한다. 이런 주장은 모든 식과 모든 입력에 대한 것이어서, 예를 몇 개 실행해 보면 뒷받침은 되어도 결론은 나지 않는다. 주장을 정확히 적을 언어와, 옳은 증명만 받아들이는 검사기가 필요하다. Lean 4는 그 둘을 함께 갖췄다.
+
+:::figureDiagram "ch00-eval-vs-proof"
+`#eval`로 구체 입력 하나를 계산하는 일과 `theorem` 및 전술로 모든 입력에 대한 보편 명제를 증명하는 일의 대비.
+:::
+
+:::table +header
+*
+  * 비교 기준
+  * 단일 입력 계산 (`#eval`)
+  * 보편 증명 (`theorem`)
+*
+  * 다루는 입력 범위
+  * 명령에 직접 적은 구체적인 인자 하나
+  * 양화된 타입의 가능한 모든 값(무한히 많은 모양과 리스트)
+*
+  * Lean의 확인 방식
+  * 식을 값으로 계산해 결과를 출력한다
+  * 전술이 해당 명제의 올바른 증명 항을 조립하는지 커널이 검사한다
+*
+  * 잡아내는 실패 유형
+  * 고른 시험 사례에서 즉시 드러나는 구체적인 반례
+  * 시험하지 않은 모양(`0×3`이나 임의의 리스트 꼬리)에 숨은 경계 버그
+*
+  * 컴파일러 검증에서의 역할
+  * 정의의 동작 점검 및 결함 후보에 대한 반례 제시
+  * 최적화와 컴파일 패스가 모든 프로그램에서 건전함을 보증
+:::
 
 *정의를 쓰고 그 성질을 Lean이 확인하게 하려면 무엇이 필요한가?*
 
@@ -440,6 +475,18 @@ tag := "ch00-automation"
 
 두 리스트를 이어 붙인 리스트의 전체 원소 수는 두 리스트의 전체 원소 수의 합이다. 종이 위에서는 리스트에 대한 두 사실이다. $`l_1 \mathbin{++} l_2`에 함수를 적용한 결과는 $`l_1`에 적용한 결과 뒤에 $`l_2`에 적용한 결과를 이은 것이고, 이어 붙인 리스트의 합은 각 합의 합이다.
 
+:::annotatedFormula
+$`l_1,\, l_2 : \mathrm{List}\ \mathrm{Shape} \;\vdash\; \mathrm{totalEntries}\ (l_1 \mathbin{+\!+} l_2) \;=\; \mathrm{totalEntries}\ l_1 + \mathrm{totalEntries}\ l_2`
+
+*문맥 (`l₁ l₂ : List Shape`)*: `⊢` 앞에 놓인 임의의 모양 리스트들이므로 `#eval`이나 `decide`의 유한 계산으로는 모든 쌍을 시험할 수 없다.
+
+*좌변 (`totalEntries (l₁ ++ l₂)`)*: 펼치면 `((l₁ ++ l₂).map entries).sum`이 되며, 미지의 `l₁` 첫머리에 패턴 매칭이 걸려 `rfl`만으로는 줄어들지 않는다.
+
+*등식 연결 (`List.map_append`, `List.sum_append`)*: 라이브러리 정리들이 `++` 너머로 `map`과 `sum`을 분배해 우변과 일치시킨다.
+:::
+
+*증명 전략.* `totalEntries`를 펼쳐서 목표를 `l₁ ++ l₂` 위의 `List.map`과 `List.sum`에 관한 등식으로 바꾼다. `++`는 왼쪽 인자 `l₁`에 대한 패턴 매칭으로 정의되어 있으므로 `l₁`이 변수일 때는 정의 계산(`rfl`)만으로 줄어들지 않는다(`[] ++ l = l`은 즉시 계산되지만 `l ++ [] = l`은 `rfl`로 닫히지 않는 것과 같은 이유다!). 전술 `simp`(또는 `simp only`)로 `List.map_append`와 `List.sum_append`를 적용하면 두 연산이 이어 붙이기에 대해 한 번에 분배되어 목표가 닫힌다.
+
 *정리 0.4 (이어 붙인 리스트의 원소 수).* 모든 모양 리스트 $`l_1`, $`l_2`에 대해, $`l_1 \mathbin{++} l_2`의 전체 원소 수는 $`l_1`의 전체 원소 수와 $`l_2`의 전체 원소 수의 합이다.
 
 ```lean
@@ -545,6 +592,14 @@ tag := "ch00-summary"
   * `simp`, `simp only`, `omega`, `decide`
   * 많은 등식이나 적은 몇 개의 등식으로 고쳐 쓴다. 선형 산술을 증명한다. Lean이 판정할 수 있는 진술의 참거짓을 계산한다.
 :::
+
+::::proofExercise "칠판 종합 연습 — 왜 rfl 전술이 [] ++ l은 닫고 l ++ []에서는 막히는가"
+미지의 모양 리스트 `l : List Shape`에 대해, 왜 `totalEntries ([] ++ l) = totalEntries l`은 전술 `rfl`만으로 닫히지만 `totalEntries (l ++ []) = totalEntries l`은 `rfl`이 거부하고 `rw [List.append_nil]`이나 `simp`를 필요로 하는지 종이 위에서 설명하라.
+
+1. 리스트 이어 붙이기 `a ++ b`는 *첫째* 인자 `a`에 대한 패턴 매칭으로 정의되어 있으므로, `[] ++ b`는 `b`가 미지의 변수 `l`이어도 즉시 `b`로 계산된다.
+2. 따라서 `totalEntries ([] ++ l)`은 정의만으로 `totalEntries l`이 되어 `rfl`이 양변을 같은 항으로 본다.
+3. 반면 `l ++ []`에서는 패턴 매칭 자리에 변수 `l`이 놓여 있어, 귀납으로 증명된 라이브러리 정리 `List.append_nil : l ++ [] = l` 없이는 `[]` 갈래와 `head :: tail` 갈래 중 어느 쪽인지 계산할 수 없다. 10장의 뒤로 시뮬레이션 증명에서도 `compile e ++ []`를 `compile e`로 맞출 때 똑같은 구분을 다시 만난다!
+::::
 
 # 더 읽을거리
 %%%

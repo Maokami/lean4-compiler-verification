@@ -5,7 +5,7 @@ import re
 import shutil
 
 LEAN_MODULE = "ToyJaxBook"
-DEFAULT_EXCLUDED_DIRS = frozenset({"Translations", "Ko", "Sheets"})
+DEFAULT_EXCLUDED_DIRS = frozenset({"Translations", "Ko", "Sheets", "Diagrams"})
 
 DECLARATION = re.compile(
     r"^(?:@\[[^\]]+\] )*(?:(?:private|noncomputable|protected) )*"
@@ -339,7 +339,7 @@ code span:target {
   }
 }
 
-@media screen and (prefers-color-scheme: dark) {
+@media screen and (forced-colors: none) {
   html[data-textbook-dark] {
     color-scheme: dark;
     --lean-ink: #e6edf3;
@@ -410,9 +410,17 @@ def render_document(title, content, *, book_title=LEAN_MODULE, is_index=False, h
     )
     h1 = heading_html if heading_html is not None else escape(title)
     page_title = f"Lean 4 sources · {escape(book_title)}" if is_index else f"{escape(title)} · Lean sources"
+    theme_sync = (
+        '<script>(()=>{try{const d=matchMedia("(prefers-color-scheme: dark)"),'
+        'f=matchMedia("(forced-colors: active)"),'
+        's=()=>{let m="system";for(const k of["textbook-reader:theme","lean4-compiler-verification-reader:theme","pl-reader:theme"])'
+        '{const r=localStorage.getItem(k);if(r!==null){const p=JSON.parse(r);if(["light","dark","system"].includes(p)){m=p;break;}}}'
+        'document.documentElement.toggleAttribute("data-textbook-dark",!f.matches&&(m==="dark"||(m==="system"&&d.matches)));};'
+        's();d.addEventListener("change",s);f.addEventListener("change",s);addEventListener("storage",s);}catch{}})();</script>'
+    )
     return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{page_title}</title><link rel="stylesheet" href="source.css"></head>
+<html lang="en" data-book-id="lean4-compiler-verification"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{page_title}</title>{theme_sync}<link rel="stylesheet" href="source.css"></head>
 <body><header class="lean-header"><div class="lean-header-inner">
 <nav class="lean-nav" aria-label="Breadcrumb"><a class="lean-brand" href="../index.html">{escape(book_title)}</a><span class="lean-sep" aria-hidden="true">/</span>{trail}</nav>
 <div class="lean-editions" aria-label="Return to textbook"><a class="lean-edition-pill" href="../index.html">← English book</a><a class="lean-edition-pill" lang="ko" href="../ko/index.html">← 한국어판 목차</a></div>

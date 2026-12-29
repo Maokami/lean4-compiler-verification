@@ -18,13 +18,49 @@ file := "chapter-01"
 *Next.* Chapter 2 adds matrix addition, which can fail, and decides which error an expression reports.
 :::
 
-*Lean 4* · [The Lean file of this chapter](lean/Ch01.html) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch01.html) · [All Lean sources](lean/index.html) · Module `Chapter01` · 10 exercises & homework (`C01-CALC`–`C01-ZERO`)
+
+:::keyTerms
+Term :: Symbol / Lean :: Meaning :: First use
+Matrix :: $`m`, `Matrix` :: Structure holding `rows`, `cols`, and `entry : Fin rows → Fin cols → Int` :: §1.1, §1.6
+Shape :: $`r×c`, `shape` :: Pair `(m.rows, m.cols)` of dimensions independent of the entries :: §1.1
+Transpose :: $`τ(m)`, `transpose` :: Matrix of swapped shape $`c×r` reading entry $`(j,i)` at $`(i,j)` :: §1.2
+Expression tree :: $`e`, `Expr` :: Syntax tree built from constructors `.lit`, `.var`, and `.trans` :: §1.3, §1.7
+Environment :: $`ρ`, `Env` :: Function `String → Matrix` supplying a matrix for every input name :: §1.3
+:::
 
 An array compiler rewrites a program many times before the program runs, and it does so without seeing the inputs. Suppose it receives the expression $`T(T(x))`, where $`T` means “transpose” and $`x` names an input, and it would like to output just $`x`.
 
 *May a compiler delete two transposes before it knows the input?*
 
 Trying a few inputs cannot settle the question, because a wrong rewrite may pass every test we happen to choose. In this chapter we separate an expression from the value it computes, define that value by three equations, and prove on paper and in Lean that $`T(T(e))` and $`e` have the same value for every input.
+
+:::figureDiagram "ch01-syntax-transpose"
+Separating the syntax expression tree `T(T(x))` from its semantic matrix value `τ(τ(A)) = A` and coordinate round-trip `(i, j) ↦ (j, i) ↦ (i, j)`.
+:::
+
+:::table +header
+*
+  * Aspect
+  * Syntax (`Expr` expression tree)
+  * Semantics (`Matrix` value under `value ρ`)
+*
+  * What it represents
+  * Program structure manipulated by the compiler before execution
+  * Concrete mathematical matrix computed once an environment $`ρ` is fixed
+*
+  * Double transpose
+  * $`T(T(e)) \neq e` (two extra `.trans` constructors remain on the tree)
+  * $`\tau(\tau(m)) = m` (identical shape and identical entry at every coordinate)
+*
+  * Shape before running
+  * Variable leaf $`x` has *no* shape of its own until $`ρ` supplies $`ρ(x)`
+  * Every `Matrix` carries fixed `(rows, cols)` dimensions
+*
+  * What a wrong pass breaks
+  * Dropping one `T` (`T(T(x)) → T(x)`) produces valid syntax with wrong meaning
+  * `fakeTranspose` (§1.8) preserves output shape $`c×r` while zeroing every entry
+:::
 
 ```lean -show
 namespace Chapter01
@@ -211,6 +247,16 @@ tag := "two-transposes-cancel"
 %%%
 
 We can now state the answer to the question of the chapter. Part (a) is about matrices and part (b) about expressions, and (b) follows from (a).
+
+:::annotatedFormula
+$`v_\rho(T(T(e))) \;=\; \tau(v_\rho(T(e))) \;=\; \tau(\tau(v_\rho(e))) \;=\; v_\rho(e)`
+
+*Syntax-to-semantics step (`value_trans` twice)*: peels off the two outer `.trans` constructors on the expression tree and turns them into two applications of matrix transposition $`\tau`.
+
+*Semantic core (`transpose_twice`)*: whatever expression tree $`e` is, $`m = v_\rho(e)` is a single matrix whose dimensions swap twice ($`r\times c \mapsto c\times r \mapsto r\times c`) and whose entry function swaps arguments twice ($`f\ i\ j \mapsto f\ j\ i \mapsto f\ i\ j`).
+:::
+
+*Proof strategy.* Split Theorem 1.5 into a pure matrix law (a) and an expression corollary (b). For (a), decompose the arbitrary matrix `m` into its three fields `⟨rows, cols, entry⟩` with `cases m`; unfolding `transpose` twice restores `rows`, `cols`, and `fun i j => entry i j` by definitional reduction (`rfl`). Notice that no induction on `e` is needed for (b): because `value ρ (.trans e)` is compositional — depending only on the single matrix `value ρ e` rather than the internal syntax of `e` — rewriting twice with `value_trans` reduces (b) directly to (a).
 
 *Theorem 1.5 (Two transposes cancel).* (a) For every matrix $`m`, $`τ(τ(m))=m`. (b) For every environment $`ρ` and every expression $`e`, $`v_ρ(T(T(e)))=v_ρ(e)`.
 
@@ -634,6 +680,13 @@ The Lean constructs used in this chapter, in the order of the sections:
   * `i.elim0`
   * Use a value of `Fin 0`, which cannot exist, to build anything.
 :::
+
+::::proofExercise "Board exercise — Odd vs even transpose towers and refuting a shape-only test"
+1. Using Theorem 1.5 (b) alone (without induction on `e`), reduce $`v_\rho(T^5(e))` to the smallest equivalent expression and explain why it cannot simplify to $`v_\rho(e)` on $`A` ($`2\times 3`). 2. Suppose a broken pass `diagKeep` transposes $`r\times c` to $`c\times r` by keeping entries where $`i = j` and writing $`0` elsewhere. Give one $`2\times 2` matrix that passes a shape test *and* diagonal test yet refutes `diagKeep(diagKeep(m)) = m`.
+
+1. Grouping adjacent pairs from the outside gives $`v_\rho(T(T(T(T(T(e)))))) = v_\rho(T(T(T(e)))) = v_\rho(T(e))`. On $`\rho_A` with $`e = x`, $`v_{\rho_A}(T(x)) = \tau(A)` has shape $`3\times 2`, whereas $`v_{\rho_A}(x) = A` has shape $`2\times 3 \neq 3\times 2`.
+2. Take the $`2\times 2` matrix $`M` with rows $`[1, 5]` and $`[0, 2]`. Its shape is $`2\times 2` before and after `diagKeep`, and its diagonal entries $`1` and $`2` survive, yet the off-diagonal entry $`M[0,1] = 5` is overwritten with $`0`, so applying `diagKeep` twice gives rows $`[1, 0], [0, 2] \neq M`. Only checking every coordinate $`(i, j)` guarantees Theorem 1.5!
+::::
 
 # Further reading
 %%%

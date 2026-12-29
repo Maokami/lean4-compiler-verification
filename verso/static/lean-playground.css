@@ -180,7 +180,7 @@ html[lang=ko] .lean-env-banner p {
   }
 }
 
-@media screen and (prefers-color-scheme: dark) {
+@media screen and (forced-colors: none) {
   html[data-textbook-dark] {
     --lean-action-ink: #b5e9d7;
     --lean-action-surface: #202a32;

@@ -1,5 +1,5 @@
--- English SHA-256: 24cac0b655b8eb74140f3ea319b7f9e1a0f3d1ddcd8322c81b563cbde6fb3d07
--- Terminology SHA-256: eeb32822dab098738d106ecf5b13d36104eabe4e91a9c6e2520ed8f0c4411ff3
+-- English SHA-256: d30d33c1ba77821dc1945ad930bd1216a4cc87674560829bb59824853017ada6
+-- Terminology SHA-256: 5494b032a9362817fcf8d2d07983fab75379249fc80bff5883853e5fb0ccdb65
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch02
@@ -21,13 +21,48 @@ file := "chapter-03"
 *이어지는 내용.* 4장은 두 식의 뜻이 같다는 것을 정의하고, 전치 쌍을 지워도 값과 첫 오류가 모두 그대로임을 증명한다.
 :::
 
-*Lean 4* · [이 장의 Lean 파일](lean/Ch03.html) · [전체 Lean 소스](lean/index.html)
+*Lean 4* · [이 장의 Lean 파일](lean/Ch03.html) · [전체 Lean 소스](lean/index.html) · 모듈 `Chapter03` · 실습·과제 5문항 (`C03-TRACE`–`C03-DET`)
+
+:::keyTerms
+용어 :: 기호 / Lean :: 뜻 :: 첫 등장
+판단 :: $`ρ ⊢ e ⇓ R` :: 환경 $`ρ`에서 식 $`e`가 결과 $`R`로 평가됨을 나타내는 귀납 술어 `Evaluates ρ e R` :: §3.1, §3.3
+유도 :: `Evaluates` 증명 항 :: 뿌리에 결론 판단을 두고 하위 나무로 전제를 증명한 유한한 평가 규칙 나무 :: §3.2
+규칙 귀납 :: `induction h with` :: 유도 `h : Evaluates ρ e R`의 8개 생성자별로 목표를 나누는 귀납 :: §3.4
+역전 :: `cases h with` :: 유도 `h`의 결론 판단 형태로부터 마지막에 쓰일 수 있었던 규칙과 전제를 거꾸로 읽는 추론 :: §3.6
+:::
 
 프로그래밍 언어의 정의는 흔히 구문마다 추론 규칙 하나로 뜻을 정한다. 부분의 결과에서 전체의 결과를 얻는 규칙이다. 인터프리터는 같은 결과를 재귀로 계산한다. 컴파일러에 관한 증명은 둘 중 어느 쪽에서 출발해도 되지만, 두 서술이 일치한다는 사실을 먼저 보여야 한다.
 
 *평가 규칙은 평가기와 같은 결과를 내는가?*
 
 2장의 평가기 `eval`은 이상화된 인터프리터다. 이 장은 같은 인터프리터를 규칙 여덟 개로 서술한다. 각 규칙은 식의 결과를 자식의 결과로 정당화한다. 규칙을 Lean의 귀납 술어로 옮기고, 규칙과 `eval`이 두 방향으로 일치함을 증명하고, 역전으로 결론에서 전제를 읽어 낸다.
+
+:::figureDiagram "ch03-eval-vs-derivation"
+Toy JAX 의미론의 두 동치 표현: 재귀 평가기 `eval`과 큰걸음 귀납 술어 `Evaluates` (`ρ ⊢ e ⇓ R`).
+:::
+
+:::table +header
+*
+  * 비교 기준
+  * 재귀 평가기 (`eval`)
+  * 큰걸음 귀납 술어 (`Evaluates`, $`ρ ⊢ e ⇓ R`)
+*
+  * Lean 표현
+  * 함수 `Env → Expr → Result`
+  * 8개 생성자를 가진 귀납 술어 `Env → Expr → Result → Prop`
+*
+  * 직접 실행 여부
+  * `#eval`과 `rfl`로 결과를 즉시 계산 가능
+  * 명제(`Prop`) 영역에 살며 증명 항으로 유도 나무를 조립·분해
+*
+  * 결정성과 전체성
+  * Lean 함수는 값을 하나만 돌려주므로 자동으로 성립
+  * 별도 정리로 증명해야 함(따름정리 3.4). 잘못된 규칙은 겹치거나 빈틈이 생김
+*
+  * 핵심 증명 강점
+  * 등식 재작성(`rw [eval_add]`)과 식 나무 `e`에 대한 구조적 귀납
+  * 규칙 귀납(`induction h`가 성공·오류 갈래를 미리 분리)과 `cases h` 역전
+:::
 
 ```lean -show
 namespace Chapter03
@@ -158,6 +193,16 @@ tag := "derivation-to-eval"
 %%%
 
 누군가 전치가 오류 속의 모양도 뒤집는다고 주장한다고 하자. 그 주장을 규칙으로 더하면 $`ρ_D`의 $`E`에 `eval`이 결코 내지 않는 결론이 생긴다. 반대로 열이 다를 때의 오류 규칙을 빠뜨리면, `eval`이 실패하는 식 가운데 유도가 아예 없는 식이 생긴다. 그래서 일치에는 두 방향이 있고, 각각 따로 증명한다. 이 절은 규칙에서 계산으로 간다.
+
+:::annotatedFormula
+$`\dfrac{\rho \vdash l \Downarrow \mathrm{ok}(a) \qquad \rho \vdash r \Downarrow \mathrm{error}(d)}{\rho \vdash l + r \Downarrow \mathrm{error}(d)}\;\textsf{R-err}`
+
+*왼쪽 성공 전제 (`ρ ⊢ l ⇓ ok(a)`)*: 행렬 `a`는 가로줄 아래 결론에 나타나지 않지만, 증인 `a`를 요구함으로써 왼쪽 피연산자가 오류로 먼저 멈추지 않았음을 보증하여 순서 없는 전제들 속에 왼쪽 우선 순서를 새겨 넣는다.
+
+*오른쪽 실패 전제 (`ρ ⊢ r ⇓ error(d)`)*: `l + r` 전체로 전달될 정확한 `EvalError` 오류를 공급하며, 오른쪽 식 `r`에 대한 전제가 아예 없는 `L-err` 규칙과 짝을 이룬다.
+:::
+
+*증명 전략.* `Evaluates`와 `eval`의 양방향 일치는 주어진 입력 데이터가 다르므로 서로 짝을 이루는 두 가지 귀납을 나누어 쓴다. 정리 3.2(`Evaluates.toEval`, $`\Rightarrow`)에서는 유도 `h : Evaluates ρ e R`가 전제로 주어져 있으므로 *규칙 귀납*(`induction h with`)을 택한다. 8개 갈래마다 자식들의 성공·오류 여부가 이미 결정되어 있어 `eval ρ e`를 `R`로 바꾸고 보조정리 2.3을 적용하면 바로 닫힌다. 반대로 정리 3.3(`eval_has_derivation`, $`\Leftarrow`)에서는 유도를 새로 지어야 하므로 식 나무 `e`에 대한 *구조적 귀납*(`induction e with`)을 택하고, 자식 계산 결과 `eval ρ c`를 `cases h : eval ρ c`로 패턴 매칭해 알맞은 규칙 생성자를 고른다.
 
 *정리 3.2 (규칙에서 계산으로).* 모든 환경 $`ρ`, 식 $`e`, 결과 $`R`에 대해 $`ρ⊢e⇓R`이면 $`\mathrm{eval}_ρ(e)=R`이다.
 
@@ -459,6 +504,15 @@ number := false
   * 유도 `h`에 쓴 `cases h with`
   * 역전. `h`를 끝낼 수 있는 규칙마다 경우 하나를 준다.
 :::
+
+::::proofExercise "칠판 종합 연습 — R-err에서 왼쪽 성공 전제를 빼면 왜 결정성이 깨지는가"
+누군가 규칙 _R-err_를 단순화하겠다며 왼쪽 전제를 지우고 $`\rho \vdash r \Downarrow \mathrm{error}(d)` 하나만으로 $`\rho \vdash l + r \Downarrow \mathrm{error}(d)`를 내는 잘못된 규칙 _R-err-bad_로 바꾸었다고 하자. 2장의 식과 환경 가운데 이제 *서로 다른* 두 결과를 모두 유도하게 되는 반례를 하나 제시하고, 정리 3.2의 어느 갈래가 막히는지 짚어라.
+
+1. 환경 $`\rho_A`($`x \mapsto A`, 모양 $`2\times 3`, $`y \mapsto D`, 모양 $`3\times 1`)에서 `competing` $`= (x + y) + (T(x) + y)`를 잡는다.
+2. 왼쪽 자식 $`x + y`에 _L-err_를 적용하면 $`\rho_A \vdash \mathrm{competing} \Downarrow \mathrm{error}(\mathrm{mismatch}(2\times 3, 3\times 1))`이 유도된다.
+3. 동시에 오른쪽 자식 $`T(x) + y`에 _R-err-bad_를 적용하면($`x + y`의 성공을 확인하지 않으므로!) $`\rho_A \vdash \mathrm{competing} \Downarrow \mathrm{error}(\mathrm{mismatch}(3\times 2, 3\times 1))`도 함께 유도된다.
+4. 따라서 결정성(따름정리 3.4 (a))이 즉시 무너지며, 정리 3.2에서도 `eval ρ l`이 `.error d₁`일 때 `(eval ρ l).bind ...`가 `eval ρ r`로 넘어가지 않으므로 _R-err-bad_ 갈래를 증명할 수 없다!
+::::
 
 # 더 읽을거리
 %%%

@@ -1,5 +1,5 @@
--- English SHA-256: c1c7b0b5d2da596bada6dc20c1fc48f8b93e09b34a0bdba6cbc27d07388e2de1
--- Terminology SHA-256: 461e409ee8c845dc9b8e9212ac00f927877dcf8cb3473a06469c57f9d170d41d
+-- English SHA-256: 36717fdd6de3849fdc5a10215c6801ccafe40b42243b36b32060017957760ae4
+-- Terminology SHA-256: 418a23e29df8718917a9e9f95c602027740d1b704389d69513ee72137664d6e5
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch06
@@ -21,13 +21,50 @@ file := "chapter-07"
 *이어지는 내용.* 8장은 실행 전에 식의 모양을 검사하고, 검사를 통과한 식의 생성 코드가 실패할 수 없음을 보인다.
 :::
 
-*Lean 4* · [이 장의 Lean 파일](lean/Ch07.html) · [전체 Lean 소스](lean/index.html)
+*Lean 4* · [이 장의 Lean 파일](lean/Ch07.html) · [전체 Lean 소스](lean/index.html) · 모듈 `Chapter07` · 실습·과제 7문항 (`C07-PREDICT`–`C07-LENGTH`)
+
+:::keyTerms
+용어 :: 기호 / Lean :: 뜻 :: 첫 등장
+코드 생성 :: $`G(e)`, `compile` :: 식 나무 `Expr`을 후위 순서의 `List Instr` 명령열로 옮기는 번역 함수 :: §7.1
+시작 스택 불변식 :: `compile_stack` :: *모든* 시작 스택 `s`에서 `G(e)`가 `ok (m :: s)` 또는 `error (eval d)`를 내는 정확성 :: §7.2–7.3
+스택 부족 부재 :: `compile_no_underflow` :: 생성 코드는 절대 `VMError.stackUnderflow n` 오류로 끝나지 않음 :: §7.3
+후속 코드 :: $`k : \mathrm{List}\ \mathrm{Instr}` :: `optimized_after`에서 `G(opt e)` 뒤에 이어 실행되는 호출자 명령열 :: §7.4
+:::
 
 컴파일러는 자기 코드를 더 큰 프로그램에 넘긴다. 호출자가 저장한 값이 이미 스택에 있고, 코드가 끝나면 호출자 자신의 명령이 실행된다. 6장은 $`x+⟨B⟩`의 코드를 손으로 써서 이런 상황에서 실행했다. 컴파일러는 그런 코드를 모든 식에 대해 써야 한다.
 
 *생성 코드는 뒤에 어떤 코드가 와도 소스의 약속을 지키는가?*
 
-2장의 평가기가 이상화된 인터프리터이고 6장의 기계가 이상화된 프로세서라면, 이 장의 번역은 이상화된 컴파일러다. 번역은 값을 계산하지 않고 명령을 쓸 뿐이므로, 그 정확성은 명령의 실행에 관한 정리다. *코드 생성*을 정의하고(정의 7.1), 생성 코드가 어떤 시작 스택에서든 식의 값을 올리거나 첫 오류로 멈춤을 증명한다(정리 7.2). 이를 정리 5.3, 6.3과 결합하면 어떤 코드가 뒤따라도 된다(정리 7.4). 이 장이 쓰는 앞 장의 결과는 다음과 같다.
+2장의 평가기가 이상화된 인터프리터이고 6장의 기계가 이상화된 프로세서라면, 이 장의 번역은 이상화된 컴파일러다. 번역은 값을 계산하지 않고 명령을 쓸 뿐이므로, 그 정확성은 명령의 실행에 관한 정리다. *코드 생성*을 정의하고(정의 7.1), 생성 코드가 어떤 시작 스택에서든 식의 값을 올리거나 첫 오류로 멈춤을 증명한다(정리 7.2). 이를 정리 5.3, 6.3과 결합하면 어떤 코드가 뒤따라도 된다(정리 7.4).
+
+:::figureDiagram "ch07-compile-contract"
+빈 스택 귀납이 `add`에서 막히는 이유, `compile_stack`이 임의 시작 스택 `s`를 보존하는 원리, 후속 코드 `k` 앞의 `optimized_after`, 그리고 `competing`에서 드러나는 오른쪽 우선 반례.
+:::
+
+:::table +header
+*
+  * 비교 기준
+  * 순진한 빈 스택 진술 (`s = []`)
+  * 임의 시작 스택 불변식 (`∀ s`, `compile_stack`)
+*
+  * 성공 시 진술
+  * `run ρ (compile e) [] = .ok [m]`
+  * `∀ s, run ρ (compile e) s = .ok (m :: s)`
+*
+  * `l + r`의 왼쪽 코드 `G(l)`
+  * `[]`에서 시작해 `[a]`를 남김
+  * `s`에서 시작해 `a :: s`를 남김
+*
+  * `l + r`의 오른쪽 코드 `G(r)`
+  * *증명 막힘!* `[a]` 위의 실행이 필요하나 `s = []` 귀납가정은 답을 주지 못함
+  * 귀납가정 `ihR`에 `s' := a :: s`를 대입해 `b :: a :: s`에 도달
+*
+  * 호출자 안전성 및 결합
+  * 스택에 이미 값이 놓인 호출 문맥에 대해 아무 보장을 못 함
+  * 시작 스택 `s` 보존을 보증하고 임의의 후속 코드 `++ k`와 즉시 결합
+:::
+
+이 장이 쓰는 앞 장의 결과는 다음과 같다.
 
 :::table +header
 *
@@ -216,6 +253,16 @@ tag := "compile-stack"
 %%%
 
 결론을 말로 쓰면 이렇다. 소스가 $`m`으로 성공하면 생성 코드는 시작 스택 $`s` 위에 $`m`을 올리고 $`s`는 건드리지 않는다. 소스가 첫 오류 $`d`로 실패하면 코드는 기계 오류 $`\mathrm{eval}(d)`로 실패한다. 정리 7.2는 이 문장을 우변이 소스의 결과에 따라 갈리는 등식 하나로 쓴다.
+
+:::annotatedFormula
+$`\mathrm{run}\ \rho\ (G(l) \mathbin{+\!+} G(r) \mathbin{+\!+} [\mathrm{add}])\ s \;=\; \mathrm{run}\ \rho\ (G(l))\ s \;\gg\!=\; \mathrm{run}\ \rho\ (G(r) \mathbin{+\!+} [\mathrm{add}])`
+
+*첫째 이음매 (`List.append_assoc` + `run_append`)*: `(G(l) ++ G(r)) ++ [.add]` 명령열을 `G(l) ++ (G(r) ++ [.add])`로 다시 묶어 시작 스택 `s`에서 `ihL`을 먼저 적용한다.
+
+*둘째 이음매 (더 깊어진 스택 `a :: s`)*: `eval ρ l = .ok a`일 때 `G(r) ++ [.add]`를 한 번 더 잘라 `a :: s`에서 `ihR`을 적용하면, `.add` 명령이 `b :: a :: s`를 받아 `(a + b) :: s`를 남긴다.
+:::
+
+*증명 전략.* 식 나무 `e`에 대해 구조적 귀납을 하되 *시작 스택 `s`를 일반화*한다(`induction e generalizing s with`). `.trans`와 `.add` 갈래에서는 부분식의 `compile c`를 절대 안쪽까지 펼치지 않는다. `compile l`과 `compile r`을 불투명한 명령열 부품으로 두고 `++` 이음매마다 `run_append`(정리 6.3)로 자른 뒤, `ihL`(스택 `s`)과 `ihR`(스택 `a :: s`)로 고쳐 쓰고 `eval ρ l`, `eval ρ r` 결과를 경우로 나누면 양변이 똑같은 `addMatrices a b` 호출로 만나 닫힌다.
 
 *정리 7.2 (생성 코드와 시작 스택).* 모든 환경 $`ρ`, 식 $`e`, 스택 $`s`에 대해, $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`이면 $`\mathrm{run}\ ρ\ (G(e))\ s=\mathrm{ok}(m::s)`이고, $`\mathrm{eval}\ ρ\ e=\mathrm{error}(d)`이면 $`\mathrm{run}\ ρ\ (G(e))\ s=\mathrm{error}(\mathrm{eval}(d))`이다.
 
@@ -786,6 +833,13 @@ number := false
 :::
 
 이 장의 실습 문제는 [연습](chapter-07/index.html#ch07-exercises)과 [과제](chapter-07/index.html#ch07-homework) 절에 있다.
+
+::::proofExercise "칠판 종합 연습 — 스택 꼭대기 교환 명령을 추가해도 왜 오른쪽 우선 번역을 살릴 수 없는가"
+§7.5의 `rightFirst (.add l r) = rightFirst r ++ rightFirst l ++ [.add]`는 두 가지를 한꺼번에 바꿨다. `r`을 먼저 실행했고 `.add` 직전 스택의 두 피연산자 자리도 뒤집었다. 만약 스택 기계에 꼭대기 두 행렬의 자리를 바꾸는 명령 `swapTop` (`b :: a :: rest ↦ a :: b :: rest`)을 추가해 `rightSwap (.add l r) = rightSwap r ++ rightSwap l ++ [.swapTop, .add]`를 정의했다고 하자. `rightSwap`은 환경 $`\rho_D`의 $`E`에서 `compile`과 일치하는가? 환경 $`\rho_A`의 `competing`에서도 정리 7.2 정확성을 만족하는가?
+
+1. 환경 $`\rho_D`에서 $`E = T(T(x + \langle B \rangle))`의 두 잎 `x`와 `⟨B⟩`는 모두 성공하므로, `rightSwap`은 `B`를 올린 뒤 `D`를 올려 `[D, B]`를 만들고 `swapTop`이 이를 `[B, D]`로 되돌린 다음 `.add`가 `addMatrices D B`를 호출해 `.shapeMismatch (3, 1) (2, 3)`을 낸다. 즉 `E` 하나만으로는 *더 이상 이 결함을 잡아내지 못한다*!
+2. 그러나 환경 $`\rho_A`에서 `competing` $`= (x + y) + (T(x) + y)`를 실행하면, `rightSwap`은 오른쪽 자식 `T(x) + y`의 명령열을 *먼저* 실행하므로 `x + y`나 바깥의 `swapTop`에 도달하기도 전에 `.shapeMismatch (3, 2) (3, 1)` 오류로 멈춘다! 소스 `eval ρA competing`의 첫 오류는 `.shapeMismatch (2, 3) (3, 1)`이므로 `rightSwap` 역시 정리 7.2의 반례가 된다.
+::::
 
 # 더 읽을거리
 %%%

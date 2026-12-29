@@ -1,5 +1,5 @@
--- English SHA-256: d172fb16b324771288ed22832c69dafc7d4ee313388376616b146d8fbe8c6e04
--- Terminology SHA-256: d2c0334263e4bc397fef70c355e671e1326da29d09ce1fd10b95ad2ffb618b2b
+-- English SHA-256: efe4566d0eddf90d3f929f5c7ed2280ee0c2a22962fe7b1cc698db9db24e697a
+-- Terminology SHA-256: 22e0293657b0e7fae5e433698339e9656325f336ad3c5adceb8aef40473f4668
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch01
@@ -21,13 +21,48 @@ file := "chapter-02"
 *이어지는 내용.* 3장은 같은 평가를 규칙으로 적고, 규칙과 평가기가 같은 결과를 냄을 증명한다.
 :::
 
-*Lean 4* · [이 장의 Lean 파일](lean/Ch02.html) · [전체 Lean 소스](lean/index.html)
+*Lean 4* · [이 장의 Lean 파일](lean/Ch02.html) · [전체 Lean 소스](lean/index.html) · 모듈 `Chapter02` · 실습·과제 5문항 (`C02-PROBE`–`C02-NOERR`)
+
+:::keyTerms
+용어 :: 기호 / Lean :: 뜻 :: 첫 등장
+결과 :: $`R`, `Result` :: 성공 행렬 `.ok m` 또는 오류 `.error d`를 담는 `Except EvalError Matrix` :: §2.2, §2.4
+모양 불일치 :: $`\mathrm{mismatch}(p, q)` :: 덧셈의 왼쪽 모양 $`p`와 오른쪽 모양 $`q`를 순서대로 기록한 오류 `.shapeMismatch p q` :: §2.1–2.2
+첫 오류 :: `eval ρ e` :: 왼쪽 피연산자를 먼저 평가하는 규칙 아래 가장 먼저 발생해 보고되는 오류 :: §2.2, §2.4
+구조적 귀납 :: `induction u with` :: 잎에서 성질을 보이고 자식 귀납가정으로 각 생성자 단계를 증명하는 원리 :: §2.5
+:::
 
 배열 컴파일러는 피연산자의 모양이 맞지 않는 덧셈을 거부하고, 찾아낸 두 모양을 오류 메시지에 적는다. 한 프로그램에 그런 덧셈이 여럿 있어도 실행은 그중 하나에서 멈추고 그 오류를 보고한다. 최적화한 프로그램도 같은 오류를 보고해야 한다.
 
 *덧셈이 실패하면 어느 오류가 식의 결과인가?*
 
 1장의 값 함수가 실패하지 않는 이상화된 인터프리터라면, 이 장의 평가기는 오류로 멈출 수 있는 이상화된 인터프리터다. 식에 덧셈을 더하고, 행렬이나 오류 중 하나인 결과를 정의하고, 덧셈의 왼쪽을 먼저 평가하기로 정한다. 그다음 평가기 `eval`을 Lean으로 쓰고, `eval`이 1장의 식에 예전 값을 준다는 사실을 구조적 귀납으로 증명한다.
+
+:::figureDiagram "ch02-left-first-error"
+환경 `ρ_A`에서 `competing = (x + y) + (T(x) + y)`를 평가할 때 왼쪽 우선 `eval`의 첫 오류 단락 전파와 오른쪽 우선 `evalRight`의 대비.
+:::
+
+:::table +header
+*
+  * 비교 기준
+  * 전체 평가 (`Chapter01.value`)
+  * 왼쪽 우선 오류 평가 (`Chapter02.eval`)
+*
+  * 반환 타입
+  * `Matrix` (모든 식이 항상 행렬 하나를 돌려줌)
+  * `Result = Except EvalError Matrix` (`.ok m` 또는 `.error d`)
+*
+  * 덧셈 `l + r`
+  * 1장 부분 언어에는 없음
+  * `l`을 먼저 평가하고 `.ok a`이면 `r`을 평가해 `.ok b`일 때 두 축의 모양을 비교
+*
+  * 덧셈 `l + r`의 교환성
+  * 모양이 맞는 행렬끼리는 `Int` 덧셈의 교환법칙으로 성립
+  * 실패까지 포함하면 불성립: `D + B`는 `mismatch(3×1, 2×3)`, `B + D`는 `mismatch(2×3, 3×1)`
+*
+  * 경쟁하는 오류들
+  * 발생할 수 없음
+  * 왼쪽 우선 순서에서 처음 실패한 덧셈의 첫 오류가 승리 (`(Except.error d).bind k = .error d`)
+:::
 
 ```lean -show
 namespace Chapter02
@@ -289,6 +324,18 @@ def embed : Chapter01.Expr → Expr
   | .trans u => .trans (embed u)
 ```
 
+:::annotatedFormula
+$`\mathrm{eval}\ \rho\ (l + r) \;=\; (\mathrm{eval}\ \rho\ l).\mathrm{bind}\ \bigl(\lambda a \Rightarrow (\mathrm{eval}\ \rho\ r).\mathrm{bind}\ (\lambda b \Rightarrow \mathrm{addMatrices}\ a\ b)\bigr)`
+
+*바깥 바인드 (`(eval ρ l).bind ...`)*: 왼쪽 자식 $`l`을 먼저 평가하며, 결과가 `.error d`이면 오른쪽 자식 $`r`을 건드리지 않고 즉시 `.error d`로 멈춘다.
+
+*안쪽 바인드 (`(eval ρ r).bind ...`)*: $`l`이 행렬 `a`로 성공했을 때만 $`r`을 실행하며, $`r`을 평가하는 동안 `a`를 문맥에 남겨 둔다.
+
+*순서 있는 모양 검사 (`addMatrices a b`)*: `a.rows = b.rows ∧ a.cols = b.cols`를 검사하고, 다르면 왼쪽 피연산자 모양을 앞세운 모양 불일치 `(shape a, shape b)`를 기록한다.
+:::
+
+*증명 전략.* 정리 2.5에서 `embed u` 위의 `eval`을 `Chapter01.value ρ u`와 연결할 때는 정리 1.5 (나)처럼 식을 행렬 값 하나로 취급하는 지름길이 통하지 않는다. `embed`와 `eval`이 식 나무 `u` 전체를 뿌리에서 잎까지 재귀로 순회하기 때문이다. 따라서 `u : Chapter01.Expr`에 대한 *구조적 귀납*을 사용한다. 이때 증명할 등식 `eval ρ (embed u) = .ok (Chapter01.value ρ u)`는 귀납가정 `ih` 안에 두 가지 사실 — (1) `embed u`가 오류 없이 성공한다는 사실과 (2) `.ok` 안의 행렬이 정확히 `Chapter01.value ρ u`라는 사실 — 을 한꺼번에 담고 있으며, 이 두 부분이 모두 있어야 `.trans u` 갈래에서 `(eval ρ (embed u)).bind ...`가 `.ok`를 통과해 `.ok (transpose (Chapter01.value ρ u))`로 계산된다.
+
 *정리 2.5 (이전 식의 값).* 모든 환경 $`ρ`와 모든 $`u∈L_1`에 대해 $`\mathrm{eval}_ρ(ι(u))=\mathrm{ok}(v_ρ(u))`이다.
 
 정리 1.5 (나)에는 귀납이 필요 없었다. 그 증명은 $`e`의 값을 행렬 하나로만 썼기 때문이다. 여기서는 서로 다른 두 함수가 나무 전체를 따라 양변을 계산하므로, 증명도 나무를 잎까지 따라 내려가야 한다. *구조적 귀납*은 생성자마다 증명해서 모든 $`u∈L_1`에 대한 명제 $`P(u)`를 증명한다. 잎 $`⟨m⟩`과 $`x`에서는 $`P`를 직접 증명한다. $`T(u)`에서는 *귀납가정* $`P(u)`를 써도 되고, 증명할 것은 $`P(T(u))`다. 모든 나무는 잎에서 시작해 전치를 유한 번 붙여 만들어지므로 세 경우가 모든 나무를 덮는다.
@@ -502,6 +549,14 @@ number := false
   * `induction u with`
   * 구조적 귀납. 생성자마다 목표 하나, 자식마다 귀납가정 하나를 준다.
 :::
+
+::::proofExercise "칠판 종합 연습 — 오류가 만들어지는 마디와 전달만 하는 마디 구별하기"
+환경 $`\rho_D`($`x \mapsto D`, 모양 $`3\times 1`, 리터럴 $`B`의 모양 $`2\times 3`)에서 식 $`F = T((x + \langle B \rangle) + (T(x) + \langle B \rangle))`를 생각하자. (1) `eval ρD F`의 결과, (2) `evalRight ρD F`의 결과, 그리고 (3) 각 실행에서 어느 식 나무 마디가 오류를 *만들고* 어느 마디가 그 오류를 *전달만 하는지* 종이 위에서 구별하라.
+
+1. 왼쪽 우선 평가기 `eval`에서는 바깥 덧셈의 왼쪽 자식 $`x + \langle B \rangle`이 먼저 실행되어 $`D`($`3\times 1`)와 $`B`($`2\times 3`)를 비교하고 모양 불일치 `.error (.shapeMismatch (3, 1) (2, 3))`를 *만든다*. 오른쪽 자식 $`T(x) + \langle B \rangle`은 평가되지 않으며, 바깥 덧셈과 맨 바깥 $`T(\cdot)`는 `.shapeMismatch (3, 1) (2, 3)`을 그대로 *전달만* 한다.
+2. 오른쪽 우선 `evalRight`에서는 오른쪽 자식 $`T(x) + \langle B \rangle`이 먼저 실행된다. 그 안의 $`T(x)`가 모양 $`1\times 3`인 행렬 $`\tau(D)`로 성공한 뒤 $`\tau(D)`와 $`B`($`2\times 3`)가 만나 `.error (.shapeMismatch (1, 3) (2, 3))`을 *만들고*, 바깥 덧셈과 바깥 $`T(\cdot)`는 `.shapeMismatch (1, 3) (2, 3)`을 전달만 한다.
+3. 따라서 `eval ρD F ≠ evalRight ρD F`다. 이미 만들어진 `EvalError` 오류 위의 바깥 전치 $`T(\cdot)`는 오류 속 모양 쌍을 절대 바꾸지 않지만, 덧셈 아래에 놓인 안쪽 전치 $`T(x)`는 모양 불일치가 만들어지기 *전에* 행렬 모양을 $`3\times 1`에서 $`1\times 3`으로 바꿔 놓기 때문이다.
+::::
 
 # 더 읽을거리
 %%%

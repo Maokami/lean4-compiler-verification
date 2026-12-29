@@ -1,0 +1,124 @@
+name: Build textbook PDFs
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'verso/**'
+      - 'feedback/reviews/**'
+      - 'feedback/discussion-notes.json'
+      - 'tests/test_print_book.py'
+      - '.github/workflows/build-pdfs.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'verso/**'
+      - 'feedback/reviews/**'
+      - 'feedback/discussion-notes.json'
+      - 'tests/test_print_book.py'
+      - '.github/workflows/build-pdfs.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: textbook-pdfs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Verify textbook PDFs
+    outputs:
+      source_commit: ${{ steps.source.outputs.sha }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('verso/lean-toolchain', 'pilot/lean-toolchain') }}
+      - run: sh tools/ci_lean.sh toolchain
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: verso/.lake
+          key: verso-lake-${{ runner.os }}-${{ hashFiles('verso/lean-toolchain', 'verso/lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: |
+            verso-lake-${{ runner.os }}-${{ hashFiles('verso/lean-toolchain', 'verso/lake-manifest.json') }}-
+            verso-lake-${{ runner.os }}-
+      - run: sh tools/ci_lean.sh verso-deps
+      - run: python3 verso/build_site.py --public --out "$RUNNER_TEMP/site"
+      - name: Install PDF tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+          python3 -m venv "$RUNNER_TEMP/pdf-venv"
+          "$RUNNER_TEMP/pdf-venv/bin/python" -m pip install playwright==1.65.2 pypdf==7.1.1
+          "$RUNNER_TEMP/pdf-venv/bin/python" -m playwright install --with-deps chromium
+          echo "$RUNNER_TEMP/pdf-venv/bin" >> "$GITHUB_PATH"
+      - name: Verify PDF rendering
+        env:
+          PRINT_BOOK_BROWSER_TESTS: '1'
+        run: |
+          python -m unittest discover -s tests -p test_print_book.py
+          python verso/print_book.py "$RUNNER_TEMP/site" --edition both --smoke-chapter 2 --output "$RUNNER_TEMP/pdf-smoke"
+      - name: Render all editions and volumes
+        if: github.event_name != 'pull_request'
+        env:
+          SOURCE_COMMIT: ${{ steps.source.outputs.sha }}
+        run: |
+          python verso/print_book.py "$RUNNER_TEMP/site" --edition both --part all --output "$RUNNER_TEMP/pdf-release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.event_name != 'pull_request'
+        with:
+          name: textbook-pdfs-${{ steps.source.outputs.sha }}
+          overwrite: true
+          path: ${{ runner.temp }}/pdf-release/
+          if-no-files-found: error
+
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: textbook-pdfs-${{ needs.build.outputs.source_commit }}
+          path: pdf-release
+      - name: Update the rolling PDF release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ needs.build.outputs.source_commit }}
+        run: |
+          jq -e --arg commit "$SOURCE_COMMIT" '
+            .source_commit == $commit and (.files | length == 8)
+          ' pdf-release/manifest.json
+          if release=$(gh release view pdf-latest --json assets,isDraft --repo "$GITHUB_REPOSITORY"); then
+            draft=$(jq -r .isDraft <<< "$release")
+            if jq -e '.assets | any(.name == "manifest.json")' <<< "$release" >/dev/null; then
+              gh release delete-asset pdf-latest manifest.json --yes --repo "$GITHUB_REPOSITORY"
+            fi
+          else
+            gh release create pdf-latest --draft --repo "$GITHUB_REPOSITORY" \
+              --target "$SOURCE_COMMIT" --title 'Textbook PDFs'
+            draft=true
+          fi
+          for pdf in pdf-release/*.pdf; do
+            gh release upload pdf-latest "$pdf" --clobber --repo "$GITHUB_REPOSITORY"
+          done
+          gh release upload pdf-latest pdf-release/manifest.json --clobber --repo "$GITHUB_REPOSITORY"
+          if [[ "$draft" == true ]]; then
+            gh release edit pdf-latest --draft=false --latest=false --target "$SOURCE_COMMIT" \
+              --repo "$GITHUB_REPOSITORY"
+          else
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/pdf-latest" \
+              -f sha="$SOURCE_COMMIT" -F force=true --silent
+          fi

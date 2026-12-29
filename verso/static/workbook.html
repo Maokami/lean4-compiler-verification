@@ -1,13 +1,47 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-book-id="lean4-compiler-verification">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lean workbook</title>
+  <script>
+    // Honor an explicit reader theme (with transparent legacy fallback), otherwise follow the OS.
+    (() => {
+      const darkMedia = matchMedia('(prefers-color-scheme: dark)');
+      const forcedMedia = matchMedia('(forced-colors: active)');
+      function syncTheme() {
+        try {
+          const bookId = document.documentElement.dataset.bookId || 'lean4-compiler-verification';
+          const bookKey = (bookId === 'programming-languages' ? 'pl' : bookId) + '-reader:theme';
+          let mode = 'system';
+          for (const key of ['textbook-reader:theme', bookKey, 'pl-reader:theme']) {
+            const raw = localStorage.getItem(key);
+            if (raw !== null) {
+              const parsed = JSON.parse(raw);
+              if (['light', 'dark', 'system'].includes(parsed)) {
+                mode = parsed;
+                if (key !== 'textbook-reader:theme' && localStorage.getItem('textbook-reader:theme') === null) {
+                  localStorage.setItem('textbook-reader:theme', JSON.stringify(parsed));
+                }
+                break;
+              }
+            }
+          }
+          const isDark = !forcedMedia.matches && (mode === 'dark' || (mode === 'system' && darkMedia.matches));
+          document.documentElement.toggleAttribute('data-textbook-dark', isDark);
+          document.documentElement.style.colorScheme = ['light', 'dark'].includes(mode) ? mode : '';
+        } catch { /* System preference also works without storage. */ }
+      }
+      syncTheme();
+      darkMedia.addEventListener('change', syncTheme);
+      forcedMedia.addEventListener('change', syncTheme);
+      addEventListener('storage', syncTheme);
+    })();
+  </script>
   <link rel="stylesheet" href="workbook-views.css">
   <script type="module" src="workbook-views.mjs"></script>
 </head>
 <body class="workbook-fullscreen">
-  <main data-workbook-fullscreen></main>
+  <main data-workbook-fullscreen><strong>Lean</strong></main>
 </body>
 </html>

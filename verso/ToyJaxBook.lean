@@ -1,12 +1,15 @@
 import ToyJaxBook.Preface
 import ToyJaxBook.Ch00
+import ToyJaxBook.Part1Intro
 import ToyJaxBook.Ch01
 import ToyJaxBook.Ch02
 import ToyJaxBook.Ch03
 import ToyJaxBook.Ch04
 import ToyJaxBook.Ch05
+import ToyJaxBook.Part2Intro
 import ToyJaxBook.Ch06
 import ToyJaxBook.Ch07
+import ToyJaxBook.Part3Intro
 import ToyJaxBook.Ch08
 import ToyJaxBook.Ch09
 import ToyJaxBook.Ch10
@@ -22,11 +25,13 @@ shortTitle := "Lean 4 and Compiler Verification"
 tag := "toy-jax"
 %%%
 
-An array compiler rewrites a program several times before the program runs, and a single wrong rewrite can change the numbers in the result without any error message. This book builds a small compiler for matrix expressions and proves, with proofs that Lean 4 checks, that its rewrites and its translation keep every result.
+An array compiler rewrites a tensor program several times before a single matrix entry is read — cancelling algebraic pairs, inferring shapes, lowering expression trees to flat instruction lists — and one unsound pass can silently alter numerical outputs or erase a shape-mismatch error. This book builds a complete verified compiler pipeline for matrix expressions in Lean 4, from total and error-aware semantics through a normalizing optimizer, a stack-machine code generator, static shape safety, and forward/backward small-step simulation.
 
 {include 1 ToyJaxBook.Preface}
 
 {include 1 ToyJaxBook.Ch00}
+
+{include 1 ToyJaxBook.Part1Intro}
 
 {include 1 ToyJaxBook.Ch01}
 
@@ -38,9 +43,13 @@ An array compiler rewrites a program several times before the program runs, and 
 
 {include 1 ToyJaxBook.Ch05}
 
+{include 1 ToyJaxBook.Part2Intro}
+
 {include 1 ToyJaxBook.Ch06}
 
 {include 1 ToyJaxBook.Ch07}
+
+{include 1 ToyJaxBook.Part3Intro}
 
 {include 1 ToyJaxBook.Ch08}
 

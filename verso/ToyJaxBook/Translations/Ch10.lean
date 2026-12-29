@@ -1,4 +1,4 @@
--- English SHA-256: 3fd3b29ae591d8a85e6260b8053645fab6536b853fc9b76fcd1f12106589b2f3
+-- English SHA-256: 48179cfed071fe50f2ddd7feb893bfc7a80b978ba6bfde8c31d6392f3f9b0d41
 -- Terminology SHA-256: 190c38124d92dac6bc73b13681b91f5f7900cd8f7ffb2b148bc95cbac67fb640
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -16,18 +16,53 @@ file := "chapter-10"
 :::chapterGuide
 *이 장에서.* 소스 결과 하나를 기계 상태와 대응시키고, 소스 유도에서 기계 걸음 사슬로 가는 앞으로 시뮬레이션을 증명한다. 기계의 결정성에서 뒤로 시뮬레이션을 이끌어 내고 1–9장의 결과를 하나의 종단간 컴파일러 정리로 묶는다.
 
-*선수.* 3장, 5장, 7–9장.
+*선수 지식.* 3장, 5장, 7–9장.
 
 *이어지는 내용.* 이 장은 책의 마지막 장이다. C10-SCALE 과제가 스칼라곱 줄기를 마무리하며, [Lean 소스](lean/index.html)와 [용어집](glossary/index.html)에 책의 모든 정의와 정리가 모여 있다.
 :::
 
-*Lean 4* · [이 장의 Lean 파일](lean/Ch10.html) · [모든 Lean 소스](lean/index.html)
+*Lean 4* · [이 장의 Lean 파일](lean/Ch10.html) · [모든 Lean 소스](lean/index.html) · 모듈 `Chapter10` · 실습·과제 5문항 (`C10-DIAGRAM`–`C10-SCALE`)
+
+:::keyTerms
+용어 :: 기호 / Lean :: 뜻 :: 첫 등장
+대응 관계 :: `Matches k s R σ` :: 성공 `.ok m`을 `⟨k, m :: s⟩`에, 오류 `.error d`를 `fail (eval d)`에 짝짓는 오른쪽 변 조건 :: §10.1
+앞으로 시뮬레이션 :: `forward` :: 모든 큰걸음 유도 $`ρ ⊢ e ⇓ R`가 임의의 `k`, `s`에 대해 대응하는 `MStar` 사슬을 만든다는 정리 :: §10.2
+뒤로 시뮬레이션 :: `backward` :: `compile e`에서 출발해 `Final` 상태에 닿은 모든 `MStar` 사슬이 유효한 `Evaluates` 유도를 반영한다는 정리 :: §10.3
+정리의 사슬 :: `pipeline` :: `Fits`, `HasShape`, `opt`, `compile`, `MStar`를 하나로 묶은 종단간 보장 :: §10.4
+:::
 
 검증된 컴파일러는 소스 프로그램과 기계 명령을 한 번에 잇지 않는다. 먼저 완료된 소스 평가 하나를 대상 기계의 유한 걸음 사슬과 연결하고, 그 관계를 뒤집어 끝난 기계 실행이 언제나 정당한 소스 결과를 반영함을 보인다. 8장은 모양 검사를 통과한 식이 오류 없이 평가됨을 보였고, 9장은 스택 기계의 실행을 결정적인 작은걸음 관계로 옮겼다.
 
 *앞·뒤 시뮬레이션은 소스 유도와 작은걸음 기계 사슬을 어떻게 잇고, 완성된 정리의 사슬은 무엇을 보장하는가?*
 
 소스 결과와 기계 상태의 대응을 정의하고, 규칙 귀납으로 앞으로 시뮬레이션을 증명한다. 이어서 기계의 결정성에서 뒤로 시뮬레이션을 얻고, 모양 검사·최적화·코드 생성·작은걸음 실행을 묶는 정리 하나를 완성한다.
+
+:::figureDiagram "ch10-simulation-pipeline"
+`Evaluates`, `compile e ++ k`, `MStar`, `Matches k s R σ`, 결정성에서 얻는 뒤로 시뮬레이션, `FlipStep` 반례, 그리고 정리 10.5(`pipeline`)를 한눈에 탐색하는 인터랙티브 시뮬레이션 그림.
+:::
+
+:::table +header
+*
+  * 비교 기준
+  * 앞으로 시뮬레이션 (`forward`, 정리 10.2)
+  * 뒤로 시뮬레이션 (`backward`, 정리 10.3)
+*
+  * 출발 가정
+  * 소스의 큰걸음 유도 `Evaluates ρ e R`
+  * 완료된 목표 기계 실행 `MStar ρ (.run (compile e) s) σ` 및 `Final σ`
+*
+  * 만들어 내는 존재 증인
+  * `MStar`로 도달 가능하고 `Matches k s R σ`를 만족하는 기계 상태 `σ`
+  * `Evaluates ρ e R`과 `Matches [] s R σ`를 만족하는 소스 결과 `R`
+*
+  * 후속 코드 인자 `k`
+  * 임의의 `k : List Instr` (부분식 귀납의 합성성에 필수!)
+  * 빈 후속 코드 `k = []` (`compile e` 자체의 완료 상태 `σ`가 `Final`이 되도록 분리)
+*
+  * 핵심 증명 엔진
+  * `Evaluates`에 대한 규칙 귀납 (`induction h generalizing k s`)
+  * `eval_has_derivation` + `forward`(`k = []`) + `MStar.final_unique` (비결정적 `FlipStep`에서는 붕괴!)
+:::
 
 :::table +header
 *
@@ -160,6 +195,16 @@ tag := "forward-simulation"
 %%%
 
 3장의 큰걸음 평가 유도는 부분식의 더 작은 유도들로 분해된다. 앞으로 시뮬레이션은 그 여덟 규칙 각각을 대응하는 기계 걸음 사슬로 바꾼다. 7장과 마찬가지로 귀납가정에서는 후속 코드 $`k`와 저장된 스택 $`s`를 모두 임의로 열어 두어야 한다. $`T(e)`를 번역할 때 부분식 $`e`는 늘어난 후속 코드 $`\mathrm{transpose}::k`와 함께 실행된다. $`l+r`에서는 왼쪽 식 $`l`이 후속 코드 $`G(r)++(\mathrm{add}::k)`와 스택 $`s`로 실행된다. $`l`이 $`a`로 성공하면 오른쪽 식 $`r`이 후속 코드 $`\mathrm{add}::k`와 스택 $`a::s`로 이어진다.
+
+:::annotatedFormula
+$`(\rho \vdash e \Downarrow R) \;\Longrightarrow\; \forall k\ s,\; \exists \sigma,\; \langle G(e) \mathbin{+\!+} k,\, s\rangle \to_\rho^* \sigma \;\land\; \mathrm{Matches}\ k\ s\ R\ \sigma`
+
+*일반화된 후속 코드 (`∀ k`)*: 작은걸음 사슬을 손으로 쪼개는 보조정리 없이 `T(e)`에서는 `.transpose :: k`를, `l + r`에서는 `G(r) ++ .add :: k`를 귀납가정 `ih`와 `ihl`에 바로 대입한다.
+
+*일반화된 시작 스택 (`∀ s`)*: `l + r`의 왼쪽 식 `l`이 남긴 더 깊은 스택 `a :: s`를 오른쪽 식 `r`의 귀납가정 `ihr`에 곧바로 대입한다.
+:::
+
+*증명 전략.* `h : Evaluates ρ e R`에 대한 *규칙 귀납*으로 `forward`를 증명하되 후속 코드 `k`와 시작 스택 `s`를 *둘 다 일반화*한다(`induction h generalizing k s with`). 왼쪽 부분식이 성공할 때(`hml : Matches ... (.ok a) σl`), `Matches`는 정의상 등식 `σl = .run (compile r ++ .add :: k) (a :: s)`로 줄어들므로 `subst hml`을 실행하면 앞 사슬 `hl`의 도착 상태와 뒤 사슬 `hr'`의 시작 상태가 완전히 똑같아져 `MStar.trans`로 매끄럽게 이어 붙는다.
 
 *정리 10.2 (앞으로 시뮬레이션).* 임의의 $`ρ`, $`e`, $`R`, $`k`, $`s`에 대해 $`ρ ⊢ e ⇓ R`이면 다음을 만족하는 상태 $`σ`가 존재한다.
 
@@ -604,6 +649,13 @@ number := false
   * 가정 속 `++ []`를 정리해 `MStar.final_unique`의 시작 상태를 맞춘다.
   * `List.append_nil`은 C00-RFL(0장), `rw … at`은 §3.3, §10.3에서 결합
 :::
+
+::::proofExercise "칠판 종합 연습 — 왜 앞으로 시뮬레이션은 ∀ k가 필요하고 뒤로 시뮬레이션은 k = []로 고정하는가"
+정리 10.2와 정리 10.3 사이에 후속 코드 `k`가 비대칭으로 쓰이는 두 이유를 모두 설명하라. (1) 만약 `forward`를 `k = []`에만 국한해 진술했다면 `forward` 규칙 귀납의 어느 지점에서 막히는가? (2) 반대로 `backward`에서 `[]`를 임의의 후속 코드 `k`로 바꾸어 `MStar ρ (.run (compile e ++ k) s) σ ∧ Final σ → ∃ R, Evaluates ρ e R ∧ Matches k s R σ`라 적으면 왜 명제 자체가 *거짓*이 되는가?
+
+1. `forward`에서 `k = []`로 고정하면 `transOk` 갈래에서 자식 `e`의 귀납가정은 `⟨compile e, s⟩`에서 `⟨[], m :: s⟩`로 가는 사슬만 줄 뿐, `⟨compile e ++ [.transpose], s⟩`에서 `⟨[.transpose], m :: s⟩`로 가는 사슬을 주지 못한다(모든 `MStar` 사슬 뒤에 후속 코드를 덧붙이는 별도 보조정리가 필요해진다). `∀ k`로 일반화하면 그 보조정리 없이 한 번에 해결된다!
+2. 반대로 비어 있지 않은 `k = [.transpose]`와 성공하는 식 `e = .lit A`를 잡으면, `compile (.lit A) ++ [.transpose]`가 `Final` 최종 상태 `σ`까지 실행될 때 후속 `.transpose` 명령까지 마저 소비해 `σ = .run [] [transpose A]`에서 멈춘다. 그러나 `Matches [.transpose] [] (.ok A) σ`는 `Final`이 아닌 `σ = .run [.transpose] [A]`를 요구하여 `.run [] [transpose A]`와 일치하지 않는다! `backward`에서 `k = []`로 두어야 `Matches [] s R σ`가 오직 `e`만의 실행을 마친 `Final` 상태와 정확히 맞물린다.
+::::
 
 # 더 읽을거리
 %%%

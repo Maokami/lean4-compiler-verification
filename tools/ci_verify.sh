@@ -26,11 +26,7 @@ echo "== Browser"
 export NODE_PATH="$tools/node_modules"
 node tests/test_release_browser.cjs "$site"
 node tests/test_feedback_browser.cjs "$site"
-node tests/test_discussion_browser.cjs "$site"
-# After an English-only merge the general browser tests and the waiting-page round
-# trip must pass as well: a real one-sentence edit of chapter 3 or chapter 1 (whose
-# Korean page other checks start from), and a terminology policy change that makes
-# every chapter wait.
+node tests/test_vnext_ui_browser.cjs "$site"
 for edit in "--chapter 3" "--chapter 1" "--terminology"; do
     out="$work/english-only-$(echo "$edit" | tr -dc 'a-z0-9')"
     python3 tests/english_only_site.py "$out" $edit
@@ -39,5 +35,4 @@ for edit in "--chapter 3" "--chapter 1" "--terminology"; do
     node tests/test_stale_browser.cjs "$out"
 done
 python3 tools/release_site.py verify "$site"
-# The last check before book.yml uploads this directory as the Pages artifact.
 python3 tools/public_pages.py check "$site" "$(sha256sum "$site/release.json" | cut -d' ' -f1)"

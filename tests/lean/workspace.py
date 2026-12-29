@@ -24,6 +24,8 @@ def copy_workspace(destination, verso=False):
         shutil.copyfile(ROOT / ".github/book.json", destination / ".github/book.json")
         for name in ("LICENSE", "LICENSE-CC-BY-4.0.txt"):
             shutil.copyfile(ROOT / name, destination / name)
+        if (ROOT / "feedback").is_dir():
+            shutil.copytree(ROOT / "feedback", destination / "feedback", ignore=IGNORE)
         shutil.copytree(ROOT / "verso", destination / "verso",
                         ignore=shutil.ignore_patterns(".lake", "__pycache__", "site"))
         lake = ROOT / "verso/.lake"

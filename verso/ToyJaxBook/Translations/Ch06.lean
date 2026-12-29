@@ -1,4 +1,4 @@
--- English SHA-256: eeab4f2e0b64310716c048865237da0e665b1d8278559a28e0992b5b68253902
+-- English SHA-256: 545ba1ba44df82a29694ac600b10c6ed43d78d5f942b1155b35b294072e84519
 -- Terminology SHA-256: 1868b450f28bf755d0055e7ca963bc39b049ff37965a188976a7769f688547bb
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -21,13 +21,51 @@ file := "chapter-06"
 *이어지는 내용.* 7장은 모든 식을 이 기계의 명령으로 옮기고, 그 번역이 값과 첫 오류를 지킴을 증명한다.
 :::
 
-*Lean 4* · [이 장의 Lean 파일](lean/Ch06.html) · [전체 Lean 소스](lean/index.html)
+*Lean 4* · [이 장의 Lean 파일](lean/Ch06.html) · [전체 Lean 소스](lean/index.html) · 모듈 `Chapter06` · 실습·과제 7문항 (`C06-OPERANDS`–`C06-DEPTH`)
+
+:::keyTerms
+용어 :: 기호 / Lean :: 뜻 :: 첫 등장
+스택 :: $`s`, `Stack` :: 맨 위 행렬을 첫머리에 두어 중간값들을 보관하는 `List Matrix` :: §6.1–6.2
+명령 :: `Instr`, `step` :: 스택 기계를 한 단계 움직이는 연산 (`.load`, `.push`, `.transpose`, `.add`) :: §6.2
+명령열 :: $`p, q`, `run` :: `Except.bind` (`>>=`)로 앞에서부터 차례로 실행되는 `List Instr` :: §6.1, §6.3
+스택 부족 :: `VMError.stackUnderflow n` :: 명령이 요구하는 `n`개보다 스택에 놓인 행렬이 적을 때 나는 기계 오류 :: §6.2
+시작 스택 :: `stack : Stack` :: 실행이 출발하는 바닥 스택으로, 목록 귀납에서 `generalizing`으로 일반화됨 :: §6.4–6.5
+:::
 
 컴파일러는 식의 값을 계산하지 않는다. 명령을 하나씩 차례로 읽는 기계를 위해 명령을 써 줄 뿐이고, 그 기계에는 오르내릴 나무가 없다. 덧셈의 오른쪽 피연산자를 읽을 때 왼쪽 피연산자의 값은 이미 어딘가에 보관되어 있어야 한다.
 
 *나무를 한 줄의 명령으로 읽을 때 중간값은 어디에 남는가?*
 
-2장의 평가기가 이상화된 인터프리터라면, 이 장의 기계는 이상화된 프로세서다. 중간값은 스택에 둔다. 명령 하나의 실행(정의 6.1)과 명령열의 실행(정의 6.2)을 정의하고, 실행을 어느 두 명령 사이에서든 자를 수 있음을 증명한다(정리 6.3). 이 장이 쓰는 앞 장의 결과는 다음과 같다.
+2장의 평가기가 이상화된 인터프리터라면, 이 장의 기계는 이상화된 프로세서다. 중간값은 스택에 둔다. 명령 하나의 실행(정의 6.1)과 명령열의 실행(정의 6.2)을 정의하고, 실행을 어느 두 명령 사이에서든 자를 수 있음을 증명한다(정리 6.3).
+
+:::figureDiagram "ch06-stack-trace"
+환경 `ρ_A`와 시작 스택 `[D]`에서 `G(E) = [load x, push B, add, transpose, transpose]`를 한 명령씩 따라가는 스택 기계 실행 추적. 그림 위의 탭을 눌러 각 단계의 스택을 확인해 보자.
+:::
+
+:::table +header
+*
+  * 비교 기준
+  * 식 평가기 (`eval`, 2장)
+  * 스택 기계 (`run`, 6장)
+*
+  * 프로그램 표현
+  * 중첩된 구문 식 나무 `Expr`
+  * 평평한 선형 명령 리스트 `List Instr`
+*
+  * 중간 행렬이 머무는 곳
+  * 재귀 호출 동안 Lean 자체의 호출 스택에 암묵적으로 보관
+  * `Stack = List Matrix`의 첫머리(`b :: a :: rest`)에 명시적으로 보관
+*
+  * 가능한 오류 종류
+  * `EvalError.shapeMismatch p q` 하나뿐
+  * 평가 오류 `VMError.eval d` *또는* 스택 부족 `VMError.stackUnderflow n`
+*
+  * 합성 법칙
+  * 부분식 바인드 `(eval ρ l).bind ...`
+  * 순차 분할 `run ρ (p ++ q) s = (run ρ p s >>= run ρ q)` (`run_append`)
+:::
+
+이 장이 쓰는 앞 장의 결과는 다음과 같다.
 
 :::table +header
 *
@@ -327,6 +365,16 @@ tag := "run-append"
 
 진술에는 연산 둘이 나온다. 목록에서는 $`[]++q=q`이고 $`(i::p)++q=i::(p++q)`다(0장). 결과에서는 $`\mathrm{ok}(t) >>= f`가 $`f(t)`이고 $`\mathrm{error}(d) >>= f`가 $`\mathrm{error}(d)`다. 성공은 넘기고 오류는 그대로 돌려준다. Lean은 `Except`에 `>>=`를 제공하고, `do` 블록도 이것으로 쓰인다.
 
+:::annotatedFormula
+$`\forall s,\quad \mathrm{run}\ \rho\ (p \mathbin{+\!+} q)\ s \;=\; \bigl(\mathrm{run}\ \rho\ p\ s \;\gg\!=\; \mathrm{run}\ \rho\ q\bigr)`
+
+*앞부분 실행 (`run ρ p s`)*: 시작 스택 $`s`에서 앞부분 명령열 $`p`를 먼저 실행해 `.error err` 오류로 멈추거나 갱신된 스택 `.ok t`를 남긴다.
+
+*모나드 이음매 (`>>=`)*: $`p`가 실패하면 뒷부분 $`q`를 실행하지 않고 오류를 그대로 돌려주며(`run_append_error`), $`p`가 `.ok t`로 성공하면 `t`를 새로운 시작 스택으로 삼아 `run ρ q`에 넘긴다.
+:::
+
+*증명 전략.* 환경 `ρ`와 뒷부분 `q`를 고정하고 앞부분 목록 `p`에 대해 귀납하되, *시작 스택 `s`를 반드시 일반화*한다(`induction first generalizing stack with`). `s`의 일반화가 필수적인 이유는 `cons instr code` 단계에서 첫 명령 `instr`을 실행하는 순간 스택이 `stack`에서 `next`(예: `ρ x :: stack`)로 바뀌기 때문이다. 꼬리 명령열 `code`에는 원래 `stack`이 아니라 바뀐 `next`에 대한 귀납가정을 대입해야 한다!
+
 *정리 6.3 (순차 실행).* 모든 환경 $`ρ`, 명령열 $`p,q`, 시작 스택 $`s`에 대해 다음이 성립한다.
 
 $$`\mathrm{run}\ ρ\ (p++q)\ s = (\mathrm{run}\ ρ\ p\ s >>= \mathrm{run}\ ρ\ q)`
@@ -606,6 +654,14 @@ number := false
 :::
 
 이 장의 실습 문제는 [연습](chapter-06/index.html#ch06-exercises)과 [과제](chapter-06/index.html#ch06-homework) 절에 있다.
+
+::::proofExercise "칠판 종합 연습 — 왜 step은 꼭대기를 오른쪽 피연산자로 삼는 b :: a :: rest로 패턴 매칭하는가"
+환경 `ρ_D`(`x ↦ D` 모양 $`3\times 1`, `B` 모양 $`2\times 3`, `A` 모양 $`2\times 3`)에서 시작 스택 `[A]` 위에 `p = [.load "x", .push B, .add]`를 실행해 보자. `.add` 실행 직전의 스택과 `.add`의 반환값을 적고, 만약 `step`이 `b :: a :: rest` 대신 `a :: b :: rest`로 패턴 매칭했다면 `.add`가 어떤 잘못된 오류를 보고할지 설명하라.
+
+1. 시작 스택 `[A]`에서 `.load "x"`가 `D`를 올려 `[D, A]`가 되고, 이어서 `.push B`가 꼭대기에 `B`를 올려 `.add` 직전 스택은 `[B, D, A]`가 된다.
+2. `step`은 `b :: a :: rest` 패턴 매칭으로 꼭대기 `b = B`를 오른쪽 피연산자, 그 아래 `a = D`를 왼쪽 피연산자, `rest = [A]`를 바닥 스택으로 읽으므로 `addMatrices D B`를 호출해 `.error (.eval (.shapeMismatch (3, 1) (2, 3)))`을 내며, 이는 소스 `eval ρD (x + ⟨B⟩)`와 일치한다!
+3. 만약 `step`이 `a :: b :: rest`로 읽었다면 `addMatrices B D`를 호출해 `.shapeMismatch (2, 3) (3, 1)` 오류를 냈을 것이다. 성공하는 덧셈 `A + B = B + A`에서는 이 버그가 숨겨지지만 모양 불일치에서 즉시 들통난다!
+::::
 
 # 더 읽을거리
 %%%

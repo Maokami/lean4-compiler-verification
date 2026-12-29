@@ -19,13 +19,49 @@ file := "chapter-09"
 *Next.* [Chapter 10](chapter-10/index.html) proves forward and backward simulation between source derivations and small-step machine chains, and joins Chapters 1–9 into one end-to-end compiler theorem.
 :::
 
-*Lean 4* · [The Lean file of this chapter](lean/Ch09.html) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch09.html) · [All Lean sources](lean/index.html) · Module `Chapter09` · 5 exercises & homework (`C09-TRACE`–`C09-SCALE`)
+
+:::keyTerms
+Term :: Symbol / Lean :: Meaning :: First use
+Machine state :: $`σ`, `State` :: Either running configuration `.run code stack` ($`⟨c, s⟩`) or halted error `.fail err` :: §9.2
+One machine step :: $`σ \to_ρ σ'`, `MStep` :: Seven-rule small-step relation executing one head instruction in environment $`ρ` :: §9.2
+Zero or more steps :: $`σ \to_ρ^* τ`, `MStar` :: Reflexive-transitive closure joining finite chains of `MStep` transitions :: §9.3
+Final state :: `Final σ` :: Halted configuration (`⟨[], s⟩` or `fail err`) from which no further step exists :: §9.4
+Unique final state :: `MStar.final_unique` :: Determinism corollary forcing any two completed chains from one start to agree :: §9.4
+:::
 
 A compiler proof can follow a target machine one instruction at a time. For example, one source addition may require a load, a push, and an add in the target. Chapter 8 establishes that the code generated for a checked expression succeeds. To say where that code is in its execution, we need both the remaining instructions and the stack at that point.
 
 *What can we prove about a machine by describing a single step as a relation?*
 
 We define a relation for one instruction, build finite executions from it, and prove that they agree with the interpreter whenever they finish. The same relation can describe individual steps when a machine is extended with instructions that run forever.
+
+:::figureDiagram "ch09-small-step-chain"
+Small-step transitions (`MStep` / `MStar`), deterministic branching to `Final` states, and expressibility of nonterminating `RepeatStep` loops.
+:::
+
+:::table +header
+*
+  * Aspect
+  * Recursive list runner (`run`, Ch 6)
+  * Small-step machine relation (`MStep` / `MStar`, Ch 9)
+*
+  * Lean definition
+  * Total function `Env → List Instr → Stack → Except VMError Stack`
+  * Inductive relations `MStep ρ : State → State → Prop` and `MStar ρ`
+*
+  * Intermediate states
+  * Hidden inside recursive calls; returns only final stack or error
+  * First-class `State.run code stack` configurations inspectable at every step
+*
+  * Nonterminating extensions
+  * Rejected by Lean's termination checker if a jump repeats a state
+  * Cleanly modeled (`RepeatStep`, §9.6) without fuel or artificial bounds
+*
+  * Uniqueness of outcome
+  * Automatic from being a function
+  * Proved via `MStep.deterministic` + `final_no_step` (`MStar.final_unique`)
+:::
 
 :::table +header
 *
@@ -280,6 +316,16 @@ theorem final_no_step {ρ : Env} {σ σ' : State} (hf : Final σ) : ¬ MStep ρ 
 ```
 
 The proof opens a hypothetical step with `cases h`, the inversion technique introduced in Chapter 3. In every branch the start state now matches the nonempty-code clause of `Final`, making the assumption `hf` false.
+
+:::annotatedFormula
+$`(\sigma \to_\rho^* \sigma_1) \;\land\; (\sigma \to_\rho^* \sigma_2) \;\land\; \mathrm{Final}\ \sigma_1 \;\land\; \mathrm{Final}\ \sigma_2 \;\Longrightarrow\; \sigma_1 = \sigma_2`
+
+*No step after halting (`final_no_step`, Lemma 9.5)*: rules out the asymmetric cases where one chain stops at `refl` (already `Final`) while the other takes a `step`.
+
+*Single-step determinism (`MStep.deterministic`, Theorem 9.6)*: forces the two first steps `σ → σ'` and `σ → σ''` of two nonempty chains to land on the exact same next configuration `σ' = σ''`.
+:::
+
+*Proof strategy.* Prove `MStep.deterministic` by simultaneous inversion (`cases h₁ <;> cases h₂`): out of 49 constructor pairs, mismatched head instructions vanish immediately, `addOk` vs `addError` clash on `addMatrices a b`, and `addUnderflow` (`s.length < 2`) contradicts a two-operand stack `b :: a :: rest` (`2 ≤ length`). Then prove `MStar.final_unique` by rule induction on the first chain `h₁`, inverting `h₂` at each step: `final_no_step` kills mixed `refl`/`step` pairs, and `MStep.deterministic` aligns both tails at the common successor state.
 
 *Theorem 9.6 (Determinism).* If two one-step derivations have the same starting state in the same environment, their destinations are equal. This proves uniqueness conditional on having a step. C09-STUCK investigates existence for nonfinal states separately.
 
@@ -644,6 +690,14 @@ number := false
   * Exclude underflow when two operands are present.
   * §9.4 (arithmetic tactic in §0.8, stack lengths in C06-DEPTH (§6.6.3))
 :::
+
+::::proofExercise "Board exercise — Why changing s.length < 2 to s.length ≤ 2 in AddUnderflow breaks determinism"
+Suppose a machine designer writes `s.length ≤ 2` instead of `s.length < 2` in the premise of `MStep.addUnderflow`. Exhibit a single reachable configuration `σ` of `compile (opt bigE)` in `ρ_A` on initial stack `[]` that now steps to *two distinct* `Final` states, and state which downstream theorem in Chapter 10 would collapse as a consequence.
+
+1. Running `[.load "x", .push B, .add]` on `[]` in `ρ_A` reaches `σ = .run [.add] [B, A]` after two steps, where the stack `[B, A]` has length `2`.
+2. Because `addMatrices A B = .ok S`, rule `addOk` steps `σ` to the normal final state `.run [] [S]`. At the same time, because `[B, A].length = 2 ≤ 2`, the buggy `addUnderflow` rule *also* steps `σ` to the failure final state `.fail (.stackUnderflow 2)`!
+3. Both `.run [] [S]` and `.fail (.stackUnderflow 2)` satisfy `Final`, refuting `MStep.deterministic` and `MStar.final_unique` — which in turn breaks Chapter 10's `backward` simulation proof!
+::::
 
 # Further reading
 %%%

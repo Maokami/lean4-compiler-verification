@@ -19,13 +19,48 @@ file := "chapter-03"
 *Next.* Chapter 4 defines when two expressions have the same meaning and proves that erasing a pair of transposes keeps both values and first errors.
 :::
 
-*Lean 4* · [The Lean file of this chapter](lean/Ch03.html) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch03.html) · [All Lean sources](lean/index.html) · Module `Chapter03` · 5 exercises & homework (`C03-TRACE`–`C03-DET`)
+
+:::keyTerms
+Term :: Symbol / Lean :: Meaning :: First use
+Judgment :: $`ρ ⊢ e ⇓ R` :: Relational claim `Evaluates ρ e R` that $`e` yields result $`R` in $`ρ` :: §3.1, §3.3
+Derivation :: Proof tree of `Evaluates` :: Finite tree of rule applications whose root proves a judgment :: §3.2
+Rule induction :: `induction h with` :: Induction over the 8 constructors of a derivation `h : Evaluates ρ e R` :: §3.4
+Inversion :: `cases h with` :: Recovering the premises of the only rules that could conclude `h` :: §3.6
+:::
 
 The definition of a programming language often gives the meaning of each construct as an inference rule: from the results of the parts, the result of the whole. An interpreter computes the same results by recursion. A proof about a compiler may start from either description, but only after the two have been shown to agree.
 
 *Do the evaluation rules give the same results as the evaluator?*
 
 The evaluator `eval` of Chapter 2 is an idealized interpreter. In this chapter we describe the same interpreter by eight rules, each of which justifies the result of an expression by the results of its children. We translate the rules into an inductive predicate in Lean, prove that they agree with `eval` in both directions, and read premises back from a conclusion by inversion.
+
+:::figureDiagram "ch03-eval-vs-derivation"
+Two equivalent views of Toy JAX semantics: the recursive evaluator `eval` and the big-step inductive predicate `Evaluates` (`ρ ⊢ e ⇓ R`).
+:::
+
+:::table +header
+*
+  * Aspect
+  * Recursive evaluator (`eval`)
+  * Big-step inductive predicate (`Evaluates`, $`ρ ⊢ e ⇓ R`)
+*
+  * Lean form
+  * Function `Env → Expr → Result`
+  * Inductive family `Env → Expr → Result → Prop` with 8 constructors
+*
+  * Direct execution
+  * Computes outputs directly with `#eval` and `rfl`
+  * Lives in `Prop`; proofs construct or decompose derivation trees
+*
+  * Determinism & totality
+  * Built in automatically because every Lean function returns one value
+  * Must be proved (Corollary 3.4); broken rules can overlap or leave gaps
+*
+  * Primary proof superpower
+  * Equational rewriting (`rw [eval_add]`) and structural induction on `e`
+  * Rule induction (`induction h` splits success/error cases up front) and `cases h` inversion
+:::
 
 ```lean -show
 namespace Chapter03
@@ -156,6 +191,16 @@ tag := "derivation-to-eval"
 %%%
 
 Suppose someone claims that a transpose also flips the shapes inside an error. Adding that claim as a rule would give $`E` in $`ρ_D` a conclusion that `eval` never returns. Conversely, if we forgot the error rule for differing columns, some expressions on which `eval` fails would have no derivation at all. The agreement therefore has two directions, and we prove each separately. This section goes from rules to computation.
+
+:::annotatedFormula
+$`\dfrac{\rho \vdash l \Downarrow \mathrm{ok}(a) \qquad \rho \vdash r \Downarrow \mathrm{error}(d)}{\rho \vdash l + r \Downarrow \mathrm{error}(d)}\;\textsf{R-err}`
+
+*Left-success guard (`ρ ⊢ l ⇓ ok(a)`)*: even though `a` never appears below the line, requiring a witness `a` proves that the left operand did *not* fail first — encoding left-to-right order inside an order-free set of premises.
+
+*Right failure (`ρ ⊢ r ⇓ error(d)`)*: supplies the exact `EvalError` propagated to `l + r`, contrasting with `L-err`, which requires *no* premise at all for `r`.
+:::
+
+*Proof strategy.* Bridging `Evaluates` and `eval` uses two complementary inductions because the input data differs in each direction. In Theorem 3.2 (`Evaluates.toEval`, $`\Rightarrow`), we are *given* a derivation `h : Evaluates ρ e R`, so we use *rule induction* (`induction h with`): each of the 8 branches already tells us whether children succeeded or failed, turning `eval ρ e` into `R` by immediate rewrites and Lemma 2.3. Conversely, in Theorem 3.3 (`eval_has_derivation`, $`\Leftarrow`), no derivation exists yet, so we use *structural induction* on the expression tree `e` (`induction e with`) and case-split on `eval ρ c` with `cases h : eval ρ c` to pick the matching rule constructor.
 
 *Theorem 3.2 (From rules to computation).* For every environment $`ρ`, expression $`e` and result $`R`, if $`ρ⊢e⇓R` then $`\mathrm{eval}_ρ(e)=R`.
 
@@ -457,6 +502,15 @@ The Lean constructs used in this chapter, in the order of the sections:
   * `cases h with`, `h` a derivation
   * Inversion: one case for each rule that can end `h`.
 :::
+
+::::proofExercise "Board exercise — Why dropping the left-success premise from R-err destroys determinism"
+Suppose someone replaces rule _R-err_ with a simpler rule _R-err-bad_ that has only one premise, $`\rho \vdash r \Downarrow \mathrm{error}(d)`, and concludes $`\rho \vdash l + r \Downarrow \mathrm{error}(d)`. Exhibit one expression and environment from Chapter 2 that now admit *two distinct* derivations with *different* results, and pinpoint which case of Theorem 3.2 breaks.
+
+1. Take `competing` $`= (x + y) + (T(x) + y)` in $`\rho_A` ($`x \mapsto A` of shape $`2\times 3`, $`y \mapsto D` of shape $`3\times 1`).
+2. Using _L-err_ on the left child $`x + y`, we derive $`\rho_A \vdash \mathrm{competing} \Downarrow \mathrm{error}(\mathrm{mismatch}(2\times 3, 3\times 1))`.
+3. Using _R-err-bad_ on the right child $`T(x) + y` (without checking that $`x + y` succeeded!), we *also* derive $`\rho_A \vdash \mathrm{competing} \Downarrow \mathrm{error}(\mathrm{mismatch}(3\times 2, 3\times 1))`.
+4. Determinism (Corollary 3.4 (a)) fails directly, and in Theorem 3.2 the _R-err-bad_ branch gets stuck because `(eval ρ l).bind ...` does not reach `eval ρ r` when `eval ρ l` is `.error d₁`!
+::::
 
 # Further reading
 %%%

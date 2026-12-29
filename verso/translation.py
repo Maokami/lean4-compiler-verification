@@ -1,16 +1,18 @@
 """Plan and check Korean translations against the English manuscript and the glossary.
 
-Each Korean chapter ``ToyJaxBook/Translations/ChNN.lean``, and the Korean preface
-``ToyJaxBook/Translations/Preface.lean``, starts with two lines
-that fingerprint the English chapter and the glossary entries it uses:
+Each Korean chapter ``ToyJaxBook/Translations/ChNN.lean``, the Korean preface
+``ToyJaxBook/Translations/Preface.lean``, the part introductions
+``ToyJaxBook/Translations/Part{1,2,3}Intro.lean``, and the Korean glossary
+``ToyJaxBook/Translations/Glossary.lean`` start with two lines
+that fingerprint the English source and the glossary entries it uses:
 
     -- English SHA-256: <64 hex digits>
     -- Terminology SHA-256: <64 hex digits>
 
-A chapter is *current* when both fingerprints match, *stale* when either differs or the
-header is absent, and *missing* when the Korean file does not exist. Only current chapters are
-published in the Korean edition, and every current chapter must pass
-``check_pair``. The preface has no waiting page: it must always be current.
+A unit is *current* when both fingerprints match, *stale* when either differs or the
+header is absent, and *missing* when the Korean file does not exist. Only current units are
+published in the Korean edition, and every current manuscript unit must pass
+``check_pair`` (or ``verify_glossary`` for the glossary table).
 """
 import argparse
 from collections import Counter
@@ -26,6 +28,7 @@ ROOT = Path(__file__).resolve().parent
 # The chapter numbers, as in verso/book_lean.py. This file runs alone as the trusted
 # fingerprint tool (scripts/translation_intake.py), so it keeps its own copy of the literal.
 CHAPTERS = range(0, 11)
+PARTS = (1, 2, 3)
 BOOK = ROOT / 'ToyJaxBook'
 KOREAN = BOOK / 'Translations'
 ROW = re.compile(r'^\*\n  \* (.+)\n  \* (.+)\n  \* (.+)\n  \* (.+)$', re.M)
@@ -39,9 +42,11 @@ EXERCISE = re.compile(r'\bC\d\d-[A-Z]+\b')
 NUMBER = re.compile(r'(?<![0-9])\d+(?:\.\d+)+')
 INLINE_CODE = re.compile(r'`[^`\n]+`')
 STRUCTURE = ('import ', 'open ', '%%%', 'tag :=', 'file :=', 'number :=', ':::')
+# Directives whose positional title string is localized in Korean.
+LOCALIZED_DIRECTIVE = re.compile(r'^(::::?(?:proofExercise|disclosure))\s+"([^"]+)"$')
 # The Korean chapter imports the Korean module of an earlier chapter.
-KOREAN_IMPORT = re.compile(r'^import ToyJaxBook\.Translations\.(Ch\d\d)$')
-ENGLISH_IMPORT = re.compile(r'^import ToyJaxBook\.(Ch\d\d)$')
+KOREAN_IMPORT = re.compile(r'^import ToyJaxBook\.Translations\.(Ch\d\d|Part[123]Intro)$')
+ENGLISH_IMPORT = re.compile(r'^import ToyJaxBook\.(Ch\d\d|Part[123]Intro)$')
 # Command templates whose placeholder words the Korean edition translates.
 LOCALIZED_CODE = {'`Copy-Item 원본 사본`': '`Copy-Item source destination`'}
 POLICY_KEYS = {'evidence', 'forbidden', 'source_aliases', 'check_mentions'}
@@ -111,8 +116,17 @@ def preface_paths():
     return BOOK / 'Preface.lean', KOREAN / 'Preface.lean'
 
 
+def part_paths(k):
+    name = f'Part{k}Intro.lean'
+    return BOOK / name, KOREAN / name
+
+
+def glossary_paths():
+    return BOOK / 'Glossary.lean', KOREAN / 'Glossary.lean'
+
+
 def pair_state(en, ko):
-    if not ko.exists():
+    if not ko.exists() or not en.exists():
         return 'missing'
     found = HEADER.match(ko.read_text())
     return 'current' if found and found.groups() == stamps(en.read_text()) else 'stale'
@@ -203,7 +217,7 @@ def check_pair(english, korean):
     en, ko = list(protected_lines(english)), list(protected_lines(korean))
     chapter_code = set(INLINE_CODE.findall(english))
     if len(en) != len(ko):
-        raise ValueError('Different number of manuscript units (paragraphs, list items, or headings)')
+        raise ValueError(f'Different number of manuscript units ({len(en)} EN vs {len(ko)} KO)')
     forbidden = {v for row in terms().values() for v in row['forbidden']}
     required = [(term_pattern(r['en'], tuple(r.get('source_aliases', []))), r['ko'])
                 for r in terms().values() if r.get('check_mentions')]
@@ -212,6 +226,16 @@ def check_pair(english, korean):
             raise ValueError(f'Unit {i}: changed formula, code, or link destination')
         if KOREAN_IMPORT.match(a) or ENGLISH_IMPORT.match(b):
             raise ValueError(f'Unit {i}: the Korean chapter must import Korean chapter modules')
+        loc_a, loc_b = LOCALIZED_DIRECTIVE.match(a), LOCALIZED_DIRECTIVE.match(b)
+        if loc_a or loc_b:
+            if not (loc_a and loc_b and loc_a[1] == loc_b[1]):
+                raise ValueError(f'Unit {i}: changed localized directive structure')
+            if re.search('[A-Za-z]{2}', EXERCISE.sub('', loc_a[2])) and not KOREAN_CHAR.search(loc_b[2]):
+                raise ValueError(f'Unit {i}: missing Korean prose in directive summary')
+            for alias in forbidden:
+                if alias in loc_b[2]:
+                    raise ValueError(f'Unit {i}: glossary forbids {alias}')
+            continue
         if a.startswith(STRUCTURE) or a == '*':
             if a != english_imports(b):
                 raise ValueError(f'Unit {i}: changed Verso structure')
@@ -272,6 +296,53 @@ def verify_preface():
         raise ValueError(f'Preface: {error}') from None
 
 
+def verify_part(k):
+    """Each Korean part introduction is published when current and must mirror Part{k}Intro.lean."""
+    en, ko = part_paths(k)
+    if pair_state(en, ko) != 'current':
+        raise ValueError(f'Part {k}: out of date or missing. Check it against Part{k}Intro.lean, '
+                         f'then add the header from --part {k}')
+    try:
+        check_pair(en.read_text(), HEADER.sub('', ko.read_text(), count=1))
+    except ValueError as error:
+        raise ValueError(f'Part {k}: {error}') from None
+
+
+def verify_glossary():
+    """Verify Translations/Glossary.lean against Glossary.lean row-for-row."""
+    en, ko = glossary_paths()
+    if pair_state(en, ko) != 'current':
+        raise ValueError('Glossary: out of date or missing. Check it against Glossary.lean, '
+                         'then add the header from --glossary')
+    en_text = en.read_text()
+    ko_text = HEADER.sub('', ko.read_text(), count=1)
+    en_tables = re.findall(r':::table \+header\n(.*?)\n:::', en_text, re.S)
+    ko_tables = re.findall(r':::table \+header\n(.*?)\n:::', ko_text, re.S)
+    if len(en_tables) != 1 or len(ko_tables) != 1:
+        raise ValueError('Glossary: expected exactly one :::table +header block')
+    en_rows = ROW.findall(en_tables[0])
+    ko_rows = ROW.findall(ko_tables[0])
+    if len(en_rows) != len(ko_rows):
+        raise ValueError(f'Glossary: row count mismatch ({len(en_rows)} EN vs {len(ko_rows)} KO)')
+    forbidden = {v for row in terms().values() for v in row['forbidden']}
+    links = re.compile(r'\]\(([^ )]+)\)')
+    for idx, (er, kr) in enumerate(zip(en_rows[1:], ko_rows[1:]), 1):
+        if er[0] != kr[0] or er[1] != kr[1]:
+            raise ValueError(f'Glossary row {idx}: headword or Korean equivalent differs ({er[:2]} vs {kr[:2]})')
+        if not KOREAN_CHAR.search(kr[2]):
+            raise ValueError(f'Glossary row {idx} ({er[0]}): meaning must be translated into Korean')
+        if links.findall(er[3]) != links.findall(kr[3]):
+            raise ValueError(f'Glossary row {idx} ({er[0]}): first-use link destination differs')
+        for alias in forbidden:
+            if alias in kr[2] or alias in kr[3]:
+                raise ValueError(f'Glossary row {idx} ({er[0]}): glossary forbids {alias}')
+
+
+def stamp_pair(en, ko):
+    body = HEADER.sub('', ko.read_text(), count=1)
+    ko.write_text(header(en.read_text()) + body)
+
+
 def preface(source=None):
     """The English preface: the root document from its title to the first chapter include."""
     source = source if source is not None else (ROOT / 'ToyJaxBook.lean').read_text()
@@ -284,6 +355,12 @@ def home_stamp():
     return f'<!-- English preface SHA-256: {digest(preface())} -->'
 
 
+def stamp_home():
+    path = KOREAN / 'home.html'
+    text = re.sub(r'^<!-- English preface SHA-256: [0-9a-f]{64} -->\n', '', path.read_text())
+    path.write_text(home_stamp() + '\n' + text)
+
+
 def check_home():
     if home_stamp() not in (KOREAN / 'home.html').read_text().splitlines():
         raise ValueError('Review the Korean home against ToyJaxBook.lean, then update its --home-stamp')
@@ -291,26 +368,40 @@ def check_home():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--stamp', action='store_true',
+                        help='write the computed SHA-256 header into the selected Korean file')
     options = parser.add_mutually_exclusive_group()
     options.add_argument('--chapter', type=int, choices=CHAPTERS,
-                         help='print the fingerprint header and the glossary entries for a chapter')
+                         help='print (or --stamp) the fingerprint header for a chapter')
     options.add_argument('--check', type=int, choices=CHAPTERS, help='check one current translation')
     options.add_argument('--queue', action='store_true', help='list stale, then missing chapters')
     options.add_argument('--terms', action='store_true', help='print the glossary data')
     options.add_argument('--preface', action='store_true',
-                         help='print the fingerprint header and the glossary entries for the preface')
+                         help='print (or --stamp) the fingerprint header for the preface')
+    options.add_argument('--part', type=int, choices=PARTS,
+                         help='print (or --stamp) the fingerprint header for Part{1,2,3}Intro')
+    options.add_argument('--glossary', action='store_true',
+                         help='print (or --stamp) the fingerprint header for Translations/Glossary.lean')
     options.add_argument('--home-stamp', action='store_true',
-                         help='print the fingerprint comment for Translations/home.html')
+                         help='print (or --stamp) the fingerprint comment for Translations/home.html')
     args = parser.parse_args()
     try:
-        if args.chapter is not None or args.preface:
-            source = (preface_paths() if args.preface else chapter_paths(args.chapter))[0].read_text()
+        if args.chapter is not None or args.preface or args.part is not None or args.glossary:
+            pair = (preface_paths() if args.preface
+                    else part_paths(args.part) if args.part is not None
+                    else glossary_paths() if args.glossary
+                    else chapter_paths(args.chapter))
+            if args.stamp:
+                stamp_pair(*pair)
+            source = pair[0].read_text()
             print(header(source), end='')
             print(json.dumps(relevant_terms(source), ensure_ascii=False, indent=2))
         elif args.check is not None:
             verify(args.check)
             print(f'Chapter {args.check}: Korean translation is current and aligned')
         elif args.home_stamp:
+            if args.stamp:
+                stamp_home()
             print(home_stamp())
         elif args.terms:
             print(json.dumps(list(terms().values()), ensure_ascii=False, indent=2))
@@ -328,13 +419,28 @@ def main():
             for n in CHAPTERS:
                 if chapter_paths(n)[1].name in changed or state(n) == 'current':
                     verify(n)
-            # Like a chapter, the preface may wait for its translation after an English-only change.
             preface_state = pair_state(*preface_paths())
             if preface_paths()[1].name in changed or preface_state == 'current':
                 verify_preface()
             elif preface_state == 'stale' and not HEADER.match(preface_paths()[1].read_text()):
                 raise ValueError('Missing English or terminology fingerprint in the Korean preface. '
                                  'Check it, then add the header from --preface.')
+            for k in PARTS:
+                en_p, ko_p = part_paths(k)
+                if not en_p.exists() and not ko_p.exists():
+                    continue
+                part_state = pair_state(en_p, ko_p)
+                if ko_p.name in changed or part_state == 'current':
+                    verify_part(k)
+                elif part_state == 'stale' and ko_p.exists() and not HEADER.match(ko_p.read_text()):
+                    raise ValueError(f'Missing English or terminology fingerprint in Korean Part {k}.')
+            en_g, ko_g = glossary_paths()
+            if ko_g.exists():
+                gl_state = pair_state(en_g, ko_g)
+                if ko_g.name in changed or gl_state == 'current':
+                    verify_glossary()
+                elif gl_state == 'stale' and not HEADER.match(ko_g.read_text()):
+                    raise ValueError('Missing English or terminology fingerprint in Korean glossary.')
             print('Korean preface' + ('' if preface_state == 'current' else f' ({preface_state}, waiting)'),
                   'and current Korean chapters verified. Outstanding chapters:', *queue())
             if unstamped():

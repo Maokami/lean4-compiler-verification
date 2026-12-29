@@ -1,5 +1,5 @@
--- English SHA-256: 8cbeeccb78b28cf0d02d5b2d6cd76e40991a831770923e09eca298e67cada5fd
--- Terminology SHA-256: 34619b2bc42aa337812409ef0947497c21b34a9d7e38ff931e39c61d2c3e0a55
+-- English SHA-256: 5c62982426f40e67207045933acf7b5de6df6c6f4cb4163d5ed00787bcac562f
+-- Terminology SHA-256: 31b9feeb0f9004110a81d88d7d42dc1a989decaf672b2225ce89acfa51b6c059
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch08
@@ -16,18 +16,54 @@ file := "chapter-09"
 :::chapterGuide
 *이 장에서.* 명령을 실행하기 전과 후의 기계 상태를 기록한다. 기계의 최종 결과가 하나뿐임을 증명하고 6장의 실행 함수와 비교한다.
 
-*선수.* 3장과 5–8장.
+*선수 지식.* 3장과 5–8장.
 
 *이어지는 내용.* [10장](chapter-10/index.html)에서는 소스 유도와 작은걸음 기계 사슬 사이의 앞·뒤 시뮬레이션을 증명하고 1–9장을 하나의 종단간 컴파일러 정리로 묶는다.
 :::
 
-*Lean 4* · [이 장의 Lean 파일](lean/Ch09.html) · [모든 Lean 소스](lean/index.html)
+*Lean 4* · [이 장의 Lean 파일](lean/Ch09.html) · [모든 Lean 소스](lean/index.html) · 모듈 `Chapter09` · 실습·과제 5문항 (`C09-TRACE`–`C09-SCALE`)
+
+:::keyTerms
+용어 :: 기호 / Lean :: 뜻 :: 첫 등장
+기계 상태 :: $`σ`, `State` :: 실행 중 구성 `.run code stack`($`⟨c, s⟩`) 또는 멈춘 오류 `.fail err` :: §9.2
+한 걸음 :: $`σ \to_ρ σ'`, `MStep` :: 환경 $`ρ`에서 맨 앞 명령 하나를 소비하는 7규칙 작은걸음 전이 :: §9.2
+여러 걸음 :: $`σ \to_ρ^* τ`, `MStar` :: 0번 이상의 `MStep` 한 걸음을 이어 붙인 반사·추이 폐포 :: §9.3
+최종 상태 :: `Final σ` :: 더 이상 한 걸음 전이가 없는 종료 구성 (`⟨[], s⟩` 또는 `fail err`) :: §9.4
+유일한 최종 상태 :: `MStar.final_unique` :: 같은 시작 상태에서 끝난 두 사슬의 도착점이 같음을 보장하는 결정성 따름정리 :: §9.4
+:::
 
 컴파일러의 정확성을 증명할 때 대상 기계가 명령을 하나씩 수행하는 과정을 따라갈 수 있다. 소스의 덧셈 하나를 처리하는 동안 대상 기계는 읽기, 넣기, 더하기를 차례로 수행할 수 있다. 8장에서는 검사를 통과한 식의 생성 코드가 성공함을 보였다. 실행이 어디까지 왔는지 나타내려면 그 시점에 남은 명령과 스택이 필요하다.
 
 *기계의 한 걸음을 관계로 쓰면 기계의 실행에 관해 무엇을 증명할 수 있는가?*
 
 명령 하나의 관계를 정의하고, 이 관계로 유한 실행을 구성한 뒤, 끝난 실행을 실행 함수의 결과와 대조한다. 관계로 쓰면 기계에 영원히 반복하는 명령을 넣어도 개별 걸음을 표현할 수 있다.
+
+:::figureDiagram "ch09-small-step-chain"
+작은걸음 전이(`MStep` / `MStar`), `Final` 최종 상태로의 결정적 합류, 그리고 끝나지 않는 `RepeatStep` 반복의 표현.
+:::
+
+:::table +header
+*
+  * 비교 기준
+  * 재귀 목록 실행 함수 (`run`, 6장)
+  * 작은걸음 기계 의미론 (`MStep` / `MStar`, 9장)
+*
+  * Lean 정의
+  * 전체 함수 `Env → List Instr → Stack → Except VMError Stack`
+  * 귀납 술어 관계 `MStep ρ : State → State → Prop` 및 `MStar ρ`
+*
+  * 중간 상태 관찰
+  * 재귀 호출 속에 숨어 최종 스택이나 오류만 반환
+  * 매 걸음마다 `State.run code stack` 기계 상태를 직접 다룸
+*
+  * 비종료 명령 확장
+  * 같은 상태로 되돌아가는 점프가 있으면 종료성 검사에서 거부됨
+  * 인위적인 연료 한계 없이 `RepeatStep`(§9.6)을 자연스럽게 표현
+*
+  * 결과의 유일성
+  * 함수이므로 자동으로 성립
+  * `MStep.deterministic` + `final_no_step`으로부터 `MStar.final_unique` 증명
+:::
 
 :::table +header
 *
@@ -282,6 +318,16 @@ theorem final_no_step {ρ : Env} {σ σ' : State} (hf : Final σ) : ¬ MStep ρ 
 ```
 
 증명은 3장에서 도입한 역전 기법 `cases h`로 가정한 걸음을 분석한다. 각 가지의 출발 상태는 `Final`에서 코드가 비어 있지 않은 절에 맞으므로 가정 `hf`가 거짓이 된다.
+
+:::annotatedFormula
+$`(\sigma \to_\rho^* \sigma_1) \;\land\; (\sigma \to_\rho^* \sigma_2) \;\land\; \mathrm{Final}\ \sigma_1 \;\land\; \mathrm{Final}\ \sigma_2 \;\Longrightarrow\; \sigma_1 = \sigma_2`
+
+*종료 뒤 전이 불가 (`final_no_step`, 보조정리 9.5)*: 한쪽 사슬은 `refl`(이미 `Final`)에서 멈추고 다른 사슬은 한 걸음 `step`을 더 나아가는 비대칭 갈래를 모순으로 닫는다.
+
+*한 걸음 결정성 (`MStep.deterministic`, 정리 9.6)*: 비어 있지 않은 두 사슬의 첫 걸음 `σ → σ'`과 `σ → σ''`이 정확히 같은 다음 상태 `σ' = σ''`로 만나게 강제한다.
+:::
+
+*증명 전략.* 두 한 걸음 유도를 동시에 역전(`cases h₁ <;> cases h₂`)하여 `MStep.deterministic`을 증명한다. 49개 생성자 조합 가운데 맨 앞 명령이 다른 조합은 즉시 사라지고, `addOk`와 `addError`는 같은 `addMatrices a b` 결과에서 충돌하며, `addUnderflow`(`s.length < 2`)는 피연산자 두 개가 놓인 스택 `b :: a :: rest`(`2 ≤ length`)와 모순된다. 그다음 첫 사슬 `h₁`에 규칙 귀납을 쓰고 매 단계 `h₂`를 역전하면, `final_no_step`이 `refl`/`step` 혼합 쌍을 없애고 `MStep.deterministic`이 두 꼬리 사슬의 출발점을 하나로 맞춘다 (`MStar.final_unique`).
 
 *정리 9.6 (결정성).* 한 걸음 유도 두 개가 같은 환경에서 같은 상태로 시작하면 도착점이 같다. 걸음이 주어졌을 때의 유일성을 증명한 결과다. C09-STUCK 연습에서는 최종이 아닌 상태에 걸음이 실제로 존재하는지 따로 살핀다.
 
@@ -646,6 +692,14 @@ number := false
   * 피연산자가 두 개 있으면 스택 부족을 배제한다.
   * §9.4 (산술 전술은 §0.8, 스택 길이는 C06-DEPTH(§6.6.3))
 :::
+
+::::proofExercise "칠판 종합 연습 — AddUnderflow 전제를 s.length ≤ 2로 바꾸면 왜 결정성이 무너지는가"
+기계 설계자가 `MStep.addUnderflow`의 전제를 `s.length < 2` 대신 `s.length ≤ 2`로 잘못 적었다고 하자. 환경 `ρ_A`와 빈 시작 스택 `[]`에서 `compile (opt bigE)`를 실행할 때 도달하는 기계 상태 `σ` 하나에서 *서로 다른 두 개의* `Final` 최종 상태로 갈라지는 반례를 보이고, 그 결과 10장의 어느 핵심 정리가 무너지는지 답하라.
+
+1. 환경 `ρ_A`에서 빈 스택 `[]`로 `[.load "x", .push B, .add]`를 두 걸음 실행하면 스택 `[B, A]`의 길이가 `2`인 상태 `σ = .run [.add] [B, A]`에 도달한다.
+2. `addMatrices A B = .ok S`이므로 `addOk` 규칙은 `σ`를 정상 최종 상태 `.run [] [S]`로 옮긴다. 동시에 `[B, A].length = 2 ≤ 2`이므로 잘못된 `addUnderflow` 규칙도 `σ`를 실패 최종 상태 `.fail (.stackUnderflow 2)`로 옮긴다!
+3. `.run [] [S]`와 `.fail (.stackUnderflow 2)`는 둘 다 `Final`이므로 `MStep.deterministic`과 `MStar.final_unique`가 모두 깨지며, 이에 의존하는 10장의 뒤로 시뮬레이션(`backward`) 증명까지 함께 무너진다!
+::::
 
 # 더 읽을거리
 %%%

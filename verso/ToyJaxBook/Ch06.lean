@@ -19,13 +19,51 @@ file := "chapter-06"
 *Next.* Chapter 7 translates every expression into instructions for this machine and proves that the translation keeps the value and the first error.
 :::
 
-*Lean 4* · [The Lean file of this chapter](lean/Ch06.html) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch06.html) · [All Lean sources](lean/index.html) · Module `Chapter06` · 7 exercises & homework (`C06-OPERANDS`–`C06-DEPTH`)
+
+:::keyTerms
+Term :: Symbol / Lean :: Meaning :: First use
+Stack :: $`s`, `Stack` :: `List Matrix` storing intermediate values with the top matrix at the head :: §6.1–6.2
+Instruction :: `Instr`, `step` :: One stack operation (`.load`, `.push`, `.transpose`, `.add`) :: §6.2
+Instruction sequence :: $`p, q`, `run` :: Flat `List Instr` executed left-to-right via `Except.bind` (`>>=`) :: §6.1, §6.3
+Stack underflow :: `VMError.stackUnderflow n` :: Machine failure raised when an instruction finds fewer than `n` matrices on the stack :: §6.2
+Initial stack :: `stack : Stack` :: Starting stack before a run; generalized across list induction with `generalizing` :: §6.4–6.5
+:::
 
 A compiler does not compute the value of an expression. It writes instructions for a machine that reads them one after another, and that machine has no tree to climb: when it reads the right operand of an addition, the value of the left operand must already be stored somewhere.
 
 *Where do intermediate values live when a tree is read as one line of instructions?*
 
-If the evaluator of Chapter 2 is an idealized interpreter, the machine of this chapter is an idealized processor. We keep intermediate values on a stack, define one instruction step (Definition 6.1) and the run of an instruction sequence (Definition 6.2), and prove that a run can be cut between any two instructions (Theorem 6.3). The chapter uses the following results.
+If the evaluator of Chapter 2 is an idealized interpreter, the machine of this chapter is an idealized processor. We keep intermediate values on a stack, define one instruction step (Definition 6.1) and the run of an instruction sequence (Definition 6.2), and prove that a run can be cut between any two instructions (Theorem 6.3).
+
+:::figureDiagram "ch06-stack-trace"
+Step-by-step stack-machine execution of `G(E) = [load x, push B, add, transpose, transpose]` on initial stack `[D]` in `ρ_A`. Use the tabs above the figure to step through each instruction.
+:::
+
+:::table +header
+*
+  * Aspect
+  * Expression evaluator (`eval`, Ch 2)
+  * Stack machine (`run`, Ch 6)
+*
+  * Program representation
+  * Nested syntax tree `Expr`
+  * Flat linear list `List Instr`
+*
+  * Where intermediate matrices live
+  * Implicitly in Lean's host call stack during recursion
+  * Explicitly at the head of `Stack = List Matrix` (`b :: a :: rest`)
+*
+  * Failure modes
+  * Only `EvalError.shapeMismatch p q`
+  * `VMError.eval d` *or* `VMError.stackUnderflow n`
+*
+  * Composition law
+  * Structural subexpression bind `(eval ρ l).bind ...`
+  * Sequential cut `run ρ (p ++ q) s = (run ρ p s >>= run ρ q)` (`run_append`)
+:::
+
+The chapter uses the following results.
 
 :::table +header
 *
@@ -325,6 +363,16 @@ Append one `transpose` to the optimized code and run it in $`ρ_A` on $`[D]`. We
 
 Two operations appear in the statement. For lists, $`[]++q=q` and $`(i::p)++q=i::(p++q)` (Chapter 0). For results, $`\mathrm{ok}(t) >>= f` is $`f(t)` and $`\mathrm{error}(d) >>= f` is $`\mathrm{error}(d)`: a success is passed on, and an error is returned unchanged. Lean provides `>>=` on `Except`, and a `do` block is written with it.
 
+:::annotatedFormula
+$`\forall s,\quad \mathrm{run}\ \rho\ (p \mathbin{+\!+} q)\ s \;=\; \bigl(\mathrm{run}\ \rho\ p\ s \;\gg\!=\; \mathrm{run}\ \rho\ q\bigr)`
+
+*Prefix run (`run ρ p s`)*: executes the front sequence $`p` starting from initial stack $`s`, either halting early with `.error err` or producing an updated stack `.ok t`.
+
+*Monadic seam (`>>=`)*: if $`p` failed, short-circuits without running $`q` (`run_append_error`); if $`p` succeeded with `.ok t`, hands `t` as the new initial stack to `run ρ q`.
+:::
+
+*Proof strategy.* Fix `ρ` and the suffix `q`, and induct on the prefix list `p` while *generalizing the initial stack `s`* (`induction first generalizing stack with`). Generalizing `s` is indispensable: in the `cons instr code` step, executing `instr` transforms `stack` into a *different* stack `next` (for example, `ρ x :: stack`), so the tail `code` requires the induction hypothesis instantiated at `next`, not at the original `stack`!
+
 *Theorem 6.3 (Sequential execution).* For every environment $`ρ`, instruction sequences $`p,q` and initial stack $`s`:
 
 $$`\mathrm{run}\ ρ\ (p++q)\ s = (\mathrm{run}\ ρ\ p\ s >>= \mathrm{run}\ ρ\ q)`
@@ -604,6 +652,14 @@ The Lean constructs of this chapter, in the order of the sections. The last colu
 :::
 
 The practice problems of this chapter are in the [Exercises](chapter-06/index.html#ch06-exercises) and [Homework](chapter-06/index.html#ch06-homework) sections.
+
+::::proofExercise "Board exercise — Why step pops b :: a :: rest with the right operand on top"
+Trace `p = [.load "x", .push B, .add]` on initial stack `[A]` in environment `ρ_D` (`x ↦ D` of shape $`3\times 1`, `B` of shape $`2\times 3`, `A` of shape $`2\times 3`). Write down the stack right before `.add`, what `.add` returns, and what buggy error `.add` would report if `step` matched `a :: b :: rest` instead of `b :: a :: rest`.
+
+1. Starting from `[A]`, `.load "x"` pushes `D` to give `[D, A]`, and `.push B` pushes `B` on top to give `[B, D, A]` right before `.add`.
+2. Because `step` matches `b :: a :: rest` with `b = B` (top, right operand) and `a = D` (second, left operand) and `rest = [A]`, it calls `addMatrices D B` and reports `.error (.eval (.shapeMismatch (3, 1) (2, 3)))` — matching `eval ρD (x + ⟨B⟩)`!
+3. If `step` instead matched `a :: b :: rest`, it would call `addMatrices B D` and report `.shapeMismatch (2, 3) (3, 1)`, reversing the source error's shapes even though successful sums `A + B = B + A` would hide the bug!
+::::
 
 # Further reading
 %%%
