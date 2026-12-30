@@ -1,8 +1,10 @@
 """Choose automated or manual review before starting a metered agent."""
-import os
 import json
+import os
 import re
 import subprocess
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -33,8 +35,57 @@ OLD_RUN = ('This run was created before 00:00 UTC yesterday, outside the automat
 CLAUDE_EXECUTION_STEP = 'Execute Claude Code CLI'
 HISTORY_UNAVAILABLE = ('Actions run history is unavailable. '
                        'Check GitHub status, API rate limits and actions:read access.')
+ANTHROPIC_MODELS_URL = 'https://api.anthropic.com/v1/models?limit=1'
+ANTHROPIC_API_VERSION = '2023-06-01'
+ANTHROPIC_PREFLIGHT_TIMEOUT_SECONDS = 5
+OAUTH_TOKEN_MISMATCH = (
+    'ANTHROPIC_API_KEY uses an OAuth token prefix (sk-ant-oat*), which the Anthropic API rejects. '
+    'Configure an Anthropic Console API key instead.'
+)
+
+
 def actions_timestamp(value: str) -> datetime:
     return datetime.fromisoformat(value.replace('Z', '+00:00'))
+
+
+def anthropic_key_problem(env, *, opener=None) -> str | None:
+    """Validate ANTHROPIC_API_KEY when present in env without logging any secret bytes."""
+    if 'ANTHROPIC_API_KEY' not in env:
+        return None
+    key = (env.get('ANTHROPIC_API_KEY') or '').strip()
+    if not key:
+        return 'No Claude API credential is configured.'
+    if key.startswith('sk-ant-oat'):
+        return OAUTH_TOKEN_MISMATCH
+    open_url = urllib.request.urlopen if opener is None else opener
+    request = urllib.request.Request(
+        ANTHROPIC_MODELS_URL,
+        headers={
+            'x-api-key': key,
+            'anthropic-version': ANTHROPIC_API_VERSION,
+            'accept': 'application/json',
+        },
+        method='GET',
+    )
+    try:
+        with open_url(request, timeout=ANTHROPIC_PREFLIGHT_TIMEOUT_SECONDS) as response:
+            status = getattr(response, 'status', 200)
+            if status in (401, 403):
+                return (f'Anthropic API key preflight failed with HTTP {status} on /v1/models. '
+                        'Rotate or verify ANTHROPIC_API_KEY.')
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+        try:
+            exc.close()
+        except Exception:
+            pass
+        if code in (401, 403):
+            return (f'Anthropic API key preflight failed with HTTP {code} on /v1/models. '
+                    'Rotate or verify ANTHROPIC_API_KEY.')
+    except (urllib.error.URLError, TimeoutError, OSError):
+        # Transient network issues do not prove an invalid key; let normal retry semantics apply.
+        return None
+    return None
 
 
 def infra_start_failure(run_id, *, read=None):
@@ -48,7 +99,71 @@ def infra_start_failure(run_id, *, read=None):
             and all(j['name'] in ('agent', 'conclusion') for j in jobs if j['conclusion'] == 'failure'))
 
 
-def recent_failure_hold(workflow: str, head_sha: str, now: datetime, *, read=None) -> tuple[dict, datetime] | None:
+def _excluded_feedback_issue(issue) -> bool:
+    try:
+        from reader_feedback import automatic_exclusion
+        return bool(automatic_exclusion(issue))
+    except ImportError:
+        return False
+
+
+def _is_open_feedback_issue(issue) -> bool:
+    return (
+        isinstance(issue, dict)
+        and 'pull_request' not in issue
+        and issue.get('state', 'open') == 'open'
+        and not _excluded_feedback_issue(issue)
+        and any(
+            isinstance(label, dict) and label.get('name') == FEEDBACK_LABEL
+            for label in issue.get('labels', [])
+        )
+        and bool(issue.get('created_at'))
+    )
+
+
+def feedback_issue_newer_than(failed_created: datetime, env, read) -> bool:
+    """Scope reader-feedback failure holds per issue so newer feedback issues are not blocked."""
+    event_path = env.get('GITHUB_EVENT_PATH')
+    if not event_path:
+        return False
+    try:
+        event = json.loads(Path(event_path).read_text(encoding='utf-8'))
+    except (OSError, ValueError, TypeError):
+        return False
+    if not isinstance(event, dict):
+        return False
+    event_name = env.get('GITHUB_EVENT_NAME', '')
+    if event_name in ('issues', 'issue_comment'):
+        issue = event.get('issue')
+        if not _is_open_feedback_issue(issue):
+            return False
+        return actions_timestamp(issue['created_at']) > failed_created
+    if event_name in ('schedule', 'workflow_dispatch'):
+        label = FEEDBACK_LABEL.replace(' ', '%20')
+        issues = read(
+            f'repos/{REPO}/issues?state=open&labels={label}&sort=created&direction=desc&per_page=30'
+        )
+        if not isinstance(issues, list):
+            return False
+        return any(
+            'pull_request' not in item
+            and not _excluded_feedback_issue(item)
+            and item.get('created_at')
+            and actions_timestamp(item['created_at']) > failed_created
+            for item in issues
+            if isinstance(item, dict)
+        )
+    return False
+
+
+def recent_failure_hold(
+    workflow: str,
+    head_sha: str,
+    now: datetime,
+    *,
+    read=None,
+    env=None,
+) -> tuple[dict, datetime] | None:
     """Return the failed run and hold expiry for this revision, or None."""
     read = api if read is None else read
     # A skipped/noop success must not mask a failed model run.
@@ -62,6 +177,10 @@ def recent_failure_hold(workflow: str, head_sha: str, now: datetime, *, read=Non
                 return None
             if (run['conclusion'] == 'failure' and run['head_sha'] == head_sha
                     and not infra_start_failure(run['id'], read=read)):
+                if (workflow == 'reader-feedback'
+                        and env is not None
+                        and feedback_issue_newer_than(created, env, read)):
+                    return None
                 return run, created + FAILURE_HOLD_WINDOW
         if len(runs) < 50:
             return None
@@ -106,6 +225,7 @@ def runs_with_possible_agent(runs, read):
     # Every candidate is checked through its jobs (actions:read). A check-suite
     # shortcut would need checks:read, which the intake jobs do not hold.
     yield from runs
+
 
 def bounded_daily_history():
     return bounded_history(DAILY_HISTORY_REQUEST_LIMIT)
@@ -199,6 +319,9 @@ def gate_reason(workflow, env, now):
     mode = env.get('TEXTBOOK_AI_MODE', '') or 'auto'
     if mode != 'auto':
         return f'TEXTBOOK_AI_MODE={mode}.'
+    key_problem = anthropic_key_problem(env)
+    if key_problem is not None:
+        return key_problem
     limit = DAILY_AUTOMATIC_RUN_LIMITS.get(workflow)
     if limit is None:
         return None  # /revise: each request is an explicit owner decision.
@@ -226,6 +349,9 @@ def hold_reason(workflow, env, now):
         return f'TEXTBOOK_AI_MODE={mode}. Use the manual review queue.'
     if env.get('HAS_KEY') != 'true':
         return 'No Claude API credential is configured.'
+    key_problem = anthropic_key_problem(env)
+    if key_problem is not None:
+        return key_problem
     if workflow == 'pr-revision':
         return None  # Each admitted request is an explicit owner retry, not a timer.
     limit = DAILY_AUTOMATIC_RUN_LIMITS.get(workflow)
@@ -238,7 +364,7 @@ def hold_reason(workflow, env, now):
         return None
     read = bounded_daily_history() if limit else api
     try:
-        failure = recent_failure_hold(workflow, env['GITHUB_SHA'], now, read=read)
+        failure = recent_failure_hold(workflow, env['GITHUB_SHA'], now, read=read, env=env)
         if failure is not None:
             run, _ = failure
             return f'This workflow failed on this revision during the past 24 hours ({run["html_url"]}).'

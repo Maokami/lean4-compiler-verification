@@ -2,59 +2,34 @@
   "schema_version": 1,
   "entries": {
     ".github/ISSUE_TEMPLATE/correction.md": {
-      "base_sha256": "ad3052e9d4871a1f8a3ecc8e842a3c5dcc41354227c866148764c39e98b3dadc",
-      "local_sha256": "f5bf5f966c920234f642fdf6bb82fab89c2f9d4a998b151b86524925c6f9102a",
-      "reason": "Owner decision (PM item 135, 2026-12), applied to this book in PM item 145 (CV-4): show the canonical contribution terms and the third-party material notice shared with Maokami/programming-languages and Maokami/lean4-dependent-types (inbound = outbound)."
+      "base_sha256": "f5bf5f966c920234f642fdf6bb82fab89c2f9d4a998b151b86524925c6f9102a",
+      "local_sha256": "3563bab4c059c626826530fedfe87b915c9f851b2ecb128b08f3b6391e35809f",
+      "reason": "Use Chapter: NN (00\u201310) to match this book's chapter structure and reader-feedback intake (#17)."
     },
-    ".github/pull_request_template.md": {
-      "base_sha256": "4f1e32ea306f403788d341b370ca80377556adaef34eea8b1c42253afc9d81c4",
-      "local_sha256": "4791d75c5f9d088356a2a059867ae93ece6b73472584752db58bffbe9fa29df9",
-      "reason": "Owner decision (PM item 135, 2026-12), applied to this book in PM item 145 (CV-4): show the canonical contribution terms and the third-party material notice shared with Maokami/programming-languages and Maokami/lean4-dependent-types (inbound = outbound)."
-    },
-    "verso/lean_playground.py": {
-      "base_sha256": "67dec7e40f680376e0233025aa4aa4f735d55452c4312ddfdb185ae41b1fab58",
-      "local_sha256": "ac7350395b44e0867bec48cfb417c6199ae45be69396858ab994f50dd2fca631",
-      "reason": "Platform vNext alignment with Maokami/programming-languages: strict TypeScript compilation, 3-mode OS-independent dark theme across chapters/workbooks/Lean sources, and pure-Lean v2 SVG diagram exclusions."
+    ".github/ISSUE_TEMPLATE/question.md": {
+      "base_sha256": "5b55ddf05b09c4911235dda454d90af22cd182e34e36181e0c4071e974044415",
+      "local_sha256": "6064372aa64d5fa838b308005e1bd7150506024bd81aa123324dfe2edf7b70b1",
+      "reason": "Use Chapter: NN (00\u201310) to match this book's chapter structure and reader-feedback intake (#17)."
     },
     "verso/lean_sources_ui.py": {
-      "base_sha256": "4c4ee346eed6a7138fa5514110cde3780ef9c4c331043e9347e1088b2779efd0",
+      "base_sha256": "a3c218509034561496f02cdbe7d681c6d3e589164e01a7a380bba085f80e69d0",
       "local_sha256": "60f4e005ff7de470bb1086b8e05ce37e1cf67630b6a1837e8780c9a6cf2ef544",
-      "reason": "Platform vNext alignment with Maokami/programming-languages: strict TypeScript compilation, 3-mode OS-independent dark theme across chapters/workbooks/Lean sources, and pure-Lean v2 SVG diagram exclusions."
-    },
-    "verso/static/lean-playground.css": {
-      "base_sha256": "284333a869cce126bbb8362febe77874c7f3e546a6c5a1bb42118b7d3c592462",
-      "local_sha256": "a582f5570f0560e6be772c647c03cb6db35378027fdb6c66b1112b184bd4904b",
-      "reason": "Platform vNext alignment with Maokami/programming-languages: strict TypeScript compilation, 3-mode OS-independent dark theme across chapters/workbooks/Lean sources, and pure-Lean v2 SVG diagram exclusions."
-    },
-    "verso/static/lean-playground.js": {
-      "base_sha256": "2ed13713a51f2c561f018f82f30360645011f74d89d7c4878fcdf131d4718275",
-      "local_sha256": "32ebb0658ad6d21e7d9eafd2fde56155fc21e7bf6be8a4ba5a23097a2a9e5641",
-      "reason": "Platform vNext alignment with Maokami/programming-languages: strict TypeScript compilation, 3-mode OS-independent dark theme across chapters/workbooks/Lean sources, and pure-Lean v2 SVG diagram exclusions."
-    },
-    "verso/static/textbook-ui.css": {
-      "base_sha256": "e7f7942df69eccf140ca287309f6ea7eb113b124a730bd800f3f6e8a494a7655",
-      "local_sha256": "c5a7f7e5e10820fa9086c4c714b8572e7f5aa970a26718184f40d0e730471f45",
-      "reason": "Platform vNext alignment with Maokami/programming-languages: strict TypeScript compilation, 3-mode OS-independent dark theme across chapters/workbooks/Lean sources, and pure-Lean v2 SVG diagram exclusions."
-    },
-    "verso/static/workbook-drafts.mjs": {
-      "base_sha256": "adb3d063d1d7266f841c6445f04329a582222def0c985046fc12edc0e3153ccb",
-      "local_sha256": "34a838ddc33258ac59ef9de87b728b56080e2b417b1075b420ec22a3d675d210",
-      "reason": "Platform vNext alignment with Maokami/programming-languages: strict TypeScript compilation, 3-mode OS-independent dark theme across chapters/workbooks/Lean sources, and pure-Lean v2 SVG diagram exclusions."
+      "reason": "Include data-book-id and lean4-compiler-verification-reader:theme sync on static Lean source pages."
     },
     "verso/static/workbook-views.css": {
-      "base_sha256": "66def984f13d1dd6b6e4066286af45dab0e90a5b0048aa6ed619289d89ded36c",
+      "base_sha256": "7c589bc68f496638db1d4bea923aa091d6dae2328ea26ec59c19a1688bbc745c",
       "local_sha256": "38a428a30a26ee5451bbb241f95f226feb95d8e290e01e362dec428d3c1f73e9",
-      "reason": "Platform vNext alignment with Maokami/programming-languages: strict TypeScript compilation, 3-mode OS-independent dark theme across chapters/workbooks/Lean sources, and pure-Lean v2 SVG diagram exclusions."
+      "reason": "Style inline .workbook[data-workbook-descriptor] containers for the 67 chapter exercises alongside standalone workbook views."
     },
     "verso/static/workbook-views.mjs": {
-      "base_sha256": "94630fdaf3603cec1d22547854fd88b222dbf2eb925afb0ede433e2ad90656d2",
+      "base_sha256": "492297869b441906a53233a1e062736c1e54cdf1bd790aa76f0be426c80e7adb",
       "local_sha256": "5270cab85d199cfe2e0962c52900c01be5a2ecc6d3bd2a98548d4b24d6c3d2ed",
-      "reason": "Platform vNext alignment with Maokami/programming-languages: strict TypeScript compilation, 3-mode OS-independent dark theme across chapters/workbooks/Lean sources, and pure-Lean v2 SVG diagram exclusions."
+      "reason": "Compile strict TypeScript source ts/static/workbook-views.ts with lean4-compiler-verification-reader:theme sync."
     },
     "verso/static/workbook.html": {
-      "base_sha256": "553f4a28dcb00b32de119dbd91d5b990bf05ad985fc01fbf28cd611eac34ba36",
+      "base_sha256": "970c546ff1bf8c70fd3e97ffc6853b670698bd7033e3b3dfad21cac67efb85a5",
       "local_sha256": "9a122db35b4cfa0049532d21f75ef021b4f69937f18345d12dc2e92195918943",
-      "reason": "Platform vNext alignment with Maokami/programming-languages: strict TypeScript compilation, 3-mode OS-independent dark theme across chapters/workbooks/Lean sources, and pure-Lean v2 SVG diagram exclusions."
+      "reason": "Include data-book-id, lean4-compiler-verification-reader:theme sync, and license-notice footer required by check_site.py."
     }
   }
 }
