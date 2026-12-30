@@ -1,4 +1,4 @@
--- English SHA-256: db82b0133fc6b194e0f2557f8fb53d9cccea31fb0f97c69425121d9265c568b3
+-- English SHA-256: aeffd4f4105ad4b84643e0dd6cdfa92413544639db395a18803714c1ca08b506
 -- Terminology SHA-256: aeadd70649ae7eface219c886fd65708a71d18458b5bf1b6fb4c3910bf08ec71
 import VersoManual
 

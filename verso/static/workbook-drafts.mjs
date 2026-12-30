@@ -49,9 +49,8 @@ export class Drafts {
     );
   }
   history(key) {
-    const exerciseKey = [key[0], key[1], key[2], key[3]];
     return requestResult(
-      this.database.transaction("drafts").objectStore("drafts").index("exercise").getAll(exerciseKey)
+      this.database.transaction("drafts").objectStore("drafts").index("exercise").getAll(key.slice(0, 4))
     );
   }
   async write(key, expectedGeneration, starterHash, source) {
@@ -75,11 +74,10 @@ export class Drafts {
       if ((current?.generation ?? null) !== expectedGeneration) throw new DraftError("conflict");
       const nextTotal = (total ?? 0) - (current?.bytes ?? 0) + bytes;
       if (nextTotal > BOOK_LIMIT) throw new DraftError("book-limit");
-      const exercise = [key[0], key[1], key[2], key[3]];
       const record = {
         key,
         book,
-        exercise,
+        exercise: [key[0], key[1], key[2], key[3]],
         bytes,
         starterHash,
         source,

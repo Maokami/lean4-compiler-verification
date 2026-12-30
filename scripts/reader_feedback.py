@@ -60,15 +60,15 @@ def synthetic(issue):
     return bool(SYNTHETIC_TITLE.match(issue.get('title') or ''))
 
 
-# A reader question sent from the site's "Ask a question" button. The intake Worker
-# files it as an Issue with the feedback label and a "Kind: question" line; it asks for
-# an answer from a maintainer, not for a correction, so it never starts a paid review.
+# A reader question sent from the site's "Ask a question" button or the GitHub
+# question form (.github/ISSUE_TEMPLATE/question.md). Both carry the feedback
+# label and a "Kind: question" line; they ask for an answer from a maintainer,
+# not for a correction, so they never start a paid review.
 QUESTION_KIND = re.compile(r'^Kind: question$', re.M)
 
 
 def reader_question(issue):
-    return (issue.get('user', {}).get('login') in READER_INTAKE_LOGINS
-            and bool(QUESTION_KIND.search(issue.get('body') or '')))
+    return bool(QUESTION_KIND.search(issue.get('body') or ''))
 
 
 def automatic_exclusion(issue):

@@ -1,13 +1,13 @@
 "use strict";
 (() => {
-  const codeEl = document.querySelector("main pre code");
-  if (!codeEl) return;
-  const code = codeEl;
+  const code = document.querySelector("main pre code");
+  if (!code) return;
   const badge = document.querySelector(".lean-target-badge");
   const reducedMotion = Boolean(
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
   function highlightTarget(smooth) {
+    if (!code) return;
     for (const active of code.querySelectorAll(".lean-target-active")) {
       active.classList.remove("lean-target-active");
     }

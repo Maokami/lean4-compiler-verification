@@ -2,6 +2,7 @@
 import re
 
 ENABLE_LEAN = True
+MANUSCRIPT_FORMAT = "verso-lean"
 
 ALIAS_SPAN = r'(?:<span\s+id="[^"]+"\s+data-current-passage="[^"]+"></span>\s*)*'
 
@@ -15,7 +16,10 @@ STATEMENT_HEAD = re.compile(
 )
 
 PURE_DISPLAY_MATH_P = re.compile(
-    r'^\s*' + ALIAS_SPAN + r'<code class="math display">.*?</code>\s*$',
+    r'^\s*' + ALIAS_SPAN + r'(?:'
+    r'<(?:code|span)\b[^>]*\bclass="[^"]*\bmath\s+display\b[^"]*"[^>]*>.*?</(?:code|span)>'
+    r'|<math\b[^>]*\bdisplay="block"[^>]*>.*?</math>'
+    r')\s*$',
     re.S,
 )
 
@@ -26,7 +30,7 @@ LEAN_META_P = re.compile(
 )
 
 LEAN_DISCLOSURE = re.compile(
-    r'<details class="reading-detail">(<summary>\s*Lean 4 (?:formalization|형식화)\b)',
+    r'<details class="reading-detail">(<summary>\s*Lean 4(?:\s+(?:formalization|형식화)\b|\s*·))',
 )
 
 REDUNDANT_LEAN_LABEL = re.compile(
@@ -333,6 +337,13 @@ def chapter_numbers(book):
     return range(0 if book.get("chapter_zero") else 1, book["chapter_count"] + 1)
 
 
+def appendix_slugs(book):
+    """Enumerate configured appendix slugs (e.g. appendix-a1 .. appendix-a7)."""
+    count = book.get("appendix_count", 0)
+    prefix = str(book.get("appendix_prefix", "a")).lower()
+    return [f"appendix-{prefix}{i}" for i in range(1, count + 1)]
+
+
 def check_chapter_zero(site, book):
     """Check the chapter 0 output after both editions have been rendered."""
     if not book.get("chapter_zero"):
@@ -340,7 +351,9 @@ def check_chapter_zero(site, book):
     from html import unescape
     from pathlib import Path
 
-    for edition, prefix in (("", r"0\.\s+"), ("ko/", r"0장(?:\s+|$)")):
+    canonical_ko = book.get("canonical_language", "en") == "ko"
+    editions = (("", r"0장(?:\s+|$)"), ("en/", r"0\.\s+")) if canonical_ko else (("", r"0\.\s+"), ("ko/", r"0장(?:\s+|$)"))
+    for edition, prefix in editions:
         page = Path(site) / edition / "chapter-00/index.html"
         if not page.is_file():
             raise ValueError(f"Chapter 0 page missing: {page}")
@@ -351,8 +364,82 @@ def check_chapter_zero(site, book):
             raise ValueError(f"Chapter 0 heading must start with its manual number: {page}")
 
 
-def apply_moved_anchors(site, mapping_file):
-    """Validate and install redirects in the staged English and Korean editions."""
+def add_reader_actions(html, *, session, revision, chapter_url, language):
+    """Add public issue links to a rendered chapter inside the chapter column, before its closing pager."""
+    from html import escape
+    from urllib.parse import urlencode
+
+    if 'id="textbook-feedback"' in html or "</main>" not in html:
+        return html
+    korean = language == "ko"
+    heading = "질문과 의견" if korean else "Questions and feedback"
+    license_notice = (
+        "기여를 제출하면 본문 CC BY 4.0, 코드 Apache-2.0으로 쓰이는 데 동의한 것으로 봅니다."
+        if korean else
+        "By submitting a contribution, you agree to its use under CC BY 4.0 for textbook "
+        "content and Apache-2.0 for code."
+    )
+    actions = []
+    for kind, label, prompt in (
+        ("question", "질문 남기기" if korean else "Ask a question",
+         "무엇이 궁금한가요?" if korean else "What would you like to ask?"),
+        ("correction", "정정 제안" if korean else "Suggest a correction",
+         "현재 문구와 제안하는 수정:" if korean else "Current wording and suggested change:"),
+    ):
+        query = urlencode({
+            "template": f"{kind}.md",
+            "title": f"[{session}] ",
+            "body": (
+                f"{prompt}\n\n{chapter_url}\n\nSession: {session}\n\n"
+                f"Edition: {language}\n\nRevision: {revision}\n\nKind: {kind}\n\n"
+                f"{license_notice}"
+            ),
+        })
+        href = escape(f"https://github.com/Maokami/lean4-compiler-verification/issues/new?{query}", quote=True)
+        actions.append(f'<a data-feedback-kind="{kind}" href="{href}">{label}</a>')
+    panel = (
+        '<aside class="study" id="textbook-feedback" aria-labelledby="textbook-feedback-title">'
+        f'<h2 id="textbook-feedback-title">{heading}</h2>'
+        f'<div class="study-actions">{"".join(actions)}</div></aside>'
+    )
+    main_end = html.index("</main>")
+    wrapper = re.search(r'<div\b[^>]*\bclass="content-wrapper"[^>]*>', html[:main_end])
+    if wrapper:
+        wrapper_end = _find_matching_close(html, "div", wrapper.end())
+        if wrapper.end() <= wrapper_end <= main_end:
+            main_end = html.rindex("</div", wrapper.end(), wrapper_end)
+            pagers = list(re.finditer(
+                r'<nav\b[^>]*\bclass="prev-next-buttons(?: [^"]*)?"[^>]*>',
+                html[wrapper.end():main_end],
+            ))
+            if pagers:
+                main_end = wrapper.end() + pagers[-1].start()
+    return html[:main_end] + panel + html[main_end:]
+
+
+MOVED_ANCHOR_UNIT_RE = re.compile(
+    r"(?:chapter-[0-9]{2,3}|appendix-[a-z0-9][a-z0-9_-]*|part-[a-z0-9][a-z0-9_-]*|"
+    r"workbook-[a-z0-9][a-z0-9_-]*|preface|practice)"
+)
+EXTRA_UNIT_GLOBS = []
+CANONICAL_LANGUAGE = "en"
+
+
+def _is_valid_moved_unit(unit: str) -> bool:
+    from fnmatch import fnmatch
+
+    if MOVED_ANCHOR_UNIT_RE.fullmatch(unit):
+        return True
+    if not unit or "/" in unit or unit in (".", "..") or not re.fullmatch(r"[A-Za-z0-9._-]+", unit):
+        return False
+    return any(
+        fnmatch(unit, pattern.rstrip("/").removesuffix("/index.html"))
+        for pattern in EXTRA_UNIT_GLOBS
+    )
+
+
+def apply_moved_anchors(site, mapping_file, *, editions=None):
+    """Validate and install redirects in the staged canonical and translated editions."""
     import json
     import logging
     import posixpath
@@ -364,6 +451,9 @@ def apply_moved_anchors(site, mapping_file):
     site, mapping_file = Path(site), Path(mapping_file)
     if not mapping_file.exists():
         return
+
+    secondary = "en" if CANONICAL_LANGUAGE == "ko" else "ko"
+    edition_prefixes = tuple(editions) if editions is not None else ("", secondary)
 
     def unique(pairs):
         result = {}
@@ -397,11 +487,11 @@ def apply_moved_anchors(site, mapping_file):
 
     updates = {}
     for chapter, moved in data.items():
-        if not re.fullmatch(r"chapter-[0-9]{2}", chapter) or not isinstance(moved, dict):
+        if not isinstance(chapter, str) or not _is_valid_moved_unit(chapter) or not isinstance(moved, dict):
             raise ValueError(f"Invalid moved anchor chapter: {chapter!r}")
         if not moved:
             continue
-        for edition in ("", "ko"):
+        for edition in edition_prefixes:
             root = site / edition
             source = root / chapter / "index.html"
             if not source.is_file():

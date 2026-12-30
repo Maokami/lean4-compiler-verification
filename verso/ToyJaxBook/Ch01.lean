@@ -172,7 +172,7 @@ The expression does not say which matrix the name $`x` stands for. An *environme
 
 *Definition 1.3 (Expressions and environments).* An expression is a finite tree built by $`e ::= ⟨m⟩ \mid x \mid T(e)`, where $`m` is a matrix and $`x` is a name. An environment $`ρ` is a function that gives one matrix to every name.
 
-A name has no shape of its own; it gets one when an environment fixes its matrix. We use two environments throughout the book. $`ρ_A` gives $`A` to $`x` and $`D` to every other name, and $`ρ_D` gives $`D` to every name. This chapter uses only the name $`x`, but Chapter 4 also uses $`y`. The next table lists a few expressions, each with a reading of its tree.
+A name has no shape of its own; it gets one when an environment fixes its matrix. We use two environments throughout the book. $`ρ_A` gives $`A` to $`x` and $`D` to every other name, and $`ρ_D` gives $`D` to every name. This chapter uses only the name $`x`, while Chapter 2 onward also uses $`y`. The next table lists a few expressions, each with a reading of its tree.
 
 :::table +header
 *

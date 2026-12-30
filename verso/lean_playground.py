@@ -15,12 +15,36 @@ CONFIG_FILE = ROOT / "lean-playground.json"
 
 REPOSITORY = "Maokami/lean4-compiler-verification"
 DEFAULT_BRANCH = "main"
+CANONICAL_LANGUAGE = "en"
+EXTRA_UNIT_GLOBS = []
 REPO = f"https://github.com/{REPOSITORY}"
 REPO_BLOB_BASE = f"{REPO}/blob/{DEFAULT_BRANCH}"
 REPO_RAW_BASE = f"https://raw.githubusercontent.com/{REPOSITORY}/{DEFAULT_BRANCH}"
 CODESPACES_URL = f"https://codespaces.new/{REPOSITORY}?quickstart=1"
 DEFAULT_PROJECT = LEAN_MODULE
 DEFAULT_EXCLUDED_DIRS = frozenset({"Translations", "Ko", "Sheets", "Diagrams"})
+
+DEFAULT_UNIT_GLOBS = (
+    "chapter-*/index.html",
+    "appendix-*/index.html",
+    "part-*/index.html",
+    "workbook-*/index.html",
+    "preface/index.html",
+    "practice/index.html",
+)
+
+LEAN_THEME_BOOTSTRAP = (
+    '<script data-textbook-theme-sync>'
+    '(()=>{const d=document.documentElement,b=d.hasAttribute("data-textbook-dark");'
+    'function s(){try{const r=localStorage.getItem("textbook-reader:theme")??localStorage.getItem("pl-reader:theme");'
+    'if(!r){d.toggleAttribute("data-textbook-dark",b);return;}'
+    'let m=r;try{m=JSON.parse(r);}catch{}'
+    'const p=typeof matchMedia==="function"&&matchMedia("(prefers-color-scheme: dark)").matches;'
+    'd.toggleAttribute("data-textbook-dark",m==="dark"||(m==="system"&&p));}catch{}}'
+    's();addEventListener("storage",s);'
+    'if(typeof matchMedia==="function")matchMedia("(prefers-color-scheme: dark)").addEventListener("change",s);})();'
+    '</script>'
+)
 
 KOREAN_PAGE_RE = re.compile(r'<html\b[^>]*\blang="ko"(?:\s|>)')
 LEAN_HREF_RE = re.compile(r'href="(lean/([A-Za-z0-9_.-]+)\.html(?:#([^"]+))?)"')
@@ -44,8 +68,29 @@ SOURCES_APPENDIX_RE = re.compile(
 
 
 SHEET_PANEL_RE = re.compile(r'<section class="sheet-panel"[^>]*>.*?</section>', re.S)
-SHEET_PATH_RE = re.compile(r"lean/(?:ko/)?[A-Za-z0-9_.-]+\.lean")
+SHEET_PATH_RE = re.compile(r"lean/(?:ko/|en/)?[A-Za-z0-9_.-]+\.lean")
 CARD_CHECK_RE = re.compile(r'<details\b([^>]*)>\s*<summary\b[^>]*>(.*?)</summary>(.*?)</details>', re.S)
+
+
+def unit_page_patterns(extra_globs=None):
+    """Return canonical and translated edition globs for chapters, appendices, parts, and workbooks."""
+    secondary = "en" if CANONICAL_LANGUAGE == "ko" else "ko"
+    raw = list(DEFAULT_UNIT_GLOBS)
+    for item in (EXTRA_UNIT_GLOBS if extra_globs is None else extra_globs):
+        norm = item.strip().lstrip("/")
+        if not norm:
+            continue
+        if not norm.endswith(".html"):
+            norm = norm.rstrip("/") + "/index.html"
+        if norm not in raw:
+            raw.append(norm)
+    patterns = []
+    for pat in raw:
+        for prefix in ("", f"{secondary}/"):
+            full = prefix + pat
+            if full not in patterns:
+                patterns.append(full)
+    return tuple(patterns)
 
 
 def add_sheet_actions(html, base_url, project, site_url):
@@ -106,7 +151,8 @@ class ChapterLinks(HTMLParser):
 def check_playground_chapter(page, site, base_url, project, known_modules, inline_sources, site_url):
     """Check proof destinations and independently decode actions in rendered chapter HTML."""
     for attrs, summary, body in CARD_CHECK_RE.findall(page):
-        named = re.match(r"\s*Lean 4 (?:formalization|형식화)(?:\s|<|$)", unescape(re.sub(r"<[^>]+>", "", summary)))
+        plain_summary = unescape(re.sub(r"<[^>]+>", "", summary))
+        named = re.match(r"\s*Lean 4(?:\s+(?:formalization|형식화)(?:\s|$)|\s*·)", plain_summary)
         classified = 'data-detail-kind="lean"' in attrs
         if not (named or classified):
             continue
@@ -165,6 +211,7 @@ def _check_run_links(links, expected, base_url):
         decoded.append(tuple(value for pair in pairs for value in pair))
     if Counter(decoded) != Counter(expected):
         raise ValueError("Playground actions do not match the rendered Lean links")
+
 
 def fixed_encode(text):
     """Percent-encode text consistently with lean4web's fixedEncodeURIComponent."""
@@ -289,7 +336,7 @@ def inject_head_tag(html_text, tag):
 
 
 def enhance_lean_source_pages(site, base_url, project, known_modules):
-    """Add toolbar, target highlight script/CSS, and Playground/Codespaces actions to lean/*.html."""
+    """Add toolbar, dark-theme sync bootstrap, target highlight script/CSS, and actions to lean/*.html."""
     lean_dir = site / "lean"
     if not lean_dir.is_dir():
         return {}
@@ -308,6 +355,8 @@ def enhance_lean_source_pages(site, base_url, project, known_modules):
         html_text = page.read_text(encoding="utf-8")
         if "</h1>" not in html_text or 'class="lean-toolbar"' in html_text:
             continue
+        if "data-textbook-theme-sync" not in html_text:
+            html_text = inject_head_tag(html_text, LEAN_THEME_BOOTSTRAP)
         html_text = inject_head_tag(html_text, css_tag)
         if page.stem == "index":
             tree_url = f"{REPO}/tree/{DEFAULT_BRANCH}/verso/{LEAN_MODULE}"
@@ -549,7 +598,7 @@ def enhance_home_page(html_text, base_url, project, has_lean_index=True):
 
 
 def enhance_lean_playground(site, config_path=None, *, dark_mode=False):
-    """Apply Lean actions and optionally enable the system dark theme on a built site."""
+    """Apply Lean actions and optionally enable the dark theme on a built site."""
     site = Path(site)
     data = _load_config_dict(config_path)
     base_url, project = playground_config(config_path)
@@ -565,7 +614,8 @@ def enhance_lean_playground(site, config_path=None, *, dark_mode=False):
         default_site_url += f"{repo}/"
     site_url = (os.environ.get("BOOK_SITE_URL") or default_site_url).rstrip("/") + "/"
 
-    for rel in ("index.html", "ko/index.html"):
+    secondary = "en" if CANONICAL_LANGUAGE == "ko" else "ko"
+    for rel in ("index.html", f"{secondary}/index.html"):
         home = site / rel
         if home.is_file():
             updated = enhance_home_page(
@@ -576,13 +626,12 @@ def enhance_lean_playground(site, config_path=None, *, dark_mode=False):
             )
             home.write_text(updated, encoding="utf-8")
 
-    for pattern in (
-        "chapter-*/index.html",
-        "ko/chapter-*/index.html",
-        "appendix-*/index.html",
-        "ko/appendix-*/index.html",
-    ):
+    seen_pages = set()
+    for pattern in unit_page_patterns(data.get("extra_unit_globs")):
         for page in sorted(site.glob(pattern)):
+            if page in seen_pages or not page.is_file():
+                continue
+            seen_pages.add(page)
             updated = enhance_chapter_page(
                 page.read_text(encoding="utf-8"), base_url, project, known_modules, inline_sources
             )

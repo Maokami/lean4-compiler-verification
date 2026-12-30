@@ -1,27 +1,19 @@
-export const DOCUMENT_LIMIT = 512 * 1024;
-export const BOOK_LIMIT = 20 * 1024 * 1024;
-const encoder = new TextEncoder();
-
-export type DraftKey = [
-  book: string,
-  edition: string,
-  chapter: string,
-  exercise: string,
-  revision: string,
-];
-
-export type ExerciseKey = [book: string, edition: string, chapter: string, exercise: string];
+export type DraftKey = [string, string, string, string, string];
 
 export interface DraftRecord {
   key: DraftKey;
   book: string;
-  exercise: ExerciseKey;
+  exercise: [string, string, string, string];
   bytes: number;
   starterHash: string;
   source: string | null;
   generation: string;
   savedAt: number;
 }
+
+export const DOCUMENT_LIMIT = 512 * 1024;
+export const BOOK_LIMIT = 20 * 1024 * 1024;
+const encoder = new TextEncoder();
 
 export class DraftError extends Error {
   readonly code: string;
@@ -78,9 +70,8 @@ export class Drafts {
   }
 
   history(key: DraftKey): Promise<DraftRecord[]> {
-    const exerciseKey: ExerciseKey = [key[0], key[1], key[2], key[3]];
     return requestResult<DraftRecord[]>(
-      this.database.transaction('drafts').objectStore('drafts').index('exercise').getAll(exerciseKey),
+      this.database.transaction('drafts').objectStore('drafts').index('exercise').getAll(key.slice(0, 4)),
     );
   }
 
@@ -110,11 +101,10 @@ export class Drafts {
       if ((current?.generation ?? null) !== expectedGeneration) throw new DraftError('conflict');
       const nextTotal = (total ?? 0) - (current?.bytes ?? 0) + bytes;
       if (nextTotal > BOOK_LIMIT) throw new DraftError('book-limit');
-      const exercise: ExerciseKey = [key[0], key[1], key[2], key[3]];
       const record: DraftRecord = {
         key,
         book,
-        exercise,
+        exercise: [key[0], key[1], key[2], key[3]],
         bytes,
         starterHash,
         source,

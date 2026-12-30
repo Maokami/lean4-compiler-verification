@@ -2,7 +2,7 @@
 
 작은 행렬 언어의 컴파일러를 만들고, 모양 검사·최적화·스택 명령 번역·작은걸음 실행을 거쳐 원래 식과 같은 값, 같은 첫 오류를 낸다는 것을 Lean 4로 증명하는 교재다. 서문과 Lean 4를 익히는 0장 뒤에 세 부 열 장(총 11개 장, 67개 실습, 63개 용어)이 이어지며, 각 장은 연습과 과제로 끝난다.
 
-[한국어판 읽기](https://maokami.github.io/lean4-compiler-verification/ko/) · [0장부터 읽기](https://maokami.github.io/lean4-compiler-verification/ko/chapter-00/index.html) · [1장부터 읽기](https://maokami.github.io/lean4-compiler-verification/ko/chapter-01/index.html) · [실습 파일](https://maokami.github.io/lean4-compiler-verification/ko/practice/index.html) · [English](#english)
+[시리즈 포털](https://maokami.github.io/) · [한국어판 읽기](https://maokami.github.io/lean4-compiler-verification/ko/) · [0장부터 읽기](https://maokami.github.io/lean4-compiler-verification/ko/chapter-00/index.html) · [1장부터 읽기](https://maokami.github.io/lean4-compiler-verification/ko/chapter-01/index.html) · [실습 파일](https://maokami.github.io/lean4-compiler-verification/ko/practice/index.html) · [English](#english)
 
 ## 시작하기
 
@@ -48,7 +48,7 @@ Lean을 처음 써도 0장부터 따라올 수 있다. 명세와 증명을 먼�
 
 Build a compiler for a small matrix language, and prove in Lean 4—through shape checking, optimization, code generation, small-step machine semantics, and forward and backward simulation—that the compiled program returns the same value and the same first error as the source expression. After the preface, the book has eleven chapters (Chapter 0 for Lean 4, followed by Chapters 1–10 in three parts), 67 exercises and homework problems, and a 63-term bilingual glossary.
 
-[Read the book](https://maokami.github.io/lean4-compiler-verification/) · [Start with Chapter 0](https://maokami.github.io/lean4-compiler-verification/chapter-00/index.html) · [Start with Chapter 1](https://maokami.github.io/lean4-compiler-verification/chapter-01/index.html) · [Practice files](https://maokami.github.io/lean4-compiler-verification/practice/index.html)
+[Series portal](https://maokami.github.io/) · [Read the book](https://maokami.github.io/lean4-compiler-verification/) · [Start with Chapter 0](https://maokami.github.io/lean4-compiler-verification/chapter-00/index.html) · [Start with Chapter 1](https://maokami.github.io/lean4-compiler-verification/chapter-01/index.html) · [Practice files](https://maokami.github.io/lean4-compiler-verification/practice/index.html)
 
 ### Getting started
 

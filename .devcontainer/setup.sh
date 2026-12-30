@@ -5,6 +5,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LEAN_MODULE="ToyJaxBook"
 
 LEARNER_PROJECT='pilot'
+BUILD_SUBDIRS=()
 BUILD_ROOT="$REPO_ROOT/verso"
 MODE=legacy
 if [[ "${1:-}" == --author ]]; then
@@ -46,12 +47,24 @@ fi
 collect_legacy_targets() {
   local LC_ALL=C
   local subdir lean_file relative
+  local selected_dirs=()
   shopt -s dotglob globstar nullglob
-  for subdir in "$MODULE_ROOT"/*/; do
-    subdir="${subdir%/}"
-    case "${subdir##*/}" in
-      Translations|Ko|Sheets) continue ;;
-    esac
+  if (( ${#BUILD_SUBDIRS[@]} > 0 )); then
+    for relative in "${BUILD_SUBDIRS[@]}"; do
+      if [[ -d "$MODULE_ROOT/$relative" ]]; then
+        selected_dirs+=("$MODULE_ROOT/$relative")
+      fi
+    done
+  else
+    for subdir in "$MODULE_ROOT"/*/; do
+      subdir="${subdir%/}"
+      case "${subdir##*/}" in
+        Translations|Ko|Sheets|Diagrams) continue ;;
+      esac
+      selected_dirs+=("$subdir")
+    done
+  fi
+  for subdir in "${selected_dirs[@]}"; do
     for lean_file in "$subdir"/**/*.lean; do
       relative="${lean_file#"$MODULE_ROOT"/}"
       relative="${relative%.lean}"

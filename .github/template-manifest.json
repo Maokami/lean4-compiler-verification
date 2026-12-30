@@ -2,7 +2,7 @@
   "files": {
     ".copier-answers.yml": {
       "mode": "100644",
-      "sha256": "b17dcda688538c9757dc80ba0463fa4c97233dc581f58b328cce3aab8441ea03"
+      "sha256": "af119c0bdf5ba7f2a3b272c4a162fe4f74d53c31144cb70d85ad347ca166990b"
     },
     ".devcontainer/author/devcontainer.json": {
       "mode": "100644",
@@ -14,7 +14,7 @@
     },
     ".devcontainer/setup.sh": {
       "mode": "100644",
-      "sha256": "37ad6e8318ae0cf8f17a523309e944f2be00a7128bbc00c8b23e303f79932427"
+      "sha256": "8092dd9c06208413e9ff2659ea257a5a02a8958a0a0ef3ab5f7ffabb52035a5d"
     },
     ".github/CODEOWNERS": {
       "mode": "100644",
@@ -22,7 +22,11 @@
     },
     ".github/ISSUE_TEMPLATE/correction.md": {
       "mode": "100644",
-      "sha256": "ad3052e9d4871a1f8a3ecc8e842a3c5dcc41354227c866148764c39e98b3dadc"
+      "sha256": "f5bf5f966c920234f642fdf6bb82fab89c2f9d4a998b151b86524925c6f9102a"
+    },
+    ".github/ISSUE_TEMPLATE/question.md": {
+      "mode": "100644",
+      "sha256": "5b55ddf05b09c4911235dda454d90af22cd182e34e36181e0c4071e974044415"
     },
     ".github/book.json": {
       "mode": "100644",
@@ -30,11 +34,11 @@
     },
     ".github/check_template_drift.py": {
       "mode": "100644",
-      "sha256": "5e8d8506a988bc8cbaa442bf96699d06323b2f8a4125b9ac2081c5681242427e"
+      "sha256": "1a9a04cd0ee0d7944e348bbb918643fac34293885d2d3714982ca82f77b80c2c"
     },
     ".github/pull_request_template.md": {
       "mode": "100644",
-      "sha256": "4f1e32ea306f403788d341b370ca80377556adaef34eea8b1c42253afc9d81c4"
+      "sha256": "4791d75c5f9d088356a2a059867ae93ece6b73472584752db58bffbe9fa29df9"
     },
     "verso/lean-playground.json": {
       "mode": "100644",
@@ -42,47 +46,47 @@
     },
     "verso/lean_playground.py": {
       "mode": "100644",
-      "sha256": "67dec7e40f680376e0233025aa4aa4f735d55452c4312ddfdb185ae41b1fab58"
+      "sha256": "a18337e0c14c3470720d4410513406a8a0e19758afd75a9478af24fc366f6478"
     },
     "verso/lean_sources_ui.py": {
       "mode": "100644",
-      "sha256": "4c4ee346eed6a7138fa5514110cde3780ef9c4c331043e9347e1088b2779efd0"
+      "sha256": "a3c218509034561496f02cdbe7d681c6d3e589164e01a7a380bba085f80e69d0"
     },
     "verso/polish.py": {
       "mode": "100644",
-      "sha256": "980fcdfdbe7270d971061d8c37981e7bc80df8037697c5f2d5e46a0cee105737"
+      "sha256": "965320d6b5bbcc822c78b84e6de5e81fec243b6be92dc3a543cc33d2729a2786"
     },
     "verso/static/lean-playground.css": {
       "mode": "100644",
-      "sha256": "284333a869cce126bbb8362febe77874c7f3e546a6c5a1bb42118b7d3c592462"
+      "sha256": "0cb37db558b8e8498e31498c55d4a585d6e93fbab6c444ef20e362eb46816f35"
     },
     "verso/static/lean-playground.js": {
       "mode": "100644",
-      "sha256": "2ed13713a51f2c561f018f82f30360645011f74d89d7c4878fcdf131d4718275"
+      "sha256": "619a5120435ae9ce95fd15f5a4e182740e4ffc397488fb528efccdf1d3c5d066"
     },
     "verso/static/textbook-ui.css": {
       "mode": "100644",
-      "sha256": "e7f7942df69eccf140ca287309f6ea7eb113b124a730bd800f3f6e8a494a7655"
+      "sha256": "4a6d9427eb8ad4b19220681d9f6a23233b69f5cfed5c33ac2f5f199944a6cd89"
     },
     "verso/static/workbook-drafts.mjs": {
       "mode": "100644",
-      "sha256": "adb3d063d1d7266f841c6445f04329a582222def0c985046fc12edc0e3153ccb"
+      "sha256": "03af52643e79f97327e68baf628402da6499503a0f7f44329c52367cfc2104fa"
     },
     "verso/static/workbook-views.css": {
       "mode": "100644",
-      "sha256": "66def984f13d1dd6b6e4066286af45dab0e90a5b0048aa6ed619289d89ded36c"
+      "sha256": "7c589bc68f496638db1d4bea923aa091d6dae2328ea26ec59c19a1688bbc745c"
     },
     "verso/static/workbook-views.mjs": {
       "mode": "100644",
-      "sha256": "94630fdaf3603cec1d22547854fd88b222dbf2eb925afb0ede433e2ad90656d2"
+      "sha256": "492297869b441906a53233a1e062736c1e54cdf1bd790aa76f0be426c80e7adb"
     },
     "verso/static/workbook.html": {
       "mode": "100644",
-      "sha256": "553f4a28dcb00b32de119dbd91d5b990bf05ad985fc01fbf28cd611eac34ba36"
+      "sha256": "970c546ff1bf8c70fd3e97ffc6853b670698bd7033e3b3dfad21cac67efb85a5"
     }
   },
   "profile": "verso-translated",
   "schema_version": 1,
-  "template_commit": "ea3a89e84b1719cce59996d1a5577e95a5481aab",
-  "template_tag": "v0.7.1"
+  "template_commit": "f5cb8019173f06b8cf9f597f8bc769b8b98e4cad",
+  "template_tag": "v0.8.0"
 }

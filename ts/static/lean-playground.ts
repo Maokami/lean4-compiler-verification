@@ -1,8 +1,7 @@
 // Highlight and scroll to targeted Lean declarations in static lean/*.html pages.
 (() => {
-  const codeEl = document.querySelector<HTMLElement>('main pre code');
-  if (!codeEl) return;
-  const code: HTMLElement = codeEl;
+  const code = document.querySelector<HTMLElement>('main pre code');
+  if (!code) return;
 
   const badge = document.querySelector<HTMLElement>('.lean-target-badge');
   const reducedMotion = Boolean(
@@ -10,6 +9,7 @@
   );
 
   function highlightTarget(smooth: boolean): void {
+    if (!code) return;
     for (const active of code.querySelectorAll('.lean-target-active')) {
       active.classList.remove('lean-target-active');
     }
