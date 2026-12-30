@@ -1,5 +1,5 @@
--- English SHA-256: 545ba1ba44df82a29694ac600b10c6ed43d78d5f942b1155b35b294072e84519
--- Terminology SHA-256: 1868b450f28bf755d0055e7ca963bc39b049ff37965a188976a7769f688547bb
+-- English SHA-256: 0cbb7eab9dc5d4d30a432d3c4788cb1910753a80010588cb1707930d31a1b9e5
+-- Terminology SHA-256: 1d4dc35fb5471cf3c1c294e4a80c5f43a561db2a4f1ded3f6c146f062f5d9b83
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch05
@@ -141,6 +141,39 @@ $`D`가 이미 들어 있는 스택에서 세 명령을 $`ρ_A`로 실행하자.
 $$`s → A::s → B::A::s → S::s`
 
 식 $`E`에는 전치가 둘 더 있으므로 그 코드는 명령 다섯 개다. 위의 세 명령 뒤에 `transpose`가 두 번 온다. `transpose`는 꼭대기의 $`m`을 $`τ(m)`으로 바꾼다. $`[S,D]`에서 첫 전치는 $`[τ(S),D]`를 내고, 이때 $`τ(S)`의 행은 $`[−1, 2], [0, 3], [1, 4]`다. 두 번째 전치는 정리 1.5대로 $`[S,D]`를 되돌려 준다. 이런 명령의 목록이 *명령열*이다. 명령열도 스택처럼 첫 원소부터 읽는다.
+
+$`⟨B⟩+(x+⟨B⟩)`처럼 중첩된 *식 나무*를 한 줄의 *명령* 목록으로 평탄화할 때, 레지스터 형태의 중간 표현에서 임시 변수 이름이 하던 일을 여기서는 *스택*이 대신 맡는다. $`t_1:=B`, $`t_2:=ρ(x)`, $`t_3:=B`, $`t_4:=t_2+t_3`, $`t_5:=t_1+t_4`처럼 임시 이름을 붙이고 뒤이은 대입이 $`t_1`을 덮어쓰지 않음을 증명하는 대신, 스택 기계는 살아 있는 중간값을 호출자의 *시작 스택* $`s` 위에 이름 없는 칸으로 쌓아 둔다. 안쪽 덧셈이 $`A`와 $`B`를 올렸다가 합 $`S`로 줄이는 동안 바깥 덧셈의 왼쪽 값 $`B`는 $`s` 바로 위에서 건드려지지 않은 채 기다린다. 실행 내내 *환경* $`ρ`는 읽기 전용 조회표로 고정되는 반면, 스택은 매 *명령*마다 선형으로 갱신된다.
+
+:::table +header
+*
+  * 평탄화 단계
+  * 임시 이름 관점
+  * $`ρ_A`의 시작 스택 $`s` 위 스택 상태
+*
+  * 시작
+  * 호출자 프레임 유지
+  * $`s`
+*
+  * `push B` (바깥 왼쪽)
+  * $`t_1 := B`
+  * $`B :: s`
+*
+  * `load x` (안쪽 왼쪽)
+  * $`t_2 := A` ($`t_1` 유지)
+  * $`A :: B :: s`
+*
+  * `push B` (안쪽 오른쪽)
+  * $`t_3 := B` ($`t_1, t_2` 유지)
+  * $`B :: A :: B :: s`
+*
+  * `add` (안쪽 합)
+  * $`t_4 := t_2 + t_3 = S` ($`t_1` 유지)
+  * $`S :: B :: s`
+*
+  * `add` (바깥 합)
+  * $`t_5 := t_1 + t_4 = B + S`
+  * $`(B + S) :: s`
+:::
 
 # 명령 하나의 전이
 %%%
@@ -455,6 +488,23 @@ example (ρ : Env) (first second : List Instr) (stack : Stack) :
       fail_if_success exact ih
       exact run_append ρ code second next
 ```
+
+구체적인 두 *명령* 앞부분 하나를 직접 따라가 보면 `fixed_stack_pitfall`이 왜 막히는지 한눈에 드러난다. $`ρ_A`에서 `first = [.load "x", .push B]`, `second = [.add]`, 시작 *스택* `stack = [D]`를 잡자. 첫 *명령* `.load "x"`가 성공하면 `step ρA (.load "x") [D]`가 `.ok [A, D]`를 돌려주므로, 남은 꼬리 `[.push B]`는 원래 `[D]`가 아니라 `next = [A, D]`에서 출발한다. 바로 이 지점에서 강화하지 않은 *귀납가정*과 일반화로 강화한 *귀납가정*이 주는 명제를 대조해 보자.
+
+:::table +header
+*
+  * 증명 선택
+  * 꼬리 `[.push B]`에 대해 주어진 가정 `ih`
+  * `next = [A, D]` 목표와 맞물리는가?
+*
+  * `stack = [D]` 고정 (`induction first with`)
+  * `run ρA ([.push B] ++ [.add]) [D] = run ρA [.push B] [D] >>= run ρA [.add]`
+  * 아니오 — `[D]`에 묶여 있어서 `.load "x"`가 바꾼 스택 `[A, D]`에 적용할 수 없음
+*
+  * `stack` 일반화 (`induction first generalizing stack with`)
+  * `∀ s', run ρA ([.push B] ++ [.add]) s' = run ρA [.push B] s' >>= run ρA [.add]`
+  * 예 — `s' := [A, D]`를 대입한 `ih [A, D]`가 목표를 즉시 닫음
+:::
 
 따름정리 6.4는 `run_append_error`다. 정리 6.3과 실패하는 앞부분 `h`로 고쳐 쓰고, `rfl`이 오류에 대한 `>>=`를 계산한다. 7장은 두 정리를 모두 쓴다.
 

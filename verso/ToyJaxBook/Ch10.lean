@@ -446,6 +446,63 @@ Chapter06.Observation.error (Chapter06.VMError.eval (Chapter02.EvalError.shapeMi
 
 In the first output, `compile (opt bigE)` leaves `[S, D]` on the stack by Theorem 10.5. The caller's continuation `[.transpose]` then transposes `S` (2×3) into `τ(S)` (3×2) with rows `[-1, 2]`, `[0, 3]` and `[1, 4]`, leaving `D` below it. In the second output, `ρD` does not fit `ΓA`, so Theorem 10.5 does not apply. Instead Theorem 10.2 predicts the exact failure state `shapeMismatch (3, 1) (2, 3)` before the continuation runs.
 
+To watch every link of Theorem 10.5 compose on an expression with both nested addition and an internal transpose pair, trace $`e_{\star}=⟨B⟩+T(T(x+⟨B⟩))` from §8.6 and §9.5 under $`Γ_A` and $`ρ_A`, with *continuation* $`k=[\mathrm{transpose}]` and saved *stack* $`s=[D]`. Each pass hands a sharper invariant to the next, and inside `forward` on $`\mathrm{opt}(e_{\star})=⟨B⟩+(x+⟨B⟩)`, the generalized `(k', s')` parameters instantiate four times so that the individual `MStar` sub-chains snap together end to end via `MStar.trans` without inspecting one another's *instructions*.
+
+:::table +header
+*
+  * Pipeline link
+  * Input fact on $`e_{\star}`
+  * Theorem / `(k', s')` instantiation
+  * Output invariant / `MStar` transition
+*
+  * 1. Shape preservation
+  * `HasShape ΓA (.add (.lit B) bigE) (2, 3)`
+  * `opt_hasShape` (Theorem 8.9)
+  * `HasShape ΓA (⟨B⟩ + (x + ⟨B⟩)) (2, 3)`
+*
+  * 2. Static safety & equivalence
+  * `Fits ΓA ρA` and optimized shape `(2, 3)`
+  * `safety` (8.6) + `opt_equiv` (5.3)
+  * `eval ρA e_star = eval ρA (opt e_star) = .ok (B + S)` ($`2\times 3`, rows $`[[0,1,2],[3,4,5]]`)
+*
+  * 3. Big-step derivation
+  * `eval ρA (opt e_star) = .ok (B + S)`
+  * `eval_has_derivation` (Theorem 3.3)
+  * `Evaluates ρA (⟨B⟩ + (x + ⟨B⟩)) (.ok (B + S))`
+*
+  * 4a. `forward` outer left `⟨B⟩`
+  * `Evaluates ρA ⟨B⟩ (.ok B)`
+  * `k₁ = [load x, push B, add, add, transpose]`, `s₁ = [D]`
+  * `⟨[push B, load x, push B, add, add, transpose], [D]⟩ →* ⟨k₁, [B, D]⟩`
+*
+  * 4b. `forward` inner left `x`
+  * `Evaluates ρA x (.ok A)`
+  * `k₃ = [push B, add, add, transpose]`, `s₃ = [B, D]`
+  * `⟨k₁, [B, D]⟩ →* ⟨k₃, [A, B, D]⟩`
+*
+  * 4c. `forward` inner right `⟨B⟩` + `AddOk`
+  * `Evaluates ρA ⟨B⟩ (.ok B)`, `A + B = S`
+  * `k₄ = [add, add, transpose]`, `s₄ = [A, B, D]`
+  * `⟨k₃, [A, B, D]⟩ →* ⟨k₄, [B, A, B, D]⟩ → ⟨[add, transpose], [S, B, D]⟩`
+*
+  * 4d. `forward` outer `AddOk` (`pipeline`)
+  * `B + S` of shape `(2, 3)`
+  * `k = [transpose]`, `s = [D]`
+  * `⟨[add, transpose], [S, B, D]⟩ → ⟨[transpose], [B + S, D]⟩` (`Matches [.transpose] [D]`)
+:::
+
+```lean -keep
+def nestedPipelineExpr : Expr := .add (.lit Chapter04.B) bigE
+
+example : ∃ m, eval ρA nestedPipelineExpr = .ok m ∧ shape m = (2, 3) ∧
+    MStar ρA (.run (compile (opt nestedPipelineExpr) ++ [.transpose]) [D])
+      (.run [.transpose] [m, D]) :=
+  pipeline fitsA (.add (.lit Chapter04.B) bigE_shape) [.transpose] [D]
+
+#guard observeStack (run ρA (compile (opt nestedPipelineExpr) ++ [.transpose]) [D]) ==
+  .ok [((3, 2), [[0, 3], [1, 4], [2, 5]]), ((3, 1), [[2], [1], [0]])]
+```
+
 The proof of `pipeline` is seven lines long, and that brevity is the whole point of modular verification. We did not need a giant induction over shape derivations, optimization traversals, and instruction lists all at once. Each chapter isolated one invariant with its own clean interface: `opt_hasShape` keeps shapes, `safety` eliminates errors, `opt_equiv` preserves meaning, `eval_has_derivation` bridges functions to rules, and `forward` bridges rules to machine steps. Replacing the optimizer with another pass that satisfies `opt_hasShape` and `opt_equiv` would leave `pipeline` intact.
 
 Equally important is stating plainly what Theorem 10.5 does _not_ prove. It proves nothing about speed or memory footprint, because none of our definitions assign a time or space cost to instructions. It does not prove that the stack machine matches physical CPU or GPU hardware, nor does it model floating-point rounding, broadcasting, matrix multiplication, local variable bindings or register allocation. Lean verifies that the proofs follow from the definitions written in these ten chapters; whether those definitions accurately capture a compiler you want to trust is a judgment made by reading the definitions themselves.

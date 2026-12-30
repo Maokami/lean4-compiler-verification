@@ -307,7 +307,34 @@
   const receiptPrefix = bookId + '-reader:receipt:';
   const draftKey = (): string => draftPrefix + mode + ':' + draftScope;
   const hasDraft = (draft: ComposerDraft | null | undefined): boolean =>
-    Boolean(draft?.subject?.trim() || draft?.text?.trim() || draft?.credit?.trim());
+    Boolean(
+      draft?.attempt ||
+        draft?.subject?.trim() ||
+        draft?.text?.trim() ||
+        draft?.credit?.trim(),
+    );
+
+  const LEGACY_DRAFT_KEY = /^toyjax-feedback:(en|ko)([^:]+):(question|correction)(?::(.*))?$/;
+
+  function isValidAttempt(val: unknown): val is SubmissionAttempt {
+    if (!val || typeof val !== 'object' || Array.isArray(val)) return false;
+    const rec = val as Record<string, unknown>;
+    return (
+      typeof rec.id === 'string' &&
+      rec.id.length > 0 &&
+      typeof rec.book === 'string' &&
+      (rec.mode === 'question' || rec.mode === 'correction') &&
+      (rec.edition === 'en' || rec.edition === 'ko') &&
+      typeof rec.chapter === 'string' &&
+      typeof rec.revision === 'string' &&
+      typeof rec.anchor === 'string' &&
+      typeof rec.quote === 'string' &&
+      typeof rec.title === 'string' &&
+      typeof rec.text === 'string' &&
+      rec.consent === true &&
+      (rec.credit === undefined || typeof rec.credit === 'string')
+    );
+  }
 
   function readDraft(
     storage: 'localStorage' | 'sessionStorage',
@@ -348,7 +375,107 @@
       : local;
   }
 
+  function persistDraftValue(key: string, value: string): boolean {
+    try {
+      localStorage.setItem(key, value);
+      removeDraft('sessionStorage', key);
+      return true;
+    } catch {
+      try {
+        sessionStorage.setItem(key, value);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+
+  function migrateLegacySessionDrafts(): void {
+    let keys: string[];
+    try {
+      keys = Object.keys(sessionStorage);
+    } catch {
+      return;
+    }
+    for (const legacyKey of keys) {
+      const match = LEGACY_DRAFT_KEY.exec(legacyKey);
+      if (!match) continue;
+      const [, legEdition, legChapter, legMode, rawScope] = match;
+      let parsed: Record<string, unknown> | null = null;
+      try {
+        const raw = sessionStorage.getItem(legacyKey);
+        if (raw === null) continue;
+        const json: unknown = JSON.parse(raw);
+        if (json && typeof json === 'object' && !Array.isArray(json)) {
+          parsed = json as Record<string, unknown>;
+        }
+      } catch {
+        continue;
+      }
+      if (!parsed) continue;
+      if (
+        !(['subject', 'message', 'text', 'credit', 'section', 'quote', 'passage'] as const).every(
+          (field) => parsed![field] == null || typeof parsed![field] === 'string',
+        )
+      ) {
+        continue;
+      }
+      const validAttempt = isValidAttempt(parsed.attempt) ? parsed.attempt : undefined;
+      if (parsed.attempt != null && !validAttempt) continue;
+      const passageVal =
+        typeof parsed.passage === 'string' && parsed.passage ? parsed.passage : undefined;
+      const scope = rawScope || passageVal || 'chapter';
+      const targetPrefix =
+        bookId + '-reader:composer:' + (legEdition === 'ko' ? 'ko/' : '') + legChapter + ':';
+      const targetKey = targetPrefix + legMode + ':' + scope;
+      const subjectVal =
+        typeof parsed.subject === 'string' ? parsed.subject : validAttempt?.title;
+      const textVal =
+        typeof parsed.text === 'string'
+          ? parsed.text
+          : typeof parsed.message === 'string'
+            ? parsed.message
+            : validAttempt?.text;
+      const quoteVal =
+        typeof parsed.quote === 'string' ? parsed.quote : validAttempt?.quote;
+      const migrated: ComposerDraft = {
+        ...(subjectVal !== undefined ? { subject: subjectVal } : {}),
+        ...(textVal !== undefined ? { text: textVal } : {}),
+        ...(typeof parsed.credit === 'string' ? { credit: parsed.credit } : {}),
+        ...(typeof parsed.section === 'string' ? { section: parsed.section } : {}),
+        ...(quoteVal !== undefined ? { quote: quoteVal } : {}),
+        ...(passageVal !== undefined ? { passage: passageVal } : {}),
+        ...(validAttempt ? { attempt: validAttempt } : {}),
+        savedAt:
+          typeof parsed.savedAt === 'number' && Number.isFinite(parsed.savedAt)
+            ? parsed.savedAt
+            : Date.now(),
+      };
+      if (!hasDraft(migrated)) {
+        removeDraft('sessionStorage', legacyKey);
+        continue;
+      }
+      const existing = loadDraft(targetKey);
+      if (existing && hasDraft(existing)) {
+        if (existing.attempt) {
+          if (!validAttempt || validAttempt.id === existing.attempt.id) {
+            removeDraft('sessionStorage', legacyKey);
+          }
+          continue;
+        }
+        if (!validAttempt) {
+          removeDraft('sessionStorage', legacyKey);
+          continue;
+        }
+      }
+      if (persistDraftValue(targetKey, JSON.stringify(migrated))) {
+        removeDraft('sessionStorage', legacyKey);
+      }
+    }
+  }
+
   function migrateDrafts(): Map<string, ComposerDraft> {
+    migrateLegacySessionDrafts();
     const entries = new Map<string, ComposerDraft>();
     for (const storage of ['sessionStorage', 'localStorage'] as const) {
       try {
@@ -356,9 +483,11 @@
           if (!key.startsWith(draftPrefix)) continue;
           const draft = readDraft(storage, key);
           if (!draft || !hasDraft(draft)) continue;
-          const parts = key.slice(draftPrefix.length).split(':');
-          if (!['question', 'correction'].includes(parts[0])) continue;
-          const scoped = parts.length > 1 ? key : key + ':' + (draft.passage || 'chapter');
+          const rest = key.slice(draftPrefix.length);
+          const sep = rest.indexOf(':');
+          const partMode = sep >= 0 ? rest.slice(0, sep) : rest;
+          if (!['question', 'correction'].includes(partMode)) continue;
+          const scoped = sep >= 0 ? key : key + ':' + (draft.passage || 'chapter');
           entries.set(scoped, loadDraft(scoped) ?? draft);
         }
       } catch {}
@@ -370,7 +499,10 @@
     const entries = migrateDrafts();
     draftList.replaceChildren();
     for (const [key, draft] of entries) {
-      const [draftMode, scope] = key.slice(draftPrefix.length).split(':');
+      const rest = key.slice(draftPrefix.length);
+      const sep = rest.indexOf(':');
+      const draftMode = sep >= 0 ? rest.slice(0, sep) : rest;
+      const scope = sep >= 0 ? rest.slice(sep + 1) : 'chapter';
       const m: ComposeMode = draftMode === 'correction' ? 'correction' : 'question';
       const button = document.createElement('button');
       button.type = 'button';
@@ -421,19 +553,7 @@
       clearDraft();
       return true;
     }
-    const value = JSON.stringify(draft);
-    try {
-      localStorage.setItem(key, value);
-      removeDraft('sessionStorage', key);
-      return true;
-    } catch {
-      try {
-        sessionStorage.setItem(key, value);
-        return true;
-      } catch {
-        return false;
-      }
-    }
+    return persistDraftValue(key, JSON.stringify(draft));
   }
 
   const pendingMessage = t(
@@ -1026,7 +1146,14 @@
   });
   refreshDraftList();
   window.addEventListener('storage', (event: StorageEvent) => {
-    if (!dialog.open && (!event.key || event.key.startsWith(draftPrefix))) refreshDraftList();
+    if (
+      !dialog.open &&
+      (!event.key ||
+        event.key.startsWith(draftPrefix) ||
+        event.key.startsWith('toyjax-feedback:'))
+    ) {
+      refreshDraftList();
+    }
   });
   studyPanel.addEventListener('click', (event: MouseEvent) => {
     const target = event.target instanceof Element ? event.target : null;

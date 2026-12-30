@@ -400,3 +400,160 @@ test('intake: a question is sent as a question', async (t) => {
   );
   assert.deepEqual(errors, []);
 });
+
+test('intake: legacy toyjax-feedback sessionStorage drafts and unconfirmed attempt migrate cleanly', async (t) => {
+  const requests: Array<Record<string, unknown>> = [];
+  const legacyAttemptId = '11111111-2222-4333-8444-555555555555';
+  const cors = {
+    'access-control-allow-origin': '*',
+    'access-control-allow-headers': 'content-type',
+    'access-control-allow-methods': 'POST',
+  };
+  const base = await serve(sites.intake, t);
+  const guard = await guardedContext(
+    browser,
+    base,
+    { permissions: ['clipboard-read', 'clipboard-write'] },
+    async (route) => {
+      const request = route.request();
+      if (request.url() === TURNSTILE) {
+        return route.fulfill({
+          contentType: 'text/javascript',
+          body: `window.turnstile = { render(element, options) { setTimeout(() => options.callback('token-legacy-1')); return 'w'; }, reset() {} };`,
+        });
+      }
+      if (request.url() !== ENDPOINT) return route.abort();
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      requests.push(JSON.parse(request.postData() || '{}') as Record<string, unknown>);
+      return route.fulfill({
+        status: 200,
+        headers: cors,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'received', number: 99 }),
+      });
+    },
+  );
+  t.after(() => guard.context.close());
+  const page = await guard.context.newPage();
+  await page.goto(new URL('index.html', base).href);
+  await page.evaluate(
+    ({ rev, attemptId }: { rev: string; attemptId: string }) => {
+      sessionStorage.setItem(
+        'toyjax-feedback:en01:question:chapter',
+        JSON.stringify({
+          subject: 'Legacy question title',
+          message: 'Legacy question body from feedback.js',
+          section: 'ch01',
+          quote: '',
+          passage: '',
+        }),
+      );
+      sessionStorage.setItem(
+        'toyjax-feedback:en01:correction:chapter',
+        JSON.stringify({
+          subject: 'Legacy retry title',
+          message: 'Legacy retry body.',
+          section: 'ch01',
+          quote: 'A matrix has rows and columns.',
+          passage: '',
+          attempt: {
+            book: 'lean4-compiler-verification',
+            id: attemptId,
+            mode: 'correction',
+            edition: 'en',
+            chapter: '01',
+            revision: rev,
+            anchor: 'ch01',
+            quote: 'A matrix has rows and columns.',
+            title: 'Legacy retry title',
+            text: 'Legacy retry body.',
+            consent: true,
+          },
+        }),
+      );
+    },
+    { rev: commit, attemptId: legacyAttemptId },
+  );
+  await page.goto(new URL('chapter-01/index.html', base).href);
+
+  // Legacy keys are removed and migrated into the new composer storage.
+  const remainingLegacy = await page.evaluate(() =>
+    Object.keys(sessionStorage).filter((k) => k.startsWith('toyjax-feedback:')),
+  );
+  assert.deepEqual(remainingLegacy, []);
+  const migratedQuestion = await page.evaluate(() =>
+    JSON.parse(
+      localStorage.getItem('lean4-compiler-verification-reader:composer:01:question:chapter') ||
+        'null',
+    ),
+  );
+  assert.equal(migratedQuestion?.subject, 'Legacy question title');
+  assert.equal(migratedQuestion?.text, 'Legacy question body from feedback.js');
+
+  const panel = page.locator('aside.reader-feedback');
+  assert.equal(await panel.locator('.reader-draft-resume button').count(), 2);
+
+  // Open the migrated question draft and verify message -> text mapping in the UI.
+  await panel
+    .locator('.reader-draft-resume button')
+    .filter({ hasText: 'Legacy question title' })
+    .click();
+  const dialog = page.locator('dialog.reader-composer');
+  await dialog.waitFor();
+  assert.equal(await dialog.locator('input[name="subject"]').inputValue(), 'Legacy question title');
+  assert.equal(
+    await dialog.locator('textarea[name="message"]').inputValue(),
+    'Legacy question body from feedback.js',
+  );
+  await dialog.locator('button.cancel').click();
+  await dialog.locator('.composer-close-guard .save-draft').click();
+
+  // Open the migrated unconfirmed correction attempt and verify idempotent retry preserves UUID + payload.
+  await panel
+    .locator('.reader-draft-resume button')
+    .filter({ hasText: 'Legacy retry title' })
+    .click();
+  await dialog.waitFor();
+  const submit = dialog.locator('button[type="submit"].primary');
+  assert.equal(await dialog.locator('input[name="subject"]').inputValue(), 'Legacy retry title');
+  assert.equal(await dialog.locator('textarea[name="message"]').inputValue(), 'Legacy retry body.');
+  assert.equal(
+    await dialog
+      .locator('input[name="consent"]')
+      .evaluate((el: HTMLInputElement) => el.checked),
+    true,
+  );
+  assert.match(await dialog.locator('.intake-status').innerText(), /The result is unknown/);
+  assert.equal(await submit.innerText(), 'Check this submission again');
+
+  await page.waitForFunction(
+    () => !(document.querySelector('dialog.reader-composer button[type="submit"]') as HTMLButtonElement).disabled,
+  );
+  await submit.click();
+  await dialog.locator('.composer-receipt-status').filter({ hasText: 'Feedback received. Submission #99' }).waitFor();
+
+  assert.equal(requests.length, 1);
+  assert.deepEqual(
+    [
+      requests[0].id,
+      requests[0].retry,
+      requests[0].mode,
+      requests[0].title,
+      requests[0].text,
+      requests[0].quote,
+    ],
+    [
+      legacyAttemptId,
+      true,
+      'correction',
+      'Legacy retry title',
+      'Legacy retry body.',
+      'A matrix has rows and columns.',
+    ],
+  );
+  assert.ok(
+    guard.outside.every((url) => url === TURNSTILE || url === ENDPOINT),
+    guard.outside.join('\n'),
+  );
+  assert.deepEqual(guard.errors, []);
+});

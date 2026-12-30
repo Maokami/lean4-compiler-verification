@@ -1,5 +1,5 @@
--- English SHA-256: 5c62982426f40e67207045933acf7b5de6df6c6f4cb4163d5ed00787bcac562f
--- Terminology SHA-256: 31b9feeb0f9004110a81d88d7d42dc1a989decaf672b2225ce89acfa51b6c059
+-- English SHA-256: aa050e66dc58acca184c8f5927513948b7cb3a94e990243f2de3f2230448bb58
+-- Terminology SHA-256: cb0f2eae5f20a998a3fc82dff53bc4e574495f5ad9ed0d4a760bcc87c0146130
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch08
@@ -567,6 +567,72 @@ Chapter06.Observation.error (Chapter06.VMError.eval (Chapter02.EvalError.shapeMi
 ```
 
 정리 7.2는 소스 결과에서 출발해 생성 코드의 `run` 등식을 준다. 정리 9.8은 그 등식을 사슬로 옮긴다. 따름정리 8.10의 전제도 있으면, 빈 코드 상태의 맨 위 행렬은 추론한 모양을 갖는다. 앞 장의 정리들이 끝점을 주고, 규칙으로 중간 상태를 살필 수 있다.
+
+§8.6의 복합 식 $`e_{\star}=⟨B⟩+T(T(x+⟨B⟩))`에서 이 중간 기계 상태들을 직접 따라가 보자. 최적화한 $`\mathrm{opt}(e_{\star})=⟨B⟩+(x+⟨B⟩)`는 *명령* 5개로 번역되어, 환경 $`ρ_A`와 *시작 스택* $`[D]`에서 호출자의 *후속 코드* $`k=[\mathrm{transpose}]` 앞에 놓여 실행된다. 작은걸음 6번을 모두 펼쳐 보면 중첩된 부분식들이 살아 있는 값을 덮어쓰지 않고 하나의 평평한 *스택*을 어떻게 나누어 쓰는지 드러난다. 1걸음은 바깥 왼쪽 행렬 $`B`를 $`[D]` 위에 올려 두고, 2–4걸음은 고정된 두 행렬 프레임 $`[B,D]` 위에서 안쪽 합 $`x+⟨B⟩`를 계산하며($`[B,A,B,D]`에서 최대 깊이 4에 도달), 5걸음은 $`k` 바로 앞에서 $`[S,B,D]`를 $`[B+S,D]`로 합치고, 6걸음은 호출자의 `transpose`를 실행해 최종 상태 $`⟨[],[τ(B+S),D]⟩`에서 멈춘다.
+
+:::table +header
+*
+  * 걸음과 규칙
+  * 남은 코드
+  * 스택 (꼭대기 먼저)
+  * 활성 부분식과 프레임 불변량
+*
+  * 0 (시작)
+  * `[push B, load x, push B, add, add, transpose]`
+  * $`[D]`
+  * 호출자 스택 $`s_0=[D]` 위에서 `G(⟨B⟩)` 시작
+*
+  * 1 (`Push`)
+  * `[load x, push B, add, add, transpose]`
+  * $`[B,D]`
+  * `G(⟨B⟩)` 완료, 깊어진 스택 $`s_1=[B,D]` 위에서 `G(x+⟨B⟩)` 시작
+*
+  * 2 (`Load`)
+  * `[push B, add, add, transpose]`
+  * $`[A,B,D]`
+  * `G(x)` 완료, $`s_2=[A,B,D]` 위에서 안쪽 `G(⟨B⟩)` 시작
+*
+  * 3 (`Push`)
+  * `[add, add, transpose]`
+  * $`[B,A,B,D]`
+  * 고정된 $`[B,D]` 위에 안쪽 두 피연산자 준비 (최대 깊이 4)
+*
+  * 4 (`AddOk`)
+  * `[add, transpose]`
+  * $`[S,B,D]`
+  * `G(x+⟨B⟩)` 완료 ($`S=A+B`), $`S` 아래에 $`s_1=[B,D]` 복원
+*
+  * 5 (`AddOk`)
+  * `[transpose]`
+  * $`[B+S,D]`
+  * `G(opt e_star)` 완료, 후속 코드 `k` 직전에 $`s_0=[D]` 복원
+*
+  * 6 (`Trans`)
+  * `[]`
+  * $`[τ(B+S),D]`
+  * 호출자 후속 코드가 `Final` 상태에서 종료 ($`3\times 1` 위의 $`3\times 2`)
+:::
+
+```lean -keep
+def sumBS : Matrix := ⟨2, 3, fun i j => B.entry i j + S.entry i j⟩
+
+example : compile (opt (.add (.lit B) bigE)) ++ [.transpose] =
+    [.push B, .load "x", .push B, .add, .add, .transpose] := rfl
+
+example : MStar ρA
+    (.run (compile (opt (.add (.lit B) bigE)) ++ [.transpose]) [D])
+    (.run [] [transpose sumBS, D]) := by
+  change MStar ρA
+    (.run [.push B, .load "x", .push B, .add, .add, .transpose] [D])
+    (.run [] [transpose sumBS, D])
+  exact .step (.push B [.load "x", .push B, .add, .add, .transpose] [D])
+    (.step (.load "x" [.push B, .add, .add, .transpose] [B, D])
+      (.step (.push B [.add, .add, .transpose] [A, B, D])
+        (.step (.addOk (m := S) rfl)
+          (.step (.addOk (m := sumBS) rfl)
+            (.step (.trans [] sumBS [D])
+              (.refl (.run [] [transpose sumBS, D])))))))
+```
 
 # 더 나아가기
 %%%

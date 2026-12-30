@@ -1,5 +1,5 @@
--- English SHA-256: c49226260b3d10596ce8ebeb146a62e76357b8e6f676a8515396f10497c5557d
--- Terminology SHA-256: d32aea194cb2f5341210fb907c066f4c6e0c70d0afa89a1355db038537bf34fc
+-- English SHA-256: f49d1d1179804d853ad5a36b8a07d5e8cd6d1e3bf9967894c37b3532314e5f9e
+-- Terminology SHA-256: df52bcccefc75f80bb934e7573866474c5f1ace05fce9619a17e227b587db3f0
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch07
@@ -574,6 +574,53 @@ theorem compiled_safe {Γ : ShapeEnv} {ρ : Env} {e : Expr} {s : Shape}
 ```lean (name := compiledE)
 example : ∃ m, run ρA (compile (opt bigE)) [D] = .ok [m, D] ∧ shape m = (2, 3) :=
   compiled_safe fitsA bigE_shape [D]
+```
+
+정적 *모양* 검사, 최적화, 큰걸음 평가, 스택 기계 실행이 복합 *식 나무* 위에서 불변량을 어떻게 차례로 넘겨주는지 확인하기 위해, 저장된 *스택* $`[D]`와 호출자의 *후속 코드* $`k=[\mathrm{transpose}]`를 두고 $`Γ_A`와 $`ρ_A`에서 $`e_{\star}=⟨B⟩+T(T(x+⟨B⟩))`(`nestedRaw = .add (.lit B) bigE`)를 따라가 보자. `opt`가 뿌리의 바깥 전치 두 겹만 벗기던 $`E`와 달리, $`e_{\star}`는 덧셈의 오른쪽 피연산자 안쪽에 이중 *전치*를 품고 있으며 컴파일된 코드는 도중에 스택 깊이 4까지 올라갔다가 $`k`에 제어를 넘긴다. 반대로 $`Γ_D`에서는 *명령*을 단 하나도 실행하기 전에 `shapeOf ΓD nestedRaw`가 `none`을 돌려준다.
+
+:::table +header
+*
+  * 단계
+  * $`e_{\star}`의 표현
+  * 적용 정리
+  * 이 단계에서 보장되는 불변량
+*
+  * 1. 소스 모양 검사
+  * `nestedRaw = .add (.lit B) bigE` (마디 7개)
+  * `HasShape.add`
+  * 행렬 성분을 읽지 않고 `HasShape ΓA nestedRaw (2, 3)` 유도
+*
+  * 2. 최적화 중간 표현 패스
+  * `opt nestedRaw = nested` (`⟨B⟩ + (x + ⟨B⟩)`, 마디 5개)
+  * `opt_hasShape` (정리 8.9)
+  * `HasShape ΓA (opt nestedRaw) (2, 3)` 및 `NoPair (opt nestedRaw)`
+*
+  * 3. 큰걸음 평가
+  * `Fits ΓA ρA` 아래의 `eval ρA (opt nestedRaw)`
+  * `safety` (정리 8.6)
+  * `shape (B + S) = (2, 3)`이고 행이 $`[[0,1,2],[3,4,5]]`인 `.ok (B + S)`
+*
+  * 4. 스택 실행 `++ k`
+  * `[D]` 위의 `compile (opt nestedRaw) ++ [.transpose]`
+  * `compiled_safe` + `run_append`
+  * 생성 앞부분이 `[B + S, D]`를 남기고 후속 `[.transpose]`가 `[τ(B + S), D]`($`3\times 1` 위의 $`3\times 2`)를 생성
+:::
+
+```lean -keep
+def nestedRaw : Expr := .add (.lit B) bigE
+
+example : opt nestedRaw = nested := rfl
+
+example : HasShape ΓA nestedRaw (2, 3) :=
+  .add (.lit B) bigE_shape
+
+example : shapeOf ΓD nestedRaw = none := rfl
+
+example : ∃ m, run ρA (compile (opt nestedRaw)) [D] = .ok [m, D] ∧ shape m = (2, 3) :=
+  compiled_safe fitsA (.add (.lit B) bigE_shape) [D]
+
+#guard Chapter06.observeStack (run ρA (compile (opt nestedRaw) ++ [.transpose]) [D]) ==
+  .ok [((3, 2), [[0, 3], [1, 4], [2, 5]]), ((3, 1), [[2], [1], [0]])]
 ```
 
 # 더 나아가기

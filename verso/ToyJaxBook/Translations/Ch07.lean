@@ -1,5 +1,5 @@
--- English SHA-256: 36717fdd6de3849fdc5a10215c6801ccafe40b42243b36b32060017957760ae4
--- Terminology SHA-256: 418a23e29df8718917a9e9f95c602027740d1b704389d69513ee72137664d6e5
+-- English SHA-256: 912311a29392458ccba4866b4bff01011a54a0794711291a0c22f679f1e952ba
+-- Terminology SHA-256: 19986639eefbf1fb9771d4908c836f9a88389b227b385f655f7d5a1396a51e79
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch06
@@ -663,6 +663,31 @@ theorem compile_correct_direct (ρ : Env) (e : Expr) (s : Stack) (k : List Instr
 
 두 증명 모두 옳다. 직접 증명의 덧셈 경우에서는 후속 코드가 `.add :: k`로 펼쳐지므로, 생성 코드가 하는 일과 호출자의 코드가 하는 일이 한 목표에 섞인다. 나눈 증명은 둘을 떼어 둔다. 정리 7.2는 생성 코드만 다루므로 진술이 짧고, 따름정리 7.3을 바로 준다. 정리 6.3이 호출자의 코드를 붙이고, 정리 5.3이 최적화기를 넣으며, 정리 7.4는 셋을 잇기만 한다. 다른 코드 생성기라면 정리 7.2만 새로 증명하면 된다.
 
+직접 증명 `compile_correct_direct`의 `add l r` 경우를 들여다보면 다단계 컴파일러 증명이 왜 하나의 *귀납가정* 안에서 *시작 스택* `s`와 *후속 코드* `k`를 함께 일반화하곤 하는지도 분명해진다. `(compile l ++ compile r ++ [.add]) ++ k`를 `compile l ++ (compile r ++ .add :: k)`로 다시 묶고 나면 두 자식 가운데 어느 쪽도 바깥의 쌍 `(s, k)`로 실행되지 않는다. 왼쪽 자식은 뒤따르는 코드가 바뀌고, 오른쪽 자식은 스택과 뒤따르는 코드가 둘 다 바뀐다. 10장은 함수 등식 `run_append` 대신 작은걸음 실행 관계를 다룰 때 이 이중 일반화를 그대로 다시 쓴다.
+
+:::table +header
+*
+  * `add l r` 안의 부분식
+  * 귀납가정에 넘기는 시작 스택
+  * 귀납가정에 넘기는 뒷부분 후속 코드
+  * 고정된 `(s, k)`로는 실패하는 이유
+*
+  * 바깥 식 `l + r`
+  * `s`
+  * `k`
+  * (분할 전 바깥 목표)
+*
+  * 왼쪽 자식 `l` (`ihL`)
+  * `s`
+  * `compile r ++ .add :: k`
+  * `k`를 임의의 뒷부분 목록으로 일반화하지 않으면 적용 불가
+*
+  * 오른쪽 자식 `r` (`eval ρ l = .ok a` 뒤의 `ihR`)
+  * `a :: s`
+  * `.add :: k`
+  * `s`와 `k`를 둘 다 함께 일반화하지 않으면 적용 불가
+:::
+
 ## 경계 사례
 %%%
 tag := "boundary-cases"
@@ -718,6 +743,59 @@ example : eval ρA (.lit D) = .ok D := rfl
 example : transpose D ≠ D := fun h => by
   have rows := congrArg Matrix.rows h
   revert rows
+  decide
+```
+
+왜 결정성이 있어야 정방향 *정확성*에서 역방향 *정확성*이 따라 나오는지를 구체적으로 확인하기 위해, 엉뚱한 전이 하나가 더 들어간 결함 있는 프로세서를 두 갈래 실행 관계 `GlitchRun`으로 모형화해 보자. 첫째 *생성자* `honest`는 정상적인 결정적 실행 결과 `run ρ code s`를 허용한다. 둘째 *생성자* `skipTrans`는 `p ++ [.transpose]` 꼴의 모든 *명령* 목록에서 비정상 전이를 하나 더 허용한다. 마지막 `.transpose`를 실행하는 대신 슬그머니 버리고 `run ρ p s`로 끝나는 갈래다.
+
+빈 *스택*과 환경 $`ρ_A`에서 `compile (.trans (.var "x"))`가 `[.load "x", .transpose]`가 되는 식 $`e=T(x)`로 두 시뮬레이션 방향을 모두 시험해 보자. 정방향 시뮬레이션(모든 소스 평가 결과를 만들어 내는 대상 실행이 *적어도 하나* 존재함)은 `GlitchRun`에서도 모든 식에 대해 성립한다. `glitch_forward`가 `honest` 갈래를 골라 정리 7.2(`compile_stack`)를 그대로 쓰기 때문이다. 반면 역방향 시뮬레이션(완료된 *모든* 대상 실행이 정당한 소스 결과에서 비롯됨)은 `GlitchRun`에서 *반례*로 깨진다. $`T(x)`에서 `skipTrans` 갈래는 *모양*이 $`2\times 3`인 `.ok [A]`를 내놓지만, 소스 `eval ρA (.trans (.var "x"))`의 유일한 결과는 모양이 $`3\times 2`인 `.ok (transpose A)`이기 때문이다. `run`은 둘째 갈래가 없는 결정적 함수였기에 `compile_ok_source`가 `compile_stack`을 곧장 거꾸로 읽을 수 있었다. 9장은 작은걸음 결정성(`MStar.final_unique`)을 증명하고, 10장은 그 결정성을 다리 삼아 관계형 기계 의미론에서도 똑같은 역방향 보장을 이끌어 낸다.
+
+:::table +header
+*
+  * 시뮬레이션 방향
+  * $`ρ_A`의 $`e = T(x)`에 대해 묻는 질문
+  * 두 갈래 `GlitchRun`
+  * 결정적 `run`
+*
+  * 정방향 (소스 $`\Longrightarrow` 대상)
+  * `.ok (transpose A)`($`3\times 2`)에 대응하는 대상 실행이 존재하는가?
+  * `honest` 갈래로 성립 (`.ok [transpose A]`)
+  * 성립 (`compile_stack`)
+*
+  * 역방향 (대상 $`\Longrightarrow` 소스)
+  * *모든* 대상 실행이 `eval ρA (T(x))`와 일치하는가?
+  * `skipTrans` 갈래 때문에 실패 (`.ok [A]`, $`2\times 3`)
+  * 성립 (`compile_ok_source`, 결과 유일성)
+:::
+
+```lean -keep
+inductive GlitchRun (ρ : Env) : List Instr → Stack → Except VMError Stack → Prop where
+  | honest (code : List Instr) (s : Stack) :
+      GlitchRun ρ code s (run ρ code s)
+  | skipTrans (p : List Instr) (s : Stack) :
+      GlitchRun ρ (p ++ [.transpose]) s (run ρ p s)
+
+theorem glitch_forward (ρ : Env) (e : Expr) (s : Stack) :
+    GlitchRun ρ (compile e) s
+      (match eval ρ e with
+       | .ok m => .ok (m :: s)
+       | .error d => .error (.eval d)) := by
+  rw [← compile_stack ρ e s]
+  exact .honest (compile e) s
+
+theorem glitch_bogus_run :
+    GlitchRun ρA (compile (.trans (.var "x"))) [] (.ok [A]) :=
+  .skipTrans [.load "x"] []
+
+theorem glitch_backward_fails :
+    ∃ out, GlitchRun ρA (compile (.trans (.var "x"))) [] out ∧
+      out ≠ (match eval ρA (.trans (.var "x")) with
+             | .ok m => .ok [m]
+             | .error d => .error (.eval d)) := by
+  refine ⟨.ok [A], glitch_bogus_run, ?_⟩
+  intro h
+  have hobs := congrArg observeStack h
+  revert hobs
   decide
 ```
 

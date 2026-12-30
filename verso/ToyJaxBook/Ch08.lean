@@ -574,6 +574,53 @@ example : ∃ m, run ρA (compile (opt bigE)) [D] = .ok [m, D] ∧ shape m = (2,
   compiled_safe fitsA bigE_shape [D]
 ```
 
+To see how static *shape* checking, optimization, big-step evaluation, and stack-machine execution hand invariants to one another on a compound *expression tree*, trace $`e_{\star}=⟨B⟩+T(T(x+⟨B⟩))` (written `nestedRaw = .add (.lit B) bigE`) under $`Γ_A` and $`ρ_A`, with saved *stack* $`[D]` and caller *continuation* $`k=[\mathrm{transpose}]`. Unlike $`E`, where `opt` strips two outer transposes at the root, $`e_{\star}` hides its double *transpose* inside the right operand of an addition, and its compiled code temporarily reaches stack depth 4 before handing control to $`k`. Under $`Γ_D`, by contrast, `shapeOf ΓD nestedRaw` returns `none` before a single *instruction* runs.
+
+:::table +header
+*
+  * Stage
+  * Representation of $`e_{\star}`
+  * Theorem applied
+  * Invariant guaranteed at this stage
+*
+  * 1. Source shape check
+  * `nestedRaw = .add (.lit B) bigE` (7 nodes)
+  * `HasShape.add`
+  * `HasShape ΓA nestedRaw (2, 3)` without reading matrix entries
+*
+  * 2. Optimizer IR pass
+  * `opt nestedRaw = nested` (`⟨B⟩ + (x + ⟨B⟩)`, 5 nodes)
+  * `opt_hasShape` (Theorem 8.9)
+  * `HasShape ΓA (opt nestedRaw) (2, 3)` and `NoPair (opt nestedRaw)`
+*
+  * 3. Big-step evaluation
+  * `eval ρA (opt nestedRaw)` in `Fits ΓA ρA`
+  * `safety` (Theorem 8.6)
+  * `.ok (B + S)` with `shape (B + S) = (2, 3)` and rows $`[[0,1,2],[3,4,5]]`
+*
+  * 4. Stack execution `++ k`
+  * `compile (opt nestedRaw) ++ [.transpose]` on `[D]`
+  * `compiled_safe` + `run_append`
+  * Generated prefix leaves `[B + S, D]`; continuation `[.transpose]` yields `[τ(B + S), D]` ($`3\times 2` above $`3\times 1`)
+:::
+
+```lean -keep
+def nestedRaw : Expr := .add (.lit B) bigE
+
+example : opt nestedRaw = nested := rfl
+
+example : HasShape ΓA nestedRaw (2, 3) :=
+  .add (.lit B) bigE_shape
+
+example : shapeOf ΓD nestedRaw = none := rfl
+
+example : ∃ m, run ρA (compile (opt nestedRaw)) [D] = .ok [m, D] ∧ shape m = (2, 3) :=
+  compiled_safe fitsA (.add (.lit B) bigE_shape) [D]
+
+#guard Chapter06.observeStack (run ρA (compile (opt nestedRaw) ++ [.transpose]) [D]) ==
+  .ok [((3, 2), [[0, 3], [1, 4], [2, 5]]), ((3, 1), [[2], [1], [0]])]
+```
+
 # Going further
 %%%
 tag := "ch08-going-further"

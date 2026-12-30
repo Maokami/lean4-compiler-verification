@@ -52,22 +52,22 @@ def figCh01SyntaxTranspose (ko : Bool) : String :=
         "Expression Tree Expr vs Matrix Value & Coordinate Round-Trip"
         "구문 식 나무(Expr) vs 의미 행렬 값(Matrix)과 좌표 왕복")
       "dv2-h" "middle",
-    listCard 16 42 200 162 .blue
+    listCard 12 42 192 162 .blue
       (pickLang ko "Expression Tree (Expr)" "식 나무 (Expr)")
       [ ("T (T (var \"x\"))", true)
       , (pickLang ko "• Three nodes of constructors" "• 생성자 마디 3개로 이루어진 식 나무", false)
       , (pickLang ko "• T(T(x)) ≠ x as syntax" "• 구문으로는 T(T(x)) ≠ x", false)
       , (pickLang ko "• Has no shape before ρ" "• 환경 ρ 없이는 모양이 정해지지 않음", false) ],
-    arrow uid 218 123 242 123 true,
-    edgeLabel 230 111 "value ρ" "middle" true,
-    listCard 244 42 200 162 .teal
+    arrow uid 206 123 260 123 true,
+    edgeLabel 233 111 "value ρ" "middle" true,
+    listCard 262 42 192 162 .teal
       (pickLang ko "Semantics (Matrix)" "의미 행렬 (Matrix)")
       [ ("A : 2×3  ↦  τ(A) : 3×2", true)
       , ("τ(τ(A)) : 2×3 = A", true)
       , ("entry (τ m) i j = m j i", true)
       , (pickLang ko "• Theorem 1.5: τ(τ(m)) = m" "• 정리 1.5: 모든 m에서 τ(τ(m)) = m", false) ],
-    arrow uid 446 123 468 123 false,
-    listCard 470 42 194 162 .amber
+    arrow uid 456 123 472 123 false,
+    listCard 474 42 194 162 .amber
       (pickLang ko "Coordinates & Counterexample" "좌표 교환과 반례")
       [ ("(i, j) ↦ (j, i) ↦ (i, j)", true)
       , ("(2, 3) ↦ (3, 2) ↦ (2, 3)", true)

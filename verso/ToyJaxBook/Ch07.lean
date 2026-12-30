@@ -661,6 +661,31 @@ theorem compile_correct_direct (ρ : Env) (e : Expr) (s : Stack) (k : List Instr
 
 Both proofs are valid. In the addition case of the direct proof, the continuation is unfolded to `.add :: k`, so one goal mixes what the generated code does with what the caller's code does. The split proof keeps them apart. Theorem 7.2 is about the generated code alone, so its statement is short, and it gives Corollary 7.3 at once. Theorem 6.3 appends the caller's code, Theorem 5.3 inserts the optimizer, and Theorem 7.4 only joins the three. Another code generator would need a new Theorem 7.2 and nothing else.
 
+Inspecting `compile_correct_direct` in the `add l r` case also reveals why multi-stage compiler proofs often generalize *both* the *initial stack* `s` and the *continuation* `k` in one *induction hypothesis*. After regrouping `(compile l ++ compile r ++ [.add]) ++ k` into `compile l ++ (compile r ++ .add :: k)`, neither child runs with the outer pair `(s, k)`: the left child changes the suffix code, and the right child changes both the stack and the suffix code. Chapter 10 reuses this exact dual generalization when small-step execution relations replace the function equation `run_append`.
+
+:::table +header
+*
+  * Subexpression in `add l r`
+  * Starting stack passed to IH
+  * Suffix continuation passed to IH
+  * Why unstrengthened `(s, k)` fails
+*
+  * Outer expression `l + r`
+  * `s`
+  * `k`
+  * (outer goal before splitting)
+*
+  * Left child `l` (`ihL`)
+  * `s`
+  * `compile r ++ .add :: k`
+  * Fails unless `k` is generalized over arbitrary suffix lists
+*
+  * Right child `r` (`ihR`, after `eval ρ l = .ok a`)
+  * `a :: s`
+  * `.add :: k`
+  * Fails unless both `s` and `k` are generalized together
+:::
+
 ## Boundary cases
 %%%
 tag := "boundary-cases"
@@ -716,6 +741,59 @@ example : eval ρA (.lit D) = .ok D := rfl
 example : transpose D ≠ D := fun h => by
   have rows := congrArg Matrix.rows h
   revert rows
+  decide
+```
+
+To see concretely why determinism is what turns forward *correctness* into backward *correctness*, consider a two-branch target execution relation `GlitchRun` that models a buggy processor with one extra transition. Its first *constructor*, `honest`, permits the normal deterministic outcome `run ρ code s`. Its second *constructor*, `skipTrans`, permits a bogus transition on any *instruction* list of the form `p ++ [.transpose]`: instead of executing the final `.transpose`, it silently drops it and finishes with `run ρ p s`.
+
+Test both simulation directions on $`e=T(x)` in $`ρ_A` from the empty *stack*, where `compile (.trans (.var "x"))` is `[.load "x", .transpose]`. Under *forward* simulation (every source evaluation outcome is produced by *some* target execution), `GlitchRun` passes for every expression: `glitch_forward` simply picks the `honest` branch and reuses Theorem 7.2 (`compile_stack`). Under *backward* simulation (every completed target execution comes from a valid source outcome), `GlitchRun` fails as a *counterexample*: on $`T(x)`, the `skipTrans` branch outputs `.ok [A]` of *shape* $`2\times 3`, whereas `eval ρA (.trans (.var "x"))` produces only `.ok (transpose A)` of shape $`3\times 2`. Because `run` is a deterministic function with no second branch, `compile_ok_source` could invert `compile_stack` directly; Chapter 9 proves small-step determinism (`MStar.final_unique`) so Chapter 10 can bridge the exact same gap for relational machine semantics.
+
+:::table +header
+*
+  * Simulation direction
+  * Question asked on $`e = T(x)` in $`ρ_A`
+  * Two-branch `GlitchRun`
+  * Deterministic `run`
+*
+  * Forward (source $`\Longrightarrow` target)
+  * Does `.ok (transpose A)` ($`3\times 2`) have a matching target run?
+  * Holds via `honest` branch (`.ok [transpose A]`)
+  * Holds (`compile_stack`)
+*
+  * Backward (target $`\Longrightarrow` source)
+  * Does *every* target run match `eval ρA (T(x))`?
+  * Fails via `skipTrans` branch (`.ok [A]`, $`2\times 3`)
+  * Holds (`compile_ok_source`, unique output)
+:::
+
+```lean -keep
+inductive GlitchRun (ρ : Env) : List Instr → Stack → Except VMError Stack → Prop where
+  | honest (code : List Instr) (s : Stack) :
+      GlitchRun ρ code s (run ρ code s)
+  | skipTrans (p : List Instr) (s : Stack) :
+      GlitchRun ρ (p ++ [.transpose]) s (run ρ p s)
+
+theorem glitch_forward (ρ : Env) (e : Expr) (s : Stack) :
+    GlitchRun ρ (compile e) s
+      (match eval ρ e with
+       | .ok m => .ok (m :: s)
+       | .error d => .error (.eval d)) := by
+  rw [← compile_stack ρ e s]
+  exact .honest (compile e) s
+
+theorem glitch_bogus_run :
+    GlitchRun ρA (compile (.trans (.var "x"))) [] (.ok [A]) :=
+  .skipTrans [.load "x"] []
+
+theorem glitch_backward_fails :
+    ∃ out, GlitchRun ρA (compile (.trans (.var "x"))) [] out ∧
+      out ≠ (match eval ρA (.trans (.var "x")) with
+             | .ok m => .ok [m]
+             | .error d => .error (.eval d)) := by
+  refine ⟨.ok [A], glitch_bogus_run, ?_⟩
+  intro h
+  have hobs := congrArg observeStack h
+  revert hobs
   decide
 ```
 

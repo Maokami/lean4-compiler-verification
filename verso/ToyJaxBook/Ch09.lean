@@ -566,6 +566,72 @@ Chapter06.Observation.error (Chapter06.VMError.eval (Chapter02.EvalError.shapeMi
 
 Theorem 7.2 starts from the source result and gives a `run` equality for generated code. Theorem 9.8 turns that equality into a chain. If we also have the premises of Corollary 8.10, the outcome is an empty-code state with a matrix of the inferred shape on top. Those results give the endpoint; the rules let us inspect intermediate states too.
 
+Trace those intermediate machine states on the compound expression $`e_{\star}=⟨B⟩+T(T(x+⟨B⟩))` from §8.6, where $`\mathrm{opt}(e_{\star})=⟨B⟩+(x+⟨B⟩)` compiles to 5 *instructions* and runs before the caller's *continuation* $`k=[\mathrm{transpose}]` on *initial stack* $`[D]` in $`ρ_A`. Watching all 6 small steps reveals how nested subexpressions share one flat *stack* without overwriting live values: step 1 leaves the outer left matrix $`B` on top of $`[D]`, steps 2–4 evaluate the inner sum $`x+⟨B⟩` above that frozen two-matrix frame $`[B,D]` (peaking at depth 4 in $`[B,A,B,D]`), step 5 collapses $`[S,B,D]` to $`[B+S,D]` right at the boundary of $`k`, and step 6 executes the caller's `transpose` to finish at $`⟨[],[τ(B+S),D]⟩`.
+
+:::table +header
+*
+  * Step and rule
+  * Remaining code
+  * Stack, top first
+  * Active subexpression and frame invariant
+*
+  * 0 (start)
+  * `[push B, load x, push B, add, add, transpose]`
+  * $`[D]`
+  * Start `G(⟨B⟩)` on caller stack $`s_0=[D]`
+*
+  * 1 (`Push`)
+  * `[load x, push B, add, add, transpose]`
+  * $`[B,D]`
+  * `G(⟨B⟩)` done; start `G(x+⟨B⟩)` on deeper stack $`s_1=[B,D]`
+*
+  * 2 (`Load`)
+  * `[push B, add, add, transpose]`
+  * $`[A,B,D]`
+  * `G(x)` done; start inner `G(⟨B⟩)` on $`s_2=[A,B,D]`
+*
+  * 3 (`Push`)
+  * `[add, add, transpose]`
+  * $`[B,A,B,D]`
+  * Both inner operands ready above frozen $`[B,D]` (peak depth 4)
+*
+  * 4 (`AddOk`)
+  * `[add, transpose]`
+  * $`[S,B,D]`
+  * `G(x+⟨B⟩)` done ($`S=A+B`); $`s_1=[B,D]` restored below $`S`
+*
+  * 5 (`AddOk`)
+  * `[transpose]`
+  * $`[B+S,D]`
+  * `G(opt e_star)` done; $`s_0=[D]` restored before continuation `k`
+*
+  * 6 (`Trans`)
+  * `[]`
+  * $`[τ(B+S),D]`
+  * Caller continuation finishes at `Final` state ($`3\times 2` above $`3\times 1`)
+:::
+
+```lean -keep
+def sumBS : Matrix := ⟨2, 3, fun i j => B.entry i j + S.entry i j⟩
+
+example : compile (opt (.add (.lit B) bigE)) ++ [.transpose] =
+    [.push B, .load "x", .push B, .add, .add, .transpose] := rfl
+
+example : MStar ρA
+    (.run (compile (opt (.add (.lit B) bigE)) ++ [.transpose]) [D])
+    (.run [] [transpose sumBS, D]) := by
+  change MStar ρA
+    (.run [.push B, .load "x", .push B, .add, .add, .transpose] [D])
+    (.run [] [transpose sumBS, D])
+  exact .step (.push B [.load "x", .push B, .add, .add, .transpose] [D])
+    (.step (.load "x" [.push B, .add, .add, .transpose] [B, D])
+      (.step (.push B [.add, .add, .transpose] [A, B, D])
+        (.step (.addOk (m := S) rfl)
+          (.step (.addOk (m := sumBS) rfl)
+            (.step (.trans [] sumBS [D])
+              (.refl (.run [] [transpose sumBS, D])))))))
+```
+
 # Going further
 %%%
 tag := "ch09-going-further"

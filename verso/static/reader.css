@@ -1947,14 +1947,16 @@ main:has(.study) .edition-switch > :last-child {
   main [data-passage] { overflow-wrap: anywhere; }
   .passage-active { background-color: color-mix(in srgb, var(--textbook-link, #20554a) 7%, transparent); }
   @container main (min-width: 40rem) {
-    main > .content-wrapper:has(.study) {
+    main > .content-wrapper:has(.study),
+    main:has(.study, .context-lane) > footer.license-notice {
       /* Keep a clear strip between the widest block and the fixed chapter rail. */
       --passage-gutter: 3.75rem;
       padding-inline-end: var(--passage-gutter);
     }
   }
   @container main (min-width: 60rem) {
-    main > .content-wrapper:has(.study) {
+    main > .content-wrapper:has(.study),
+    main:has(.study, .context-lane) > footer.license-notice {
       --outer: max(0px, (100% - var(--spread)) / 2);
       margin-inline: var(--outer) calc(var(--outer) + var(--lane));
     }

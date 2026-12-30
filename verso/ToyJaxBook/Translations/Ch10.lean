@@ -1,4 +1,4 @@
--- English SHA-256: 48179cfed071fe50f2ddd7feb893bfc7a80b978ba6bfde8c31d6392f3f9b0d41
+-- English SHA-256: d785d2384ec000d895f7b542fc90b470ffeeeb7dd04b2a46a654a8a430bee0c9
 -- Terminology SHA-256: 190c38124d92dac6bc73b13681b91f5f7900cd8f7ffb2b148bc95cbac67fb640
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -447,6 +447,63 @@ Chapter06.Observation.error (Chapter06.VMError.eval (Chapter02.EvalError.shapeMi
 ```
 
 첫 번째 출력에서 `compile (opt bigE)`는 정리 10.5에 따라 스택에 `[S, D]`를 남긴다. 이어서 호출자의 후속 코드 `[.transpose]`가 `S`(2×3)를 행이 `[-1, 2]`, `[0, 3]`, `[1, 4]`인 `τ(S)`(3×2)로 전치하고 `D`는 아래에 남긴다. 두 번째 출력에서는 `ρD`가 `ΓA`에 맞지 않아 정리 10.5가 적용되지 않는다. 대신 정리 10.2가 후속 코드 실행 전에 정확한 오류 상태 `shapeMismatch (3, 1) (2, 3)`을 예측한다.
+
+중첩된 덧셈과 안쪽 전치 쌍을 함께 품은 식에서 정리 10.5의 모든 고리가 어떻게 맞물리는지 한눈에 보기 위해, §8.6과 §9.5의 $`e_{\star}=⟨B⟩+T(T(x+⟨B⟩))`를 *후속 코드* $`k=[\mathrm{transpose}]`, 저장된 *스택* $`s=[D]`, 환경 $`Γ_A`·$`ρ_A`에서 끝까지 추적해 보자. 각 패스는 다음 단계에 더 날카로운 불변량을 넘겨주며, $`\mathrm{opt}(e_{\star})=⟨B⟩+(x+⟨B⟩)`에 대한 `forward` 내부에서는 일반화된 매개변수 `(k', s')`가 네 번 서로 다르게 대입되어 개별 `MStar` 부분 사슬들이 서로의 내부 *명령*을 들여다보지 않고도 `MStar.trans`로 끝과 끝을 맞대어 이어진다.
+
+:::table +header
+*
+  * 파이프라인 고리
+  * $`e_{\star}`에 대한 입력 사실
+  * 적용 정리 / `(k', s')` 대입
+  * 출력 불변량 / `MStar` 전이
+*
+  * 1. 모양 보존
+  * `HasShape ΓA (.add (.lit B) bigE) (2, 3)`
+  * `opt_hasShape` (정리 8.9)
+  * `HasShape ΓA (⟨B⟩ + (x + ⟨B⟩)) (2, 3)`
+*
+  * 2. 정적 안전성과 의미 동치
+  * `Fits ΓA ρA` 및 최적화된 모양 `(2, 3)`
+  * `safety` (8.6) + `opt_equiv` (5.3)
+  * `eval ρA e_star = eval ρA (opt e_star) = .ok (B + S)` ($`2\times 3`, 행 $`[[0,1,2],[3,4,5]]`)
+*
+  * 3. 큰걸음 유도
+  * `eval ρA (opt e_star) = .ok (B + S)`
+  * `eval_has_derivation` (정리 3.3)
+  * `Evaluates ρA (⟨B⟩ + (x + ⟨B⟩)) (.ok (B + S))`
+*
+  * 4a. `forward` 바깥 왼쪽 `⟨B⟩`
+  * `Evaluates ρA ⟨B⟩ (.ok B)`
+  * `k₁ = [load x, push B, add, add, transpose]`, `s₁ = [D]`
+  * `⟨[push B, load x, push B, add, add, transpose], [D]⟩ →* ⟨k₁, [B, D]⟩`
+*
+  * 4b. `forward` 안쪽 왼쪽 `x`
+  * `Evaluates ρA x (.ok A)`
+  * `k₃ = [push B, add, add, transpose]`, `s₃ = [B, D]`
+  * `⟨k₁, [B, D]⟩ →* ⟨k₃, [A, B, D]⟩`
+*
+  * 4c. `forward` 안쪽 오른쪽 `⟨B⟩` + `AddOk`
+  * `Evaluates ρA ⟨B⟩ (.ok B)`, `A + B = S`
+  * `k₄ = [add, add, transpose]`, `s₄ = [A, B, D]`
+  * `⟨k₃, [A, B, D]⟩ →* ⟨k₄, [B, A, B, D]⟩ → ⟨[add, transpose], [S, B, D]⟩`
+*
+  * 4d. `forward` 바깥 `AddOk` (`pipeline`)
+  * 모양 `(2, 3)`의 합 `B + S`
+  * `k = [transpose]`, `s = [D]`
+  * `⟨[add, transpose], [S, B, D]⟩ → ⟨[transpose], [B + S, D]⟩` (`Matches [.transpose] [D]`)
+:::
+
+```lean -keep
+def nestedPipelineExpr : Expr := .add (.lit Chapter04.B) bigE
+
+example : ∃ m, eval ρA nestedPipelineExpr = .ok m ∧ shape m = (2, 3) ∧
+    MStar ρA (.run (compile (opt nestedPipelineExpr) ++ [.transpose]) [D])
+      (.run [.transpose] [m, D]) :=
+  pipeline fitsA (.add (.lit Chapter04.B) bigE_shape) [.transpose] [D]
+
+#guard observeStack (run ρA (compile (opt nestedPipelineExpr) ++ [.transpose]) [D]) ==
+  .ok [((3, 2), [[0, 3], [1, 4], [2, 5]]), ((3, 1), [[2], [1], [0]])]
+```
 
 `pipeline`의 증명은 일곱 줄에 불과하며, 그 간결함이 바로 모듈식 검증의 힘이다. 모양 유도, 최적화 순회, 명령열을 한꺼번에 거대한 귀납으로 엮을 필요가 없었다. 각 장이 깔끔한 인터페이스로 불변량 하나씩을 분리했다. `opt_hasShape`가 모양을, `safety`가 무오류를, `opt_equiv`가 의미를, `eval_has_derivation`이 함수와 규칙을, `forward`가 규칙과 기계 걸음을 맡는다. `opt_hasShape`와 `opt_equiv`를 만족하는 다른 최적화기로 바꾸어도 `pipeline`은 그대로 유지된다.
 

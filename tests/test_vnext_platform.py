@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -77,6 +78,261 @@ class ReviewIndexTest(unittest.TestCase):
                 page, 5, ko=True, notes_path=notes_path, public=False
             )
             self.assertIn("lean4-compiler-verification/issues/12", rendered_private)
+
+
+class LegacyComposerMigrationTest(unittest.TestCase):
+    def test_legacy_toyjax_feedback_draft_and_attempt_migrate_to_composer_storage(self):
+        script = r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+function makeStorage(seed = {}) {
+  const store = Object.assign(Object.create(null), seed);
+  return new Proxy(store, {
+    get(target, prop) {
+      if (prop === 'getItem') return (k) => (Object.prototype.hasOwnProperty.call(target, k) ? target[k] : null);
+      if (prop === 'setItem') return (k, v) => { target[String(k)] = String(v); };
+      if (prop === 'removeItem') return (k) => { delete target[k]; };
+      return target[prop];
+    },
+  });
+}
+
+function makeEl(tag, extra = {}) {
+  const children = [];
+  const attrs = Object.create(null);
+  const el = {
+    tagName: tag.toUpperCase(),
+    dataset: {},
+    style: {},
+    classList: { toggle() {}, add() {}, remove() {} },
+    children,
+    hidden: false,
+    disabled: false,
+    checked: false,
+    open: false,
+    value: '',
+    textContent: '',
+    selectionStart: 0,
+    selectionEnd: 0,
+    isConnected: true,
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return attrs[k] ?? null; },
+    hasAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k); },
+    addEventListener() {},
+    append(...nodes) { children.push(...nodes); },
+    after() {},
+    remove() {},
+    replaceChildren(...nodes) { children.length = 0; children.push(...nodes); },
+    focus() {},
+    setCustomValidity() {},
+    contains(other) { return other === el; },
+    closest(sel) { return sel === 'main' ? mainEl : null; },
+    matches() { return false; },
+    showModal() { el.open = true; },
+    close() { el.open = false; },
+    querySelector(sel) { return el._q ? el._q(sel) : makeEl('div'); },
+    querySelectorAll() { return []; },
+  };
+  return Object.assign(el, extra);
+}
+
+const heading = makeEl('h1', { id: 'ch07', textContent: '7. Correctness of Code Generation' });
+const actionsBar = makeEl('div');
+const studyPanel = makeEl('aside', {
+  dataset: {
+    chapter: '07',
+    revision: 'deadbeef',
+    destination: 'copy',
+    intakeEndpoint: 'https://pl-reader-intake.example.workers.dev/submit',
+    intakeSitekey: 'sitekey-test',
+  },
+  _q(sel) {
+    if (sel === '.study-actions') return actionsBar;
+    return null;
+  },
+});
+const mainEl = makeEl('main', {
+  querySelectorAll() { return [heading]; },
+});
+
+let draftListEl = null;
+let dialogEl = null;
+const namedInputs = {
+  subject: makeEl('input'),
+  section: Object.assign(makeEl('select'), {
+    options: [],
+    selectedIndex: 0,
+    add(opt) { this.options.push(opt); if (!this.value) this.value = opt.value; },
+  }),
+  message: makeEl('textarea'),
+  credit: makeEl('input'),
+  consent: makeEl('input'),
+  draft: makeEl('textarea'),
+};
+const submitBtn = makeEl('button');
+const statusEl = makeEl('p');
+const guardEl = makeEl('div', { hidden: true });
+const receiptEl = makeEl('section', { hidden: true });
+const footerEl = makeEl('footer', {
+  _q(sel) {
+    if (sel === '.composer-close-guard') return guardEl;
+    return makeEl('div');
+  },
+});
+const formEl = makeEl('form', {
+  elements: { namedItem(name) { return namedInputs[name]; } },
+  _q(sel) {
+    if (sel === '[type=submit]') return submitBtn;
+    if (sel === 'footer') return footerEl;
+    if (sel === '.composer-receipt') return receiptEl;
+    return makeEl('div');
+  },
+});
+
+const legacyAttempt = {
+  id: '22222222-3333-4444-8555-666666666666',
+  book: 'lean4-compiler-verification',
+  mode: 'correction',
+  edition: 'ko',
+  chapter: '07',
+  revision: 'deadbeef',
+  anchor: 'ch07',
+  quote: '정리 7.2는 거꾸로도 읽힌다.',
+  title: '시뮬레이션 보충 제안',
+  text: 'GlitchRun 두 갈래 예시 확인',
+  consent: true,
+};
+
+const sessionStorage = makeStorage({
+  'toyjax-feedback:ko07:question:chapter': JSON.stringify({
+    subject: '후속 코드 일반화 질문',
+    message: '왜 s와 k를 함께 일반화하나요?',
+    section: 'ch07',
+    quote: '',
+    passage: '',
+  }),
+  'toyjax-feedback:ko07:correction:chapter': JSON.stringify({
+    subject: '시뮬레이션 보충 제안',
+    message: 'GlitchRun 두 갈래 예시 확인',
+    section: 'ch07',
+    quote: '정리 7.2는 거꾸로도 읽힌다.',
+    passage: '',
+    attempt: legacyAttempt,
+  }),
+  'toyjax-feedback:ko07:question:empty': JSON.stringify({
+    subject: '',
+    message: '',
+    section: 'ch07',
+    quote: '',
+    passage: '',
+  }),
+});
+const localStorage = makeStorage();
+
+const document = {
+  documentElement: {
+    lang: 'ko',
+    dataset: { bookId: 'lean4-compiler-verification' },
+    hasAttribute() { return false; },
+  },
+  activeElement: null,
+  body: makeEl('body'),
+  head: makeEl('head'),
+  querySelector(sel) { return sel === '.study' ? studyPanel : null; },
+  getElementById() { return null; },
+  dispatchEvent() {},
+  createElement(tag) {
+    if (tag === 'dialog') {
+      dialogEl = makeEl('dialog', {
+        _q(sel) {
+          if (sel === 'form') return formEl;
+          if (sel === '.intake-status') return statusEl;
+          return makeEl('div');
+        },
+      });
+      return dialogEl;
+    }
+    const el = makeEl(tag);
+    if (tag === 'div') {
+      Object.defineProperty(el, 'className', {
+        set(v) {
+          this._cls = v;
+          if (v === 'reader-draft-resume') draftListEl = el;
+        },
+        get() { return this._cls || ''; },
+      });
+    }
+    return el;
+  },
+};
+
+const window = {
+  document,
+  localStorage,
+  sessionStorage,
+  navigator: { onLine: true },
+  addEventListener() {},
+  Option: function Option(text, value) { this.text = text; this.value = value || ''; },
+  Element: function Element() {},
+  HTMLElement: function HTMLElement() {},
+  URL,
+  CustomEvent: function CustomEvent(type, init) { this.type = type; this.detail = init?.detail; },
+};
+
+const ctx = vm.createContext({
+  window,
+  document,
+  localStorage,
+  sessionStorage,
+  navigator: window.navigator,
+  Option: window.Option,
+  Element: window.Element,
+  HTMLElement: window.HTMLElement,
+  URL,
+  CustomEvent: window.CustomEvent,
+  studyMath: { typeset() {}, render() { return []; } },
+  crypto: { randomUUID: () => '99999999-9999-4999-8999-999999999999' },
+  AbortSignal,
+});
+
+vm.runInContext(fs.readFileSync('verso/static/composer.js', 'utf8'), ctx);
+
+// All three legacy keys (question, correction+attempt, and empty) were removed from sessionStorage.
+assert.deepEqual(Object.keys(sessionStorage), []);
+
+const qRaw = localStorage.getItem('lean4-compiler-verification-reader:composer:ko/07:question:chapter');
+const cRaw = localStorage.getItem('lean4-compiler-verification-reader:composer:ko/07:correction:chapter');
+const eRaw = localStorage.getItem('lean4-compiler-verification-reader:composer:ko/07:question:empty');
+assert.ok(qRaw, 'migrated question draft exists');
+assert.ok(cRaw, 'migrated correction draft exists');
+assert.equal(eRaw, null, 'empty legacy draft is discarded cleanly');
+
+const qDraft = JSON.parse(qRaw);
+assert.equal(qDraft.subject, '후속 코드 일반화 질문');
+assert.equal(qDraft.text, '왜 s와 k를 함께 일반화하나요?');
+
+const cDraft = JSON.parse(cRaw);
+assert.equal(cDraft.subject, '시뮬레이션 보충 제안');
+assert.equal(cDraft.text, 'GlitchRun 두 갈래 예시 확인');
+assert.deepEqual(cDraft.attempt, legacyAttempt);
+assert.ok(draftListEl && draftListEl.children.length === 2, 'two resume buttons rendered');
+
+// Clicking the migrated attempt resume button restores pending attempt state with consent checked and retry label.
+draftListEl.children[1].onclick();
+assert.equal(namedInputs.subject.value, '시뮬레이션 보충 제안');
+assert.equal(namedInputs.message.value, 'GlitchRun 두 갈래 예시 확인');
+assert.equal(namedInputs.consent.checked, true);
+assert.equal(submitBtn.textContent, '이 접수 다시 확인');
+"""
+        proc = subprocess.run(
+            ["node", "-e", script],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
 
 
 @unittest.skipUnless(BUILT, "set TOYJAX_TEST_SITE to a public build")

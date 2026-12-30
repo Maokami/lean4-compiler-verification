@@ -140,6 +140,39 @@ $$`s → A::s → B::A::s → S::s`
 
 The expression $`E` has two more transposes, so its code is five instructions: the three above and then `transpose` twice. `transpose` replaces the top $`m` by $`τ(m)`. From $`[S,D]` the first gives $`[τ(S),D]`, where $`τ(S)` has the rows $`[−1, 2], [0, 3], [1, 4]`. The second gives back $`[S,D]`, as Theorem 1.5 predicts. Such a list of instructions is an *instruction sequence*. Like a stack, it is read from its first element.
 
+When a nested *expression tree* such as $`⟨B⟩+(x+⟨B⟩)` is flattened into one line of *instructions*, the *stack* takes over the job that temporary variable names perform in register-style intermediate code. Instead of binding explicit names $`t_1:=B`, $`t_2:=ρ(x)`, $`t_3:=B`, $`t_4:=t_2+t_3`, and $`t_5:=t_1+t_4` and proving that later bindings never overwrite $`t_1`, the *stack machine* keeps live temporaries as unnamed slots above the caller's *initial stack* $`s`. While the inner sum pushes $`A` and $`B` and collapses them to $`S`, the outer left value $`B` waits undisturbed right above $`s`. Throughout execution the *environment* $`ρ` remains a read-only lookup table, whereas the stack evolves linearly at every *instruction*.
+
+:::table +header
+*
+  * Flattened step
+  * Named-temporary view
+  * Stack state on initial stack $`s` in $`ρ_A`
+*
+  * Start
+  * caller frame live
+  * $`s`
+*
+  * `push B` (outer left)
+  * $`t_1 := B`
+  * $`B :: s`
+*
+  * `load x` (inner left)
+  * $`t_2 := A` ($`t_1` live)
+  * $`A :: B :: s`
+*
+  * `push B` (inner right)
+  * $`t_3 := B` ($`t_1, t_2` live)
+  * $`B :: A :: B :: s`
+*
+  * `add` (inner sum)
+  * $`t_4 := t_2 + t_3 = S` ($`t_1` live)
+  * $`S :: B :: s`
+*
+  * `add` (outer sum)
+  * $`t_5 := t_1 + t_4 = B + S`
+  * $`(B + S) :: s`
+:::
+
 # The transition of one instruction
 %%%
 tag := "instruction-step"
@@ -453,6 +486,23 @@ example (ρ : Env) (first second : List Instr) (stack : Stack) :
       fail_if_success exact ih
       exact run_append ρ code second next
 ```
+
+Tracing one concrete two-*instruction* prefix makes the failure in `fixed_stack_pitfall` tangible. Take `first = [.load "x", .push B]`, `second = [.add]`, and starting *stack* `stack = [D]` in $`ρ_A`. After the head *instruction* `.load "x"` succeeds, `step ρA (.load "x") [D]` returns `.ok [A, D]`, so the remaining tail `[.push B]` runs from `next = [A, D]`, not from `[D]`. Compare what the unstrengthened and strengthened *induction hypothesis* provide at that exact point.
+
+:::table +header
+*
+  * Proof choice
+  * Available hypothesis `ih` for tail `[.push B]`
+  * Matches goal at `next = [A, D]`?
+*
+  * Fixed `stack = [D]` (`induction first with`)
+  * `run ρA ([.push B] ++ [.add]) [D] = run ρA [.push B] [D] >>= run ρA [.add]`
+  * No — locked to `[D]`, whereas `.load "x"` changed the stack to `[A, D]`
+*
+  * Generalized `stack` (`induction first generalizing stack with`)
+  * `∀ s', run ρA ([.push B] ++ [.add]) s' = run ρA [.push B] s' >>= run ρA [.add]`
+  * Yes — instantiating `s' := [A, D]` (`ih [A, D]`) closes the goal at once
+:::
 
 Corollary 6.4 is `run_append_error`. It rewrites with Theorem 6.3 and with the failing prefix `h`, and `rfl` computes the `>>=` of an error. Chapter 7 uses both theorems.
 

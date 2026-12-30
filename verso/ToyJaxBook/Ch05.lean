@@ -264,6 +264,8 @@ theorem opt_equiv (e : Expr) : opt e ≈ e :=
 
 The structure is the one of the whole chapter: a law for one node, lifted by the traversal to the whole tree, and then to the optimizer. Chapter 7 uses `opt_equiv` to show that compiling the optimized expression keeps the result of the original.
 
+When moving from Chapter 4's single-step rewrites to a multi-stage compiler pass, two invariants work together in `walk_value` and `walk_equiv`. First, the *environment* $`ρ` is threaded unchanged into every recursive call because expressions have no state mutation. That is why `walk_value` fixes a single $`ρ` during *structural induction* and `walk_equiv` quantifies `∀ ρ` only once at the outside. Second, `walk` calls `f` on the *already-rewritten* intermediate *expression tree* $`c'=\mathrm{walk}\ f\ c`, not on the original source child $`c`. On $`T(⟨B⟩+T(T(x)))`, the original child of the outer *transpose* is $`⟨B⟩+T(T(x))`, yet `cancelPair` receives the newly synthesized tree $`⟨B⟩+x`. Quantifying `law` over *every* expression $`c` ensures that `law` covers every intermediate tree that earlier recursive calls can synthesize.
+
 # Normal form: no pair remains
 %%%
 tag := "no-pair"
@@ -328,6 +330,19 @@ theorem opt_normal (e : Expr) : NoPair (opt e) := by
   | var x => trivial
   | trans c ih => exact cancel_normal _ ih
   | add l r ihL ihR => exact ⟨ihL, ihR⟩
+```
+
+Notice also why the structural invariant `NoPair` had to inspect every subtree rather than only the root. Suppose a weaker predicate `NoRootPair` checked only that the top of an expression is not $`T(T(\_))`. On $`⟨B⟩+T(T(x))`, `NoRootPair` holds even though a pair hides inside the right operand. Worse, *structural induction* on `NoRootPair (opt e)` gets stuck in the `trans c` case: when $`\mathrm{opt}(c)=T(d)`, `cancelPair` strips the outer layer and returns $`d`, yet a root-only *induction hypothesis* on $`T(d)` records nothing about whether $`d` itself starts with a double *transpose*. Strengthening the invariant to `NoPair` packs both `notTrans d` and `NoPair d` inside `NoPair (.trans d)`, which is why `exact h.2` closed the `trans d` branch of `cancel_normal` in one step.
+
+```lean -keep
+def NoRootPair : Expr → Prop
+  | .trans (.trans _) => False
+  | _ => True
+
+example : NoRootPair (.add (.lit B) (.trans (.trans (.var "x")))) := trivial
+
+example : ¬ NoPair (.add (.lit B) (.trans (.trans (.var "x")))) :=
+  fun h => h.2.1
 ```
 
 One more fact follows the same induction: if $`\mathrm{NoPair}(e)` then $`\mathrm{opt}(e)=e`. With Theorem 5.5 it gives $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`, so a second run of the optimizer changes nothing. This property is *idempotence*. You prove both in the exercise [C05-IDEMPOTENT](chapter-05/index.html#C05-IDEMPOTENT).

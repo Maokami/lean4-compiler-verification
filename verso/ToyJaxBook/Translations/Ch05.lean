@@ -1,4 +1,4 @@
--- English SHA-256: ce94f7574a1714c84b1b279a4b97dded5601bbb582da40555feed0193150d45a
+-- English SHA-256: 6267dc145fd2499fb8697c7ac541fe799fcc2a8e8b9da7cc1d6f38979ac2eb7c
 -- Terminology SHA-256: 6a762051d6c4ef5d1df93ffa84dc9adf019a06b19c94c8e90e7b5d3061440f45
 import VersoManual
 import ToyJaxBook.Disclosure
@@ -266,6 +266,8 @@ theorem opt_equiv (e : Expr) : opt e ≈ e :=
 
 이것이 이 장 전체의 구조다. 노드 하나의 법칙을 순회가 나무 전체로, 다시 최적화기로 끌어올린다. 7장은 `opt_equiv`로 최적화한 식을 컴파일해도 원래 식의 결과가 지켜짐을 보인다.
 
+4장의 한 걸음 재작성에서 다단계 컴파일러 패스로 넘어올 때 `walk_value`와 `walk_equiv`에서는 두 불변량이 함께 작동한다. 첫째, 식에는 상태를 바꾸는 부작용이 없으므로 *환경* $`ρ`는 모든 재귀 호출에 바뀌지 않은 채 그대로 전달된다. 그래서 `walk_value`는 *구조적 귀납* 동안 $`ρ` 하나를 고정하고, `walk_equiv`는 바깥에서 `∀ ρ`를 한 번만 묶는다. 둘째, `walk`는 원래 소스의 자식 $`c`가 아니라 이미 변환된 중간 *식 나무* $`c'=\mathrm{walk}\ f\ c`에 `f`를 적용한다. $`T(⟨B⟩+T(T(x)))`에서 바깥 *전치*의 원래 자식은 $`⟨B⟩+T(T(x))`이지만, `cancelPair`가 실제로 받는 인자는 새로 합성된 식 나무 $`⟨B⟩+x`다. `law`를 모든 식 $`c`에 대해 진술해야 앞선 재귀 호출이 새로 만들어 낸 중간 식 나무에도 `law`를 그대로 적용할 수 있다.
+
 # 정규형: 쌍이 남지 않는다
 %%%
 tag := "no-pair"
@@ -330,6 +332,19 @@ theorem opt_normal (e : Expr) : NoPair (opt e) := by
   | var x => trivial
   | trans c ih => exact cancel_normal _ ih
   | add l r ihL ihR => exact ⟨ihL, ihR⟩
+```
+
+구조적 불변량 `NoPair`가 뿌리만 보지 않고 모든 부분 나무를 재귀적으로 검사해야 했던 이유도 눈여겨보자. 만약 더 약한 술어 `NoRootPair`로 식의 맨 위가 $`T(T(\_))`가 아니라는 점만 검사했다고 하자. $`⟨B⟩+T(T(x))`에서는 오른쪽 피연산자 안에 전치 쌍이 숨어 있는데도 `NoRootPair`가 참이 된다. 더 큰 문제는 `NoRootPair (opt e)`에 대한 *구조적 귀납*이 `trans c` 경우에서 막힌다는 점이다. $`\mathrm{opt}(c)=T(d)`일 때 `cancelPair`는 바깥 층을 벗겨 $`d`를 돌려주지만, $`T(d)`의 뿌리만 아는 약한 *귀납가정*에는 $`d` 자체가 이중 *전치*로 시작하는지에 관한 정보가 전혀 들어 있지 않다. 불변량을 `NoPair`로 강화하면 `NoPair (.trans d)` 안에 `notTrans d`와 `NoPair d`가 함께 담기므로, `cancel_normal`의 `trans d` 가지를 `exact h.2` 한 걸음으로 닫을 수 있다.
+
+```lean -keep
+def NoRootPair : Expr → Prop
+  | .trans (.trans _) => False
+  | _ => True
+
+example : NoRootPair (.add (.lit B) (.trans (.trans (.var "x")))) := trivial
+
+example : ¬ NoPair (.add (.lit B) (.trans (.trans (.var "x")))) :=
+  fun h => h.2.1
 ```
 
 같은 귀납으로 사실 하나가 더 나온다. $`\mathrm{NoPair}(e)`이면 $`\mathrm{opt}(e)=e`이다. 정리 5.5와 합치면 $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`이므로, 최적화기를 한 번 더 돌려도 아무것도 바뀌지 않는다. 이 성질이 *멱등성*이다. 둘 다 연습 [C05-IDEMPOTENT](chapter-05/index.html#C05-IDEMPOTENT)에서 증명한다.
