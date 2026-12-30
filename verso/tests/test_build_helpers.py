@@ -79,11 +79,17 @@ class FeedbackTest(unittest.TestCase):
         panel = build_site.feedback_panel(3, False, COMMIT, 'issue')
         data = self.attributes(panel)
         self.assertEqual(data['data-chapter'], '03')
+        self.assertEqual(data['data-session'], '03')
+        self.assertEqual(data['data-slug'], 'chapter-03')
         self.assertEqual(data['data-edition'], 'en')
         self.assertEqual(data['data-revision'], COMMIT)
         self.assertEqual(data['data-destination'], 'issue')
         self.assertIn('lean4-compiler-verification/issues/new?template=correction.md', data['data-issue-url'])
         self.assertNotIn('data-intake-endpoint', data)
+        self.assertIn('static/composer.js', panel)
+        self.assertIn('static/study.js', panel)
+        self.assertNotIn('static/feedback.js', panel)
+        self.assertNotIn('static/discussion.js', panel)
 
     def test_public_build_keeps_a_local_draft(self):
         panel = build_site.feedback_panel(1, True, COMMIT, 'copy')
@@ -117,57 +123,14 @@ class FeedbackTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build_site.intake_settings(bad)
 
-    DISCUSSIONS = {'DISCUSSIONS_REPO_ID': 'R_kgDOWHi2eA', 'DISCUSSIONS_CATEGORY_ID': 'DIC_kwDOQA',
-                   'DISCUSSIONS_CHAPTER_CATEGORY_ID': 'DIC_kwDOGE'}
-
-    def test_discussions_environment(self):
-        settings = build_site.discussions_settings(self.DISCUSSIONS)
-        self.assertEqual(settings, {'repo_id': 'R_kgDOWHi2eA', 'question_category_id': 'DIC_kwDOQA',
-                                    'chapter_category_id': 'DIC_kwDOGE'})
-        self.assertIsNone(build_site.discussions_settings({}))
-        # A partial setting keeps the panel off instead of publishing a broken thread.
-        partial = dict(self.DISCUSSIONS, DISCUSSIONS_CHAPTER_CATEGORY_ID='')
-        with unittest.mock.patch('sys.stderr'):
-            self.assertIsNone(build_site.discussions_settings(partial))
-        for name, value in (('DISCUSSIONS_REPO_ID', 'DIC_kwDOQA'), ('DISCUSSIONS_CATEGORY_ID', 'R_kgDOWHi2eA'),
-                            ('DISCUSSIONS_CHAPTER_CATEGORY_ID', 'DIC_"x"')):
-            with self.subTest(name=name), self.assertRaises(ValueError):
-                build_site.discussions_settings(dict(self.DISCUSSIONS, **{name: value}))
-
-    def test_discussions_panel(self):
-        settings = build_site.discussions_settings(self.DISCUSSIONS)
+    def test_giscus_retired_cleanly(self):
         for ko in (False, True):
-            panel = build_site.feedback_panel(3, ko, COMMIT, 'copy', discussions=settings, title='Structural induction')
-            data = self.attributes(panel)
-            self.assertEqual(data['data-repo'], 'https://github.com/Maokami/lean4-compiler-verification')
-            self.assertEqual(data['data-english-title'], 'Structural induction')
-            self.assertEqual(data['data-discussion-repo-id'], 'R_kgDOWHi2eA')
-            self.assertEqual(data['data-question-category-id'], 'DIC_kwDOQA')
-            self.assertEqual(data['data-discussion-category'], 'General')
-            self.assertEqual(data['data-discussion-category-id'], 'DIC_kwDOGE')
-            self.assertEqual(panel.count('class="giscus"'), 1)
-            self.assertIn('<script defer src="static/discussion.js">', panel)
-            self.assertIn('discussions/new?category=q-a&amp;title=%5BChapter+03%5D+', panel)
-            # Corrections keep their own path; only Discussions point at the repository.
-            self.assertEqual(re.findall(r'lean4-compiler-verification/(\w+)', panel),
-                             ['discussions'] * 4)
-        plain = build_site.feedback_panel(3, False, COMMIT, 'copy')
-        self.assertNotIn('discussion', plain)
-
-    def test_site_check_requires_the_whole_discussions_panel(self):
-        settings = build_site.discussions_settings(self.DISCUSSIONS)
-        for discussions in (settings, None):
-            html = build_site.feedback_panel(3, False, COMMIT, 'copy', discussions=discussions, title='T')
-            page = check_site.Page(html)
-            check_site.check_discussions(page.feedback[0], html, page, 'chapter-03')
-        html = build_site.feedback_panel(3, False, COMMIT, 'copy', discussions=settings, title='T')
-        for broken in (html.replace(' data-discussion-repo-id="R_kgDOWHi2eA"', ''),
-                       html.replace('<div class="giscus"></div>', ''),
-                       html.replace('<script defer src="static/discussion.js"></script>', ''),
-                       html.replace('data-discussion-category="General"', 'data-discussion-category="Ideas"')):
-            page = check_site.Page(broken)
-            with self.assertRaises(AssertionError):
-                check_site.check_discussions(page.feedback[0], broken, page, 'chapter-03')
+            panel = build_site.feedback_panel(3, ko, COMMIT, 'copy', title='Evaluation rules')
+            self.assertNotIn('class="giscus"', panel)
+            self.assertNotIn('static/discussion.js', panel)
+            self.assertIn('id="chapter-discussion"', panel)
+            parsed = check_site.Page(panel + '<script defer src="static/ui-next.js"></script>')
+            check_site.check_feedback_assets(parsed, 'chapter-03')
 
     def test_panel_follows_the_last_navigation(self):
         page = '<main><nav class="prev-next-buttons">a</nav><section></section><nav class="prev-next-buttons">b</nav></main>'
@@ -425,8 +388,8 @@ class MovedPassageTest(unittest.TestCase):
 class StaticAssetTest(unittest.TestCase):
     def test_every_static_file_is_published(self):
         static = Path(__file__).resolve().parents[1] / 'static'
-        names = {p.name for p in static.iterdir() if p.is_file()}
-        self.assertEqual(names, set(check_site.STATIC))
+        names = {p.relative_to(static).as_posix() for p in static.rglob('*') if p.is_file()}
+        self.assertEqual(names, set(check_site.COMMITTED_STATIC))
         self.assertEqual(build_site.UNADOPTED_TEMPLATE_ASSETS, ())
 
 

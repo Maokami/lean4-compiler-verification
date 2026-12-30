@@ -19,9 +19,44 @@ number := false
 *Next.* Chapter 1 uses these tools to define matrices, expressions and the value of an expression.
 :::
 
-*Lean 4* · [The Lean file of this chapter](lean/Ch00.html) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch00.html) · [All Lean sources](lean/index.html) · Module `Chapter00` · 6 exercises (`C00-EVAL`–`C00-APPLY`)
+
+:::keyTerms
+Term :: Symbol / Lean :: Meaning :: First use
+Shape :: $`(r, c)`, `Shape` :: Pair `Nat × Nat` recording row and column counts :: §0.2
+Proposition :: `P : Prop` :: Logical claim checked at compile time whose values are proof terms :: §0.4
+Goal & context :: `h : P ⊢ Q` :: Assumptions above `⊢` and remaining proof obligation below `⊢` :: §0.4
+Tactic :: `rfl`, `rw`, `simp`, `omega` :: Proof step after `by` that transforms or closes the active goal :: §0.4–0.8
+:::
 
 The chapters that follow make claims such as “deleting two transposes never changes the value of an expression”. A claim of this kind speaks about every expression and every input, so running a program on examples can support it but never settle it. We need a language in which the claim can be written down exactly, and a checker that accepts a proof of it only when the proof is correct. Lean 4 is both.
+
+:::figureDiagram "ch00-eval-vs-proof"
+Testing one input with `#eval` versus proving a universal property across every input with `theorem` and tactics.
+:::
+
+:::table +header
+*
+  * Aspect
+  * Single-input computation (`#eval`)
+  * Universal proof (`theorem`)
+*
+  * Inputs covered
+  * Exactly the concrete argument written in the command
+  * Every possible value of the quantified types (infinitely many shapes or lists)
+*
+  * How Lean checks it
+  * Evaluates the expression to a value and prints the result
+  * Verifies that the tactic script builds a kernel-valid proof term for the proposition
+*
+  * Failure mode caught
+  * Immediate concrete bug or counterexample on a chosen test case
+  * Edge-case bugs on untested shapes (such as `0×3` or arbitrary list tails)
+*
+  * Role in compiler verification
+  * Sanity-checking definitions and exhibiting counterexamples
+  * Certifying that an optimization or compiler pass is sound on all programs
+:::
 
 *What do we need in order to write a definition and have Lean check its properties?*
 
@@ -438,6 +473,18 @@ The tactics so far take one small step each. Three tactics take many steps at on
 
 The total number of entries of two lists put together is the sum of their totals. On paper this is two facts about lists: mapping over $`l_1 \mathbin{++} l_2` gives the map of $`l_1` followed by the map of $`l_2`, and the sum of a concatenation is the sum of the sums.
 
+:::annotatedFormula
+$`l_1,\, l_2 : \mathrm{List}\ \mathrm{Shape} \;\vdash\; \mathrm{totalEntries}\ (l_1 \mathbin{+\!+} l_2) \;=\; \mathrm{totalEntries}\ l_1 + \mathrm{totalEntries}\ l_2`
+
+*Context (`l₁ l₂ : List Shape`)*: arbitrary lists of shapes above `⊢`, so finite evaluation with `#eval` or `decide` cannot test every pair.
+
+*Left side (`totalEntries (l₁ ++ l₂)`)*: unfolds to `((l₁ ++ l₂).map entries).sum`, which pattern-matches on the unknown head of `l₁` and therefore does not reduce by `rfl` alone.
+
+*Equational bridge (`List.map_append`, `List.sum_append`)*: library simp lemmas push `map` and `sum` across `++` to match the right side.
+:::
+
+*Proof strategy.* Unfold `totalEntries` so the goal is stated purely in terms of `List.map` and `List.sum` over `l₁ ++ l₂`. Because `++` is defined by recursion on its left argument `l₁`, definitional reduction (`rfl`) is blocked when `l₁` is a variable (just as `l ++ [] = l` fails by `rfl`, whereas `[] ++ l = l` computes immediately!). Rewriting with `List.map_append` and `List.sum_append` via `simp` (or `simp only`) distributes both operations across concatenation in one step.
+
 *Theorem 0.4 (Entries of a concatenation).* For all lists of shapes $`l_1` and $`l_2`, the total number of entries of $`l_1 \mathbin{++} l_2` is the total of $`l_1` plus the total of $`l_2`.
 
 ```lean
@@ -543,6 +590,14 @@ The Lean constructs introduced in this chapter, in the order of the sections:
   * `simp`, `simp only`, `omega`, `decide`
   * Rewrite with many equations or with a listed few; prove linear arithmetic; compute the truth of a statement that Lean can decide.
 :::
+
+::::proofExercise "Board exercise — Why rfl closes [] ++ l but gets stuck on l ++ []"
+For an unknown shape list `l : List Shape`, explain on paper why `totalEntries ([] ++ l) = totalEntries l` closes by `rfl` alone, whereas `totalEntries (l ++ []) = totalEntries l` rejects `rfl` and requires `rw [List.append_nil]` or `simp`.
+
+1. List concatenation `a ++ b` is defined by pattern matching on its *first* argument `a`: `[] ++ b` reduces immediately to `b` even when `b` is an unknown variable `l`.
+2. Therefore `totalEntries ([] ++ l)` reduces definitionally to `totalEntries l`, and `rfl` sees identical terms on both sides.
+3. By contrast, `l ++ []` has the variable `l` in the pattern-matched position, so Lean cannot choose between the `[]` clause and the `head :: tail` clause without induction (packaged in the library theorem `List.append_nil : l ++ [] = l`). Chapter 10 meets this exact distinction again when aligning `compile e ++ []` with `compile e` in backward simulation!
+::::
 
 # Further reading
 %%%

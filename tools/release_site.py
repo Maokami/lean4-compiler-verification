@@ -37,6 +37,7 @@ TOP_FILES = {
 }
 TOP_DIRS = {
     *(f"chapter-{n}" for n in CHAPTERS),
+    "part-1", "part-2", "part-3", "contributions",
     "ko", "preface", "glossary", "licenses", "practice", "pilot", "static", "lean",
     "find", "search", "-verso-data", "-verso-search", "workbooks",
 }
@@ -50,7 +51,11 @@ CHAPTER_FILES = {"index.html", "reader-location.json"}
 KNOWN_FILES = {
     "ko/index.html", "ko/search-passages.json", "ko/terms.json", "ko/practice/index.html",
     "preface/index.html", "ko/preface/index.html",
-    "glossary/index.html", "licenses/index.html", "practice/index.html",
+    "part-1/index.html", "part-2/index.html", "part-3/index.html",
+    "ko/part-1/index.html", "ko/part-2/index.html", "ko/part-3/index.html",
+    "glossary/index.html", "ko/glossary/index.html",
+    "contributions/index.html", "ko/contributions/index.html",
+    "licenses/index.html", "practice/index.html",
     "find/index.html", "search/index.html",
 }
 # Verso's generated assets, by the names it writes.
@@ -65,9 +70,11 @@ VERSO_ASSETS = re.compile(
 DISCUSSIONS = "https://github.com/Maokami/lean4-compiler-verification/discussions"
 LEAN_GITHUB_TREE = "https://github.com/Maokami/lean4-compiler-verification/tree/main/verso/ToyJaxBook"
 LEAN_GITHUB_BLOB = "https://github.com/Maokami/lean4-compiler-verification/blob/main/verso/ToyJaxBook/"
+PDF_RELEASES = "https://github.com/Maokami/lean4-compiler-verification/releases/download/pdf-latest"
 # Cited sources in the chapters, each allowed as one exact document (not its whole site).
 CITED_SOURCES = (
     "https://maokami.github.io/lean4-dependent-types/",
+    "https://maokami.github.io/programming-languages/",
     "https://xavierleroy.org/courses/DSSS-2017/slides.pdf",
     "https://classes.cs.uchicago.edu/archive/2026/spring/32001-1/docs/hitchhikers_guide_2026.pdf",
     # Chapter 1, Further reading.
@@ -83,26 +90,28 @@ CITED_SOURCES = (
 )
 EXTERNAL = (
     "https://lean-lang.org/",
-    # The preface offers the Lean web editor as the route that installs nothing.
     "https://live.lean-lang.org/",
     DISCUSSIONS,
     LEAN_GITHUB_TREE,
     LEAN_GITHUB_BLOB,
+    PDF_RELEASES,
     lean_playground.CODESPACES_URL,
     *CITED_SOURCES,
 )
-# The license page credits Lean, Verso and the libraries in the generated site.
+# The license page credits Lean, Verso, bundled fonts, and the libraries in the generated site.
 LICENSE_PAGE_EXTERNAL = (
     "https://lean-lang.org", "https://github.com/leanprover/", "https://www.apache.org/licenses/",
     "https://katex.org/", "https://popper.js.org/", "https://atomiks.github.io/tippyjs/",
     "http://elasticlunr.com/", "https://github.com/farzher/fuzzysort", "https://www.w3.org/WAI/ARIA/apg/",
+    "https://github.com/orioncactus/pretendard", "https://juliamono.netlify.app",
+    "https://scripts.sil.org/OFL", "https://openfontlicense.org",
+    "https://creativecommons.org/licenses/by/4.0/",
 )
-# Public files name the source repository only for Discussions (reader questions and
-# chapter threads) and the formalization Lean source tree/blob links. Corrections stay
-# a local draft or go through the reader intake Worker (never /issues).
+# Public files name the source repository only for Discussions, formalization Lean source
+# tree/blob links, and public PDF release downloads (never /issues or /pulls).
 SOURCE_REPOSITORY = re.compile(
     r'github\.com/Maokami/lean4-compiler-verification(?![-\w])'
-    r'(?!/discussions\b|/tree/main/verso/ToyJaxBook\b|/blob/main/verso/ToyJaxBook/|")'
+    r'(?!/discussions\b|/tree/main/verso/ToyJaxBook\b|/blob/main/verso/ToyJaxBook/|/releases/download/pdf-latest\b|")'
 )
 
 
@@ -154,7 +163,7 @@ def check_names(names):
         if top == "pilot":
             allowed = allowed and name in PRACTICE
         elif top == "static":
-            allowed = allowed and len(parts) == 2 and parts[1] in check_site.STATIC
+            allowed = allowed and "/".join(parts[1:]) in check_site.STATIC
         elif top == "lean":
             allowed = allowed and len(parts) == 2 and parts[1] in LEAN_FILES
         elif top.startswith("chapter-") or (top == "ko" and len(parts) > 1 and parts[1].startswith("chapter-")):

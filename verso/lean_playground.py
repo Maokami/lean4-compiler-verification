@@ -20,7 +20,7 @@ REPO_BLOB_BASE = f"{REPO}/blob/{DEFAULT_BRANCH}"
 REPO_RAW_BASE = f"https://raw.githubusercontent.com/{REPOSITORY}/{DEFAULT_BRANCH}"
 CODESPACES_URL = f"https://codespaces.new/{REPOSITORY}?quickstart=1"
 DEFAULT_PROJECT = LEAN_MODULE
-DEFAULT_EXCLUDED_DIRS = frozenset({"Translations", "Ko", "Sheets"})
+DEFAULT_EXCLUDED_DIRS = frozenset({"Translations", "Ko", "Sheets", "Diagrams"})
 
 KOREAN_PAGE_RE = re.compile(r'<html\b[^>]*\blang="ko"(?:\s|>)')
 LEAN_HREF_RE = re.compile(r'href="(lean/([A-Za-z0-9_.-]+)\.html(?:#([^"]+))?)"')

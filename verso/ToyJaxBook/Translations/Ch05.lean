@@ -1,5 +1,5 @@
--- English SHA-256: cca7e5d15b62db54efa3fbb41e37c181575a90b3a73b970d47e77d740d5fd1e3
--- Terminology SHA-256: f9592ccbee355592d10f9407884ebdbf441db714a817bcefc2ca0d24968aa050
+-- English SHA-256: 6267dc145fd2499fb8697c7ac541fe799fcc2a8e8b9da7cc1d6f38979ac2eb7c
+-- Terminology SHA-256: 6a762051d6c4ef5d1df93ffa84dc9adf019a06b19c94c8e90e7b5d3061440f45
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch04
@@ -21,13 +21,51 @@ file := "chapter-05"
 *이어지는 내용.* 6장은 컴파일러가 만들어 낼 스택 기계와 명령열을 도입한다.
 :::
 
-*Lean 4* · [이 장의 Lean 파일](lean/Ch05.html) · [전체 Lean 소스](lean/index.html)
+*Lean 4* · [이 장의 Lean 파일](lean/Ch05.html) · [전체 Lean 소스](lean/index.html) · 모듈 `Chapter05` · 실습·과제 7문항 (`C05-APPLY`–`C05-TERMINATE`)
+
+:::keyTerms
+용어 :: 기호 / Lean :: 뜻 :: 첫 등장
+순회 :: `walk f e` :: 자식 마디를 먼저 정리한 뒤 `.trans` 마디마다 `f`를 적용하는 상향식 재귀 함수 :: §5.1–5.2
+국소 재작성 :: `cancelPair` :: 정리된 자식이 `.trans d`이면 바깥 전치 쌍을 벗기고 아니면 `.trans`를 씌우는 함수 :: §5.1
+최적화기 :: $`\mathrm{opt}(e)`, `opt` :: `walk cancelPair`로 정의한 단발 이중 전치 제거 함수 :: §5.1
+정규형 :: `NoPair e` :: 식 나무 어디에도 `T(T(_))` 부분식이 남아 있지 않음을 뜻하는 재귀 명제 :: §5.3
+멱등성 :: `opt (opt e) = opt e` :: 정규형 출력에 최적화기를 한 번 더 적용해도 식이 그대로 남는 고정점 성질 :: §5.3, `C05-IDEMPOTENT`
+:::
 
 실제 최적화기는 규칙을 어디에 쓸지 누가 골라 주기를 기다릴 수 없다. 정해진 순서로 식을 방문하며 자리마다 할 일을 스스로 정하는 프로그램이고, 그 출력을 사람이 손으로 확인하지도 않는다.
 
 *한 번의 순회로 모든 전치 쌍을 지우면서 결과를 지킬 수 있는가?*
 
-4장의 규칙이 이상화된 최적화기라면, 이 장의 함수는 그 최적화기를 프로그램으로 쓴 것이다. 함수를 순회로 정의하고, 모든 환경에서 값과 첫 오류를 지킴을 증명하고(정리 5.3), 그 출력에 이웃한 전치 쌍이 남지 않음을 증명한다(정리 5.5). 이 장이 쓰는 앞 장의 결과는 다음과 같다.
+4장의 규칙이 이상화된 최적화기라면, 이 장의 함수는 그 최적화기를 프로그램으로 쓴 것이다. 함수를 순회로 정의하고, 모든 환경에서 값과 첫 오류를 지킴을 증명하고(정리 5.3), 그 출력에 이웃한 전치 쌍이 남지 않음을 증명한다(정리 5.5).
+
+:::figureDiagram "ch05-bottom-up-opt"
+순회 최적화기 `opt = walk cancelPair`가 의미 동치(`opt_equiv`)와 `NoPair` 정규형(`opt_normal`)을 동시에 달성하는 원리.
+:::
+
+:::table +header
+*
+  * 비교 기준
+  * 한 걸음 재작성 관계 (`Rewrites`, 4장)
+  * 상향식 순회 최적화기 (`opt = walk cancelPair`, 5장)
+*
+  * Lean 표현
+  * 비결정적 귀납 술어 `Expr → Expr → Prop`
+  * 실행 가능한 전체 함수 `Expr → Expr`
+*
+  * 적용 위치 선택
+  * 식 나무 안의 어느 `T(T(d))` 자리든 하나를 선택
+  * 자식 마디부터 먼저 방문하는 고정된 후위 순회로 한 번에 결정
+*
+  * 건전성 보장
+  * `Rewrites.sound : u ⟶ v → u ≈ v`
+  * `opt_equiv : opt e ≈ e` (매개변수화된 `walk_equiv`로 증명)
+*
+  * 단순화의 완결성
+  * 한 걸음 뒤에도 다른 전치 쌍이 남거나 새 쌍이 생길 수 있음
+  * `opt_normal : NoPair (opt e)`이 `T(T(_))` 부분식의 완전 소거를 보장
+:::
+
+이 장이 쓰는 앞 장의 결과는 다음과 같다.
 
 :::table +header
 *
@@ -228,6 +266,8 @@ theorem opt_equiv (e : Expr) : opt e ≈ e :=
 
 이것이 이 장 전체의 구조다. 노드 하나의 법칙을 순회가 나무 전체로, 다시 최적화기로 끌어올린다. 7장은 `opt_equiv`로 최적화한 식을 컴파일해도 원래 식의 결과가 지켜짐을 보인다.
 
+4장의 한 걸음 재작성에서 다단계 컴파일러 패스로 넘어올 때 `walk_value`와 `walk_equiv`에서는 두 불변량이 함께 작동한다. 첫째, 식에는 상태를 바꾸는 부작용이 없으므로 *환경* $`ρ`는 모든 재귀 호출에 바뀌지 않은 채 그대로 전달된다. 그래서 `walk_value`는 *구조적 귀납* 동안 $`ρ` 하나를 고정하고, `walk_equiv`는 바깥에서 `∀ ρ`를 한 번만 묶는다. 둘째, `walk`는 원래 소스의 자식 $`c`가 아니라 이미 변환된 중간 *식 나무* $`c'=\mathrm{walk}\ f\ c`에 `f`를 적용한다. $`T(⟨B⟩+T(T(x)))`에서 바깥 *전치*의 원래 자식은 $`⟨B⟩+T(T(x))`이지만, `cancelPair`가 실제로 받는 인자는 새로 합성된 식 나무 $`⟨B⟩+x`다. `law`를 모든 식 $`c`에 대해 진술해야 앞선 재귀 호출이 새로 만들어 낸 중간 식 나무에도 `law`를 그대로 적용할 수 있다.
+
 # 정규형: 쌍이 남지 않는다
 %%%
 tag := "no-pair"
@@ -253,6 +293,16 @@ def NoPair : Expr → Prop
   | .add l r => NoPair l ∧ NoPair r
   | .trans e => notTrans e ∧ NoPair e
 ```
+
+:::annotatedFormula
+$`(\forall c,\; f(c) \approx T(c)) \;\Longrightarrow\; \mathrm{walk}\ f\ e \approx e \qquad\land\qquad \mathrm{NoPair}(c) \;\Longrightarrow\; \mathrm{NoPair}(\mathrm{cancelPair}\ c)`
+
+*의미론적 국소 법칙 (`cancelPair_equiv`)*: `walk_equiv`는 임의의 자식 `c`에 대한 `cancelPair c ≈ .trans c` 하나만 받아 식 나무 `e` 전체의 의미 동치로 끌어올린다.
+
+*구조적 불변식 (`cancelPair_normal`)*: 자식 `c = opt e'`가 이미 `NoPair c`를 만족할 때, `c = .trans d`에서 바깥 `.trans`를 벗겨 `d`를 돌려주어도 `NoPair (.trans d)` 안에 이미 `notTrans d`와 `NoPair d`가 들어 있으므로 `d` 아래에서 숨은 `.trans`가 튀어나오지 않는다!
+:::
+
+*증명 전략.* 보조정리 `cancelPair_normal : NoPair c → NoPair (cancelPair c)`를 징검다리로 삼아 식 나무 `e`에 대한 *구조적 귀납*으로 `opt_normal`을 증명한다. 왜 `cancelPair`는 `c = .trans d`일 때 `d` 안을 더 깊게 뒤질 필요가 없는가? 아래에서 위로 올라오는 순회 덕분에 귀납가정 `ih : NoPair (opt e')`이 자식 `c = opt e'`에 대해 이미 성립하기 때문이다. `NoPair (.trans d)`를 풀면 `notTrans d ∧ NoPair d`가 나오며, 그 둘째 성분 `NoPair d`가 곧 `cancelPair (.trans d)`가 돌려준 `d`에 대한 목표 자체다!
 
 *정리 5.5 (출력은 정규형이다).* 모든 식 $`e`에 대해 $`\mathrm{NoPair}(\mathrm{opt}(e))`이다.
 
@@ -282,6 +332,19 @@ theorem opt_normal (e : Expr) : NoPair (opt e) := by
   | var x => trivial
   | trans c ih => exact cancel_normal _ ih
   | add l r ihL ihR => exact ⟨ihL, ihR⟩
+```
+
+구조적 불변량 `NoPair`가 뿌리만 보지 않고 모든 부분 나무를 재귀적으로 검사해야 했던 이유도 눈여겨보자. 만약 더 약한 술어 `NoRootPair`로 식의 맨 위가 $`T(T(\_))`가 아니라는 점만 검사했다고 하자. $`⟨B⟩+T(T(x))`에서는 오른쪽 피연산자 안에 전치 쌍이 숨어 있는데도 `NoRootPair`가 참이 된다. 더 큰 문제는 `NoRootPair (opt e)`에 대한 *구조적 귀납*이 `trans c` 경우에서 막힌다는 점이다. $`\mathrm{opt}(c)=T(d)`일 때 `cancelPair`는 바깥 층을 벗겨 $`d`를 돌려주지만, $`T(d)`의 뿌리만 아는 약한 *귀납가정*에는 $`d` 자체가 이중 *전치*로 시작하는지에 관한 정보가 전혀 들어 있지 않다. 불변량을 `NoPair`로 강화하면 `NoPair (.trans d)` 안에 `notTrans d`와 `NoPair d`가 함께 담기므로, `cancel_normal`의 `trans d` 가지를 `exact h.2` 한 걸음으로 닫을 수 있다.
+
+```lean -keep
+def NoRootPair : Expr → Prop
+  | .trans (.trans _) => False
+  | _ => True
+
+example : NoRootPair (.add (.lit B) (.trans (.trans (.var "x")))) := trivial
+
+example : ¬ NoPair (.add (.lit B) (.trans (.trans (.var "x")))) :=
+  fun h => h.2.1
 ```
 
 같은 귀납으로 사실 하나가 더 나온다. $`\mathrm{NoPair}(e)`이면 $`\mathrm{opt}(e)=e`이다. 정리 5.5와 합치면 $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`이므로, 최적화기를 한 번 더 돌려도 아무것도 바뀌지 않는다. 이 성질이 *멱등성*이다. 둘 다 연습 [C05-IDEMPOTENT](chapter-05/index.html#C05-IDEMPOTENT)에서 증명한다.
@@ -514,6 +577,13 @@ number := false
 ```
 
 이 장의 연습 문제는 [연습](chapter-05/index.html#ch05-exercises)과 [과제](chapter-05/index.html#ch05-homework) 절에 있다.
+
+::::proofExercise "칠판 종합 연습 — 왜 바깥만 보거나 위에서 아래로 훑는 패스는 전치 쌍을 놓치기 쉬운가"
+`T(T(T(T(x))))`와 `T(⟨B⟩ + T(T(x)))` 위에서 §5.4의 `topOnce` 및 하향식 패스를 상향식 `walk`와 비교하고, `C05-LITERAL`의 `foldLiteral`과 결합할 때 왜 `walk`가 모듈식으로 안전한지 설명하라.
+
+1. `T(T(T(T(x))))`와 `T(⟨B⟩ + T(T(x)))`에서 맨 바깥 쌍 하나만 벗기는 `topOnce`는 각각 `T(T(x))`와 `T(⟨B⟩ + T(T(x)))`를 남겨 둘 다 `NoPair` 정규형을 어긴다.
+2. 또한 `walk`에 `foldLiteral`처럼 자식 변환 결과가 부모에서 보던 생성자를 바꿀 수 있는 국소 규칙을 넣을 때, 하향식 검사는 자식이 정규형에 도달하기 *전에* 부모를 지나쳐 버리지만, 상향식 `walk`는 언제나 이미 `NoPair c`를 만족하는 정규화된 자식 `c`를 `cancelPair`에 건네준다.
+::::
 
 # 더 읽을거리
 %%%

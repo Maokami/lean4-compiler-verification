@@ -19,13 +19,48 @@ file := "chapter-10"
 *Next.* This is the final chapter. C10-SCALE finishes the scalar-multiplication thread, and the [Lean sources](lean/index.html) and [Glossary](glossary/index.html) collect every definition and theorem of the book.
 :::
 
-*Lean 4* · [The Lean file of this chapter](lean/Ch10.html) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch10.html) · [All Lean sources](lean/index.html) · Module `Chapter10` · 5 exercises & homework (`C10-DIAGRAM`–`C10-SCALE`)
+
+:::keyTerms
+Term :: Symbol / Lean :: Meaning :: First use
+Correspondence :: `Matches k s R σ` :: Right-edge relation pairing `.ok m` with `⟨k, m :: s⟩` and `.error d` with `fail (eval d)` :: §10.1
+Forward simulation :: `forward` :: Every big-step derivation $`ρ ⊢ e ⇓ R` yields a matching `MStar` chain for any `k` and `s` :: §10.2
+Backward simulation :: `backward` :: Every completed `MStar` chain of `compile e` to a `Final` state reflects a valid `Evaluates` derivation :: §10.3
+Theorem chain :: `pipeline` :: End-to-end guarantee joining `Fits`, `HasShape`, `opt`, `compile`, and `MStar` :: §10.4
+:::
 
 A verified compiler rarely connects source programs to machine instructions in one jump. Instead, it relates one step or one completed source evaluation to a finite sequence of target steps, and then reverses that relation so any completed machine run reflects a valid source outcome. Chapter 8 guaranteed that shape-checked expressions evaluate without error, and Chapter 9 turned stack-machine execution into a deterministic small-step relation.
 
 *How do forward and backward simulation connect source derivations to small-step machine chains, and what does the completed chain of theorems guarantee?*
 
 We define the correspondence between source results and machine states, prove forward simulation by rule induction, derive backward simulation from machine determinism, and assemble one theorem that connects shape checking, optimization, code generation and small-step execution.
+
+:::figureDiagram "ch10-simulation-pipeline"
+Interactive simulation diagram connecting `Evaluates`, `compile e ++ k`, `MStar`, `Matches k s R σ`, backward simulation from determinism, the `FlipStep` counterexample, and Theorem 10.5 (`pipeline`).
+:::
+
+:::table +header
+*
+  * Aspect
+  * Forward simulation (`forward`, Thm 10.2)
+  * Backward simulation (`backward`, Thm 10.3)
+*
+  * Starting assumption
+  * Source big-step derivation `Evaluates ρ e R`
+  * Completed target execution `MStar ρ (.run (compile e) s) σ` with `Final σ`
+*
+  * Existential witness produced
+  * Target state `σ` reachable via `MStar` satisfying `Matches k s R σ`
+  * Source result `R` with `Evaluates ρ e R` and `Matches [] s R σ`
+*
+  * Continuation parameter `k`
+  * Arbitrary `k : List Instr` (essential for compositional subexpression induction!)
+  * Empty continuation `k = []` (isolates `compile e` so `σ` is `Final`)
+*
+  * Proof engine
+  * Rule induction on `Evaluates` (`induction h generalizing k s`)
+  * `eval_has_derivation` + `forward` (`k = []`) + `MStar.final_unique` (broken by nondeterministic `FlipStep`!)
+:::
 
 :::table +header
 *
@@ -158,6 +193,16 @@ tag := "forward-simulation"
 %%%
 
 Every big-step evaluation derivation in Chapter 3 decomposes into smaller derivations for subexpressions. Forward simulation turns each of those eight rules into a corresponding chain of machine steps. Just as in Chapter 7, we must keep both the continuation $`k` and the saved stack $`s` universally quantified in the induction hypothesis. When compiling $`T(e)`, the subexpression $`e` runs with the extended continuation $`\mathrm{transpose}::k`. When compiling $`l+r`, the left subexpression $`l` runs with continuation $`G(r)++(\mathrm{add}::k)` on stack $`s`, and if $`l` succeeds with $`a`, the right subexpression $`r` runs with continuation $`\mathrm{add}::k` on the deeper stack $`a::s`.
+
+:::annotatedFormula
+$`(\rho \vdash e \Downarrow R) \;\Longrightarrow\; \forall k\ s,\; \exists \sigma,\; \langle G(e) \mathbin{+\!+} k,\, s\rangle \to_\rho^* \sigma \;\land\; \mathrm{Matches}\ k\ s\ R\ \sigma`
+
+*Generalized continuation (`∀ k`)*: lets `T(e)` instantiate `ih` at `.transpose :: k` and `l + r` instantiate `ihl` at `G(r) ++ .add :: k` without cutting small-step chains open by hand.
+
+*Generalized saved stack (`∀ s`)*: lets the right operand `r` of `l + r` instantiate `ihr` at the deeper stack `a :: s` left behind by `l`.
+:::
+
+*Proof strategy.* Prove `forward` by *rule induction* on `h : Evaluates ρ e R` while generalizing *both* `k` and `s` (`induction h generalizing k s with`). When a left subexpression succeeds (`hml : Matches ... (.ok a) σl`), `Matches` reduces definitionally to `σl = .run (compile r ++ .add :: k) (a :: s)`, so `subst hml` makes the endpoint of `hl` syntactically identical to the starting state of `hr'`, allowing `MStar.trans` to snap the sub-chains together end to end.
 
 *Theorem 10.2 (Forward simulation).* For every environment $`ρ`, expression $`e`, source result $`R`, continuation $`k` and stack $`s`, if $`ρ ⊢ e ⇓ R`, then there exists a machine state $`σ` such that
 
@@ -401,6 +446,63 @@ Chapter06.Observation.error (Chapter06.VMError.eval (Chapter02.EvalError.shapeMi
 
 In the first output, `compile (opt bigE)` leaves `[S, D]` on the stack by Theorem 10.5. The caller's continuation `[.transpose]` then transposes `S` (2×3) into `τ(S)` (3×2) with rows `[-1, 2]`, `[0, 3]` and `[1, 4]`, leaving `D` below it. In the second output, `ρD` does not fit `ΓA`, so Theorem 10.5 does not apply. Instead Theorem 10.2 predicts the exact failure state `shapeMismatch (3, 1) (2, 3)` before the continuation runs.
 
+To watch every link of Theorem 10.5 compose on an expression with both nested addition and an internal transpose pair, trace $`e_{\star}=⟨B⟩+T(T(x+⟨B⟩))` from §8.6 and §9.5 under $`Γ_A` and $`ρ_A`, with *continuation* $`k=[\mathrm{transpose}]` and saved *stack* $`s=[D]`. Each pass hands a sharper invariant to the next, and inside `forward` on $`\mathrm{opt}(e_{\star})=⟨B⟩+(x+⟨B⟩)`, the generalized `(k', s')` parameters instantiate four times so that the individual `MStar` sub-chains snap together end to end via `MStar.trans` without inspecting one another's *instructions*.
+
+:::table +header
+*
+  * Pipeline link
+  * Input fact on $`e_{\star}`
+  * Theorem / `(k', s')` instantiation
+  * Output invariant / `MStar` transition
+*
+  * 1. Shape preservation
+  * `HasShape ΓA (.add (.lit B) bigE) (2, 3)`
+  * `opt_hasShape` (Theorem 8.9)
+  * `HasShape ΓA (⟨B⟩ + (x + ⟨B⟩)) (2, 3)`
+*
+  * 2. Static safety & equivalence
+  * `Fits ΓA ρA` and optimized shape `(2, 3)`
+  * `safety` (8.6) + `opt_equiv` (5.3)
+  * `eval ρA e_star = eval ρA (opt e_star) = .ok (B + S)` ($`2\times 3`, rows $`[[0,1,2],[3,4,5]]`)
+*
+  * 3. Big-step derivation
+  * `eval ρA (opt e_star) = .ok (B + S)`
+  * `eval_has_derivation` (Theorem 3.3)
+  * `Evaluates ρA (⟨B⟩ + (x + ⟨B⟩)) (.ok (B + S))`
+*
+  * 4a. `forward` outer left `⟨B⟩`
+  * `Evaluates ρA ⟨B⟩ (.ok B)`
+  * `k₁ = [load x, push B, add, add, transpose]`, `s₁ = [D]`
+  * `⟨[push B, load x, push B, add, add, transpose], [D]⟩ →* ⟨k₁, [B, D]⟩`
+*
+  * 4b. `forward` inner left `x`
+  * `Evaluates ρA x (.ok A)`
+  * `k₃ = [push B, add, add, transpose]`, `s₃ = [B, D]`
+  * `⟨k₁, [B, D]⟩ →* ⟨k₃, [A, B, D]⟩`
+*
+  * 4c. `forward` inner right `⟨B⟩` + `AddOk`
+  * `Evaluates ρA ⟨B⟩ (.ok B)`, `A + B = S`
+  * `k₄ = [add, add, transpose]`, `s₄ = [A, B, D]`
+  * `⟨k₃, [A, B, D]⟩ →* ⟨k₄, [B, A, B, D]⟩ → ⟨[add, transpose], [S, B, D]⟩`
+*
+  * 4d. `forward` outer `AddOk` (`pipeline`)
+  * `B + S` of shape `(2, 3)`
+  * `k = [transpose]`, `s = [D]`
+  * `⟨[add, transpose], [S, B, D]⟩ → ⟨[transpose], [B + S, D]⟩` (`Matches [.transpose] [D]`)
+:::
+
+```lean -keep
+def nestedPipelineExpr : Expr := .add (.lit Chapter04.B) bigE
+
+example : ∃ m, eval ρA nestedPipelineExpr = .ok m ∧ shape m = (2, 3) ∧
+    MStar ρA (.run (compile (opt nestedPipelineExpr) ++ [.transpose]) [D])
+      (.run [.transpose] [m, D]) :=
+  pipeline fitsA (.add (.lit Chapter04.B) bigE_shape) [.transpose] [D]
+
+#guard observeStack (run ρA (compile (opt nestedPipelineExpr) ++ [.transpose]) [D]) ==
+  .ok [((3, 2), [[0, 3], [1, 4], [2, 5]]), ((3, 1), [[2], [1], [0]])]
+```
+
 The proof of `pipeline` is seven lines long, and that brevity is the whole point of modular verification. We did not need a giant induction over shape derivations, optimization traversals, and instruction lists all at once. Each chapter isolated one invariant with its own clean interface: `opt_hasShape` keeps shapes, `safety` eliminates errors, `opt_equiv` preserves meaning, `eval_has_derivation` bridges functions to rules, and `forward` bridges rules to machine steps. Replacing the optimizer with another pass that satisfies `opt_hasShape` and `opt_equiv` would leave `pipeline` intact.
 
 Equally important is stating plainly what Theorem 10.5 does _not_ prove. It proves nothing about speed or memory footprint, because none of our definitions assign a time or space cost to instructions. It does not prove that the stack machine matches physical CPU or GPU hardware, nor does it model floating-point rounding, broadcasting, matrix multiplication, local variable bindings or register allocation. Lean verifies that the proofs follow from the definitions written in these ten chapters; whether those definitions accurately capture a compiler you want to trust is a judgment made by reading the definitions themselves.
@@ -602,6 +704,13 @@ The Lean constructs highlighted in this chapter, and where each first appeared:
   * Strip `++ []` inside a hypothesis so `MStar.final_unique` aligns starting states.
   * `List.append_nil` in C00-RFL (Chapter 0) and `rw … at` in §3.3, combined in §10.3
 :::
+
+::::proofExercise "Board exercise — Why forward simulation needs ∀ k while backward simulation fixes k = []"
+Explain both halves of the continuation asymmetry between Theorem 10.2 and Theorem 10.3: (1) where the induction proof of `forward` would get stuck if `forward` were stated only for `k = []`, and (2) why `backward` would actually be *false* if `[]` were replaced by an arbitrary continuation `k` in `MStar ρ (.run (compile e ++ k) s) σ ∧ Final σ → ∃ R, Evaluates ρ e R ∧ Matches k s R σ`.
+
+1. If `forward` fixed `k = []`, then in `transOk` the induction hypothesis for child `e` would give a chain from `⟨compile e, s⟩` to `⟨[], m :: s⟩`, NOT a chain from `⟨compile e ++ [.transpose], s⟩` to `⟨[.transpose], m :: s⟩` (we would need an extra lifting lemma appending continuations onto arbitrary `MStar` chains). Quantifying over `∀ k` avoids that lifting lemma completely!
+2. Conversely, if `k = [.transpose]` (nonempty!) and `e = .lit A` succeeds, then running `compile (.lit A) ++ [.transpose]` to a `Final` state `σ` executes `.transpose` too and finishes at `σ = .run [] [transpose A]`. Yet `Matches [.transpose] [] (.ok A) σ` demands `σ = .run [.transpose] [A]`, which is *not* `Final` and does not equal `.run [] [transpose A]`! Setting `k = []` in `backward` ensures `Matches [] s R σ` lands on a `Final` state reflecting `e` alone.
+::::
 
 # Further reading
 %%%

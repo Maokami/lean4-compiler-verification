@@ -19,13 +19,50 @@ file := "chapter-04"
 *Next.* Chapter 5 builds an optimizer that erases every such pair in one pass and proves that it keeps the result.
 :::
 
-*Lean 4* · [The Lean file of this chapter](lean/Ch04.html) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch04.html) · [All Lean sources](lean/index.html) · Module `Chapter04` · 3 exercises & homework (`C04-CONTEXT`–`C04-WRAP`)
+
+:::keyTerms
+Term :: Symbol / Lean :: Meaning :: First use
+Semantic equivalence :: $`u ≈ v`, `Equiv` :: `∀ ρ, eval ρ u = eval ρ v`: identical matrix or identical first error in all environments :: §4.1
+Rewrite :: $`u ⟶ v`, `Rewrites` :: One-step erasure of an adjacent pair $`T(T(d))` anywhere inside an expression :: §4.2, §4.4
+Context :: $`C`, `Ctx`, `plug` :: Outer expression frame with a single hole $`□` where a subexpression sits :: §4.5
+Congruence :: `congr_trans`, `congr_addL`, `congr_addR` :: Replacing a subexpression by an equivalent one preserves equivalence of the whole :: §4.3–4.4
+:::
 
 An optimizing compiler rewrites a program before it sees any input. A rewrite is allowed only if nobody who runs the program can notice it: the value must stay the same, and so must the error when the program fails.
 
 *Which rewrites keep both the value and the first error?*
 
-If the evaluator of Chapters 2 and 3 is an idealized interpreter, the rules of this chapter are an idealized optimizer. We define when two expressions are equivalent, write the erasure of one pair $`T(T(d))` at any place as four rules, and prove that every rewrite by these rules is sound. The chapter uses the following results.
+If the evaluator of Chapters 2 and 3 is an idealized interpreter, the rules of this chapter are an idealized optimizer. We define when two expressions are equivalent, write the erasure of one pair $`T(T(d))` at any place as four rules, and prove that every rewrite by these rules is sound.
+
+:::figureDiagram "ch04-context-congruence"
+Plugging `T(T(x))` versus `x` into context `C = ⟨B⟩ + □` preserves both successful sums in `ρ_A` and left-first shape mismatches in `ρ_D`.
+:::
+
+:::table +header
+*
+  * Aspect
+  * Syntactic equality (`u = v`)
+  * Semantic equivalence (`u ≈ v`)
+*
+  * Definition
+  * Identical `Expr` constructor trees node for node
+  * `∀ ρ, eval ρ u = eval ρ v` across every environment `ρ`
+*
+  * Double transpose
+  * `Expr.trans (.trans d) ≠ d` (sizes differ by `2`)
+  * `Expr.trans (.trans d) ≈ d` (`trans_trans`, Lemma 4.3)
+*
+  * Error sensitivity
+  * Trivial because identical trees evaluate identically
+  * Demands identical `EvalError` (including shape order `(p, q)`) whenever a run fails
+*
+  * Congruence in context `C`
+  * Built into Lean's `=` (`rw` substitutes anywhere)
+  * Must be proved per constructor (`congr_trans`, `congr_addL`, `congr_addR`)
+:::
+
+The chapter uses the following results.
 
 :::table +header
 *
@@ -230,6 +267,16 @@ The two cases of (ⓒ) matter when the right operand is rewritten. In $`(⟨B⟩
   * right side $`A`, sum $`B+A=S`
   * right side $`D`, $`\mathrm{mismatch}(2×3,\,3×1)`
 :::
+
+:::annotatedFormula
+$`u = \mathrm{plug}\ C\ (T(T(d))),\quad v = \mathrm{plug}\ C\ d \;\Longrightarrow\; (u \longrightarrow v) \;\Longrightarrow\; (u \approx v)`
+
+*Local redex (`Pair`)*: erases $`T(T(d)) \longrightarrow d` at the hole, justified by `trans_trans` both when `eval ρ d` is `.ok m` (via `transpose_twice`) and when it is `.error δ` (propagated unchanged).
+
+*Context lifting (`InT`, `InL`, `InR`)*: carries `u ≈ v` upward through every surrounding `.trans` and `.add` constructor without altering which operand fails first.
+:::
+
+*Proof strategy.* Prove `Rewrites.sound` by *rule induction* on the rewrite derivation `h : Rewrites u v` (`induction h with`). Separating the proof into one local equivalence lemma (`trans_trans : T(T(d)) ≈ d`) and three one-layer congruence lemmas (`congr_trans`, `congr_addL`, `congr_addR`) keeps each branch of the induction to a single `exact`: the base rule `pair` invokes `trans_trans`, while `inT`, `inL`, and `inR` feed the child induction hypothesis `ih` straight into the matching congruence lemma.
 
 *Theorem 4.5 (Soundness of the rules).* If $`u⟶v` then $`u≈v`.
 
@@ -749,6 +796,13 @@ The last command lists the axioms that Theorem 4.5 relies on. Both are standard 
 ```leanOutput axioms
 'Chapter04.Rewrites.sound' depends on axioms: [propext, Quot.sound]
 ```
+
+::::proofExercise "Board exercise — Why x + y and y + x are not semantically equivalent"
+Suppose an optimizer adds a commutativity rule `swapAdd : l + r ⟶ r + l` because integer matrix addition satisfies `a + b = b + a` whenever shapes match. Give two distinct environments that refute `x + y ≈ y + x` in different ways: (1) one where a single addition flips the shapes inside `EvalError`, and (2) one on a larger expression `(x + z) + (y + z)` where commuting the outer addition changes *which* subexpression's error is reported.
+
+1. In environment `ρ` with `x ↦ D` ($`3\times 1`) and `y ↦ B` ($`2\times 3`), `eval ρ (x + y)` returns `.error (.shapeMismatch (3, 1) (2, 3))`, whereas `eval ρ (y + x)` returns `.error (.shapeMismatch (2, 3) (3, 1))`. The ordered pair inside `EvalError` reverses!
+2. Set `x ↦ A` ($`2\times 3`), `y ↦ τ(A)` ($`3\times 2`), and `z ↦ D` ($`3\times 1`). Then `(x + z) + (y + z)` fails on the left with `.shapeMismatch (2, 3) (3, 1)`, whereas the commuted `(y + z) + (x + z)` fails first on `y + z` with `.shapeMismatch (3, 2) (3, 1)`. Commuting additions breaks left-first error preservation in both ways.
+::::
 
 # Further reading
 %%%

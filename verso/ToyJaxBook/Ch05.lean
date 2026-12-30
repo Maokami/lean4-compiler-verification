@@ -19,13 +19,51 @@ file := "chapter-05"
 *Next.* Chapter 6 introduces the stack machine and the instruction sequences that the compiler will produce.
 :::
 
-*Lean 4* · [The Lean file of this chapter](lean/Ch05.html) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch05.html) · [All Lean sources](lean/index.html) · Module `Chapter05` · 7 exercises & homework (`C05-APPLY`–`C05-TERMINATE`)
+
+:::keyTerms
+Term :: Symbol / Lean :: Meaning :: First use
+Traversal :: `walk f e` :: Bottom-up tree recursion normalizing children before applying `f` at `.trans` :: §5.1–5.2
+Local rewrite :: `cancelPair` :: Strips one outer transpose when the normalized child is `.trans d`, else wraps `.trans` :: §5.1
+Optimizer :: $`\mathrm{opt}(e)`, `opt` :: `walk cancelPair`: single-pass double-transpose eliminator :: §5.1
+Normal form :: `NoPair e` :: Recursive structural invariant asserting that no subexpression has form `T(T(_))` :: §5.3
+Idempotence :: `opt (opt e) = opt e` :: Running the optimizer a second time leaves its normal-form output unchanged :: §5.3, `C05-IDEMPOTENT`
+:::
 
 A real optimizer cannot wait for someone to choose where a rule applies. It is a program that visits the expression in a fixed order and decides at each place what to do, and nobody checks its output by hand.
 
 *Can one traversal erase every pair of transposes and keep the result?*
 
-If the rules of Chapter 4 are an idealized optimizer, the function of this chapter is that optimizer written as a program. We define it as a traversal, prove that it keeps the value and the first error in every environment (Theorem 5.3), and prove that no pair of adjacent transposes remains in its output (Theorem 5.5). The chapter uses the following results.
+If the rules of Chapter 4 are an idealized optimizer, the function of this chapter is that optimizer written as a program. We define it as a traversal, prove that it keeps the value and the first error in every environment (Theorem 5.3), and prove that no pair of adjacent transposes remains in its output (Theorem 5.5).
+
+:::figureDiagram "ch05-bottom-up-opt"
+Bottom-up normalization via `opt = walk cancelPair` achieving both semantic equivalence (`opt_equiv`) and `NoPair` normal form (`opt_normal`).
+:::
+
+:::table +header
+*
+  * Aspect
+  * Single-step rewrite (`Rewrites`, Ch 4)
+  * Bottom-up optimizer pass (`opt = walk cancelPair`, Ch 5)
+*
+  * Lean representation
+  * Nondeterministic relation `Expr → Expr → Prop`
+  * Executable total function `Expr → Expr`
+*
+  * Choice of position
+  * Any one redex `T(T(d))` anywhere in the tree
+  * Fixed children-first postorder traversal visiting every node once
+*
+  * Soundness guarantee
+  * `Rewrites.sound : u ⟶ v → u ≈ v`
+  * `opt_equiv : opt e ≈ e` (via parameterized `walk_equiv`)
+*
+  * Completeness of simplification
+  * One step may leave other pairs (or create a new adjacent pair!)
+  * `opt_normal : NoPair (opt e)` guarantees zero remaining `T(T(_))` subtrees
+:::
+
+The chapter uses the following results.
 
 :::table +header
 *
@@ -226,6 +264,8 @@ theorem opt_equiv (e : Expr) : opt e ≈ e :=
 
 The structure is the one of the whole chapter: a law for one node, lifted by the traversal to the whole tree, and then to the optimizer. Chapter 7 uses `opt_equiv` to show that compiling the optimized expression keeps the result of the original.
 
+When moving from Chapter 4's single-step rewrites to a multi-stage compiler pass, two invariants work together in `walk_value` and `walk_equiv`. First, the *environment* $`ρ` is threaded unchanged into every recursive call because expressions have no state mutation. That is why `walk_value` fixes a single $`ρ` during *structural induction* and `walk_equiv` quantifies `∀ ρ` only once at the outside. Second, `walk` calls `f` on the *already-rewritten* intermediate *expression tree* $`c'=\mathrm{walk}\ f\ c`, not on the original source child $`c`. On $`T(⟨B⟩+T(T(x)))`, the original child of the outer *transpose* is $`⟨B⟩+T(T(x))`, yet `cancelPair` receives the newly synthesized tree $`⟨B⟩+x`. Quantifying `law` over *every* expression $`c` ensures that `law` covers every intermediate tree that earlier recursive calls can synthesize.
+
 # Normal form: no pair remains
 %%%
 tag := "no-pair"
@@ -251,6 +291,16 @@ def NoPair : Expr → Prop
   | .add l r => NoPair l ∧ NoPair r
   | .trans e => notTrans e ∧ NoPair e
 ```
+
+:::annotatedFormula
+$`(\forall c,\; f(c) \approx T(c)) \;\Longrightarrow\; \mathrm{walk}\ f\ e \approx e \qquad\land\qquad \mathrm{NoPair}(c) \;\Longrightarrow\; \mathrm{NoPair}(\mathrm{cancelPair}\ c)`
+
+*Semantic local law (`cancelPair_equiv`)*: `walk_equiv` needs only `cancelPair c ≈ .trans c` on an arbitrary child `c` to lift equivalence across the whole expression tree `e`.
+
+*Structural invariant (`cancelPair_normal`)*: when `c = opt e'` already satisfies `NoPair c`, stripping the top `.trans` in `c = .trans d` cannot expose a hidden `.trans` underneath `d`, because `notTrans d` and `NoPair d` were already part of `NoPair (.trans d)`!
+:::
+
+*Proof strategy.* Prove `opt_normal` by *structural induction* on `e`, factored through the helper lemma `cancelPair_normal : NoPair c → NoPair (cancelPair c)`. Why does `cancelPair` never need to recurse deeper when `c = .trans d`? Because bottom-up traversal ensures the induction hypothesis `ih : NoPair (opt e')` already holds for the child `c = opt e'`. Unpacking `NoPair (.trans d)` gives `notTrans d ∧ NoPair d`; `NoPair d` is the exact goal after `cancelPair (.trans d)` returns `d`!
 
 *Theorem 5.5 (The output is in normal form).* $`\mathrm{NoPair}(\mathrm{opt}(e))` for every expression $`e`.
 
@@ -280,6 +330,19 @@ theorem opt_normal (e : Expr) : NoPair (opt e) := by
   | var x => trivial
   | trans c ih => exact cancel_normal _ ih
   | add l r ihL ihR => exact ⟨ihL, ihR⟩
+```
+
+Notice also why the structural invariant `NoPair` had to inspect every subtree rather than only the root. Suppose a weaker predicate `NoRootPair` checked only that the top of an expression is not $`T(T(\_))`. On $`⟨B⟩+T(T(x))`, `NoRootPair` holds even though a pair hides inside the right operand. Worse, *structural induction* on `NoRootPair (opt e)` gets stuck in the `trans c` case: when $`\mathrm{opt}(c)=T(d)`, `cancelPair` strips the outer layer and returns $`d`, yet a root-only *induction hypothesis* on $`T(d)` records nothing about whether $`d` itself starts with a double *transpose*. Strengthening the invariant to `NoPair` packs both `notTrans d` and `NoPair d` inside `NoPair (.trans d)`, which is why `exact h.2` closed the `trans d` branch of `cancel_normal` in one step.
+
+```lean -keep
+def NoRootPair : Expr → Prop
+  | .trans (.trans _) => False
+  | _ => True
+
+example : NoRootPair (.add (.lit B) (.trans (.trans (.var "x")))) := trivial
+
+example : ¬ NoPair (.add (.lit B) (.trans (.trans (.var "x")))) :=
+  fun h => h.2.1
 ```
 
 One more fact follows the same induction: if $`\mathrm{NoPair}(e)` then $`\mathrm{opt}(e)=e`. With Theorem 5.5 it gives $`\mathrm{opt}(\mathrm{opt}(e))=\mathrm{opt}(e)`, so a second run of the optimizer changes nothing. This property is *idempotence*. You prove both in the exercise [C05-IDEMPOTENT](chapter-05/index.html#C05-IDEMPOTENT).
@@ -512,6 +575,13 @@ The last command lists the axioms that the two central theorems rely on. `propex
 ```
 
 The practice problems of this chapter are in the [Exercises](chapter-05/index.html#ch05-exercises) and [Homework](chapter-05/index.html#ch05-homework) sections.
+
+::::proofExercise "Board exercise — Why top-only or top-down passes miss newly exposed pairs"
+Compare §5.4's `topOnce` and a top-down pass against bottom-up `walk` on `T(T(T(T(x))))` and `T(⟨B⟩ + T(T(x)))`, and explain why `walk` remains modular when combined with `C05-LITERAL`'s `foldLiteral`.
+
+1. On `T(T(T(T(x))))` and `T(⟨B⟩ + T(T(x)))`, `topOnce` strips at most one outer pair, leaving `T(T(x))` and `T(⟨B⟩ + T(T(x)))`, both of which violate `NoPair`.
+2. Furthermore, when `walk` is instantiated with a local rule like `foldLiteral` (or any rule whose child transformation changes which constructor sits at the child's root), a top-down check inspects the parent *before* its child reaches normal form, whereas bottom-up `walk` always passes `cancelPair` an already-normalized child `c` satisfying `NoPair c`.
+::::
 
 # Further reading
 %%%

@@ -21,19 +21,25 @@ step() { printf '\n== %s\n' "$*"; }
 step "Template drift"
 python3 .github/check_template_drift.py --strict
 
-step "Python and Node checks"
+step "Third-party font and software licenses"
+python3 verso/check_licenses.py
+
+step "Python, TypeScript and Node checks"
 python3 -m unittest discover -s verso/tests
+if command -v tsc >/dev/null 2>&1 && command -v esbuild >/dev/null 2>&1; then
+    node ts/build.ts --check
+fi
 for script in verso/static/*.js; do node --check "$script"; done
 
 step "gh-aw workflow locks"
 # Recompile every gh-aw Markdown workflow with the pinned compiler and compare the locks.
-if gh aw version >/dev/null 2>&1; then
+if [ "$(gh aw version 2>/dev/null || true)" = "gh aw version v1.2.2" ]; then
     python3 scripts/check_workflow_locks.py
 elif [ -n "${CI:-}" ]; then
     echo "gh-aw v1.2.2 is required in CI (tools/install_ci_tools.sh)" >&2
     exit 1
 else
-    echo "Skipped locally: gh-aw is not installed (gh extension install github/gh-aw --pin v1.2.2)."
+    echo "Skipped locally: pinned gh-aw v1.2.2 is not active (gh extension install github/gh-aw --pin v1.2.2)."
 fi
 
 step "Korean translations"
@@ -66,10 +72,7 @@ trap 'rm -rf "$work"' EXIT
 step "Public site build and checks"
 python3 tools/release_site.py build "$work/site"
 python3 verso/check_site.py "$work/site"
-# After an English-only merge the Korean chapter waits for its translation; the
-# general checks must accept that site too, or no translation proposal could follow.
-# Chapter 3 (a middle chapter), chapter 1 (whose Korean page other checks start from) and a
-# terminology policy change that makes every chapter wait, the last current one included.
+python3 verso/check_licenses.py "$work/site"
 python3 tests/english_only_site.py "$work/english-only-site"
 python3 tests/english_only_site.py "$work/english-only-site-1" --chapter 1
 python3 tests/english_only_site.py "$work/english-only-site-all" --terminology

@@ -19,13 +19,51 @@ file := "chapter-08"
 *Next.* [Chapter 9](chapter-09/index.html) follows the machine as it executes one instruction at a time and relates its final state to the result of the interpreter.
 :::
 
-*Lean 4* · [The Lean file of this chapter](lean/Ch08.html) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch08.html) · [All Lean sources](lean/index.html) · Module `Chapter08` · 6 exercises & homework (`C08-INFER`–`C08-SCALE`)
+
+:::keyTerms
+Term :: Symbol / Lean :: Meaning :: First use
+Shape environment :: $`Γ`, `ShapeEnv` :: Function `String → Shape` assigning expected `(rows, cols)` dimensions to input names :: §8.1
+Shape inference :: `shapeOf Γ e` :: Recursive checker returning `some s` or `none` without reading matrix entries :: §8.1
+Shape judgment :: $`Γ ⊢ e : s`, `HasShape` :: Four-rule inductive predicate deriving static shape $`s` in $`Γ` :: §8.2
+Fitting environment :: `Fits Γ ρ` :: Bridge predicate `∀ x, shape (ρ x) = Γ x` connecting static shapes to runtime matrices :: §8.2
+Safety :: `safety`, `compiled_safe` :: Theorem that a checked expression evaluates and executes without any error :: §8.4, §8.6
+:::
 
 Before JAX compiles a function, it traces the function on abstract values that record only the shape and the element type of each array. The trace computes the shape of every intermediate array, and an operation on arrays of incompatible shapes fails during the trace, before any number is read. The evaluator of Chapter 2 finds the same failure only while it runs, after it has read the input matrices.
 
 *Can we tell from the shapes of the inputs alone that an expression evaluates without error?*
 
-If the evaluator of Chapter 2 is an idealized interpreter, the check of this chapter is an idealized type checker: it computes with shapes where the evaluator computes with matrices. We define the check as a function (Definition 8.1) and as four rules (Definition 8.2), and prove that the two agree (Theorem 8.4). The main result is *safety* (Theorem 8.6). In an environment whose matrices have the expected shapes, an expression that passes the check evaluates without error to a matrix of the inferred shape. The converse also holds (Theorem 8.7). The optimizer keeps shapes (Theorem 8.9), so the code generated for a checked expression runs without error (Corollary 8.10). The chapter uses the following results.
+If the evaluator of Chapter 2 is an idealized interpreter, the check of this chapter is an idealized type checker: it computes with shapes where the evaluator computes with matrices. We define the check as a function (Definition 8.1) and as four rules (Definition 8.2), and prove that the two agree (Theorem 8.4). The main result is *safety* (Theorem 8.6). In an environment whose matrices have the expected shapes, an expression that passes the check evaluates without error to a matrix of the inferred shape. The converse also holds (Theorem 8.7). The optimizer keeps shapes (Theorem 8.9), so the code generated for a checked expression runs without error (Corollary 8.10).
+
+:::figureDiagram "ch08-static-shape-safety"
+How compile-time shape checking (`shapeOf` / `HasShape`) and `Fits Γ ρ` rule out runtime `EvalError` and `VMError` across `opt` and `compile`.
+:::
+
+:::table +header
+*
+  * Aspect
+  * Dynamic runtime check (`eval`, Ch 2)
+  * Static shape check (`shapeOf` / `HasShape`, Ch 8)
+*
+  * Input data required
+  * Full runtime `Env` holding every matrix entry
+  * Only `ShapeEnv` mapping names to `(rows, cols)` pairs
+*
+  * When mismatch is caught
+  * During execution, after earlier matrix operations have already run
+  * At compile time, before reading a single matrix entry
+*
+  * Failure payload
+  * Ordered first error `Except.error (.shapeMismatch p q)`
+  * `Option.none` (absence of a `HasShape` derivation; order-independent!)
+*
+  * Downstream guarantee
+  * Reports what happened on *one* environment `ρ`
+  * `compiled_safe`: guarantees `ok (m :: st)` across *every* `ρ` satisfying `Fits Γ ρ`
+:::
+
+The chapter uses the following results.
 
 :::table +header
 *
@@ -311,6 +349,16 @@ tag := "safety"
 
 Now the judgment meets evaluation. If $`Γ_A⊢E:2×3` is to mean anything for $`ρ_A`, evaluating $`E` in $`ρ_A` must succeed with a 2×3 matrix. Safety says this for every expression and every fitting environment.
 
+:::annotatedFormula
+$`\mathrm{Fits}\ \Gamma\ \rho \;\land\; (\Gamma \vdash e : s) \;\Longrightarrow\; \exists m,\; \mathrm{eval}\ \rho\ e = \mathrm{ok}(m) \;\land\; \mathrm{shape}(m) = s`
+
+*Environment fit (`Fits Γ ρ`)*: invoked solely at variable leaves (`.var x`) to equate `shape (ρ x)` with `Γ x`.
+
+*Strengthened witness (`eval ρ e = .ok m ∧ shape m = s`)*: coupling `.ok m` with `shape m = s` inside the existential conclusion is what supplies `a.rows = b.rows` and `a.cols = b.cols` to `addMatrices_ok` in the `.add` branch!
+:::
+
+*Proof strategy.* Prove `safety` by *rule induction* on the shape derivation `h : HasShape Γ e s` (`induction h with`). Because `HasShape` has no error rules, only four positive constructors appear (`lit`, `var`, `trans`, `add`). Keeping `shape m = s` coupled inside the existential induction hypotheses `ihl` and `ihr` lets the `add` branch chain `hsa : shape a = s` and `hsb : shape b = s` into `shape a = shape b`, project both components with `congrArg Prod.fst` and `congrArg Prod.snd`, and close with `addMatrices_ok`.
+
 *Theorem 8.6 (Safety).* If $`ρ` fits $`Γ` and $`Γ⊢e:s`, then $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)` for some matrix $`m` with $`\mathrm{shape}(m)=s`.
 
 The conclusion names no particular matrix, because the check never sees an entry. It also says more than success: the matrix has the inferred shape. The proof needs that extra part, as the case Add will show.
@@ -526,6 +574,53 @@ example : ∃ m, run ρA (compile (opt bigE)) [D] = .ok [m, D] ∧ shape m = (2,
   compiled_safe fitsA bigE_shape [D]
 ```
 
+To see how static *shape* checking, optimization, big-step evaluation, and stack-machine execution hand invariants to one another on a compound *expression tree*, trace $`e_{\star}=⟨B⟩+T(T(x+⟨B⟩))` (written `nestedRaw = .add (.lit B) bigE`) under $`Γ_A` and $`ρ_A`, with saved *stack* $`[D]` and caller *continuation* $`k=[\mathrm{transpose}]`. Unlike $`E`, where `opt` strips two outer transposes at the root, $`e_{\star}` hides its double *transpose* inside the right operand of an addition, and its compiled code temporarily reaches stack depth 4 before handing control to $`k`. Under $`Γ_D`, by contrast, `shapeOf ΓD nestedRaw` returns `none` before a single *instruction* runs.
+
+:::table +header
+*
+  * Stage
+  * Representation of $`e_{\star}`
+  * Theorem applied
+  * Invariant guaranteed at this stage
+*
+  * 1. Source shape check
+  * `nestedRaw = .add (.lit B) bigE` (7 nodes)
+  * `HasShape.add`
+  * `HasShape ΓA nestedRaw (2, 3)` without reading matrix entries
+*
+  * 2. Optimizer IR pass
+  * `opt nestedRaw = nested` (`⟨B⟩ + (x + ⟨B⟩)`, 5 nodes)
+  * `opt_hasShape` (Theorem 8.9)
+  * `HasShape ΓA (opt nestedRaw) (2, 3)` and `NoPair (opt nestedRaw)`
+*
+  * 3. Big-step evaluation
+  * `eval ρA (opt nestedRaw)` in `Fits ΓA ρA`
+  * `safety` (Theorem 8.6)
+  * `.ok (B + S)` with `shape (B + S) = (2, 3)` and rows $`[[0,1,2],[3,4,5]]`
+*
+  * 4. Stack execution `++ k`
+  * `compile (opt nestedRaw) ++ [.transpose]` on `[D]`
+  * `compiled_safe` + `run_append`
+  * Generated prefix leaves `[B + S, D]`; continuation `[.transpose]` yields `[τ(B + S), D]` ($`3\times 2` above $`3\times 1`)
+:::
+
+```lean -keep
+def nestedRaw : Expr := .add (.lit B) bigE
+
+example : opt nestedRaw = nested := rfl
+
+example : HasShape ΓA nestedRaw (2, 3) :=
+  .add (.lit B) bigE_shape
+
+example : shapeOf ΓD nestedRaw = none := rfl
+
+example : ∃ m, run ρA (compile (opt nestedRaw)) [D] = .ok [m, D] ∧ shape m = (2, 3) :=
+  compiled_safe fitsA (.add (.lit B) bigE_shape) [D]
+
+#guard Chapter06.observeStack (run ρA (compile (opt nestedRaw) ++ [.transpose]) [D]) ==
+  .ok [((3, 2), [[0, 3], [1, 4], [2, 5]]), ((3, 1), [[2], [1], [0]])]
+```
+
 # Going further
 %%%
 tag := "ch08-going-further"
@@ -692,6 +787,14 @@ The Lean constructs of this chapter, in the order of the sections. The last colu
   * Simplifies the goal and `h` with the same lemmas and closes the goal with the simplified `h`.
   * New
 :::
+
+::::proofExercise "Board exercise — Why weakening safety to ∃ m, eval ρ e = .ok m gets stuck on Add"
+Suppose someone states a weaker safety theorem `weak_safety : Fits Γ ρ → HasShape Γ e s → ∃ m, eval ρ e = .ok m` without `shape m = s` in the conclusion, and tries to prove it directly by rule induction on `HasShape Γ e s`. Write down the exact hypotheses and goal in the `add` case, and show why the branch cannot be completed.
+
+1. In the `add` case we have `hl : HasShape Γ l s`, `hr : HasShape Γ r s`, and the two weak induction hypotheses `ihl : ∃ a, eval ρ l = .ok a` and `ihr : ∃ b, eval ρ r = .ok b`.
+2. Unpacking `ihl` and `ihr` yields matrices `a` and `b` with `eval ρ (l.add r) = addMatrices a b`, so we need `a.rows = b.rows ∧ a.cols = b.cols` to apply `addMatrices_ok`.
+3. Yet neither `ihl` nor `ihr` recorded `shape a = s` or `shape b = s`! Knowing only that `HasShape Γ l s` and `eval ρ l = .ok a` does not link `shape a` to `s` unless we already proved `shape a = s` alongside `eval ρ l = .ok a`. Strengthening the conclusion to `∃ m, eval ρ e = .ok m ∧ shape m = s` carries that link automatically!
+::::
 
 # Further reading
 %%%

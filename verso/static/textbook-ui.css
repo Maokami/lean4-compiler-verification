@@ -19,7 +19,7 @@
   }
   main section p { line-height: 1.58; }
   main section :is(p, li, .paragraph):not(:where(table *, pre *, .math *, .hl *)):not(:has(:is(table, pre, .math.display, .hl.lean.block))) {
-    max-inline-size: var(--textbook-measure);
+    max-inline-size: var(--measure, var(--textbook-measure));
   }
   html[lang=ko] main section { font-variant-numeric: lining-nums; }
 
@@ -701,7 +701,7 @@ main .math { position: relative; }
 }
 
 
-@media screen and (prefers-color-scheme: dark) {
+@media screen and (forced-colors: none) {
   html[data-textbook-dark] {
     color-scheme: dark;
     --textbook-bg: #151a20;

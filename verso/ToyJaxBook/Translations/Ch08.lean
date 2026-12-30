@@ -1,5 +1,5 @@
--- English SHA-256: bf397b889b1eb6cf85eeed9d31337bfe43788b6cb6fc885ab17f4a1491bb9d40
--- Terminology SHA-256: d32aea194cb2f5341210fb907c066f4c6e0c70d0afa89a1355db038537bf34fc
+-- English SHA-256: f49d1d1179804d853ad5a36b8a07d5e8cd6d1e3bf9967894c37b3532314e5f9e
+-- Terminology SHA-256: df52bcccefc75f80bb934e7573866474c5f1ace05fce9619a17e227b587db3f0
 import VersoManual
 import ToyJaxBook.Disclosure
 import ToyJaxBook.Translations.Ch07
@@ -21,13 +21,51 @@ file := "chapter-08"
 *이어지는 내용.* [9장](chapter-09/index.html)에서는 기계가 명령을 하나씩 수행하는 과정을 따라가며 최종 상태를 실행 함수의 결과와 연결한다.
 :::
 
-*Lean 4* · [이 장의 Lean 파일](lean/Ch08.html) · [전체 Lean 소스](lean/index.html)
+*Lean 4* · [이 장의 Lean 파일](lean/Ch08.html) · [전체 Lean 소스](lean/index.html) · 모듈 `Chapter08` · 실습·과제 6문항 (`C08-INFER`–`C08-SCALE`)
+
+:::keyTerms
+용어 :: 기호 / Lean :: 뜻 :: 첫 등장
+모양 환경 :: $`Γ`, `ShapeEnv` :: 각 입력 이름에 기대 모양 `(rows, cols)`를 대응시키는 함수 `String → Shape` :: §8.1
+모양 추론 :: `shapeOf Γ e` :: 행렬 원소를 읽지 않고 식의 모양 `some s` 또는 `none`을 계산하는 함수 :: §8.1
+모양 판단 :: $`Γ ⊢ e : s`, `HasShape` :: 모양 환경 $`Γ`에서 정적 모양 $`s`를 유도하는 4규칙 귀납 술어 :: §8.2
+맞는 환경 :: `Fits Γ ρ` :: 정적 모양과 실행 행렬을 잇는 연결 조건 `∀ x, shape (ρ x) = Γ x` :: §8.2
+안전성 :: `safety`, `compiled_safe` :: 모양 검사를 통과한 식은 평가와 코드 실행 모두 오류 없이 끝난다는 정리 :: §8.4, §8.6
+:::
 
 JAX는 함수를 컴파일하기 전에, 각 배열의 모양과 원소 타입만 기록한 추상 값으로 그 함수를 추적한다. 추적은 모든 중간 배열의 모양을 계산하고, 모양이 맞지 않는 배열끼리의 연산은 숫자를 하나도 읽기 전에 추적 단계에서 실패한다. 2장의 평가기는 같은 실패를 입력 행렬을 읽은 뒤 실행 도중에야 찾는다.
 
 *입력의 모양만 보고 식이 오류 없이 평가된다고 말할 수 있는가?*
 
-2장의 평가기가 이상화된 인터프리터라면, 이 장의 검사는 이상화된 타입 검사기다. 평가기가 행렬로 계산하는 자리에서 검사는 모양으로 계산한다. 검사를 함수로(정의 8.1), 그리고 규칙 네 개로(정의 8.2) 정의하고, 두 정의가 일치함을 증명한다(정리 8.4). 주된 결과는 *안전성*이다(정리 8.6). 행렬이 기대한 모양을 가진 환경에서는, 검사를 통과한 식이 오류 없이 추론한 모양의 행렬로 평가된다. 그 역도 성립한다(정리 8.7). 최적화기가 모양을 지키므로(정리 8.9), 검사를 통과한 식의 생성 코드는 오류 없이 실행된다(따름정리 8.10). 이 장이 쓰는 앞 장의 결과는 다음과 같다.
+2장의 평가기가 이상화된 인터프리터라면, 이 장의 검사는 이상화된 타입 검사기다. 평가기가 행렬로 계산하는 자리에서 검사는 모양으로 계산한다. 검사를 함수로(정의 8.1), 그리고 규칙 네 개로(정의 8.2) 정의하고, 두 정의가 일치함을 증명한다(정리 8.4). 주된 결과는 *안전성*이다(정리 8.6). 행렬이 기대한 모양을 가진 환경에서는, 검사를 통과한 식이 오류 없이 추론한 모양의 행렬로 평가된다. 그 역도 성립한다(정리 8.7). 최적화기가 모양을 지키므로(정리 8.9), 검사를 통과한 식의 생성 코드는 오류 없이 실행된다(따름정리 8.10).
+
+:::figureDiagram "ch08-static-shape-safety"
+컴파일 시점의 모양 검사(`shapeOf` / `HasShape`)와 `Fits Γ ρ` 조건이 `opt`와 `compile`을 거쳐 실행 시점의 `EvalError`와 `VMError` 오류를 배제하는 구조.
+:::
+
+:::table +header
+*
+  * 비교 기준
+  * 동적 실행 검사 (`eval`, 2장)
+  * 정적 모양 검사 (`shapeOf` / `HasShape`, 8장)
+*
+  * 필요한 입력 정보
+  * 모든 행렬 원소를 다 담은 실행 환경 `Env`
+  * 이름에 `(rows, cols)` 쌍만 부여하는 모양 환경 `ShapeEnv`
+*
+  * 불일치를 잡아내는 시점
+  * 앞선 행렬 연산들을 실행한 뒤 실행 도중에 발견
+  * 행렬 원소를 하나도 읽기 전인 컴파일 시점에 즉시 발견
+*
+  * 실패 표현
+  * 왼쪽 모양부터 기록한 첫 오류 `Except.error (.shapeMismatch p q)`
+  * `Option.none` (`HasShape` 유도의 부재이므로 평가 순서와 무관!)
+*
+  * 하류 단계 보장
+  * 구체 환경 `ρ` *하나*에서 일어난 결과만 알려 줌
+  * `compiled_safe`: `Fits Γ ρ`를 만족하는 *모든* `ρ`에서 `ok (m :: st)` 보장
+:::
+
+이 장이 쓰는 앞 장의 결과는 다음과 같다.
 
 :::table +header
 *
@@ -313,6 +351,16 @@ tag := "safety"
 
 이제 판단이 평가를 만난다. $`Γ_A⊢E:2×3`이 $`ρ_A`에 의미가 있으려면, $`ρ_A`에서 $`E`를 평가하면 2×3 행렬로 성공해야 한다. 안전성은 이를 모든 식과 모든 맞는 환경에 대해 말한다.
 
+:::annotatedFormula
+$`\mathrm{Fits}\ \Gamma\ \rho \;\land\; (\Gamma \vdash e : s) \;\Longrightarrow\; \exists m,\; \mathrm{eval}\ \rho\ e = \mathrm{ok}(m) \;\land\; \mathrm{shape}(m) = s`
+
+*환경 적합 조건 (`Fits Γ ρ`)*: 오직 변수 잎(`.var x`)에서만 쓰여 실제 행렬 모양 `shape (ρ x)`를 정적 모양 `Γ x`와 일치시킨다.
+
+*강화된 존재 증인 (`eval ρ e = .ok m ∧ shape m = s`)*: 결론 안에 `.ok m`과 함께 `shape m = s`를 묶어 두어야 `.add` 갈래에서 `addMatrices_ok`에 넘길 `a.rows = b.rows`와 `a.cols = b.cols`가 나온다!
+:::
+
+*증명 전략.* 모양 판단 유도 `h : HasShape Γ e s`에 대한 *규칙 귀납*(`induction h with`)으로 `safety`를 증명한다. `HasShape`에는 오류 규칙이 없으므로 네 개의 성공 생성자(`lit`, `var`, `trans`, `add`)만 나타난다. 존재 귀납가정 `ihl`과 `ihr` 안에 `shape m = s`를 함께 실어 두면 `add` 갈래에서 `hsa : shape a = s`와 `hsb : shape b = s`를 이어 `shape a = shape b`를 얻고, `congrArg Prod.fst`와 `congrArg Prod.snd`로 두 축 등식을 꺼내 `addMatrices_ok`로 곧바로 닫을 수 있다.
+
 *정리 8.6 (안전성).* $`ρ`가 $`Γ`에 맞고 $`Γ⊢e:s`이면, $`\mathrm{shape}(m)=s`인 어떤 행렬 $`m`에 대해 $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)`이다.
 
 검사는 성분을 하나도 보지 않으므로, 결론은 특정한 행렬을 지목하지 않는다. 그리고 결론은 성공보다 더 많은 것을 말한다. 그 행렬은 추론한 모양을 가진다. Add 경우에서 보듯이 증명에는 이 덧붙은 부분이 필요하다.
@@ -528,6 +576,53 @@ example : ∃ m, run ρA (compile (opt bigE)) [D] = .ok [m, D] ∧ shape m = (2,
   compiled_safe fitsA bigE_shape [D]
 ```
 
+정적 *모양* 검사, 최적화, 큰걸음 평가, 스택 기계 실행이 복합 *식 나무* 위에서 불변량을 어떻게 차례로 넘겨주는지 확인하기 위해, 저장된 *스택* $`[D]`와 호출자의 *후속 코드* $`k=[\mathrm{transpose}]`를 두고 $`Γ_A`와 $`ρ_A`에서 $`e_{\star}=⟨B⟩+T(T(x+⟨B⟩))`(`nestedRaw = .add (.lit B) bigE`)를 따라가 보자. `opt`가 뿌리의 바깥 전치 두 겹만 벗기던 $`E`와 달리, $`e_{\star}`는 덧셈의 오른쪽 피연산자 안쪽에 이중 *전치*를 품고 있으며 컴파일된 코드는 도중에 스택 깊이 4까지 올라갔다가 $`k`에 제어를 넘긴다. 반대로 $`Γ_D`에서는 *명령*을 단 하나도 실행하기 전에 `shapeOf ΓD nestedRaw`가 `none`을 돌려준다.
+
+:::table +header
+*
+  * 단계
+  * $`e_{\star}`의 표현
+  * 적용 정리
+  * 이 단계에서 보장되는 불변량
+*
+  * 1. 소스 모양 검사
+  * `nestedRaw = .add (.lit B) bigE` (마디 7개)
+  * `HasShape.add`
+  * 행렬 성분을 읽지 않고 `HasShape ΓA nestedRaw (2, 3)` 유도
+*
+  * 2. 최적화 중간 표현 패스
+  * `opt nestedRaw = nested` (`⟨B⟩ + (x + ⟨B⟩)`, 마디 5개)
+  * `opt_hasShape` (정리 8.9)
+  * `HasShape ΓA (opt nestedRaw) (2, 3)` 및 `NoPair (opt nestedRaw)`
+*
+  * 3. 큰걸음 평가
+  * `Fits ΓA ρA` 아래의 `eval ρA (opt nestedRaw)`
+  * `safety` (정리 8.6)
+  * `shape (B + S) = (2, 3)`이고 행이 $`[[0,1,2],[3,4,5]]`인 `.ok (B + S)`
+*
+  * 4. 스택 실행 `++ k`
+  * `[D]` 위의 `compile (opt nestedRaw) ++ [.transpose]`
+  * `compiled_safe` + `run_append`
+  * 생성 앞부분이 `[B + S, D]`를 남기고 후속 `[.transpose]`가 `[τ(B + S), D]`($`3\times 1` 위의 $`3\times 2`)를 생성
+:::
+
+```lean -keep
+def nestedRaw : Expr := .add (.lit B) bigE
+
+example : opt nestedRaw = nested := rfl
+
+example : HasShape ΓA nestedRaw (2, 3) :=
+  .add (.lit B) bigE_shape
+
+example : shapeOf ΓD nestedRaw = none := rfl
+
+example : ∃ m, run ρA (compile (opt nestedRaw)) [D] = .ok [m, D] ∧ shape m = (2, 3) :=
+  compiled_safe fitsA (.add (.lit B) bigE_shape) [D]
+
+#guard Chapter06.observeStack (run ρA (compile (opt nestedRaw) ++ [.transpose]) [D]) ==
+  .ok [((3, 2), [[0, 3], [1, 4], [2, 5]]), ((3, 1), [[2], [1], [0]])]
+```
+
 # 더 나아가기
 %%%
 tag := "ch08-going-further"
@@ -694,6 +789,14 @@ number := false
   * 같은 보조정리로 목표와 `h`를 단순화하고, 단순화한 `h`로 목표를 닫는다.
   * 새로 나옴
 :::
+
+::::proofExercise "칠판 종합 연습 — 안전성 결론에서 shape m = s를 빼면 왜 Add 갈래가 막히는가"
+누군가 결론에서 `shape m = s`를 뺀 더 약한 안전성 명제 `weak_safety : Fits Γ ρ → HasShape Γ e s → ∃ m, eval ρ e = .ok m`만 세우고 `HasShape Γ e s`에 대한 규칙 귀납으로 직접 증명하려 한다고 하자. `add` 갈래에 주어지는 귀납가정과 목표를 적고 왜 증명을 끝낼 수 없는지 보여라.
+
+1. `add` 갈래에는 전제 `hl : HasShape Γ l s`, `hr : HasShape Γ r s`와 함께 두 개의 약한 귀납가정 `ihl : ∃ a, eval ρ l = .ok a` 및 `ihr : ∃ b, eval ρ r = .ok b`만 주어진다.
+2. `ihl`과 `ihr`을 풀면 행렬 `a`, `b`를 얻어 `eval ρ (l.add r) = addMatrices a b`까지 줄어들며, `addMatrices_ok`를 적용하려면 `a.rows = b.rows ∧ a.cols = b.cols`가 필요하다.
+3. 그러나 `ihl`과 `ihr` 어디에도 `shape a = s`나 `shape b = s`가 기록되어 있지 않다! `HasShape Γ l s`와 `eval ρ l = .ok a`만으로는 `eval ρ l = .ok a`와 나란히 `shape a = s`를 함께 증명해 두지 않는 한 `shape a`와 `s`를 연결할 방법이 없다. 결론을 `∃ m, eval ρ e = .ok m ∧ shape m = s`로 강화해야 귀납가정이 그 연결 고리를 자동으로 운반한다!
+::::
 
 # 더 읽을거리
 %%%

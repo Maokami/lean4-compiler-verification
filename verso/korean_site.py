@@ -1,20 +1,23 @@
-"""Render synchronized Korean chapters with the same passage addresses as the English edition."""
+"""Render synchronized Korean chapters, part introductions, preface, and glossary."""
 from html import escape
 import json
 import re
 import subprocess
 
-from editions import (KOREAN_TITLE, PREFACE, TITLE, bare_title, chapter_link, course_nav, home_start,
-                      insert_home_start, playground_home, reader_buttons, reading_order, units)
+from editions import (KOREAN_TITLE, PART_INTROS, PREFACE, TITLE, bare_title, chapter_link, course_nav,
+                      home_start, insert_home_start, is_part_intro, playground_home, reader_buttons,
+                      reading_order, units)
 from passages import passage_text
-from translation import (CHAPTERS, KOREAN, ROOT, chapter_paths, pair_state, preface_paths, states, terms, verify,
+from translation import (CHAPTERS, KOREAN, ROOT, chapter_paths, glossary_paths, pair_state, part_paths,
+                         preface_paths, states, terms, verify, verify_glossary, verify_part,
                          verify_preface)
 
 BLOCK = re.compile(r'<(?P<tag>p|pre)\b(?P<attrs>[^>]*)>(?P<body>.*?)</(?P=tag)>', re.S)
 HEADING = re.compile(r'<h[123](?: id="[^"]*")?>\s*(.*?)<span class="permalink-widget', re.S)
 DOC_TITLE = re.compile(r'#doc \(Manual\) "([^"]+)"')
-# Section tags of this book: chapter sections, exercises and their solutions.
+# Section tags of this book: chapter sections, part intros, glossary, exercises and solutions.
 SECTION_TAG = re.compile(r'ch(\d\d)(?:-[\w-]+)?|(?:sol-)?C(\d\d)-[A-Z]+')
+PART_TAG = re.compile(r'part([123])(?:-[\w-]+)?')
 
 
 def manuscript(page):
@@ -40,36 +43,45 @@ def korean_shell(page, previous_base, new_base):
 
 
 def korean_links(page, available):
-    """Point chapter and preface links at the Korean edition when that page is published in Korean."""
+    """Point chapter, part-intro, preface, glossary, and practice links at the Korean edition when published."""
     def chapter(match):
         return f'href="ko/chapter-{match[1]}/' if int(match[1]) in available else match[0]
     page = re.sub(r'href="chapter-(\d\d)/', chapter, page)
+    for _, slug, *_ in PART_INTROS:
+        if slug in available:
+            page = page.replace(f'href="{slug}/', f'href="ko/{slug}/')
     if PREFACE in available:
         page = page.replace(f'href="{chapter_link(PREFACE)}', f'href="ko/{chapter_link(PREFACE)}')
+    if 'glossary' in available:
+        page = page.replace('href="glossary/index.html', 'href="ko/glossary/index.html')
+        page = page.replace('href="glossary/#', 'href="ko/glossary/#')
+    page = page.replace('href="contributions/index.html"', 'href="ko/contributions/index.html"')
     return page.replace('href="practice/index.html"', 'href="ko/practice/index.html"')
 
 
 def page_tag(number):
-    return PREFACE if number == PREFACE else f'ch{number:02}'
+    if number == PREFACE or is_part_intro(number) or number == 'glossary':
+        return str(number)
+    return f'ch{number:02}'
 
 
 def localized_page(en, ko, number, available):
     """Put the Korean manuscript into the English page frame, keeping the English passage IDs.
 
-    ``number`` is a chapter number or ``PREFACE``.
+    ``number`` is a chapter number, ``PREFACE``, a part intro slug, or ``'glossary'``.
     """
     start, end = manuscript(en)
     left, right = manuscript(ko)
     original, translated = en[start:end], ko[left:right]
     english_blocks = list(BLOCK.finditer(original))
     if len(english_blocks) != len(list(BLOCK.finditer(translated))):
-        raise ValueError(f'Chapter {number}: paragraph alignment failed')
+        raise ValueError(f'Unit {number}: paragraph alignment failed')
     blocks = iter(english_blocks)
 
     def align(match):
         reference = next(blocks)
         if reference['tag'] != match['tag']:
-            raise ValueError(f'Chapter {number}: mismatched paragraph kind')
+            raise ValueError(f'Unit {number}: mismatched paragraph kind')
         return f'<{match["tag"]}{reference["attrs"]}>{match["body"]}</{match["tag"]}>'
 
     translated = BLOCK.sub(align, translated)
@@ -78,10 +90,8 @@ def localized_page(en, ko, number, available):
     shell = en[:start] + '⟪chapter⟫' + en[end:]
     eng_heads, ko_heads = HEADING.findall(original), HEADING.findall(translated)
     if len(eng_heads) != len(ko_heads):
-        raise ValueError(f'Chapter {number}: heading alignment failed')
+        raise ValueError(f'Unit {number}: heading alignment failed')
     for old, new in zip(eng_heads, ko_heads):
-        # Verso's sidebar and page title omit the section number; an unnumbered chapter
-        # (chapter 0) writes its number in the title, so the sidebar shows it as written.
         shell = shell.replace('>' + old.strip() + '<', '>' + new.strip() + '<')
         a, b = [re.sub(r'^\d+(?:\.\d+)*\.\s*', '', s.strip()) for s in (old, new)]
         shell = shell.replace('>' + a + '<', '>' + b + '<')
@@ -89,12 +99,21 @@ def localized_page(en, ko, number, available):
     page = korean_shell(page, './../', '../../')
 
     def permalink(match):
-        if match[1] == PREFACE or match[1].startswith(PREFACE + '-'):
-            return f'href="ko/{chapter_link(PREFACE)}#{match[1]}"'
-        found = SECTION_TAG.fullmatch(match[1])
+        name = match[1]
+        if name == PREFACE or name.startswith(PREFACE + '-'):
+            return f'href="ko/{chapter_link(PREFACE)}#{name}"'
+        if name == 'glossary' or name.startswith('glossary-'):
+            target_prefix = 'ko/' if 'glossary' in available else ''
+            return f'href="{target_prefix}glossary/index.html#{name}"'
+        part_match = PART_TAG.fullmatch(name)
+        if part_match:
+            part_slug = f'part-{part_match[1]}'
+            target_prefix = 'ko/' if part_slug in available else ''
+            return f'href="{target_prefix}{part_slug}/index.html#{name}"'
+        found = SECTION_TAG.fullmatch(name)
         if not found:
             return match[0]
-        return f'href="chapter-{found[1] or found[2]}/#{match[1]}"'
+        return f'href="chapter-{found[1] or found[2]}/#{name}"'
 
     page = re.sub(r'href="find/\?domain=Verso\.Genre\.Manual\.section&amp;name=([\w-]+)"', permalink, page)
     return korean_links(page, available)
@@ -127,11 +146,7 @@ def waiting_page(slug, status, what='장'):
 
 
 def check_zero(site, book):
-    """polish.check_chapter_zero, which needs a Korean chapter 0 page with its manuscript.
-
-    While the Korean chapter 0 waits for its translation it has no heading of its own, so
-    only the English heading is checked then.
-    """
+    """polish.check_chapter_zero, which needs a Korean chapter 0 page with its manuscript."""
     from html import unescape
     from pathlib import Path
     from polish import check_chapter_zero
@@ -152,7 +167,7 @@ def preface_html():
     return re.sub(r'<p>', lambda _: f'<p id="preface-{next(paragraphs)}">', preface)
 
 
-def localized_home(english, names, rows, available):
+def localized_home(english, names, rows, available, glossary_ko=True):
     page = korean_shell(english, './', '../')
     page = page.replace(f'<title>{TITLE}</title>', f'<title>{KOREAN_TITLE}</title>')
     page = re.sub(r'(<div class="titlepage"><h1[^>]*>)\s*' + re.escape(TITLE), rf'\1{KOREAN_TITLE}', page)
@@ -166,12 +181,12 @@ def localized_home(english, names, rows, available):
     page = insert_home_start(page, home_start(True, chapter_one, playground_home()))
     groups = list(units())
     names = {PREFACE: preface_name() if PREFACE in available else bare_title(preface_title()), **names}
-    # The home contents name no translation status: a waiting chapter is just a link to English.
     home_rows = {n: row.split('</a>', 1)[0] + ' <small lang="ko">(영어 원문)</small></a>' if '</a> · ' in row else row
                  for n, row in rows.items()}
     page = re.sub(r'<div class="course-toc">.*?</div>',
                   lambda match: course_nav(groups, names, None, '<details' in match[0],
-                                           korean_rows=rows if '<details' in match[0] else home_rows),
+                                           korean_rows=rows if '<details' in match[0] else home_rows,
+                                           glossary_ko=glossary_ko),
                   page, flags=re.S)
     page = page.replace('<h2>차례</h2>', '<section id="book-search" hidden></section>'
                         '<script defer src="static/korean-search.js"></script><h2>차례</h2>', 1)
@@ -192,26 +207,39 @@ def md4lean_library():
     return subprocess.check_output(['lake', 'query', 'MD4Lean:shared'], cwd=ROOT, text=True).strip().splitlines()[-1]
 
 
-def render_translations(work, available, preface=True):
-    """Render the current Korean chapters with a generated root document.
-
-    Lean 4.36 cannot run Verso with ``lean --run`` alone because the interpreter
-    does not find MD4Lean's native symbols, so the driver loads MD4Lean's shared
-    library explicitly.
-    """
-    modules = (['ToyJaxBook.Translations.Preface'] if preface else []) + [
-        f'ToyJaxBook.Translations.Ch{n:02}' for n in sorted(available)]
+def render_translations(work, available, preface=True, part_intros=(), glossary=False):
+    """Render the current Korean chapters, preface, part introductions, and glossary."""
+    modules = []
+    if preface:
+        modules.append('ToyJaxBook.Translations.Preface')
+    for part_no in sorted(part_intros):
+        modules.append(f'ToyJaxBook.Translations.Part{part_no}Intro')
+    for n in sorted(available):
+        modules.append(f'ToyJaxBook.Translations.Ch{n:02}')
+    if glossary:
+        modules.append('ToyJaxBook.Translations.Glossary')
     if modules:
         subprocess.run(['lake', 'build', *modules], cwd=ROOT, check=True)
-    # Keep the chapter numbering when an earlier translation is not current. Chapter 0 carries
-    # its number in its title, so its placeholder is unnumbered too.
+
     unnumbered = '\n%%%\nnumber := false\n%%%'
-    slots = (['{include 1 ToyJaxBook.Translations.Preface}'] if preface else []) + [
-        f'{{include 1 ToyJaxBook.Translations.Ch{n:02}}}' if n in available
-        else f'# {n}장' + (unnumbered if n == 0 else '')
-        for n in CHAPTERS if n <= max(available, default=CHAPTERS[0])]
+    slots = []
+    if preface:
+        slots.append('{include 1 ToyJaxBook.Translations.Preface}')
+    part_before = {1: 1, 6: 2, 8: 3}
+    max_ch = max(available, default=CHAPTERS[-1] if (part_intros or glossary) else CHAPTERS[0])
+    for n in CHAPTERS:
+        pno = part_before.get(n)
+        if pno in part_intros:
+            slots.append(f'{{include 1 ToyJaxBook.Translations.Part{pno}Intro}}')
+        if n <= max_ch:
+            if n in available:
+                slots.append(f'{{include 1 ToyJaxBook.Translations.Ch{n:02}}}')
+            else:
+                slots.append(f'# {n}장' + (unnumbered if n == 0 else ''))
+    if glossary:
+        slots.append('{include 1 ToyJaxBook.Translations.Glossary}')
+
     driver = work / 'KoreanEdition.lean'
-    # VersoManual comes first: when every Korean page waits, there is no translation to import.
     driver.write_text('\n'.join('import ' + name for name in ['VersoManual', *modules]) +
                       f'\nopen Verso Verso.Genre Verso.Genre.Manual\n#doc (Manual) "{KOREAN_TITLE}" =>\n\n' +
                       '\n\n'.join(slots) + '\n')
@@ -240,20 +268,43 @@ def search_rows(page, label, path):
 
 
 def publish(site, work):
-    """Write ko/ into the English site: chapters, waiting pages, home, search data and terms."""
+    """Write ko/ into the English site: chapters, part intros, glossary, waiting pages, home, search data and terms."""
     status = states()
     available = {n for n in status if status[n] == 'current'}
     for n in sorted(available):
         verify(n)
-    # The preface waits for its translation like a chapter, so an English-only merge still builds.
     preface_state = pair_state(*preface_paths())
     if preface_state == 'current':
         verify_preface()
-    published = available | ({PREFACE} if preface_state == 'current' else set())
-    rendered = render_translations(work, available, PREFACE in published)
+
+    part_states = {}
+    current_parts = set()
+    for part_no, slug, *_ in PART_INTROS:
+        st = pair_state(*part_paths(part_no))
+        part_states[part_no] = st
+        if st == 'current':
+            verify_part(part_no)
+            current_parts.add(part_no)
+
+    glossary_state = pair_state(*glossary_paths())
+    glossary_current = glossary_state == 'current'
+    if glossary_current:
+        verify_glossary()
+
+    published = (
+        available
+        | ({PREFACE} if preface_state == 'current' else set())
+        | {f'part-{p}' for p in current_parts}
+        | ({'glossary'} if glossary_current else set())
+    )
+    rendered = render_translations(
+        work, available, PREFACE in published, part_intros=current_parts, glossary=glossary_current
+    )
+
     chapters = {}
     rows = {}
     names = {}
+
     for n, current in status.items():
         slug = f'chapter-{n:02}'
         path = site / slug / 'index.html'
@@ -273,11 +324,37 @@ def publish(site, work):
             dest.write_text(waiting_page(slug, current))
             label = '원문 변경 · 번역 갱신 대기' if current == 'stale' else '번역 대기'
             target, language, suffix = chapter_link(n), 'en', f' · {label}'
-            # The waiting page keeps the reader's fragment and links back to the same place.
             path.write_text(edition_link(english, f'ko/{chapter_link(n)}', f'한국어 · {label}', 'ko'))
         names[n] = name
         rows[n] = (f'<a href="{target}"><span class="meeting-no">{n}장</span> · '
                    f'<span lang="{language}">{escape(name)}</span></a>{suffix}')
+
+    for part_no, slug, *_ in PART_INTROS:
+        rel = chapter_link(slug)
+        path = site / rel
+        english = path.read_text()
+        en_source, ko_source = part_paths(part_no)
+        en_name = bare_title(DOC_TITLE.search(en_source.read_text())[1])
+        dest = site / 'ko' / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        st = part_states[part_no]
+        if part_no in current_parts:
+            raw = (rendered / rel).read_text()
+            korean = localized_page(english, raw, slug, published)
+            chapters[slug] = (dest, edition_link(korean, rel, 'English', 'en'))
+            path.write_text(edition_link(english, f'ko/{rel}', '한국어', 'ko'))
+            name = bare_title(DOC_TITLE.search(ko_source.read_text())[1])
+            rows[slug] = (f'<a href="ko/{rel}"><span class="meeting-no">도입</span> · '
+                          f'<span lang="ko">{escape(name)}</span></a>')
+        else:
+            dest.write_text(waiting_page(slug, st, '부 도입'))
+            label = '원문 변경 · 번역 갱신 대기' if st == 'stale' else '번역 대기'
+            path.write_text(edition_link(english, f'ko/{rel}', f'한국어 · {label}', 'ko'))
+            name = en_name
+            rows[slug] = (f'<a href="{rel}"><span class="meeting-no">도입</span> · '
+                          f'<span lang="en">{escape(name)}</span></a> · {label}')
+        names[slug] = name
+
     slug = chapter_link(PREFACE)
     english = (site / slug).read_text()
     if PREFACE in published:
@@ -293,22 +370,55 @@ def publish(site, work):
         (site / slug).write_text(edition_link(english, f'ko/{slug}', f'한국어 · {label}', 'ko'))
         names[PREFACE] = bare_title(preface_title())
         rows[PREFACE] = (f'<a href="{slug}"><span lang="en">{escape(names[PREFACE])}</span></a> · {label}')
+
+    # Render bilingual glossary page and language switch.
+    glossary_en_path = site / 'glossary' / 'index.html'
+    glossary_ko_dest = site / 'ko' / 'glossary' / 'index.html'
+    if glossary_en_path.is_file():
+        glossary_en_html = glossary_en_path.read_text()
+        glossary_ko_dest.parent.mkdir(parents=True, exist_ok=True)
+        if glossary_current:
+            raw_glossary = (rendered / 'glossary' / 'index.html').read_text()
+            ko_glossary = localized_page(glossary_en_html, raw_glossary, 'glossary', published)
+            nav_ko_glossary = course_nav(list(units()), names, None, True, reference='glossary',
+                                         korean_rows=rows, glossary_ko=True)
+            ko_glossary = re.sub(r'<div class="course-toc">.*?</div>', lambda _: nav_ko_glossary,
+                                 ko_glossary, count=1, flags=re.S)
+            ko_glossary = re.sub(r'<nav class="prev-next-buttons">.*?</nav>', '', ko_glossary, flags=re.S)
+            glossary_ko_dest.write_text(edition_link(ko_glossary, 'glossary/index.html', 'English', 'en'))
+            glossary_en_html = re.sub(r'<nav class="prev-next-buttons">.*?</nav>', '', glossary_en_html, flags=re.S)
+            glossary_en_path.write_text(edition_link(glossary_en_html, 'ko/glossary/index.html', '한국어', 'ko'))
+        else:
+            glossary_ko_dest.write_text(waiting_page('glossary', glossary_state, '용어집'))
+            label = '원문 변경 · 번역 갱신 대기' if glossary_state == 'stale' else '번역 대기'
+            glossary_en_html = re.sub(r'<nav class="prev-next-buttons">.*?</nav>', '', glossary_en_html, flags=re.S)
+            glossary_en_path.write_text(edition_link(glossary_en_html, 'ko/glossary/index.html', f'한국어 · {label}', 'ko'))
+
     search = []
     for n, (dest, page) in chapters.items():
         dest.parent.mkdir(parents=True, exist_ok=True)
-        nav = course_nav(list(units()), names, n, True, korean_rows=rows)
+        nav = course_nav(list(units()), names, n, True, korean_rows=rows, glossary_ko=glossary_current)
         page = re.sub(r'<div class="course-toc">.*?</div>', lambda _: nav, page, count=1, flags=re.S)
         page = reader_buttons(page, n, reading_order(), names, translated=published)
         dest.write_text(page)
-        heading = names[n] if n == PREFACE else f'{n}장 · {names[n]}'
+        heading = names[n] if (n == PREFACE or is_part_intro(n)) else f'{n}장 · {names[n]}'
         search += search_rows(page, heading, f'ko/{chapter_link(n)}')
+
     out = site / 'ko'
     (out / 'terms.json').write_text(json.dumps(list(terms().values()), indent=2, ensure_ascii=False) + '\n')
     home = site / 'index.html'
     english = home.read_text()
-    index_page = localized_home(english, {n: v for n, v in names.items() if n != PREFACE}, rows, published)
+    index_page = localized_home(english, {n: v for n, v in names.items() if n != PREFACE}, rows,
+                                published, glossary_ko=glossary_current)
     search += [row for row in search_rows(index_page, '서문', 'ko/index.html') if '#preface-' in row[1]]
     (out / 'search-passages.json').write_text(json.dumps(search, ensure_ascii=False))
     (out / 'index.html').write_text(edition_link(index_page, 'index.html', 'English', 'en'))
     home.write_text(edition_link(english, 'ko/index.html', '한국어', 'ko'))
-    return {'available': available, 'names': names, 'rows': rows, 'states': status}
+    return {
+        'available': available,
+        'published': published,
+        'glossary_ko': glossary_current,
+        'names': names,
+        'rows': rows,
+        'states': status,
+    }

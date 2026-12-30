@@ -1,25 +1,26 @@
-// Highlight and scroll to targeted Lean declarations in static lean/*.html pages.
+"use strict";
 (() => {
-  const code = document.querySelector('main pre code');
-  if (!code) return;
-
-  const badge = document.querySelector('.lean-target-badge');
-  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
+  const codeEl = document.querySelector("main pre code");
+  if (!codeEl) return;
+  const code = codeEl;
+  const badge = document.querySelector(".lean-target-badge");
+  const reducedMotion = Boolean(
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
   function highlightTarget(smooth) {
-    for (const active of code.querySelectorAll('.lean-target-active')) {
-      active.classList.remove('lean-target-active');
+    for (const active of code.querySelectorAll(".lean-target-active")) {
+      active.classList.remove("lean-target-active");
     }
-    let id = '';
+    let id = "";
     try {
-      id = decodeURIComponent(location.hash.replace(/^#/, ''));
+      id = decodeURIComponent(location.hash.replace(/^#/, ""));
     } catch {
-      id = '';
+      id = "";
     }
     if (!id) {
       if (badge) {
         badge.hidden = true;
-        badge.textContent = '';
+        badge.textContent = "";
       }
       return;
     }
@@ -27,30 +28,29 @@
     if (!target || !code.contains(target)) {
       if (badge) {
         badge.hidden = true;
-        badge.textContent = '';
+        badge.textContent = "";
       }
       return;
     }
-    target.classList.add('lean-target-active');
-    if (!target.hasAttribute('tabindex')) {
+    target.classList.add("lean-target-active");
+    if (!target.hasAttribute("tabindex")) {
       target.tabIndex = -1;
     }
     if (badge) {
-      badge.textContent = '#' + id;
+      badge.textContent = "#" + id;
       badge.hidden = false;
     }
-    if (typeof target.scrollIntoView === 'function') {
+    if (typeof target.scrollIntoView === "function") {
       target.scrollIntoView({
-        block: 'center',
-        behavior: smooth && !reducedMotion ? 'smooth' : 'auto',
+        block: "center",
+        behavior: smooth && !reducedMotion ? "smooth" : "auto"
       });
     }
   }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => highlightTarget(false));
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => highlightTarget(false));
   } else {
     highlightTarget(false);
   }
-  window.addEventListener('hashchange', () => highlightTarget(true));
+  window.addEventListener("hashchange", () => highlightTarget(true));
 })();

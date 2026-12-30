@@ -1,9 +1,6 @@
 """Check the structure of a generated site: both editions, exercises, navigation and release files.
 
 Usage: python3 check_site.py SITE_DIR
-
-The checks read only the generated files, the practice file list and the chapter
-count, so they also apply to a site built from another commit.
 """
 import hashlib
 from html import unescape
@@ -17,9 +14,10 @@ import sys
 from urllib.parse import unquote, urlsplit
 import zipfile
 
-from lean_playground import CODESPACES_URL, lean_module_paths, playground_config
 from book_lean import CHAPTERS
+from editions import PART_INTROS, chapter_slug, reading_order
 from korean_site import check_zero
+from lean_playground import CODESPACES_URL, lean_module_paths, playground_config
 from polish import check_redundant_lean_labels
 import published_anchors
 
@@ -27,29 +25,53 @@ ROOT = Path(__file__).resolve().parent
 BOOK_DIR = ROOT / 'ToyJaxBook'
 PRACTICE_LIST = ROOT.parent / 'tools' / 'practice-files.txt'
 BOOK_JSON = ROOT.parent / '.github' / 'book.json'
-# The unnumbered preface comes before the first chapter in the reading order.
 PREFACE = 'preface/index.html'
-# A hint is folded under its exercise, or written as one open line that starts with "Hint:".
 OPEN_HINT = re.compile(r'<p\b[^>]*>\s*(?:<[^>]+>\s*)*(?:Hint|힌트)\s*[:.]')
-STATIC = (
-    'reader.css', 'reader.js', 'feedback.css', 'feedback.js', 'discussion.js', 'korean-search.js',
-    'textbook-ui.css', 'lean-playground.css', 'lean-playground.js',
-    'workbook-drafts.mjs', 'workbook-views.mjs', 'workbook-views.css', 'workbook.html',
+
+COMMITTED_STATIC = (
+    'THIRD-PARTY-NOTICES.txt',
+    'composer.css',
+    'composer.js',
+    'fonts/JuliaMono-Bold.woff2',
+    'fonts/JuliaMono-LICENSE.txt',
+    'fonts/JuliaMono-Regular.woff2',
+    'fonts/Pretendard-LICENSE.txt',
+    'fonts/PretendardVariable.woff2',
+    'korean-search.js',
+    'lean-playground.css',
+    'lean-playground.js',
+    'reader.css',
+    'reader.js',
+    'study-math.js',
+    'study.js',
+    'term-popover.js',
+    'textbook-ui.css',
+    'ui-next.js',
+    'workbook-drafts.mjs',
+    'workbook-views.css',
+    'workbook-views.mjs',
+    'workbook.html',
 )
-# The workbook view of an exercise (verso/workbooks.py), and the editors it may open.
-WORKBOOK_VIEW = re.compile(r'<div class="workbook" data-workbook-exercise="([^"]+)" data-workbook-descriptor="([^"]+)"></div>')
+GENERATED_STATIC = (
+    'command-index.json',
+    'glossary-index.json',
+    'xref-index.json',
+)
+STATIC = (*COMMITTED_STATIC, *GENERATED_STATIC)
+
+WORKBOOK_VIEW = re.compile(
+    r'<div class="workbook" data-workbook-exercise="([^"]+)" data-workbook-descriptor="([^"]+)"></div>'
+)
 WORKBOOK_EDITOR = 'https://plbook-lean.duckdns.org/'
-WORKBOOK_KEYS = {'book', 'edition', 'chapter', 'exercise', 'revision', 'starter', 'fallbackStarter',
-                 'editor', 'project', 'fallbackProject'}
+WORKBOOK_KEYS = {
+    'book', 'edition', 'chapter', 'exercise', 'revision', 'starter', 'fallbackStarter',
+    'editor', 'project', 'fallbackProject',
+}
 EXPECTED_PROJECT = 'ToyJaxBook'
 EXPECTED_RAW_PREFIX = '/Maokami/lean4-compiler-verification/main/verso/ToyJaxBook/'
-EXPECTED_LEAN_CARDS = {
-    # Every chapter shows its proofs in the text and has no folded card (one fold per chapter
-    # at most).
-}
+EXPECTED_LEAN_CARDS: dict[int, tuple[tuple[str, str], ...]] = {}
 PROOF_HREF_RE = re.compile(r'^lean/([A-Za-z0-9_.-]+)\.html#([^#]+)$')
 DECL_SPAN_ID_RE = re.compile(r'<span id="([^"]+)">')
-# Generated Verso directories that this check does not crawl for links.
 SKIPPED = ('-verso-', 'find/', 'search/')
 
 
@@ -74,16 +96,16 @@ class Page(HTMLParser):
         if 'data-passage' in a:
             self.passages.append(a['id'])
         if tag == 'base':
-            self.base = a.get('href', '')
+            self.base = a.get('href') or ''
         if tag == 'a' and a.get('href') is not None:
             self.links.append(a['href'])
         if tag == 'script' and a.get('src'):
             self.scripts.append(a['src'])
         if tag == 'link' and a.get('rel') == 'stylesheet':
-            self.styles.append(a.get('href', ''))
+            self.styles.append(a.get('href') or '')
         if tag == 'details':
             self.details.append(a)
-        if tag == 'aside' and 'reader-feedback' in a.get('class', ''):
+        if tag == 'aside' and 'reader-feedback' in (a.get('class') or ''):
             self.feedback.append(a)
 
 
@@ -134,7 +156,6 @@ class LeanCardParser(HTMLParser):
 
 
 def parse_playground_fragment(href, expected_base):
-    """Independently decode a lean4web URL per parseArgs (raw keys, percent-decoded values)."""
     parts = urlsplit(href)
     origin_path = f'{parts.scheme}://{parts.netloc}{parts.path}'.rstrip('/')
     assert origin_path == expected_base.rstrip('/'), (href, expected_base)
@@ -150,7 +171,6 @@ def parse_playground_fragment(href, expected_base):
 
 
 def assert_playground_module_url(href, expected_base, expected_project, relpath):
-    """Verify a decoded Playground URL selects expected_project and raw GitHub path for relpath."""
     params = parse_playground_fragment(href, expected_base)
     assert params.get('project') == expected_project, (href, params, expected_project)
     assert 'url' in params and 'code' not in params, (href, params)
@@ -161,7 +181,6 @@ def assert_playground_module_url(href, expected_base, expected_project, relpath)
 
 
 def check_lean_formalization_cards(n, page_text, ko, site):
-    """Verify chapter data-detail-kind='lean' cards: collapsed, single valid proof anchor, and Playground URL."""
     site = Path(site)
     base_url, project = playground_config()
     assert project == EXPECTED_PROJECT, (project, EXPECTED_PROJECT)
@@ -211,13 +230,17 @@ def check_lean_formalization_cards(n, page_text, ko, site):
 
 
 def check_chapter_ui(n, text, parsed, ko, site, slug):
-    """Verify UI layers, chapterGuide, .lean-meta, appendices, redundant Lean labels, and Lean cards."""
+    """Verify UI layers, chapterGuide, keyTerms, annotatedFormula, figureDiagram, proofExercise, .lean-meta, appendices."""
     redundant = check_redundant_lean_labels(text)
     assert not redundant, (slug, 'redundant Lean label', redundant)
     assert 'static/reader.css' in parsed.styles and 'static/textbook-ui.css' in parsed.styles, (slug, parsed.styles)
     assert parsed.styles.index('static/reader.css') < parsed.styles.index('static/textbook-ui.css'), slug
     assert 'class="chapter-guide"' in text, (slug, 'missing chapter-guide')
     assert 'class="lean-meta"' in text, (slug, 'missing lean-meta')
+    assert 'class="key-terms' in text, (slug, 'missing key-terms card')
+    assert 'class="annotated-formula"' in text, (slug, 'missing annotated-formula')
+    assert 'class="book-diagram"' in text, (slug, 'missing v2 SVG figureDiagram')
+    assert 'class="proof-exercise"' in text, (slug, 'missing proof-exercise')
     exercises_appendices = [
         d for d in parsed.details
         if d.get('class') == 'chapter-appendix' and d.get('data-kind') == 'exercises'
@@ -237,7 +260,6 @@ def check_chapter_ui(n, text, parsed, ko, site, slug):
 
 
 def check_sidebar_titles(text, slug):
-    """The chapter's own sidebar entries name its headings as the page body does (no English left in Korean)."""
     def plain(html):
         return re.sub(r'^\d+(?:\.\d+)*\.\s*', '', unescape(re.sub(r'<[^>]*>', '', html)).strip())
     main = text[text.index('<main'):]
@@ -252,7 +274,6 @@ def check_sidebar_titles(text, slug):
 
 
 def check_lean_sources_and_playground(site):
-    """Verify grouped lean/index.html, module viewer pages, home banners, and Playground mode."""
     site = Path(site)
     base_url, project = playground_config()
     assert project == EXPECTED_PROJECT, (project, EXPECTED_PROJECT)
@@ -299,10 +320,7 @@ def check_lean_sources_and_playground(site):
 
     for rel in ('index.html', 'ko/index.html'):
         home = (site / rel).read_text(encoding='utf-8')
-        # The home keeps the preface excerpt and two start buttons; the practice routes are in
-        # the preface and the sidebar.
         assert 'class="lean-env-banner"' not in home, (rel, 'home practice banner')
-        # The home page has one Playground entry, the start button above the contents.
         home_pg = [unescape(h) for h in re.findall(r'<a class="[^"]*\blean-playground-btn\b[^"]*" href="([^"]+)"', home)]
         if base_url:
             assert len(home_pg) == 1, (rel, home_pg)
@@ -327,7 +345,6 @@ def practice_archive(site, names):
 
 
 def resolve(page_path, base, href):
-    """Resolve a relative link against the page's <base href> into a site path and fragment."""
     url = urlsplit(href)
     directory = posixpath.dirname(page_path)
     if base:
@@ -339,7 +356,6 @@ def resolve(page_path, base, href):
 
 
 def chapter_section(page, tag):
-    """The HTML of the section whose heading has the given ID, up to its closing tag."""
     start = page.index(f'id="{tag}"')
     start = page.rindex('<section>', 0, start)
     depth, i = 0, start
@@ -352,7 +368,6 @@ def chapter_section(page, tag):
 
 
 def workbook_revision(pilot, n, starter):
-    """Recompute a revision from the published learner project: toolchain, starter, chapters 0..n."""
     entries = [('lean-toolchain', (pilot / 'lean-toolchain').read_text().strip()), ('starter', starter)]
     for k in range(n + 1):
         root = pilot / f'Chapter{k:02}.lean'
@@ -367,7 +382,6 @@ def workbook_revision(pilot, n, starter):
 
 
 def official_playground_project(pilot):
-    """The official Playground project of the published toolchain: lean-vX.Y.Z."""
     toolchain = (pilot / 'lean-toolchain').read_text().strip()
     match = re.fullmatch(r'leanprover/lean4:(v4\.[0-9]+\.[0-9]+)', toolchain)
     assert match, ('lean-toolchain', toolchain)
@@ -375,13 +389,6 @@ def official_playground_project(pilot):
 
 
 def check_workbooks(site, n, text, ko, slug, exercises):
-    """Each exercise has one workbook view after its starter command, and its descriptor and starters.
-
-    The editor starter is the published learner starter itself; the official Playground
-    starter adds the Core files the editor project provides. Both editions share a revision,
-    recomputed here from the published learner project (toolchain, starter, chapters 0..n),
-    and the official Playground project follows the published toolchain.
-    """
     views = WORKBOOK_VIEW.findall(text)
     assert [name for name, _ in views] == exercises, (slug, 'one workbook view per exercise', views)
     assert ('<link rel="stylesheet" href="static/workbook-views.css">'
@@ -414,7 +421,6 @@ def check_workbooks(site, n, text, ko, slug, exercises):
 
 
 def check_intake(panel, slug):
-    """Intake attributes appear together and match the Worker contract, or not at all."""
     endpoint, sitekey = panel.get('data-intake-endpoint'), panel.get('data-intake-sitekey')
     assert (endpoint is None) == (sitekey is None), (slug, 'intake attributes')
     if endpoint is not None:
@@ -422,29 +428,15 @@ def check_intake(panel, slug):
         assert re.fullmatch(r'[A-Za-z0-9_-]{10,100}', sitekey), slug
 
 
-DISCUSSION_ATTRIBUTES = {
-    'data-repo': r'https://github\.com/Maokami/lean4-compiler-verification',
-    'data-discussion-repo-id': r'R_[A-Za-z0-9_-]{4,60}',
-    'data-question-category-id': r'DIC_[A-Za-z0-9_-]{4,60}',
-    'data-discussion-category': r'General',
-    'data-discussion-category-id': r'DIC_[A-Za-z0-9_-]{4,60}',
-    'data-english-title': r'[^<>"]+',
-}
-
-
-def check_discussions(panel, text, parsed, slug):
-    """The Discussions attributes, panel and script appear together and well formed, or not at all."""
-    present = [key for key in DISCUSSION_ATTRIBUTES if key in panel]
-    assert present in ([], list(DISCUSSION_ATTRIBUTES)), (slug, 'discussion attributes', present)
-    configured = bool(present)
-    assert text.count('class="discussion-panel"') == text.count('class="giscus"') == int(configured), slug
-    assert ('static/discussion.js' in parsed.scripts) == configured, slug
-    for key, pattern in DISCUSSION_ATTRIBUTES.items() if configured else ():
-        assert re.fullmatch(pattern, panel[key]), (slug, key)
+def check_feedback_assets(parsed, slug):
+    assert 'static/composer.css' in parsed.styles, (slug, 'missing composer.css')
+    for script in ('static/study-math.js', 'static/composer.js', 'static/study.js', 'static/ui-next.js'):
+        assert script in parsed.scripts, (slug, f'missing {script}')
+    for retired in ('static/feedback.js', 'static/discussion.js'):
+        assert retired not in parsed.scripts, (slug, f'retired {retired} still loaded')
 
 
 def check_location(site, path, text, parsed, commit):
-    """reader-location.json lists every heading and passage the reader can choose on the page."""
     location = json.loads((site / path).with_name('reader-location.json').read_text())
     assert location['revision'] == commit, path
     anchors = location['anchors']
@@ -459,30 +451,12 @@ PASSAGE_ID = re.compile(r'-p-([0-9a-f]{12})(?:-\d+)?$')
 
 
 def check_moved_passages(site, mapping_file):
-    """A moved passage key must lead to a passage with the same text hash when one exists.
-
-    Passage IDs end in a hash of the passage text, so an unchanged passage keeps its hash in
-    whichever chapter and section it now stands. Pointing such a key at a section or at
-    another passage would open the right page at the wrong place.
-
-    A later edit changes the hash of the target passage itself. Its ID is then gone, the
-    build opens the target's section instead (`build_site.install_moved_anchors`), and that
-    section must exist; another passage that still has the old text elsewhere does not make
-    the redirect wrong.
-
-    A table cell in another chapter is not followed. Its text is short ("l+r", a column
-    header), and the same words in another chapter's table are not the reader's place: when
-    a chapter drops its table, the last copy elsewhere is a different table. A cell in the
-    key's own chapter is still followed, so a table that moves between sections keeps its
-    links.
-    """
     if not mapping_file.exists():
         return
     by_hash, ids, cells = {}, {}, set()
     cell = re.compile(r'<t[dh][^>]*>\s*<p id="([^"]+)"')
     preface = Path(site) / 'preface' / 'index.html'
     if preface.is_file():
-        # The preface may hold redirects of its own; its passages do not count for chapter keys.
         ids['preface'] = set(re.findall(r'\bid="([^"]+)"', preface.read_text()))
     for path in sorted(Path(site).glob('chapter-*/index.html')):
         ids[path.parent.name] = set(re.findall(r'\bid="([^"]+)"', path.read_text()))
@@ -501,8 +475,6 @@ def check_moved_passages(site, mapping_file):
                     wrong.append(f'{chapter}/#{old} -> {target}, which is gone with its section')
                 continue
             found = PASSAGE_ID.search(old)
-            # A text that stands in several places (a table cell, a solution link) does not
-            # say where the reader was; only a passage with its own text has to be followed.
             if found and len(by_hash.get(found[1], ())) == 1 and target not in by_hash[found[1]]:
                 (only,) = by_hash[found[1]]
                 if only in cells and not only.startswith(f'{chapter}/#'):
@@ -513,13 +485,6 @@ def check_moved_passages(site, mapping_file):
 
 
 def check_published_anchors(site, mapping_file, snapshot_file):
-    """Every published section tag and passage ID still leads somewhere in both editions.
-
-    An anchor is fine when its page still has it, or when the page's redirect table has it:
-    an entry of `moved-anchors.json`, or the section of a passage whose text changed
-    (`build_site.install_moved_anchors`). A waiting Korean page sends its fragment to the
-    English page, and a Korean table leaves out targets that wait, as the English one does not.
-    """
     site = Path(site)
     moved = json.loads(mapping_file.read_text()) if mapping_file.exists() else {}
     lost = []
@@ -545,11 +510,6 @@ MOVED_TABLE = re.compile(r'<script data-textbook-moved-anchors>.*?JSON\.parse\((
 
 
 def check_moved_tables(site, mapping_file):
-    """Each published chapter page redirects every old anchor whose target its edition has.
-
-    A Korean chapter that waits for its translation has no table, and the English table is
-    complete; a page keeps an old anchor that it now uses itself (the template skips it).
-    """
     if not mapping_file.exists():
         return
     site = Path(site)
@@ -579,7 +539,6 @@ def check_moved_tables(site, mapping_file):
 
 
 def check_moved_lean(site, mapping_file):
-    """Every Lean source page carries the redirects of its moved declarations, to live targets."""
     if not mapping_file.exists():
         return
     lean = Path(site) / 'lean'
@@ -602,7 +561,6 @@ def check(site, names=None):
             pages[path] = Page((site / path).read_text())
         return pages[path]
 
-    # Release files and the book-source-commit stamp.
     release = json.loads((site / 'release.json').read_text())
     commit = release['source_commit']
     assert re.fullmatch(r'[0-9a-f]{40}|unknown', commit), commit
@@ -613,22 +571,21 @@ def check(site, names=None):
     for path in site.rglob('*.html'):
         text = path.read_text()
         assert f'<meta name="book-source-commit" content="{commit}">' in text, path
-        # Every page names both licenses, and its links reach the published files.
+        assert 'data-book-id="lean4-compiler-verification"' in text, path
         assert text.count('class="license-notice"') == 1, path
-    for name in ('LICENSE', 'LICENSE-CC-BY-4.0.txt', 'licenses/index.html'):
+    for name in ('LICENSE', 'LICENSE-CC-BY-4.0.txt', 'licenses/index.html', 'static/THIRD-PARTY-NOTICES.txt'):
         assert (site / name).is_file(), name
     assert 'Apache License' in (site / 'LICENSE').read_text()[:200]
     assert 'Attribution 4.0 International' in (site / 'LICENSE-CC-BY-4.0.txt').read_text()[:200]
     for asset in STATIC:
         assert (site / 'static' / asset).is_file(), asset
 
-    # Practice files, the deterministic ZIP and both practice pages.
+    # Practice files, deterministic ZIP and both practice pages.
     for name in names:
         assert (site / name).is_file(), name
     assert (site / 'practice.zip').read_bytes() == practice_archive(site, names), 'practice.zip'
     with zipfile.ZipFile(site / 'practice.zip') as archive:
         assert archive.namelist() == names
-        # The ZIP carries code only, so it ships the code license and no prose documents.
         members = set(archive.namelist())
         assert 'LICENSE' in members and 'LICENSE-CC-BY-4.0.txt' not in members, 'practice.zip licenses'
         assert all(name == 'LICENSE' or name.startswith('pilot/') and not name.endswith('.md')
@@ -638,24 +595,57 @@ def check(site, names=None):
         assert 'practice.zip' in listing.links, path
         assert set(names) <= set(listing.links), path
 
+    # Contributions pages in both editions.
+    for path in ('contributions/index.html', 'ko/contributions/index.html'):
+        assert (site / path).is_file(), path
+        assert '<h1 id="contributions">' in (site / path).read_text(), path
+
+    # Part introductions in both editions.
+    for _, part_slug, *_ in PART_INTROS:
+        en_part = f'{part_slug}/index.html'
+        ko_part = f'ko/{part_slug}/index.html'
+        assert (site / en_part).is_file() and (site / ko_part).is_file(), part_slug
+        en_part_text = (site / en_part).read_text()
+        ko_part_text = (site / ko_part).read_text()
+        assert f'<h1 id="{part_slug}">' in en_part_text, en_part
+        if '<main' in ko_part_text:
+            assert f'<h1 id="{part_slug}">' in ko_part_text, ko_part
+            assert page(ko_part).passages == page(en_part).passages, (ko_part, 'bilingual part intro passages')
+        else:
+            assert f'id="original" href="../../{en_part}"' in ko_part_text, ko_part
+
+    # Bilingual glossary.
+    assert (site / 'glossary/index.html').is_file() and (site / 'ko/glossary/index.html').is_file()
+    ko_glossary_text = (site / 'ko/glossary/index.html').read_text()
+    if '<main' in ko_glossary_text:
+        assert 'id="term-' in (site / 'glossary/index.html').read_text(), 'glossary term anchors'
+        assert 'id="term-' in ko_glossary_text, 'ko/glossary term anchors'
+
+    order = reading_order()
+
     # English chapters and their Korean counterparts.
     for n in CHAPTERS:
         slug = f'chapter-{n:02}/index.html'
         text = (site / slug).read_text()
         english = page(slug)
-        assert '<html lang="en">' in text, slug
+        assert '<html lang="en"' in text, slug
         assert f'<h1 id="ch{n:02}">' in text, slug
         assert text.index('<div class="split-toc">') < text.index('<div class="split-toc book">'), slug
         assert text.index('<nav class="edition-switch"') > text.index(f'<h1 id="ch{n:02}"'), slug
         assert 'href="practice/index.html"' in text and 'href="glossary/index.html"' in text, slug
         assert len(english.passages) == len(set(english.passages)) >= 5, slug
         assert len(english.ids) == len(set(english.ids)), (slug, 'duplicate IDs')
-        nav = re.findall(r'<nav class="prev-next-buttons">(.*?)</nav>', text, re.S)
+        nav = re.findall(r'<nav class="prev-next-buttons[^"]*">(.*?)</nav>', text, re.S)
         assert nav, slug
-        previous = PREFACE if n == CHAPTERS[0] else f'chapter-{n - 1:02}/'
+        pos = order.index(n)
+        previous = f'{chapter_slug(order[pos - 1])}/'
+        next_slug = f'{chapter_slug(order[pos + 1])}/' if pos + 1 < len(order) else None
         for buttons in nav:
             assert (f'rel="prev" href="{previous}' in buttons or f'rel="prev" href="ko/{previous}' in buttons), slug
-            assert (f'rel="next" href="chapter-{n + 1:02}/' in buttons or f'rel="next" href="ko/chapter-{n + 1:02}/' in buttons) == (n < CHAPTERS[-1]), slug
+            if next_slug is not None:
+                assert (f'rel="next" href="{next_slug}' in buttons or f'rel="next" href="ko/{next_slug}' in buttons), slug
+            else:
+                assert 'rel="next"' not in buttons, slug
         exercises = re.findall(rf'<h3 id="(C{n:02}-[A-Z]+)">', text)
         assert exercises, slug
         for exercise in exercises:
@@ -665,61 +655,55 @@ def check(site, names=None):
             assert '<details class="reading-detail">' in body or OPEN_HINT.search(body), (slug, exercise, 'hint')
             assert f'pilot/exercises/{n:02}/{exercise}.lean' in names, (exercise, 'starter file')
             assert f'exercises/{n:02}/{exercise}.lean' in text, (slug, exercise, 'starter command')
-        assert all('open' not in d for d in english.details if d.get('class') == 'reading-detail'), slug
+        assert all('open' not in d for d in english.details if 'reading-detail' in (d.get('class') or '').split()), slug
         assert len(english.feedback) == 1, slug
         panel = english.feedback[0]
         assert panel['data-chapter'] == f'{n:02}' and panel['data-edition'] == 'en', slug
         assert panel['data-revision'] == commit and panel['data-destination'] in ('issue', 'copy'), slug
         assert ('issues/new?template=correction.md' in panel['data-issue-url']) == (panel['data-destination'] == 'issue')
-        assert 'static/feedback.js' in english.scripts, slug
+        check_feedback_assets(english, slug)
         check_intake(panel, slug)
-        check_discussions(panel, text, english, slug)
         check_location(site, slug, text, english, commit)
         check_chapter_ui(n, text, english, False, site, slug)
         check_workbooks(site, n, text, False, slug, exercises)
 
         ko_path = 'ko/' + slug
         korean_text = (site / ko_path).read_text()
-        if '<main>' not in korean_text:
+        if '<main' not in korean_text:
             assert re.search(r'<title>번역 (?:갱신 )?대기</title>', korean_text), ko_path
             assert f'id="original" href="../../{slug}"' in korean_text, ko_path
             assert 'location.hash' in korean_text, ko_path
-            # The intake Worker rejects passages on pages without a manuscript.
             assert not (site / ko_path).with_name('reader-location.json').exists(), ko_path
             assert re.search(rf'href="ko/(?:index\.html#ch{n:02}|{re.escape(slug)})">한국어 · ', text), slug
             continue
         korean = page(ko_path)
         assert f'href="ko/{slug}">한국어</a>' in text, slug
         assert f'href="{slug}">English</a>' in korean_text, ko_path
-        assert '<html lang="ko">' in korean_text and korean.base == '../../', ko_path
+        assert '<html lang="ko"' in korean_text and korean.base == '../../', ko_path
         assert korean.passages == english.passages, (ko_path, 'bilingual passage IDs')
         assert re.findall(rf'<h3 id="(C{n:02}-[A-Z]+)">', korean_text) == exercises, ko_path
         for exercise in exercises:
             body = chapter_section(korean_text, exercise)
             assert f'ko/chapter-{n:02}/index.html#sol-{exercise}"' in body, (ko_path, exercise)
             assert f'id="sol-{exercise}"' in korean_text, (ko_path, exercise)
-        assert text.count('class="reading-detail"') == korean_text.count('class="reading-detail"'), ko_path
+        assert text.count('class="reading-detail') == korean_text.count('class="reading-detail'), ko_path
         assert len(korean.feedback) == 1 and korean.feedback[0]['data-edition'] == 'ko', ko_path
         assert korean.feedback[0]['data-revision'] == commit, ko_path
         assert {k: v for k, v in korean.feedback[0].items() if k.startswith('data-intake')} == \
             {k: v for k, v in panel.items() if k.startswith('data-intake')}, ko_path
-        # Both editions share the chapter's questions and its giscus thread.
-        assert {k: v for k, v in korean.feedback[0].items() if k in DISCUSSION_ATTRIBUTES} == \
-            {k: v for k, v in panel.items() if k in DISCUSSION_ATTRIBUTES}, ko_path
-        check_discussions(korean.feedback[0], korean_text, korean, ko_path)
+        check_feedback_assets(korean, ko_path)
         check_location(site, ko_path, korean_text, korean, commit)
         check_chapter_ui(n, korean_text, korean, True, site, ko_path)
         check_workbooks(site, n, korean_text, True, ko_path, exercises)
         assert 'href="ko/practice/index.html"' in korean_text, ko_path
         assert not any('-verso-search/searchIndex' in s for s in korean.scripts), ko_path
 
-    # The preface: both editions, before Chapter 0 in the reading order, Chapter 0 under its own number.
+    # The preface: both editions, before Chapter 0 in reading order.
     preface = (site / PREFACE).read_text()
     korean_preface = (site / 'ko' / PREFACE).read_text()
     assert '<h1 id="preface">' in preface, PREFACE
-    preface_waits = '<main>' not in korean_preface
+    preface_waits = '<main' not in korean_preface
     if preface_waits:
-        # An English-only change to the preface or its terms: the Korean preface waits like a chapter.
         assert re.search(r'<title>번역 (?:갱신 )?대기</title>', korean_preface), 'ko/' + PREFACE
         assert f'id="original" href="../../{PREFACE}"' in korean_preface, 'ko/' + PREFACE
         assert f'href="ko/{PREFACE}">한국어 · ' in preface, PREFACE
@@ -728,7 +712,7 @@ def check(site, names=None):
         assert f'href="ko/{PREFACE}">한국어</a>' in preface and f'href="{PREFACE}">English</a>' in korean_preface
         assert page('ko/' + PREFACE).passages == page(PREFACE).passages, 'bilingual preface passages'
     for text, prefix in ((preface, ''), (korean_preface, 'ko/')):
-        for buttons in re.findall(r'<nav class="prev-next-buttons">(.*?)</nav>', text, re.S):
+        for buttons in re.findall(r'<nav class="prev-next-buttons[^"]*">(.*?)</nav>', text, re.S):
             assert 'rel="prev"' not in buttons, PREFACE
             assert re.search(rf'rel="next" href="(?:ko/)?chapter-{CHAPTERS[0]:02}/', buttons), PREFACE
     check_zero(site, json.loads(BOOK_JSON.read_text()))
@@ -737,13 +721,12 @@ def check(site, names=None):
     for relative, alternate in [('index.html', 'ko/index.html'), ('ko/index.html', 'index.html')]:
         home = (site / relative).read_text()
         for element in ('<header>', 'class="split-toc book"', 'class="titlepage"', 'class="course-toc"',
-                        'class="prev-next-buttons"', 'class="edition-switch"'):
+                        'class="prev-next-buttons', 'class="edition-switch"'):
             assert element in home, (relative, element)
         switch = home.split('class="edition-switch"', 1)[1].split('</nav>', 1)[0]
         assert f'href="{alternate}"' in switch, relative
         practice = 'ko/practice/index.html' if relative.startswith('ko/') else 'practice/index.html'
         assert f'href="{practice}"' in home, relative
-        # Without the template banner, the sidebar still leads to the Lean sources and Codespaces.
         assert 'href="lean/index.html"' in home, (relative, 'missing lean/index.html link')
     ko_home = (site / 'ko/index.html').read_text()
     assert page('ko/index.html').base == '../'
@@ -764,7 +747,6 @@ def check(site, names=None):
 
     check_lean_sources_and_playground(site)
 
-    # An old passage address leads to the passage itself wherever its text still is.
     check_moved_passages(site, ROOT / 'moved-anchors.json')
     check_moved_tables(site, ROOT / 'moved-anchors.json')
     check_moved_lean(site, ROOT / 'moved-lean-anchors.json')

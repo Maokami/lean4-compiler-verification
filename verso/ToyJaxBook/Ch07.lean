@@ -19,13 +19,50 @@ file := "chapter-07"
 *Next.* Chapter 8 checks the shapes of an expression before it runs and shows that the generated code of a checked expression cannot fail.
 :::
 
-*Lean 4* · [The Lean file of this chapter](lean/Ch07.html) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch07.html) · [All Lean sources](lean/index.html) · Module `Chapter07` · 7 exercises & homework (`C07-PREDICT`–`C07-LENGTH`)
+
+:::keyTerms
+Term :: Symbol / Lean :: Meaning :: First use
+Code generation :: $`G(e)`, `compile` :: Postfix translation mapping `Expr` trees to flat `List Instr` sequences :: §7.1
+Initial-stack invariant :: `compile_stack` :: For *every* starting stack `s`, `G(e)` leaves `ok (m :: s)` or `error (eval d)` :: §7.2–7.3
+No underflow :: `compile_no_underflow` :: Generated code never terminates in `VMError.stackUnderflow n` :: §7.3
+Continuation :: $`k : \mathrm{List}\ \mathrm{Instr}` :: Caller instructions following `G(opt e)` in `optimized_after` :: §7.4
+:::
 
 A compiler hands its code to a larger program. Values that the caller saved already lie on the stack, and the caller's own instructions run when the code ends. Chapter 6 wrote the code of $`x+⟨B⟩` by hand and ran it in such a setting; a compiler must write such code for every expression.
 
 *Does the generated code keep the promise of the source, whatever code follows it?*
 
-If the evaluator of Chapter 2 is an idealized interpreter and the machine of Chapter 6 an idealized processor, the translation of this chapter is an idealized compiler. It computes no value but writes instructions, so its correctness is a theorem about running them. We define *code generation* (Definition 7.1) and prove that the generated code, on any initial stack, pushes the value of the expression or stops with its first error (Theorem 7.2). Joined with Theorems 5.3 and 6.3, this lets any code follow (Theorem 7.4). The chapter uses the following results.
+If the evaluator of Chapter 2 is an idealized interpreter and the machine of Chapter 6 an idealized processor, the translation of this chapter is an idealized compiler. It computes no value but writes instructions, so its correctness is a theorem about running them. We define *code generation* (Definition 7.1) and prove that the generated code, on any initial stack, pushes the value of the expression or stops with its first error (Theorem 7.2). Joined with Theorems 5.3 and 6.3, this lets any code follow (Theorem 7.4).
+
+:::figureDiagram "ch07-compile-contract"
+Why empty-stack induction gets stuck on `add`, how `compile_stack` preserves arbitrary caller stacks `s`, how `optimized_after` splices before continuation `k`, and why right-first code emission fails on `competing`.
+:::
+
+:::table +header
+*
+  * Aspect
+  * Naive empty-stack statement (`s = []`)
+  * Arbitrary initial-stack invariant (`∀ s`, `compile_stack`)
+*
+  * Statement on success
+  * `run ρ (compile e) [] = .ok [m]`
+  * `∀ s, run ρ (compile e) s = .ok (m :: s)`
+*
+  * Left child `G(l)` of `l + r`
+  * Starts on `[]` and leaves `[a]`
+  * Starts on `s` and leaves `a :: s`
+*
+  * Right child `G(r)` of `l + r`
+  * *Stuck!* Needs behavior on `[a]`, which `s = []` IH does not provide
+  * Instantiates `ihR` at `s' := a :: s` to reach `b :: a :: s` cleanly
+*
+  * Caller safety & splicing
+  * Says nothing when caller values already sit on the stack
+  * Guarantees caller stack `s` is untouched and composes with any continuation `++ k`
+:::
+
+The chapter uses the following results.
 
 :::table +header
 *
@@ -214,6 +251,16 @@ tag := "compile-stack"
 %%%
 
 In words, the conclusion is this. If the source succeeds with $`m`, the generated code pushes $`m` on the initial stack $`s` and leaves $`s` untouched. If the source fails with the first error $`d`, the code fails with the machine error $`\mathrm{eval}(d)`. Theorem 7.2 writes this sentence as one equation whose right-hand side depends on the result of the source.
+
+:::annotatedFormula
+$`\mathrm{run}\ \rho\ (G(l) \mathbin{+\!+} G(r) \mathbin{+\!+} [\mathrm{add}])\ s \;=\; \mathrm{run}\ \rho\ (G(l))\ s \;\gg\!=\; \mathrm{run}\ \rho\ (G(r) \mathbin{+\!+} [\mathrm{add}])`
+
+*First seam (`List.append_assoc` + `run_append`)*: regroups `(G(l) ++ G(r)) ++ [.add]` into `G(l) ++ (G(r) ++ [.add])` so `ihL` applies at initial stack `s`.
+
+*Second seam (at deeper stack `a :: s`)*: when `eval ρ l = .ok a`, cuts `G(r) ++ [.add]` again and applies `ihR` at `a :: s` — leaving `b :: a :: s` for `.add` to combine into `(a + b) :: s`.
+:::
+
+*Proof strategy.* Induct structurally on `e` while *generalizing the initial stack `s`* (`induction e generalizing s with`). In the `.trans` and `.add` branches, never unfold `compile c` for a subexpression: treat `compile l` and `compile r` as black-box instruction lists, cut each `++` seam with `run_append` (Theorem 6.3), rewrite with `ihL` (at `s`) and `ihR` (at `a :: s`), and case-split on `eval ρ l` and `eval ρ r` so both sides reduce to the exact same `addMatrices a b` call.
 
 *Theorem 7.2 (Generated code and the initial stack).* For every environment $`ρ`, expression $`e` and stack $`s`, if $`\mathrm{eval}\ ρ\ e=\mathrm{ok}(m)` then $`\mathrm{run}\ ρ\ (G(e))\ s=\mathrm{ok}(m::s)`, and if $`\mathrm{eval}\ ρ\ e=\mathrm{error}(d)` then $`\mathrm{run}\ ρ\ (G(e))\ s=\mathrm{error}(\mathrm{eval}(d))`.
 
@@ -614,6 +661,31 @@ theorem compile_correct_direct (ρ : Env) (e : Expr) (s : Stack) (k : List Instr
 
 Both proofs are valid. In the addition case of the direct proof, the continuation is unfolded to `.add :: k`, so one goal mixes what the generated code does with what the caller's code does. The split proof keeps them apart. Theorem 7.2 is about the generated code alone, so its statement is short, and it gives Corollary 7.3 at once. Theorem 6.3 appends the caller's code, Theorem 5.3 inserts the optimizer, and Theorem 7.4 only joins the three. Another code generator would need a new Theorem 7.2 and nothing else.
 
+Inspecting `compile_correct_direct` in the `add l r` case also reveals why multi-stage compiler proofs often generalize *both* the *initial stack* `s` and the *continuation* `k` in one *induction hypothesis*. After regrouping `(compile l ++ compile r ++ [.add]) ++ k` into `compile l ++ (compile r ++ .add :: k)`, neither child runs with the outer pair `(s, k)`: the left child changes the suffix code, and the right child changes both the stack and the suffix code. Chapter 10 reuses this exact dual generalization when small-step execution relations replace the function equation `run_append`.
+
+:::table +header
+*
+  * Subexpression in `add l r`
+  * Starting stack passed to IH
+  * Suffix continuation passed to IH
+  * Why unstrengthened `(s, k)` fails
+*
+  * Outer expression `l + r`
+  * `s`
+  * `k`
+  * (outer goal before splitting)
+*
+  * Left child `l` (`ihL`)
+  * `s`
+  * `compile r ++ .add :: k`
+  * Fails unless `k` is generalized over arbitrary suffix lists
+*
+  * Right child `r` (`ihR`, after `eval ρ l = .ok a`)
+  * `a :: s`
+  * `.add :: k`
+  * Fails unless both `s` and `k` are generalized together
+:::
+
 ## Boundary cases
 %%%
 tag := "boundary-cases"
@@ -669,6 +741,59 @@ example : eval ρA (.lit D) = .ok D := rfl
 example : transpose D ≠ D := fun h => by
   have rows := congrArg Matrix.rows h
   revert rows
+  decide
+```
+
+To see concretely why determinism is what turns forward *correctness* into backward *correctness*, consider a two-branch target execution relation `GlitchRun` that models a buggy processor with one extra transition. Its first *constructor*, `honest`, permits the normal deterministic outcome `run ρ code s`. Its second *constructor*, `skipTrans`, permits a bogus transition on any *instruction* list of the form `p ++ [.transpose]`: instead of executing the final `.transpose`, it silently drops it and finishes with `run ρ p s`.
+
+Test both simulation directions on $`e=T(x)` in $`ρ_A` from the empty *stack*, where `compile (.trans (.var "x"))` is `[.load "x", .transpose]`. Under *forward* simulation (every source evaluation outcome is produced by *some* target execution), `GlitchRun` passes for every expression: `glitch_forward` simply picks the `honest` branch and reuses Theorem 7.2 (`compile_stack`). Under *backward* simulation (every completed target execution comes from a valid source outcome), `GlitchRun` fails as a *counterexample*: on $`T(x)`, the `skipTrans` branch outputs `.ok [A]` of *shape* $`2\times 3`, whereas `eval ρA (.trans (.var "x"))` produces only `.ok (transpose A)` of shape $`3\times 2`. Because `run` is a deterministic function with no second branch, `compile_ok_source` could invert `compile_stack` directly; Chapter 9 proves small-step determinism (`MStar.final_unique`) so Chapter 10 can bridge the exact same gap for relational machine semantics.
+
+:::table +header
+*
+  * Simulation direction
+  * Question asked on $`e = T(x)` in $`ρ_A`
+  * Two-branch `GlitchRun`
+  * Deterministic `run`
+*
+  * Forward (source $`\Longrightarrow` target)
+  * Does `.ok (transpose A)` ($`3\times 2`) have a matching target run?
+  * Holds via `honest` branch (`.ok [transpose A]`)
+  * Holds (`compile_stack`)
+*
+  * Backward (target $`\Longrightarrow` source)
+  * Does *every* target run match `eval ρA (T(x))`?
+  * Fails via `skipTrans` branch (`.ok [A]`, $`2\times 3`)
+  * Holds (`compile_ok_source`, unique output)
+:::
+
+```lean -keep
+inductive GlitchRun (ρ : Env) : List Instr → Stack → Except VMError Stack → Prop where
+  | honest (code : List Instr) (s : Stack) :
+      GlitchRun ρ code s (run ρ code s)
+  | skipTrans (p : List Instr) (s : Stack) :
+      GlitchRun ρ (p ++ [.transpose]) s (run ρ p s)
+
+theorem glitch_forward (ρ : Env) (e : Expr) (s : Stack) :
+    GlitchRun ρ (compile e) s
+      (match eval ρ e with
+       | .ok m => .ok (m :: s)
+       | .error d => .error (.eval d)) := by
+  rw [← compile_stack ρ e s]
+  exact .honest (compile e) s
+
+theorem glitch_bogus_run :
+    GlitchRun ρA (compile (.trans (.var "x"))) [] (.ok [A]) :=
+  .skipTrans [.load "x"] []
+
+theorem glitch_backward_fails :
+    ∃ out, GlitchRun ρA (compile (.trans (.var "x"))) [] out ∧
+      out ≠ (match eval ρA (.trans (.var "x")) with
+             | .ok m => .ok [m]
+             | .error d => .error (.eval d)) := by
+  refine ⟨.ok [A], glitch_bogus_run, ?_⟩
+  intro h
+  have hobs := congrArg observeStack h
+  revert hobs
   decide
 ```
 
@@ -784,6 +909,13 @@ The Lean constructs of this chapter, in the order of the sections. The last colu
 :::
 
 The practice problems of this chapter are in the [Exercises](chapter-07/index.html#ch07-exercises) and [Homework](chapter-07/index.html#ch07-homework) sections.
+
+::::proofExercise "Board exercise — Why adding a stack-swap instruction still cannot fix right-first code generation"
+In §7.5, `rightFirst (.add l r) = rightFirst r ++ rightFirst l ++ [.add]` got *two* things wrong: it evaluated `r` first and it also reversed the two operands on the stack right before `.add`. Suppose we extend the VM with an instruction `swapTop` (`b :: a :: rest ↦ a :: b :: rest`) and define `rightSwap (.add l r) = rightSwap r ++ rightSwap l ++ [.swapTop, .add]`. Does `rightSwap` agree with `compile` on $`E` in $`\rho_D`? Does it satisfy Theorem 7.2 on `competing` in $`\rho_A`?
+
+1. On $`E = T(T(x + \langle B \rangle))` in $`\rho_D`, both leaves `x` and `⟨B⟩` succeed: `rightSwap` pushes `B`, then pushes `D` (`[D, B]`), `swapTop` flips them to `[B, D]`, and `.add` calls `addMatrices D B`, reporting `.shapeMismatch (3, 1) (2, 3)` — so `E` alone *no longer catches the bug*!
+2. On `competing` $`= (x + y) + (T(x) + y)` in $`\rho_A`, however, `rightSwap` runs the code of the right child `T(x) + y` *first*, which immediately halts with `.shapeMismatch (3, 2) (3, 1)` before `x + y` or the outer `swapTop` is ever reached! Because `eval ρA competing` reports `.shapeMismatch (2, 3) (3, 1)`, `rightSwap` still violates Theorem 7.2.
+::::
 
 # Further reading
 %%%

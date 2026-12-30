@@ -19,13 +19,48 @@ file := "chapter-02"
 *Next.* Chapter 3 writes the same evaluation as rules and proves that the rules and the evaluator give the same results.
 :::
 
-*Lean 4* · [The Lean file of this chapter](lean/Ch02.html) · [All Lean sources](lean/index.html)
+*Lean 4* · [The Lean file of this chapter](lean/Ch02.html) · [All Lean sources](lean/index.html) · Module `Chapter02` · 5 exercises & homework (`C02-PROBE`–`C02-NOERR`)
+
+:::keyTerms
+Term :: Symbol / Lean :: Meaning :: First use
+Result :: $`R`, `Result` :: `Except EvalError Matrix`: either `.ok m` or `.error d` :: §2.2, §2.4
+Shape mismatch :: $`\mathrm{mismatch}(p, q)` :: Error `.shapeMismatch p q` recording left shape $`p` then right shape $`q` :: §2.1–2.2
+First error :: `eval ρ e` :: The failure reported under strict left-to-right operand evaluation :: §2.2, §2.4
+Structural induction :: `induction u with` :: Proof principle proving a property for leaves and preserving it across constructors :: §2.5
+:::
 
 An array compiler rejects an addition whose operand shapes do not match, and its message names the two shapes it found. A program may contain several such additions, yet a run stops at one of them and reports its error. An optimizer must not change which one.
 
 *When an addition fails, which error is the result of the expression?*
 
 If the value function of Chapter 1 is an idealized interpreter that never fails, the evaluator of this chapter is an idealized interpreter that can stop with an error. We add addition to the expressions, define results that are either a matrix or an error, and fix that the left side of an addition is evaluated first. We then write the evaluator `eval` in Lean and prove by structural induction that it gives the expressions of Chapter 1 their old values.
+
+:::figureDiagram "ch02-left-first-error"
+Left-first error short-circuiting on `competing = (x + y) + (T(x) + y)` in `ρ_A` versus right-first `evalRight`.
+:::
+
+:::table +header
+*
+  * Aspect
+  * Total evaluation (`Chapter01.value`)
+  * Left-first error evaluation (`Chapter02.eval`)
+*
+  * Return type
+  * `Matrix` (every expression produces a matrix)
+  * `Result = Except EvalError Matrix` (`.ok m` or `.error d`)
+*
+  * Addition `l + r`
+  * Absent in Chapter 1
+  * Evaluates `l` first; if `.ok a`, evaluates `r`; if `.ok b`, checks both shape axes
+*
+  * Commutativity of `l + r`
+  * Would hold on matching shapes because `Int` addition commutes
+  * Fails globally: `D + B` reports `mismatch(3×1, 2×3)` while `B + D` reports `mismatch(2×3, 3×1)`
+*
+  * Competing failures
+  * Cannot arise
+  * Leftmost failing addition in preorder wins (`(Except.error d).bind k = .error d`)
+:::
 
 ```lean -show
 namespace Chapter02
@@ -287,6 +322,18 @@ def embed : Chapter01.Expr → Expr
   | .trans u => .trans (embed u)
 ```
 
+:::annotatedFormula
+$`\mathrm{eval}\ \rho\ (l + r) \;=\; (\mathrm{eval}\ \rho\ l).\mathrm{bind}\ \bigl(\lambda a \Rightarrow (\mathrm{eval}\ \rho\ r).\mathrm{bind}\ (\lambda b \Rightarrow \mathrm{addMatrices}\ a\ b)\bigr)`
+
+*Outer bind (`(eval ρ l).bind ...`)*: runs the left child $`l` first; if it returns `.error d`, the whole addition immediately returns `.error d` without touching $`r`.
+
+*Inner bind (`(eval ρ r).bind ...`)*: runs $`r` only when $`l` succeeded with matrix `a`, keeping `a` in scope while $`r` is evaluated.
+
+*Ordered shape check (`addMatrices a b`)*: compares `a.rows = b.rows ∧ a.cols = b.cols` and records `(shape a, shape b)` — left operand first — on mismatch.
+:::
+
+*Proof strategy.* To connect `eval` on `embed u` back to `Chapter01.value ρ u` in Theorem 2.5, a single black-box matrix trick like Theorem 1.5 (b) is no longer enough: `embed` and `eval` traverse the entire tree `u` from root to leaves. We therefore use *structural induction* on `u : Chapter01.Expr`. Notice that the statement `eval ρ (embed u) = .ok (Chapter01.value ρ u)` bundles *two* facts into the induction hypothesis `ih`: (1) `embed u` does not fail, and (2) the matrix inside `.ok` equals `Chapter01.value ρ u`. Both halves are essential in the `.trans u` step so `(eval ρ (embed u)).bind ...` reduces across `.ok` to `.ok (transpose (Chapter01.value ρ u))`.
+
 *Theorem 2.5 (Values of earlier expressions).* For every environment $`ρ` and every $`u∈L_1`, $`\mathrm{eval}_ρ(ι(u))=\mathrm{ok}(v_ρ(u))`.
 
 Theorem 1.5 (b) needed no induction, because its proof used the value of $`e` only as one matrix. Here two different functions compute the two sides over the whole tree, so the proof must follow the tree down to its leaves. *Structural induction* proves a statement $`P(u)` for every $`u∈L_1` by proving it for each constructor. For the leaves $`⟨m⟩` and $`x` we prove $`P` directly. For $`T(u)` we may assume $`P(u)`, the *induction hypothesis*, and must prove $`P(T(u))`. Every tree is built from leaves by finitely many transposes, so the three cases reach every tree.
@@ -500,6 +547,14 @@ The Lean constructs used in this chapter, in the order of the sections:
   * `induction u with`
   * Structural induction: one goal per constructor, with a hypothesis for each child.
 :::
+
+::::proofExercise "Board exercise — Tracing error creation versus error propagation"
+Consider the expression $`F = T((x + \langle B \rangle) + (T(x) + \langle B \rangle))` in environment $`\rho_D` (where $`x \mapsto D` of shape $`3\times 1` and $`B` has shape $`2\times 3`). Determine (1) what `eval ρD F` returns, (2) what `evalRight ρD F` returns, and (3) which AST node *creates* the reported error in each run and which AST nodes merely *pass it on*.
+
+1. Under left-first `eval`, the left child $`x + \langle B \rangle` of the outer addition runs first, compares $`D` ($`3\times 1`) with $`B` ($`2\times 3`), and *creates* `.error (.shapeMismatch (3, 1) (2, 3))`. The right child $`T(x) + \langle B \rangle` never runs; the outer addition and the outer $`T(\cdot)` merely *pass on* `.shapeMismatch (3, 1) (2, 3)`.
+2. Under right-first `evalRight`, the right child $`T(x) + \langle B \rangle` runs first. Inside it, $`T(x)` succeeds with $`\tau(D)` of shape $`1\times 3`, and adding $`\tau(D)` to $`B` ($`2\times 3`) *creates* `.error (.shapeMismatch (1, 3) (2, 3))`. The outer addition and outer $`T(\cdot)` pass on `.shapeMismatch (1, 3) (2, 3)`.
+3. Thus `eval ρD F ≠ evalRight ρD F`: the outer $`T(\cdot)` never flips shapes inside an already-created `EvalError`, whereas $`T(x)` inside the right child changes the matrix shape from $`3\times 1` to $`1\times 3` *before* the right mismatch is created.
+::::
 
 # Further reading
 %%%
