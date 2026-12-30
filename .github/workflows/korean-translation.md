@@ -29,6 +29,7 @@ on:
       id: capacity
       env:
         GH_TOKEN: ${{ github.token }}
+        ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         TEXTBOOK_AI_MODE: ${{ vars.TEXTBOOK_AI_MODE }}
       run: python3 scripts/review_capacity.py korean-translation
@@ -66,6 +67,7 @@ steps:
   - name: Gate this attempt on the daily AI run cap
     env:
       GH_TOKEN: ${{ github.token }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       TEXTBOOK_AI_MODE: ${{ vars.TEXTBOOK_AI_MODE }}
     run: python3 "$RUNNER_TEMP/textbook-gate/scripts/review_capacity.py" korean-translation --gate
 # One AI workflow runs at a time across the repository (scripts/review_capacity.py).

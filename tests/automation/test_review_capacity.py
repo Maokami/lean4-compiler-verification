@@ -630,6 +630,27 @@ class PreflightAndIssueScopedHoldTests(RecentRun, unittest.TestCase):
             urlopen.assert_not_called()
             gh_api.assert_not_called()
 
+        for malformed in (
+            '\u2003sk-ant-api03-SUPER-SECRET-KEY-VALUE',
+            ' sk-ant-api03-SUPER-SECRET-KEY-VALUE',
+            'sk-ant-api03-SUPER-SECRET-KEY-VALUE\n',
+            '   ',
+            '키-sk-ant-api03-SUPER-SECRET-KEY-VALUE',
+        ):
+            with patch('urllib.request.urlopen') as urlopen, patch.object(capacity, 'api') as gh_api:
+                for fn in (capacity.hold_reason, capacity.gate_reason):
+                    reason = fn(
+                        'reader-feedback',
+                        ENV | {'ANTHROPIC_API_KEY': malformed},
+                        NOW,
+                    )
+                    self.assertIsNotNone(reason)
+                    self.assertIn('whitespace or non-ASCII', reason or '')
+                    self.assertNotIn('SUPER-SECRET', reason or '')
+                    self.assertNotIn('키', reason or '')
+                urlopen.assert_not_called()
+                gh_api.assert_not_called()
+
         for status_code in (401, 403):
             http_err = urllib.error.HTTPError(
                 capacity.ANTHROPIC_MODELS_URL,
@@ -841,3 +862,52 @@ class PreflightAndIssueScopedHoldTests(RecentRun, unittest.TestCase):
                         now,
                     ) or '',
                 )
+
+    def test_every_workflow_caller_of_review_capacity_passes_anthropic_api_key(self):
+        import yaml
+
+        workflows_dir = capacity.WORKFLOW_SOURCE
+        expected_workflows = set(capacity.WORKFLOWS)
+
+        def find_capacity_steps(node):
+            import re
+            found = []
+            if isinstance(node, dict):
+                run_cmd = node.get('run')
+                if isinstance(run_cmd, str) and re.search(r'python3\b.*review_capacity\.py', run_cmd):
+                    found.append(node)
+                for value in node.values():
+                    found.extend(find_capacity_steps(value))
+            elif isinstance(node, list):
+                for item in node:
+                    found.extend(find_capacity_steps(item))
+            return found
+
+        md_workflows = set()
+        for md_path in sorted(workflows_dir.glob('*.md')):
+            frontmatter = md_path.read_text(encoding='utf-8').split('\n---\n', 1)[0].removeprefix('---\n')
+            data = yaml.safe_load(frontmatter)
+            steps = find_capacity_steps(data)
+            self.assertEqual(len(steps), 2, f'{md_path.name} must wire capacity and --gate steps')
+            md_workflows.add(md_path.stem)
+            for step in steps:
+                self.assertEqual(
+                    (step.get('env') or {}).get('ANTHROPIC_API_KEY'),
+                    '${{ secrets.ANTHROPIC_API_KEY }}',
+                    f'{md_path.name} step {step.get("name")} must pass ANTHROPIC_API_KEY',
+                )
+        self.assertEqual(md_workflows, expected_workflows)
+
+        lock_workflows = set()
+        for lock_path in sorted(workflows_dir.glob('*.lock.yml')):
+            data = yaml.safe_load(lock_path.read_text(encoding='utf-8'))
+            steps = find_capacity_steps(data.get('jobs', {}))
+            self.assertEqual(len(steps), 2, f'{lock_path.name} must wire capacity and --gate steps')
+            lock_workflows.add(lock_path.name.removesuffix('.lock.yml'))
+            for step in steps:
+                self.assertEqual(
+                    (step.get('env') or {}).get('ANTHROPIC_API_KEY'),
+                    '${{ secrets.ANTHROPIC_API_KEY }}',
+                    f'{lock_path.name} step {step.get("name")} must pass ANTHROPIC_API_KEY',
+                )
+        self.assertEqual(lock_workflows, expected_workflows)
